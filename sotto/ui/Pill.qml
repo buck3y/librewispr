@@ -1,0 +1,106 @@
+import QtQuick
+import QtQuick.Effects
+import QtQuick.Window
+import Sotto
+
+Window {
+    id: win
+    width: 460; height: 96
+    color: "transparent"
+    flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus | Qt.X11BypassWindowManagerHint | Qt.Tool
+    title: "Sotto pill"
+
+    readonly property string mode: engine.state
+    readonly property bool resting: mode === "idle"
+    readonly property bool open: resting && hover.hovered
+    // The part of the window that takes clicks; everything else is click-through.
+    readonly property rect hot: resting && !engine.idlePill ? Qt.rect(0, 0, 1, 1)
+        : Qt.rect((width - pill.goalWidth) / 2 - 6, height - 14 - pill.goalHeight - 6, pill.goalWidth + 12, pill.goalHeight + 20)
+    signal regionChanged()
+    onHotChanged: regionChanged()
+
+    Rectangle {
+        id: pill
+        readonly property real goalWidth: win.open ? hint.implicitWidth + 36
+            : win.resting ? 46
+            : win.mode === "notice" ? noticeRow.implicitWidth + (engine.action ? 26 : 40)
+            : win.mode === "recording" && engine.free ? 168 : 112
+        readonly property real goalHeight: win.open ? 36 : win.resting ? 10 : 40
+        width: goalWidth; height: goalHeight
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 14 }
+        radius: height / 2
+        color: "#161614"
+        border.width: 1
+        border.color: win.resting && !win.open ? "#77FDFCF0" : "#3DFDFCF0"
+        opacity: win.resting ? (engine.idlePill ? (win.open ? 1 : 0.72) : 0) : 1
+        Behavior on width { SpringAnimation { spring: 5.2; damping: 0.42; epsilon: 0.3 } }
+        Behavior on height { SpringAnimation { spring: 5.2; damping: 0.46; epsilon: 0.3 } }
+        Behavior on opacity { NumberAnimation { duration: 160 } }
+        layer.enabled: true
+        layer.effect: MultiEffect { shadowEnabled: true; shadowColor: "#000000"; shadowOpacity: 0.32; shadowBlur: 0.7; shadowVerticalOffset: 4 }
+
+        component Face: Item {
+            property bool on
+            anchors.fill: parent; clip: true
+            opacity: on ? 1 : 0; visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: 130 } }
+        }
+
+        Face {
+            on: win.open
+            Row {
+                id: hint
+                anchors.centerIn: parent; spacing: 6
+                Text { text: "Hold"; color: "#B9B7A8"; font.family: Theme.sans; font.pixelSize: 13 }
+                Text { text: engine.hotkeyLabel; color: "#E6CFFB"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold }
+                Text { text: "or click to dictate"; color: "#B9B7A8"; font.family: Theme.sans; font.pixelSize: 13 }
+            }
+        }
+        Face {
+            on: win.mode === "recording" || win.mode === "processing"
+            Bars {
+                anchors.centerIn: parent
+                bands: engine.bands; thinking: win.mode === "processing"
+                color: thinking ? "#E6CFFB" : "#FDFCF0"
+                Behavior on color { ColorAnimation { duration: 200 } }
+            }
+        }
+        MouseArea {
+            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+            enabled: win.resting; onClicked: engine.toggle()
+        }
+        component Round: Rectangle {
+            id: round
+            property string glyph
+            property string label
+            signal clicked()
+            width: 28; height: 28; radius: 14
+            scale: tap.pressed ? 0.92 : 1
+            Accessible.role: Accessible.Button; Accessible.name: label
+            Icon { visible: round.glyph !== "stop"; name: round.glyph === "stop" ? "" : round.glyph; size: 14; stroke: 2.4; color: "#FDFCF0"; anchors.centerIn: parent }
+            Rectangle { visible: round.glyph === "stop"; width: 10; height: 10; radius: 2.5; color: "#FFFFFF"; anchors.centerIn: parent }
+            MouseArea { id: tap; anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; onClicked: round.clicked() }
+        }
+        Face {
+            on: win.mode === "recording" && engine.free
+            Round { x: 6; anchors.verticalCenter: parent.verticalCenter; color: "#3A3A35"; glyph: "x"; label: "Cancel"; onClicked: engine.cancel() }
+            Round { anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } color: "#D8513A"; glyph: "stop"; label: "Stop and insert"; onClicked: engine.stop() }
+        }
+        Face {
+            on: win.mode === "notice"
+            Row {
+                id: noticeRow
+                spacing: 14; height: 28
+                x: 20; anchors.verticalCenter: parent.verticalCenter
+                Text { text: engine.notice; color: "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 14; anchors.verticalCenter: parent.verticalCenter }
+                Rectangle {
+                    visible: engine.action !== ""; width: visible ? actionText.implicitWidth + 24 : 0; height: 28; radius: 14
+                    color: actionTap.containsMouse ? "#F1E3FD" : "#E6CFFB"
+                    Text { id: actionText; anchors.centerIn: parent; text: engine.action; color: "#1A1A1A"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold }
+                    MouseArea { id: actionTap; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: engine.act() }
+                }
+            }
+        }
+        HoverHandler { id: hover; margin: 6 }
+    }
+}

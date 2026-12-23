@@ -1,0 +1,32 @@
+import QtQuick
+import QtQuick.Shapes
+
+Item {
+    id: root
+    property string name
+    property color color: Theme.ink
+    property real stroke: 1.7
+    property real size: 18
+    readonly property var paths: ({
+        x: "M18 6 6 18M6 6l12 12", check: "M20 6 9 17l-5-5", plus: "M5 12h14M12 5v14", minus: "M5 12h14", down: "M6 9l6 6 6-6",
+        search: "M21 21l-4.3-4.3M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z",
+        home: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z",
+        book: "M4 19V5a2 2 0 0 1 2-2h14v18H6a2 2 0 0 1 0-4h14M9 7.5h6",
+        zap: "M13 2 4 14h7l-1 8 9-12h-7z", type: "M4 7V4h16v3M9 20h6M12 4v16",
+        sliders: "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6",
+        copy: "M9 9h11v11H9zM5 15H4V4h11v1", trash: "M3 6h18M8 6V4h8v2M19 6l-1 15H6L5 6",
+        mic: "M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v1a7 7 0 0 1-14 0v-1M12 18v4"
+    })
+    width: size; height: size
+    Shape {
+        width: 24; height: 24
+        scale: root.size / 24
+        transformOrigin: Item.TopLeft
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+            strokeColor: root.color; strokeWidth: root.stroke; fillColor: "transparent"
+            capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
+            PathSvg { path: root.paths[root.name] ?? "" }
+        }
+    }
+}

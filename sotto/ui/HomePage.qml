@@ -1,0 +1,91 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+import Sotto
+
+Page {
+    id: page
+    RowLayout {
+        Layout.fillWidth: true; Layout.bottomMargin: 22; spacing: 8
+        Text { text: hub.greeting; font.family: Theme.serif; font.pixelSize: 36; color: Theme.ink; elide: Text.ElideRight; Layout.fillWidth: true }
+        Repeater {
+            model: [
+                [hub.stats.streak, hub.stats.streak === 1 ? "day" : "day streak", hub.stats.streak > 0],
+                [Number(hub.stats.words).toLocaleString(Qt.locale(), "f", 0), "words", true],
+                [hub.stats.wpm, "wpm", hub.stats.wpm > 0]
+            ]
+            Rectangle {
+                required property var modelData
+                visible: modelData[2]
+                implicitWidth: chip.implicitWidth + 26; implicitHeight: 34; radius: 17; color: Theme.raised; border.color: Theme.line
+                Row {
+                    id: chip
+                    anchors.centerIn: parent; spacing: 5
+                    Text { text: modelData[0]; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.Bold; color: Theme.ink }
+                    Text { text: modelData[1]; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
+                }
+            }
+        }
+    }
+    Rectangle {
+        Layout.fillWidth: true; Layout.bottomMargin: 30; implicitHeight: 176; radius: 20; color: Theme.green; clip: true
+        Column {
+            x: 32; anchors.verticalCenter: parent.verticalCenter; spacing: 10; width: parent.width - 260
+            Text {
+                width: parent.width; wrapMode: Text.Wrap; textFormat: Text.StyledText; lineHeight: 0.98
+                text: "Hold <i>" + engine.hotkeyLabel + "</i> and say it"; font.family: Theme.serif; font.pixelSize: 38; color: "#FDFCF0"
+            }
+            Text {
+                width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.35; font.family: Theme.sans; font.pixelSize: 15; color: "#C9DDD6"
+                text: "Let go and clean text lands wherever your cursor is. Double-tap to keep talking hands-free, Esc to cancel."
+            }
+        }
+        Bars {
+            anchors { right: parent.right; rightMargin: 34; verticalCenter: parent.verticalCenter }
+            scale: 2.1; transformOrigin: Item.Right; count: 11; maxHeight: 40; color: "#E6CFFB"
+            bands: engine.state === "recording" ? engine.bands : [0.92, 0.6, 0.78, 0.36, 0.5, 0.16]
+        }
+    }
+    Field {
+        Layout.fillWidth: true; Layout.bottomMargin: 8; icon: "search"; placeholderText: "Search what you've said"
+        visible: hub.history.length > 0 || text !== ""; onTextEdited: hub.search(text)
+        Component.onDestruction: hub.search("")
+    }
+    Column {
+        visible: hub.history.length === 0; Layout.fillWidth: true; Layout.topMargin: 34; spacing: 6
+        Text { anchors.horizontalCenter: parent.horizontalCenter; text: "Nothing here yet"; font.family: Theme.serif; font.pixelSize: 25; color: Theme.ink }
+        Text { anchors.horizontalCenter: parent.horizontalCenter; text: hub.settings.history ? "Your dictations will show up here, on this computer only." : "History is off. You can turn it on in Settings."; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
+    }
+    Repeater {
+        model: hub.history
+        ColumnLayout {
+            id: entry
+            required property var modelData
+            property bool showRaw: false
+            Layout.fillWidth: true; spacing: 0
+            Text {
+                visible: entry.modelData.first; text: entry.modelData.day; Layout.topMargin: 20; Layout.bottomMargin: 8
+                font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.faint
+            }
+            Rectangle {
+                Layout.fillWidth: true; implicitHeight: words.implicitHeight + 28; radius: 12
+                color: over.hovered ? Theme.hover : "transparent"
+                HoverHandler { id: over }
+                Text { x: 14; y: 15; text: entry.modelData.time; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
+                Text {
+                    id: words
+                    x: 104; y: 13; width: parent.width - 104 - 116; wrapMode: Text.Wrap; textFormat: Text.PlainText; lineHeight: 1.3
+                    text: entry.showRaw ? entry.modelData.raw : entry.modelData.text
+                    font.family: Theme.sans; font.pixelSize: 15; font.italic: entry.showRaw; color: entry.showRaw ? Theme.soft : Theme.ink
+                }
+                Row {
+                    anchors { right: parent.right; rightMargin: 8; top: parent.top; topMargin: 7 } opacity: over.hovered ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: 100 } }
+                    IconBtn { glyph: "mic"; text: entry.showRaw ? "Show cleaned text" : "Show what was heard"; onClicked: entry.showRaw = !entry.showRaw }
+                    IconBtn { glyph: "copy"; text: "Copy"; onClicked: hub.copy(words.text) }
+                    IconBtn { glyph: "trash"; text: "Delete"; onClicked: hub.deleteEntry(entry.modelData.id) }
+                }
+            }
+        }
+    }
+}
