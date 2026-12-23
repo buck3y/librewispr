@@ -33,7 +33,8 @@ jobs:
       - name: Rules, settings, client and recordings
         run: uv run pytest -q
       - name: Download the small speech model the way the app does
-        run: uv run python -c "from sotto import localstt as m; m.installed('parakeet-small') or m.download('parakeet-small', lambda *a: None)"
+        run: |
+          uv run python -c "from sotto import localstt as m; m.installed('parakeet-small') or m.download('parakeet-small', lambda *a: None)"
       - name: The whole app, with real keys and a real paste (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; uv run python tests/tools/platform_e2e.py models'
@@ -67,7 +68,8 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0 libxcb-randr0 libxcb-render-util0 libxcb-image0 libxcb-xkb1
       - run: uv sync --group build
-      - run: uv run python -c "from sotto import localstt as m; m.installed('parakeet-small') or m.download('parakeet-small', lambda *a: None)"
+      - run: |
+          uv run python -c "from sotto import localstt as m; m.installed('parakeet-small') or m.download('parakeet-small', lambda *a: None)"
       - run: uv run python packaging/icon.py
       - run: uv run pyinstaller --noconfirm --log-level WARN packaging/sotto.spec
 

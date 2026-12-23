@@ -195,7 +195,7 @@ class Client:
             break
         if out is None:
             return None
-        clean = text.tidy(out)
+        clean = text.tidy(out, style)
         return clean if text.plausible(raw, clean, words) else None
 
     def _stream(self, body: dict, limit: int) -> tuple[int, str | None]:

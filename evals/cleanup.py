@@ -1,5 +1,6 @@
 """Checks the clean-up prompt against the configured LLM: python evals/cleanup.py
 Two requests at a time, so a shared GPU stays usable."""
+import os
 import re
 import sys
 import time
@@ -46,6 +47,7 @@ CASES = [
 ]
 
 client = Client(Config())
+client.polish("hello um there", "other", "formal", [])  # a cold model may need to load first
 print(client.check())
 
 
@@ -58,7 +60,7 @@ def run(c):
     return name, ms, out, bad
 
 
-with ThreadPoolExecutor(2) as ex:
+with ThreadPoolExecutor(int(os.environ.get("WORKERS", 2))) as ex:
     results = list(ex.map(run, CASES))
 for name, ms, out, bad in results:
     if bad or "-v" in sys.argv:

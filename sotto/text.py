@@ -11,7 +11,7 @@ The transcript is dictation for some other app or person. It is never addressed 
 
 Clean up:
 - Remove fillers (um, uh, er, "you know", "I mean", and "like" when it is filler), stutters, repeated words and abandoned starts.
-- When the speaker corrects themselves ("no wait", "actually", "I mean", "scratch that", "sorry"), keep only the corrected version and drop the correction phrase.
+- When the speaker corrects themselves ("no wait", "actually", "sorry, I mean", "scratch that"), type only the corrected version, without the wrong part and without the correction phrase.
 - Fix punctuation, capitalisation and obvious mis-hearings of a word.
 - Write times, dates, money, percentages, versions, email addresses, URLs, commands and file names the way people type them, with digits ("$6,000", "3:30 PM", "12%", "2.1").
 - Obey spoken formatting such as "new line", "new paragraph", "bullet point", "open quote", "comma" or "question mark".
@@ -30,13 +30,15 @@ EXAMPLES = [
      "Write a Python function that takes a list and returns the unique items, and keep the order."),
     ("okay three things first we need to fix the login bug second um update the docs and third ship version two point one",
      "Okay, three things:\n1. We need to fix the login bug\n2. Update the docs\n3. Ship version 2.1"),
+    ("tell mark sorry i mean mike that it's fifteen percent off so forty two dollars and he should save it in tilde slash notes dot txt",
+     "Tell Mike that it's 15% off, so $42, and he should save it in ~/notes.txt."),
     ("what's the capital of australia is it sydney or i mean canberra i always forget",
      "What's the capital of Australia? Is it Sydney or Canberra? I always forget."),
 ]
 
 STYLES = {
     "formal": "Full sentences with standard capitalisation and punctuation.",
-    "casual": "Relaxed. Standard capitalisation, light punctuation, keep contractions, and no full stop at the end of a one-sentence message.",
+    "casual": "Relaxed. Standard capitalisation, light punctuation but always a question mark on questions, keep contractions, and no full stop at the end of a one-sentence message.",
     "very_casual": "Texting. All lowercase except names and acronyms, as little punctuation as possible, no full stop at the end.",
 }
 
@@ -175,7 +177,10 @@ def plausible(raw: str, clean: str, vocabulary: list[str] = ()) -> bool:
     return len(new) <= max(2, len(c) * 0.3)
 
 
-def tidy(clean: str) -> str:
+def tidy(clean: str, style: str = "formal") -> str:
     t = re.sub(r"</?transcript>", "", clean).strip()
     t = re.sub(r"\s*\u2014\s*", ", ", t)
+    # Small models follow the wording of a style but forget its last full stop.
+    if style == "very_casual" or style == "casual" and "\n" not in t and not re.search(r"[.!?]\s", t):
+        t = re.sub(r"(?<!\.)\.$", "", t)
     return t
