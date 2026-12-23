@@ -1,0 +1,193 @@
+"""Windows: a low-level keyboard hook, SendInput for paste. Plain ctypes, no extra packages."""
+from __future__ import annotations
+
+import ctypes
+import threading
+import time
+from collections.abc import Callable
+from ctypes import wintypes as w
+from pathlib import PureWindowsPath
+
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+HOTKEYS = {
+    "Control_R": "Right Ctrl", "Alt_R": "Right Alt", "Shift_R": "Right Shift", "Menu": "Menu", "Pause": "Pause",
+    "Insert": "Insert", "Scroll_Lock": "Scroll Lock", **{f"F{n}": f"F{n}" for n in range(1, 25)},
+}
+_VK = {"Control_R": 0xA3, "Alt_R": 0xA5, "Shift_R": 0xA1, "Menu": 0x5D, "Pause": 0x13, "Insert": 0x2D, "Scroll_Lock": 0x91,
+       **{f"F{n}": 0x6F + n for n in range(1, 25)}}
+_ESC, _SPACE = 0x1B, 0x20
+_OURS = 0x50770  # marks our own synthetic keys, so they aren't taken for the user typing
+_LRESULT = ctypes.c_ssize_t
+_ULONG_PTR = ctypes.c_size_t
+
+
+class _KBD(ctypes.Structure):
+    _fields_ = [("vk", w.DWORD), ("scan", w.DWORD), ("flags", w.DWORD), ("time", w.DWORD), ("extra", _ULONG_PTR)]
+
+
+class _KeyInput(ctypes.Structure):
+    _fields_ = [("vk", w.WORD), ("scan", w.WORD), ("flags", w.DWORD), ("time", w.DWORD), ("extra", _ULONG_PTR)]
+
+
+class _MouseInput(ctypes.Structure):  # only here to give the union its real size
+    _fields_ = [("dx", w.LONG), ("dy", w.LONG), ("data", w.DWORD), ("flags", w.DWORD), ("time", w.DWORD), ("extra", _ULONG_PTR)]
+
+
+class _Union(ctypes.Union):
+    _fields_ = [("ki", _KeyInput), ("mi", _MouseInput)]
+
+
+class INPUT(ctypes.Structure):
+    _fields_ = [("type", w.DWORD), ("u", _Union)]
+
+
+_HOOKPROC = ctypes.WINFUNCTYPE(_LRESULT, ctypes.c_int, w.WPARAM, w.LPARAM)
+user32.SetWindowsHookExW.argtypes = [ctypes.c_int, _HOOKPROC, w.HINSTANCE, w.DWORD]
+user32.SetWindowsHookExW.restype = w.HHOOK
+user32.CallNextHookEx.argtypes = [w.HHOOK, ctypes.c_int, w.WPARAM, w.LPARAM]
+user32.CallNextHookEx.restype = _LRESULT
+user32.UnhookWindowsHookEx.argtypes = [w.HHOOK]
+user32.SendInput.argtypes = [w.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
+user32.GetForegroundWindow.restype = w.HWND
+user32.GetWindowTextW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
+user32.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
+user32.GetWindowThreadProcessId.argtypes = [w.HWND, ctypes.POINTER(w.DWORD)]
+user32.GetAsyncKeyState.restype = ctypes.c_short
+user32.GetWindowLongPtrW.argtypes = [w.HWND, ctypes.c_int]
+user32.GetWindowLongPtrW.restype = _LRESULT
+user32.SetWindowLongPtrW.argtypes = [w.HWND, ctypes.c_int, _LRESULT]
+user32.SetWindowLongPtrW.restype = _LRESULT
+kernel32.GetModuleHandleW.argtypes = [w.LPCWSTR]
+kernel32.GetModuleHandleW.restype = w.HMODULE
+kernel32.OpenProcess.restype = w.HANDLE
+kernel32.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR, ctypes.POINTER(w.DWORD)]
+kernel32.CloseHandle.argtypes = [w.HANDLE]
+
+
+def permission() -> str:
+    return ""
+
+
+def ask_permission() -> None:
+    pass
+
+
+def send_keys(events: list[tuple[int, bool]], tag: int = _OURS) -> None:
+    """[(virtual key, pressed)]"""
+    arr = (INPUT * len(events))()
+    for slot, (vk, down) in zip(arr, events):
+        extended = 1 if vk in (0xA3, 0xA5, 0x2D, 0x5D) else 0
+        slot.type = 1
+        slot.u.ki = _KeyInput(vk, 0, extended | (0 if down else 2), 0, tag)
+    user32.SendInput(len(events), arr, ctypes.sizeof(INPUT))
+
+
+class KeyWatcher(threading.Thread):
+    def __init__(self, hotkey: str, on_key: Callable[[str, float], None]):
+        super().__init__(name="sotto-keys", daemon=True)
+        self.on_key = on_key
+        self._escape = self._down = False
+        self._swallowed: set[int] = set()  # keys whose release must be swallowed too
+        self._thread_id = 0
+        self._ready = threading.Event()
+        self.set_hotkey(hotkey)
+
+    def set_hotkey(self, name: str) -> None:
+        self.code = _VK.get(name, _VK["Control_R"])
+        self._down = False
+
+    def ignore_for(self, seconds: float) -> None:
+        pass  # our own keys carry a tag instead
+
+    def capture_escape(self, on: bool) -> None:
+        self._escape = on
+
+    def stop(self) -> None:
+        if self._ready.wait(1):
+            user32.PostThreadMessageW(self._thread_id, 0x0012, 0, 0)  # WM_QUIT
+
+    def _handle(self, message: int, k: _KBD) -> bool:
+        """True to swallow the key."""
+        if k.extra == _OURS or k.scan == 0x21D:  # 0x21D: the phantom Ctrl that AltGr sends
+            return False
+        down = message in (0x0100, 0x0104)  # WM_KEYDOWN, WM_SYSKEYDOWN
+        now = time.monotonic()
+        if k.vk == self.code:
+            if down != self._down:  # holding a key repeats it
+                self._down = down
+                self.on_key("down" if down else "up", now)
+            return False
+        if not down:
+            swallow = k.vk in self._swallowed
+            self._swallowed.discard(k.vk)
+            return swallow
+        if k.vk in self._swallowed:
+            return True
+        if k.vk == _ESC and self._escape or k.vk == _SPACE and self._down:
+            self._swallowed.add(k.vk)
+            self.on_key("escape" if k.vk == _ESC else "space", now)
+            return True
+        self.on_key("other", now)
+        return False
+
+    def run(self) -> None:
+        def proc(n, message, lparam):
+            if n == 0 and self._handle(message, ctypes.cast(lparam, ctypes.POINTER(_KBD)).contents):
+                return 1
+            return user32.CallNextHookEx(None, n, message, lparam)
+        self._proc = _HOOKPROC(proc)  # keep a reference for as long as the hook lives
+        self._thread_id = kernel32.GetCurrentThreadId()
+        hook = user32.SetWindowsHookExW(13, self._proc, kernel32.GetModuleHandleW(None), 0)  # WH_KEYBOARD_LL
+        self._ready.set()
+        msg = w.MSG()
+        while hook and user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            pass
+        if hook:
+            user32.UnhookWindowsHookEx(hook)
+
+
+class Desktop:
+    def focused(self) -> dict | None:
+        hwnd = user32.GetForegroundWindow()
+        if not hwnd:
+            return None
+        buf = ctypes.create_unicode_buffer(512)
+        user32.GetClassNameW(hwnd, buf, 512)
+        if buf.value in ("Progman", "WorkerW", "Shell_TrayWnd"):  # the desktop and the taskbar
+            return None
+        user32.GetWindowTextW(hwnd, buf, 512)
+        title, pid, name = buf.value, w.DWORD(), ""
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        proc = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if proc:
+            size = w.DWORD(512)
+            if kernel32.QueryFullProcessImageNameW(proc, 0, buf, ctypes.byref(size)):
+                name = PureWindowsPath(buf.value).stem
+            kernel32.CloseHandle(proc)
+        low = name.lower()
+        return {"class": name, "title": title, "terminal": low in ("alacritty", "wezterm-gui", "ghostty", "kitty", "hyper", "tabby"),
+                "mintty": low == "mintty"}
+
+    def modifiers_down(self) -> bool:
+        return any(user32.GetAsyncKeyState(vk) & 0x8000 for vk in (0x10, 0x11, 0x12, 0x5B, 0x5C))
+
+    def key_down(self, name: str) -> bool:
+        return bool(user32.GetAsyncKeyState(_VK.get(name, 0xA3)) & 0x8000)
+
+    def clicked(self) -> bool:
+        """Has the mouse been clicked since this was last asked?"""
+        return bool(user32.GetAsyncKeyState(0x01) & 1)
+
+    def paste(self, target: dict) -> None:
+        keys = [0x10, 0x2D] if target.get("mintty") else [0x11, 0x10, 0x56] if target.get("terminal") else [0x11, 0x56]
+        send_keys([(k, True) for k in keys] + [(k, False) for k in reversed(keys)])
+
+    def overlay(self, window_id: int) -> None:
+        self.click_through(window_id, True)
+
+    def click_through(self, window_id: int, on: bool) -> None:
+        ex = user32.GetWindowLongPtrW(window_id, -20)  # GWL_EXSTYLE
+        flags = 0x08000000 | 0x00000080 | 0x00080000  # NOACTIVATE | TOOLWINDOW | LAYERED
+        user32.SetWindowLongPtrW(window_id, -20, (ex | flags | 0x20) if on else (ex | flags) & ~0x20)  # TRANSPARENT

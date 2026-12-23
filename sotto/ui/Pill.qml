@@ -12,27 +12,29 @@ Window {
 
     readonly property string mode: engine.state
     readonly property bool resting: mode === "idle"
-    readonly property bool open: resting && hover.hovered
+    readonly property bool note: resting && notes.active       // a long recording is running
+    readonly property bool open: resting && !note && hover.hovered
+    readonly property bool noteOpen: note && hover.hovered
     // The part of the window that takes clicks; everything else is click-through.
-    readonly property rect hot: resting && !engine.idlePill ? Qt.rect(0, 0, 1, 1)
+    readonly property rect hot: resting && !note && !engine.idlePill ? Qt.rect(0, 0, 1, 1)
         : Qt.rect((width - pill.goalWidth) / 2 - 6, height - 14 - pill.goalHeight - 6, pill.goalWidth + 12, pill.goalHeight + 20)
     signal regionChanged()
     onHotChanged: regionChanged()
 
     Rectangle {
         id: pill
-        readonly property real goalWidth: win.open ? hint.implicitWidth + 36
+        readonly property real goalWidth: win.note ? noteTime.implicitWidth + (win.noteOpen ? 118 : 44) : win.open ? hint.implicitWidth + 36
             : win.resting ? 46
             : win.mode === "notice" ? noticeRow.implicitWidth + (engine.action ? 26 : 40)
             : win.mode === "recording" && engine.free ? 168 : 112
-        readonly property real goalHeight: win.open ? 36 : win.resting ? 10 : 40
+        readonly property real goalHeight: win.note ? (win.noteOpen ? 40 : 28) : win.open ? 36 : win.resting ? 10 : 40
         width: goalWidth; height: goalHeight
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 14 }
         radius: height / 2
         color: "#161614"
         border.width: 1
-        border.color: win.resting && !win.open ? "#77FDFCF0" : "#3DFDFCF0"
-        opacity: win.resting ? (engine.idlePill ? (win.open ? 1 : 0.72) : 0) : 1
+        border.color: win.resting && !win.open && !win.note ? "#77FDFCF0" : "#3DFDFCF0"
+        opacity: win.resting && !win.note ? (engine.idlePill ? (win.open ? 1 : 0.72) : 0) : 1
         Behavior on width { SpringAnimation { spring: 5.2; damping: 0.42; epsilon: 0.3 } }
         Behavior on height { SpringAnimation { spring: 5.2; damping: 0.46; epsilon: 0.3 } }
         Behavior on opacity { NumberAnimation { duration: 160 } }
@@ -67,7 +69,7 @@ Window {
         }
         MouseArea {
             anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-            enabled: win.resting; onClicked: engine.toggle()
+            enabled: win.resting && !win.note; onClicked: engine.toggle()
         }
         component Round: Rectangle {
             id: round
@@ -80,6 +82,17 @@ Window {
             Icon { visible: round.glyph !== "stop"; name: round.glyph === "stop" ? "" : round.glyph; size: 14; stroke: 2.4; color: "#FDFCF0"; anchors.centerIn: parent }
             Rectangle { visible: round.glyph === "stop"; width: 10; height: 10; radius: 2.5; color: "#FFFFFF"; anchors.centerIn: parent }
             MouseArea { id: tap; anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; onClicked: round.clicked() }
+        }
+        Face {
+            on: win.note
+            Rectangle {
+                id: dot
+                x: win.noteOpen ? 18 : 14; width: 8; height: 8; radius: 4; anchors.verticalCenter: parent.verticalCenter; color: notes.paused ? "#8C8A7B" : "#FF6B4A"
+                SequentialAnimation on opacity { running: win.note && !notes.paused; loops: Animation.Infinite; NumberAnimation { to: 0.35; duration: 900 } NumberAnimation { to: 1; duration: 900 } }
+            }
+            Text { id: noteTime; anchors { left: dot.right; leftMargin: 8; verticalCenter: parent.verticalCenter } text: notes.elapsed; color: "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.Medium; font.features: ({ "tnum": 1 }) }
+            Round { visible: win.noteOpen; anchors { right: stopNote.left; rightMargin: 6; verticalCenter: parent.verticalCenter } color: notes.paused ? "#7A5AA6" : "#3A3A35"; glyph: notes.paused ? "mic" : "pause"; label: notes.paused ? "Resume" : "Pause"; onClicked: notes.pause() }
+            Round { id: stopNote; visible: win.noteOpen; anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } color: "#D8513A"; glyph: "stop"; label: "Stop recording"; onClicked: notes.stop() }
         }
         Face {
             on: win.mode === "recording" && engine.free

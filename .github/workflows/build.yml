@@ -1,0 +1,125 @@
+name: Build
+on:
+  push:
+    branches: [main, cross-platform]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  UV_PYTHON: "3.12"
+  SOTTO_MODELS: ${{ github.workspace }}/models
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/cache@v4
+        with: { path: models, key: parakeet-small-1, enableCrossOsArchive: true }
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox xclip pulseaudio-utils libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0
+      - run: uv sync
+      - name: Rules, settings, client and recordings
+        run: uv run pytest -q
+      - name: Download the small speech model the way the app does
+        run: uv run python -c "from sotto import localstt as m; m.installed('parakeet-small') or m.download('parakeet-small', lambda *a: None)"
+      - name: The whole app, with real keys and a real paste (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; uv run python tests/tools/platform_e2e.py models'
+        env: { SOTTO_SHOTS: shots }
+      - name: The whole app, with real keys and a real paste
+        if: runner.os != 'Linux'
+        run: uv run python tests/tools/platform_e2e.py models
+        env: { SOTTO_SHOTS: shots }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-${{ matrix.os }}", path: shots, if-no-files-found: ignore }
+
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, name: linux }
+          - { os: macos-15, name: macos-apple-silicon }
+          - { os: macos-15-intel, name: macos-intel }
+          - { os: windows-2025, name: windows }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults: { run: { shell: bash } }
+    env: { SOTTO_SELFTEST_OUT: selftest.json }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/cache@v4
+        with: { path: models, key: parakeet-small-1, enableCrossOsArchive: true }
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0 libxcb-randr0 libxcb-render-util0 libxcb-image0 libxcb-xkb1
+      - run: uv sync --group build
+      - run: uv run python -c "from sotto import localstt as m; m.installed('parakeet-small') or m.download('parakeet-small', lambda *a: None)"
+      - run: uv run python packaging/icon.py
+      - run: uv run pyinstaller --noconfirm --log-level WARN packaging/sotto.spec
+
+      - name: AppImage and .deb
+        if: runner.os == 'Linux'
+        run: packaging/linux.sh
+      - name: Install the .deb and test both
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y ./release/*.deb
+          xvfb-run -a sotto selftest tests/data/speech.wav
+          chmod +x release/*.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a release/*.AppImage selftest tests/data/speech.wav
+
+      - name: DMG
+        if: runner.os == 'macOS'
+        run: packaging/macos.sh
+      - name: Mount the DMG and test the app inside
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach release/*.dmg -mountpoint /tmp/sotto-dmg -nobrowse
+          cp -R /tmp/sotto-dmg/Sotto.app /Applications/
+          /Applications/Sotto.app/Contents/MacOS/Sotto selftest tests/data/speech.wav
+
+      - name: Installer
+        if: runner.os == 'Windows'
+        run: |
+          uv run python -c "from PIL import Image; Image.open('build/icon.png').save('build/icon.ico', sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])"
+          iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          [ -x "$iscc" ] || choco install innosetup -y --no-progress
+          version=$(sed -nE 's/.*"(.+)".*/\1/p' sotto/__init__.py)
+          MSYS_NO_PATHCONV=1 "$iscc" /Qp "/DVersion=$version" packaging/windows.iss
+      - name: Install it silently and test the installed app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process (Get-Item release/*.exe) -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER' -Wait
+          $p = Start-Process "$env:LOCALAPPDATA\Programs\Sotto\Sotto.exe" -ArgumentList 'selftest','tests/data/speech.wav' -Wait -PassThru
+          Get-Content selftest.json
+          exit $p.ExitCode
+      - uses: actions/upload-artifact@v4
+        with: { name: "sotto-${{ matrix.name }}", path: release/*, if-no-files-found: error }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: sotto-*, path: release, merge-multiple: true }
+      - run: cd release && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - run: gh release create "$GITHUB_REF_NAME" release/* --draft --title "Sotto ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md
+        env: { GH_TOKEN: "${{ github.token }}" }

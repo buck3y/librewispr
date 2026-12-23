@@ -28,6 +28,15 @@ Page {
         }
     }
     Rectangle {
+        visible: hub.permission !== ""; Layout.fillWidth: true; Layout.bottomMargin: 16; implicitHeight: ask.implicitHeight + 32; radius: 16; color: Theme.lavender
+        RowLayout {
+            id: ask
+            anchors { left: parent.left; right: parent.right; margins: 20; verticalCenter: parent.verticalCenter } spacing: 16
+            Text { text: hub.permission; Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.lavenderInk }
+            Btn { visible: Qt.platform.os === "osx"; text: "Open settings"; onClicked: hub.askPermission() }
+        }
+    }
+    Rectangle {
         Layout.fillWidth: true; Layout.bottomMargin: 30; implicitHeight: 176; radius: 20; color: Theme.green; clip: true
         Column {
             x: 32; anchors.verticalCenter: parent.verticalCenter; spacing: 10; width: parent.width - 260
@@ -37,7 +46,7 @@ Page {
             }
             Text {
                 width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.35; font.family: Theme.sans; font.pixelSize: 15; color: "#C9DDD6"
-                text: "Let go and clean text lands wherever your cursor is. Double-tap to keep talking hands-free, Esc to cancel."
+                text: "Let go and clean text lands wherever your cursor is. Double-tap for hands-free, or add Space for a long recording."
             }
         }
         Bars {

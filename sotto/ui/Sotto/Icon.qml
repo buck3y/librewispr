@@ -14,6 +14,7 @@ Item {
         book: "M4 19V5a2 2 0 0 1 2-2h14v18H6a2 2 0 0 1 0-4h14M9 7.5h6",
         zap: "M13 2 4 14h7l-1 8 9-12h-7z", type: "M4 7V4h16v3M9 20h6M12 4v16",
         sliders: "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6",
+        wave: "M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4", cpu: "M6 6h12v12H6zM10 10h4v4h-4zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4", pause: "M8 5v14M16 5v14",
         copy: "M9 9h11v11H9zM5 15H4V4h11v1", trash: "M3 6h18M8 6V4h8v2M19 6l-1 15H6L5 6",
         mic: "M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v1a7 7 0 0 1-14 0v-1M12 18v4"
     })

@@ -1,13 +1,21 @@
-"""Talks to the OpenAI-compatible server: speech-to-text and transcript clean-up."""
+"""Speech-to-text (built in, or a server) and transcript clean-up (any OpenAI-compatible chat API)."""
 from __future__ import annotations
 
 import json
+import os
+import re
+import shlex
+import subprocess
+import tempfile
 import time
+from urllib.parse import urlsplit
 
 import httpx
 
-from . import audio, text
+from . import audio, localstt, providers, text
 from .config import Config
+
+FIRST_TOKEN_S = 5  # a busy or cold model: after this long, basic clean-up is the better answer
 
 
 class ServerError(Exception):
@@ -17,91 +25,205 @@ class ServerError(Exception):
 class Client:
     def __init__(self, config: Config):
         self.config = config
-        self.http = httpx.Client(timeout=httpx.Timeout(30, connect=3), limits=httpx.Limits(keepalive_expiry=120))
-        self.llm_ready = True
+        self.http = httpx.Client(timeout=httpx.Timeout(60, connect=3), limits=httpx.Limits(keepalive_expiry=120), follow_redirects=True)
+        self.local = localstt.Recognizer()
+        self.llm_ready = config.can_polish
+        self.away = False  # the speech server couldn't be reached at the last check
+        self._plain: set[tuple[str, str]] = set()  # models that reject our optional settings
 
-    def _url(self, path: str) -> str:
-        return self.config["server_url"].rstrip("/") + path
+    def _headers(self, which: str) -> dict:
+        return providers.headers(self.config[f"{which}_url"], self.config.secret(f"{which}_key"))
 
-    def _headers(self) -> dict:
-        key = self.config.api_key()
-        return {"Authorization": f"Bearer {key}"} if key else {}
+    def _url(self, which: str, path: str) -> str:
+        return self.config[f"{which}_url"].rstrip("/") + path
 
-    def check(self) -> dict:
-        """Is the server up, and may we use the LLM right now? Also warms the connection."""
-        guard = self.config["llm_guard"]
-        self.llm_ready = bool(self.config["llm_model"])
+    # --- status -----------------------------------------------------------------------------------------
+    def _probe(self, which: str) -> str:
+        """Empty when the server answers, else what is wrong. Also warms the connection."""
         try:
-            if guard and self.llm_ready:
-                base = self.config["server_url"].rstrip("/").removesuffix("/v1")
-                r = self.http.get(base + "/running", headers=self._headers(), timeout=3)
-                self.llm_ready = r.is_success and any(
-                    m.get("model") == guard and m.get("state") == "ready" for m in r.json().get("running", []))
-            else:
-                r = self.http.get(self._url("/models"), headers=self._headers(), timeout=3)
-            if r.status_code in (401, 403):
-                self.config.forget_key()
-                return {"ok": False, "message": "The server rejected the API key"}
-            return {"ok": r.is_success, "llm": self.llm_ready, "message": "" if r.is_success else f"The server answered {r.status_code}"}
+            r = self.http.get(self._url(which, "/models"), headers=self._headers(which), timeout=3)
+        except (httpx.HTTPError, httpx.InvalidURL):
+            return "Can't reach it"
+        if r.status_code in (401, 403):
+            self.config.forget_secrets()
+            return "It rejected the API key"
+        return ""  # some servers have no /models; that alone is no reason to call them broken
+
+    def _guard_ok(self) -> bool:
+        base = self.config["llm_url"].rstrip("/").removesuffix("/v1")
+        try:
+            r = self.http.get(base + "/running", headers=self._headers("llm"), timeout=3)
+            return r.is_success and any(m.get("model") == self.config["llm_guard"] and m.get("state") == "ready"
+                                        for m in r.json().get("running", []))
+        except (httpx.HTTPError, ValueError):
+            return False
+
+    def check(self, warm: bool = False) -> dict:
+        """What works right now. warm=True (as a dictation starts) also gets models into memory."""
+        c = self.config
+        speech = ""
+        if c["stt_source"] == "builtin":
+            if not localstt.installed(c["stt_local"]):
+                speech = "The speech model isn't downloaded yet"
+            elif warm:
+                self.local.load(c["stt_local"])
+            self.away = False
+        else:
+            speech = self._probe("stt") if c["stt_url"] else "No speech server is set up"
+            self.away = speech == "Can't reach it"
+        clean = ""
+        if not c["cleanup"]:
+            clean = "off"
+        elif not (c["llm_url"] and c["llm_model"]):
+            clean = "none"
+        elif c["llm_guard"]:
+            clean = "" if self._guard_ok() else "unloaded"
+        elif c["stt_source"] == "server" and c["llm_url"] == c["stt_url"]:
+            clean = speech
+        else:
+            clean = self._probe("llm")
+        self.llm_ready = clean == ""
+        if warm and self.llm_ready and urlsplit(c["llm_url"]).port == 11434:
+            self._wake_ollama()
+        return {"ok": not speech, "message": speech, "llm": self.llm_ready, "clean": clean}
+
+    def _wake_ollama(self) -> None:
+        """Ollama drops idle models after five minutes; have it load ours while the user is talking."""
+        try:
+            self.http.post(self.config["llm_url"].rstrip("/").removesuffix("/v1") + "/api/generate",
+                           json={"model": self.config["llm_model"], "keep_alive": "30m"}, timeout=0.3)
         except httpx.HTTPError:
-            self.llm_ready = False
-            return {"ok": False, "unreachable": True, "message": "Can't reach the speech server"}
+            pass  # it keeps loading after we stop waiting
 
-    def models(self) -> list[str]:
-        r = self.http.get(self._url("/models"), headers=self._headers(), timeout=5)
+    def models(self, which: str) -> list[str]:
+        r = self.http.get(self._url(which, "/models"), headers=self._headers(which), timeout=8)
         r.raise_for_status()
-        return sorted(m["id"] for m in r.json()["data"])
+        return sorted(str(m["id"]).removeprefix("models/") for m in r.json()["data"])
 
+    # --- speech ------------------------------------------------------------------------------------------
     def transcribe(self, pcm: bytes) -> str:
         if len(pcm) < audio.RATE * 2 * 0.2:
             return ""
-        wav = audio.wav_bytes(pcm)
+        c = self.config
+        if c["stt_source"] == "builtin":
+            if not localstt.installed(c["stt_local"]):
+                raise ServerError("Download a speech model first")
+            return self._tidy(self.local.transcribe(c["stt_local"], pcm))
+        backup = next((m for m in localstt.MODELS if localstt.installed(m)), "")
+        try:
+            if self.away and (backup or c["offline_command"]):
+                raise ServerError("Can't reach the speech server")  # already known: don't wait for timeouts
+            return self._tidy(self._ask_server(audio.wav_bytes(pcm)))
+        except ServerError:
+            if backup:
+                return self._tidy(self.local.transcribe(backup, pcm))
+            if c["offline_command"]:
+                return self._tidy(self._run_command(pcm))
+            raise
+
+    @staticmethod
+    def _tidy(t: str) -> str:
+        t = " ".join(t.split())
+        return "" if re.fullmatch(r"\W*(blank_audio|silence|no speech|music)?\W*", t, re.I) else t
+
+    def _ask_server(self, wav: bytes) -> str:
+        if not self.config["stt_url"]:
+            raise ServerError("Set up speech recognition first")
+        data = {"response_format": "json", **({"model": self.config["stt_model"]} if self.config["stt_model"] else {})}
         for attempt in (1, 2):
             try:
-                r = self.http.post(self._url("/audio/transcriptions"), headers=self._headers(),
-                                   data={"model": self.config["stt_model"], "response_format": "json"},
+                r = self.http.post(self._url("stt", "/audio/transcriptions"), headers=self._headers("stt"), data=data,
                                    files={"file": ("speech.wav", wav, "audio/wav")})
             except httpx.TimeoutException:
                 raise ServerError("The speech server took too long") from None
-            except httpx.HTTPError:
+            except (httpx.HTTPError, httpx.InvalidURL):
                 if attempt == 1:
                     continue  # a kept-alive connection that went stale
                 raise ServerError("Can't reach the speech server") from None
             if r.status_code in (401, 403):
-                self.config.forget_key()
+                self.config.forget_secrets()
                 if attempt == 1:
                     continue
-                raise ServerError("The server rejected the API key")
+                raise ServerError("The speech server rejected the API key")
             if not r.is_success:
-                raise ServerError(f"Speech-to-text failed ({r.status_code})")
-            t = str(r.json().get("text", "")).strip()
-            return "" if text.re.fullmatch(r"\W*(blank_audio|silence|no speech|music)?\W*", t, text.re.I) else t
+                raise ServerError(f"The speech server answered {r.status_code}")
+            try:
+                return str(r.json().get("text", ""))
+            except ValueError:
+                raise ServerError("The speech server sent something unexpected") from None
         return ""
 
-    def polish(self, raw: str, category: str, style: str, words: list[str], before: str = "") -> str | None:
-        """Cleaned text, or None when the LLM is unavailable, slow or produced something suspicious."""
-        limit = len(raw.split()) * 3 + 80
-        body = {"model": self.config["llm_model"], "messages": text.messages(raw, category, style, words, before),
-                "temperature": 0, "max_tokens": limit, "stream": True}
-        out: list[str] = []
-        begun = time.monotonic()
-        # A busy GPU queues us. Give up if nothing arrives in 3 s, or if the whole reply drags on.
-        deadline = begun + 4 + limit / 40
+    def _run_command(self, pcm: bytes) -> str:
+        fd, path = tempfile.mkstemp(suffix=".wav", dir=os.environ.get("XDG_RUNTIME_DIR"))
         try:
-            with self.http.stream("POST", self._url("/chat/completions"), headers=self._headers(), json=body,
-                                  timeout=httpx.Timeout(3, connect=2)) as r:
+            with os.fdopen(fd, "wb") as f:
+                f.write(audio.wav_bytes(pcm))
+            cmd = [os.path.expanduser(a).replace("{wav}", path) for a in shlex.split(self.config["offline_command"])]
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+            if r.returncode:
+                raise ServerError("Can't reach the speech server")
+            return r.stdout
+        except (OSError, subprocess.TimeoutExpired):
+            raise ServerError("Can't reach the speech server") from None
+        finally:
+            os.unlink(path)
+
+    # --- clean-up ----------------------------------------------------------------------------------------
+    def _body(self, messages: list[dict], limit: int, plain: bool) -> dict:
+        url, model = self.config["llm_url"], self.config["llm_model"]
+        body = {"model": model, "messages": messages, "stream": True}
+        if plain:
+            return body
+        body |= {"temperature": 0, "max_tokens": limit}
+        if providers.is_local(url):  # turn "thinking" off, in the two dialects local servers understand
+            body |= {"reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": False}}
+        return body
+
+    def polish(self, raw: str, category: str, style: str, words: list[str], before: str = "") -> str | None:
+        """Cleaned text, or None when the model is unavailable, slow or produced something suspicious."""
+        url, model = self.config["llm_url"], self.config["llm_model"]
+        limit = len(raw.split()) * 3 + 80
+        msgs = text.messages(raw, category, style, words, before)
+        # Current Claude and OpenAI reasoning models refuse a temperature or max_tokens. Learn that once.
+        plain = (url, model) in self._plain or urlsplit(url).hostname == "api.anthropic.com"
+        for attempt in (1, 2):
+            status, out = self._stream(self._body(msgs, limit, plain), limit)
+            if status == 400 and not plain:
+                plain = True
+                self._plain.add((url, model))
+                continue
+            break
+        if out is None:
+            return None
+        clean = text.tidy(out)
+        return clean if text.plausible(raw, clean, words) else None
+
+    def _stream(self, body: dict, limit: int) -> tuple[int, str | None]:
+        out: list[str] = []
+        deadline = time.monotonic() + FIRST_TOKEN_S + 2 + limit / 25
+        try:
+            with self.http.stream("POST", self._url("llm", "/chat/completions"), headers=self._headers("llm"), json=body,
+                                  timeout=httpx.Timeout(FIRST_TOKEN_S, connect=2)) as r:
                 if not r.is_success:
-                    return None
+                    return r.status_code, None
                 for line in r.iter_lines():
                     if time.monotonic() > deadline:
-                        return None
+                        return 0, None
                     if not line.startswith("data:") or line.endswith("[DONE]"):
                         continue
                     choice = (json.loads(line[5:]).get("choices") or [{}])[0]
                     out.append((choice.get("delta") or {}).get("content") or "")
                     if choice.get("finish_reason") == "length":
-                        return None
-        except (httpx.HTTPError, ValueError):
-            return None
-        clean = text.tidy("".join(out))
-        return clean if text.plausible(raw, clean, words) else None
+                        return 0, None
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError):
+            return 0, None
+        return 200, re.sub(r"(?s)^\s*<think>.*?</think>", "", "".join(out))
+
+    def clean(self, raw: str, category: str, style: str, entries: list[dict], before: str = "") -> tuple[str, bool]:
+        """Dictionary, then the model or basic rules. Returns the text and whether the model did it."""
+        fixed = text.apply_dictionary(raw, entries)
+        done = None
+        if self.config.can_polish and self.llm_ready:
+            done = self.polish(fixed, category, style, [e["word"] for e in entries], before) if text.needs_llm(fixed, style) else fixed
+        out = done if done is not None else text.quick_clean(fixed)
+        return text.apply_dictionary(out, entries), done is not None

@@ -14,7 +14,7 @@ from PySide6.QtCore import QTimer  # noqa: E402
 
 from sotto import app  # noqa: E402
 
-app.Client.check = lambda self: {"ok": True, "llm": True, "message": ""}
+app.Client.check = lambda self, warm=False: {"ok": True, "llm": True, "message": "", "clean": ""}
 a = app.App(sys.argv[:1])
 s = a.store
 for raw, t, cls in [
@@ -28,16 +28,25 @@ for w, m in [("Cloudflare", "cloud flare, cloud flair"), ("llama-swap", "lama sw
     s.add_word(w, m)
 s.add_snippet("my calendar link", "https://cal.example.com/sam/30min")
 s.add_snippet("review prompt", "Review this diff for correctness bugs only. For each one, give the file, the line, and an input that triggers it.")
-a.hub._set_status({"ok": True, "llm": True, "message": ""})
+n = s.new_note()
+for i, (at, t) in enumerate([(0, "Okay, today is about sedimentary rock and how you can read a river's history from it. The short version is that fast water carries big grains and slow water drops small ones."),
+                             (41, "So when you see coarse gravel sitting on top of fine mud, something sped the river up. That could be a flood, or it could be the channel moving sideways over a few hundred years."),
+                             (96, "For the exam, know the difference between bedding and cross-bedding, and be able to say which way the current was going from a photo.")]):
+    s.add_part(n, i, at, t, t)
+s.set_note(n, seconds=5423)
+m = s.new_note()
+s.add_part(m, 0, 0, "x", "Notes for the shed. We need two more sheets of plywood and a better hinge for the side door.")
+s.set_note(m, seconds=212)
+s.db.execute("UPDATE notes SET started=started-90000 WHERE id=?", (n,))
 a.hub.poll.stop()
-a.config.data.update(name="Sam", llm_model="qwen")
-a.client.check = lambda: {"ok": True, "llm": True, "message": ""}
+a.config.data.update(name="Sam", setup_done=False, stt_source="builtin", llm_url="", llm_model="")
+a.hub.configChanged.emit()
 a.hub.dataChanged.emit()
 
 steps = []
 for theme in ("light", "dark"):
     steps.append(lambda th=theme: a.hub.set("appearance", th))
-    for i, name in enumerate(("home", "dictionary", "snippets", "style", "settings")):
+    for i, name in enumerate(("home", "recordings", "dictionary", "snippets", "style", "models", "settings")):
         steps.append(lambda i=i: a.window.setProperty("page", i))
         steps.append(lambda n=f"{theme}-{name}": a.window.grabWindow().save(str(out / f"{n}.png")))
 

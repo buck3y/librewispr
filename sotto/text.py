@@ -49,10 +49,10 @@ CATEGORIES = {
 }
 
 _CLASS_RULES = [
-    ("prompts", r"ghostty|terminal|kitty|alacritty|konsole|wezterm|xterm|tilix|terminator|\bfoot\b|code|codium|cursor|zed|jetbrains|sublime|emacs|vim|claude|chatgpt"),
+    ("prompts", r"ghostty|terminal|iterm|kitty|alacritty|konsole|wezterm|xterm|tilix|terminator|\bfoot\b|warp|mintty|powershell|pwsh|\bcmd\b|conhost|code|codium|cursor|\bzed\b|jetbrains|idea|pycharm|webstorm|sublime|emacs|vim|claude|chatgpt"),
     ("work", r"slack|teams|mattermost|zoom|linear"),
-    ("chat", r"discord|telegram|signal|whatsapp|element|messenger|beeper|vesktop"),
-    ("email", r"thunderbird|geary|evolution|mailspring|betterbird"),
+    ("email", r"outlook|^mail$|olk|thunderbird|geary|evolution|mailspring|betterbird|spark|superhuman"),
+    ("chat", r"discord|telegram|signal|whatsapp|element|messenger|messages|beeper|vesktop"),
 ]
 _TITLE_RULES = [
     ("email", r"gmail|outlook|proton ?mail|fastmail|inbox"),
@@ -66,7 +66,7 @@ def categorize(wm_class: str, title: str) -> str:
     for cat, rx in _CLASS_RULES:
         if re.search(rx, wm_class, re.I):
             return cat
-    if re.search(r"chrom|firefox|brave|vivaldi|edge|browser|zen|librewolf|opera", wm_class, re.I):
+    if re.search(r"chrom|firefox|brave|vivaldi|edge|browser|\bzen\b|librewolf|opera|safari|\barc\b", wm_class, re.I):
         for cat, rx in _TITLE_RULES:
             if re.search(rx, title, re.I):
                 return cat

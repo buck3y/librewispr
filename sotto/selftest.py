@@ -1,0 +1,71 @@
+"""`sotto selftest [speech.wav]`: does this build have everything it needs? Used on the finished installers.
+
+Uses throwaway settings. Prints a JSON report, and writes it to $SOTTO_SELFTEST_OUT if set (a windowed
+app on Windows has nowhere to print to)."""
+from __future__ import annotations
+
+import json
+import os
+import platform
+import shutil
+import sys
+import tempfile
+import traceback
+import wave
+
+
+def run(args: list[str]) -> int:
+    report: dict = {"system": platform.platform(), "python": platform.python_version()}
+    ok = True
+
+    def step(name, fn):
+        nonlocal ok
+        try:
+            report[name] = fn() or "ok"
+        except BaseException:
+            ok = False
+            report[name] = traceback.format_exc()
+
+    tmp = tempfile.mkdtemp(prefix="sotto-selftest-")
+    for v in ("CONFIG", "DATA", "CACHE"):
+        os.environ[f"XDG_{v}_HOME"] = tmp
+
+    def interface():
+        from PySide6.QtCore import QTimer
+
+        from . import app
+        a = app.App(sys.argv[:1])
+        pages = []
+        for i in range(a.window.property("pageCount")):
+            a.window.setProperty("page", i)
+            a.qt.processEvents()
+            pages.append(i)
+        shot = a.window.grabWindow()
+        QTimer.singleShot(1500, a.qt.quit)
+        a.run()
+        return f"{len(pages)} pages, {shot.width()}x{shot.height()}, version {app.__version__}"
+
+    def speech():
+        from . import localstt
+        name = next(m for m in localstt.MODELS if localstt.installed(m))
+        with wave.open(args[0]) as f:
+            assert (f.getframerate(), f.getnchannels(), f.getsampwidth()) == (16000, 1, 2), "need 16 kHz mono 16-bit"
+            return localstt.Recognizer().transcribe(name, f.readframes(f.getnframes()))
+
+    def sound():
+        if sys.platform.startswith("linux"):
+            return next(filter(None, map(shutil.which, ("parecord", "pw-record"))), None) or "no recorder installed"
+        return __import__("sounddevice").get_portaudio_version()[1]
+
+    step("sound", sound)
+    step("engine", lambda: __import__("sherpa_onnx").__version__)
+    if args:
+        step("speech", speech)
+    step("interface", interface)
+    report["ok"] = ok
+    out = json.dumps(report, indent=2)
+    print(out)
+    if path := os.environ.get("SOTTO_SELFTEST_OUT"):
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(out)
+    return 0 if ok else 1

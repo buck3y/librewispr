@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import queue
 import shlex
 import shutil
 import subprocess
@@ -10,6 +11,8 @@ import wave
 from collections.abc import Callable
 
 import numpy as np
+
+from .system import LINUX, WINDOWS
 
 RATE = 16000
 CHUNK = 640  # bytes: 20 ms
@@ -32,16 +35,70 @@ def wav_bytes(pcm: bytes) -> bytes:
     return out.getvalue()
 
 
-def record_command(mic: str = "", override: str = "") -> list[str]:
+class CommandSource:
+    """A program that writes PCM to stdout."""
+
+    def __init__(self, command: list[str]):
+        self._proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+
+    def read(self) -> bytes:
+        return self._proc.stdout.read(CHUNK)
+
+    def stop(self) -> None:
+        if self._proc.poll() is None:
+            self._proc.terminate()
+
+    def close(self) -> None:
+        try:
+            self._proc.wait(2)
+        except subprocess.TimeoutExpired:
+            self._proc.kill()
+            self._proc.wait()
+
+
+class DeviceSource:
+    """The system's own audio API, through PortAudio."""
+
+    def __init__(self, mic: str):
+        import sounddevice as sd
+        self._q: queue.Queue[bytes] = queue.Queue()
+        self._rest = b""
+        try:
+            self._stream = sd.RawInputStream(samplerate=RATE, channels=1, dtype="int16", blocksize=CHUNK // 2, device=mic or None,
+                                             callback=lambda data, *_: self._q.put(bytes(data)))
+            self._stream.start()
+        except (sd.PortAudioError, ValueError) as e:
+            raise RuntimeError("Can't open the microphone") from e
+
+    def read(self) -> bytes:
+        while len(self._rest) < CHUNK:
+            try:
+                block = self._q.get(timeout=3)
+            except queue.Empty:  # unplugged
+                return b""
+            if not block:
+                return b""
+            self._rest += block
+        out, self._rest = self._rest[:CHUNK], self._rest[CHUNK:]
+        return out
+
+    def stop(self) -> None:
+        self._stream.stop()  # plays out what is buffered first
+        self._q.put(b"")
+
+    def close(self) -> None:
+        self._stream.close()
+
+
+def open_source(mic: str = "", override: str = ""):
     if override:
-        return shlex.split(override)
-    if shutil.which("parecord"):  # starts in ~50 ms; pw-record takes ~150 ms and clips the first syllable
-        cmd = ["parecord", "--raw", f"--rate={RATE}", "--channels=1", "--format=s16le", "--latency-msec=20",
-               "--client-name=Sotto"]
-        return cmd + ([f"--device={mic}"] if mic else [])
-    if shutil.which("pw-record"):
-        return ["pw-record", "--rate", str(RATE), "--channels", "1", "--format", "s16"] + (["--target", mic] if mic else []) + ["-"]
-    raise RuntimeError("Install pulseaudio-utils (parecord) to record audio")
+        return CommandSource(shlex.split(override, posix=not WINDOWS))
+    if LINUX and shutil.which("parecord"):  # starts in ~50 ms; pw-record takes ~150 ms and clips the first syllable
+        return CommandSource(["parecord", "--raw", f"--rate={RATE}", "--channels=1", "--format=s16le", "--latency-msec=20",
+                              "--client-name=Sotto"] + ([f"--device={mic}"] if mic else []))
+    if LINUX and shutil.which("pw-record"):
+        return CommandSource(["pw-record", "--rate", str(RATE), "--channels", "1", "--format", "s16"] + (["--target", mic] if mic else []) + ["-"])
+    return DeviceSource(mic)
 
 
 class PauseDetector:
@@ -56,7 +113,7 @@ class PauseDetector:
     def feed(self, db: float) -> None:
         self.floor = db if self.floor is None else max(-75.0, min(db, self.floor + 0.05))
         self.peak = max(self.peak, db)
-        if db > self.floor + 10 and db > -58:
+        if db > self.floor + 9 and db > -66:
             self.spoke = True
             self.quiet_ms = 0
         else:
@@ -68,14 +125,14 @@ class Recorder:
     pauses, so long dictations are transcribed while the speaker is still talking."""
 
     MIN_SEGMENT_S = 12
+    MAX_SEGMENT_S = 60
 
-    def __init__(self, command: list[str], on_segment: Callable[[bytes], None], on_level: Callable[[list], None],
-                 on_error: Callable[[str], None]):
-        self.command, self.on_segment, self.on_level, self.on_error = command, on_segment, on_level, on_error
+    def __init__(self, source, on_segment: Callable[[bytes], None], on_level: Callable[[list], None],
+                 on_error: Callable[[str], None], muted: Callable[[], bool] = lambda: False):
+        self.source, self.on_segment, self.on_level, self.on_error, self.paused = source, on_segment, on_level, on_error, muted
         self.vad = PauseDetector()
         self.total = 0  # bytes captured
         self._buf = bytearray()
-        self._proc: subprocess.Popen | None = None
         self._thread: threading.Thread | None = None
         self._stopping = False
         self._ref = 1.0  # loudest band seen recently, for scaling the waveform
@@ -85,21 +142,21 @@ class Recorder:
         """How long a pause (ms) ends a segment. Fussy at first, then less so as the segment grows."""
         if seconds < cls.MIN_SEGMENT_S:
             return float("inf")
-        return 600 if seconds < 15 else 400 if seconds < 25 else 240
+        return 600 if seconds < 15 else 400 if seconds < 25 else 240 if seconds < 40 else 60 if seconds < cls.MAX_SEGMENT_S else 0
 
     def start(self) -> None:
-        self._proc = subprocess.Popen(self.command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self._thread = threading.Thread(target=self._run, name="sotto-mic", daemon=True)
         self._thread.start()
 
     def _run(self) -> None:
-        assert self._proc and self._proc.stdout
         recent = np.zeros(640, dtype=np.float32)
         n = 0
         while True:
-            chunk = self._proc.stdout.read(CHUNK)
+            chunk = self.source.read()
             if len(chunk) < CHUNK:
                 break
+            if self.paused():
+                continue
             self._buf += chunk
             self.total += CHUNK
             x = np.frombuffer(chunk, dtype="<i2").astype(np.float32)
@@ -112,7 +169,7 @@ class Recorder:
                 self.on_level(self._bands(recent))
             if self.vad.quiet_ms >= self.pause_needed(len(self._buf) / (RATE * 2)):
                 # Leave half the pause on each side so no word loses its edge.
-                keep = self.vad.quiet_ms // 40 * CHUNK
+                keep = max(CHUNK, min(self.vad.quiet_ms, 600) // 40 * CHUNK)
                 seg, self._buf = bytes(self._buf[:-keep]), self._buf[-keep:]
                 self.on_segment(seg)
         if not self._stopping:
@@ -127,14 +184,10 @@ class Recorder:
     def stop(self) -> bytes:
         """Stop and return whatever hasn't been handed to on_segment yet."""
         self._stopping = True
-        if self._proc and self._proc.poll() is None:
-            self._proc.terminate()
+        self.source.stop()
         if self._thread:
-            self._thread.join(2)
-        if self._proc and self._proc.poll() is None:
-            self._proc.kill()
-        if self._proc:
-            self._proc.wait()
+            self._thread.join(3)
+        self.source.close()
         return bytes(self._buf)
 
     @property

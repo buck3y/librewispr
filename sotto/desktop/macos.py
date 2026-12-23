@@ -1,0 +1,169 @@
+"""macOS: a session event tap (needs Accessibility access) and synthetic Cmd+V."""
+from __future__ import annotations
+
+import subprocess
+import threading
+import time
+from collections.abc import Callable
+
+import AppKit
+import ApplicationServices as AX
+import objc
+import Quartz as Q
+
+HOTKEYS = {"Alt_R": "Right Option", "Super_R": "Right Command", "Fn": "Fn", "Control_R": "Right Control", "Shift_R": "Right Shift",
+           **{f"F{n}": f"F{n}" for n in range(1, 21)}}
+_CODES = {"Alt_R": 61, "Super_R": 54, "Fn": 63, "Control_R": 62, "Shift_R": 60, "F1": 122, "F2": 120, "F3": 99, "F4": 118, "F5": 96,
+          "F6": 97, "F7": 98, "F8": 100, "F9": 101, "F10": 109, "F11": 103, "F12": 111, "F13": 105, "F14": 107, "F15": 113,
+          "F16": 106, "F17": 64, "F18": 79, "F19": 80, "F20": 90}
+# Which bit of an event's flags says that this particular (right-hand) modifier is down.
+_BITS = {"Alt_R": 0x40, "Super_R": 0x10, "Fn": 0x800000, "Control_R": 0x2000, "Shift_R": 0x4}
+_MASKS = {"Alt_R": Q.kCGEventFlagMaskAlternate, "Super_R": Q.kCGEventFlagMaskCommand, "Fn": Q.kCGEventFlagMaskSecondaryFn,
+          "Control_R": Q.kCGEventFlagMaskControl, "Shift_R": Q.kCGEventFlagMaskShift}
+_ESC, _SPACE, _V = 53, 49, 9
+_OURS = 0x50770
+_MODS = Q.kCGEventFlagMaskCommand | Q.kCGEventFlagMaskControl | Q.kCGEventFlagMaskAlternate | Q.kCGEventFlagMaskShift
+
+
+def permission() -> str:
+    return "" if AX.AXIsProcessTrusted() else "Sotto needs Accessibility access to notice your dictation key and to type for you."
+
+
+def ask_permission() -> None:
+    AX.AXIsProcessTrustedWithOptions({AX.kAXTrustedCheckOptionPrompt: True})
+    subprocess.Popen(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"])
+
+
+class KeyWatcher(threading.Thread):
+    def __init__(self, hotkey: str, on_key: Callable[[str, float], None]):
+        super().__init__(name="sotto-keys", daemon=True)
+        self.on_key = on_key
+        self._escape = self._down = False
+        self._swallowed: set[int] = set()
+        self._running = True
+        self._loop = self._tap = None
+        self.set_hotkey(hotkey)
+
+    def set_hotkey(self, name: str) -> None:
+        self.name = name if name in _CODES else "Alt_R"
+        self.code = _CODES[self.name]
+        self._down = False
+
+    def ignore_for(self, seconds: float) -> None:
+        pass  # our own keys carry a tag instead
+
+    def capture_escape(self, on: bool) -> None:
+        self._escape = on
+
+    def stop(self) -> None:
+        self._running = False
+        if self._loop:
+            Q.CFRunLoopStop(self._loop)
+
+    def _set_down(self, down: bool) -> None:
+        if down != self._down:
+            self._down = down
+            self.on_key("down" if down else "up", time.monotonic())
+
+    def _handle(self, kind: int, event) -> bool:
+        """True to swallow the event."""
+        if kind in (Q.kCGEventTapDisabledByTimeout, Q.kCGEventTapDisabledByUserInput):
+            Q.CGEventTapEnable(self._tap, True)
+            return False
+        if Q.CGEventGetIntegerValueField(event, Q.kCGEventSourceUserData) == _OURS:
+            return False
+        if kind == Q.kCGEventLeftMouseDown:
+            self.on_key("click", time.monotonic())
+            return False
+        code = Q.CGEventGetIntegerValueField(event, Q.kCGKeyboardEventKeycode)
+        if kind == Q.kCGEventFlagsChanged:
+            if code == self.code and self.name in _BITS:
+                self._set_down(bool(Q.CGEventGetFlags(event) & _BITS[self.name]))
+            elif Q.CGEventGetFlags(event) & _MODS and code != self.code:
+                self.on_key("other", time.monotonic())
+            return False
+        down = kind == Q.kCGEventKeyDown
+        if code == self.code:
+            self._set_down(down)
+            return False
+        if not down:
+            swallow = code in self._swallowed
+            self._swallowed.discard(code)
+            return swallow
+        if code in self._swallowed:
+            return True
+        if code == _ESC and self._escape or code == _SPACE and self._down:
+            self._swallowed.add(code)
+            self.on_key("escape" if code == _ESC else "space", time.monotonic())
+            return True
+        self.on_key("other", time.monotonic())
+        return False
+
+    def run(self) -> None:
+        def callback(_proxy, kind, event, _ref):
+            return None if self._handle(kind, event) else event
+        mask = 0
+        for kind in (Q.kCGEventKeyDown, Q.kCGEventKeyUp, Q.kCGEventFlagsChanged, Q.kCGEventLeftMouseDown):
+            mask |= Q.CGEventMaskBit(kind)
+        while self._running:
+            with objc.autorelease_pool():
+                self._tap = Q.CGEventTapCreate(Q.kCGSessionEventTap, Q.kCGHeadInsertEventTap, Q.kCGEventTapOptionDefault, mask, callback, None)
+                if self._tap is None:  # not allowed yet: keep trying, so granting access works without a restart
+                    time.sleep(1.5)
+                    continue
+                source = Q.CFMachPortCreateRunLoopSource(None, self._tap, 0)
+                self._loop = Q.CFRunLoopGetCurrent()
+                Q.CFRunLoopAddSource(self._loop, source, Q.kCFRunLoopCommonModes)
+                Q.CGEventTapEnable(self._tap, True)
+                Q.CFRunLoopRun()
+                return
+
+
+class Desktop:
+    def focused(self) -> dict | None:
+        app = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
+        if app is None:
+            return None
+        name, title = str(app.localizedName() or ""), ""
+        element = AX.AXUIElementCreateApplication(app.processIdentifier())
+        AX.AXUIElementSetMessagingTimeout(element, 0.15)
+        err, window = AX.AXUIElementCopyAttributeValue(element, "AXFocusedWindow", None)
+        if not err and window is not None:
+            err, value = AX.AXUIElementCopyAttributeValue(window, "AXTitle", None)
+            title = str(value or "") if not err else ""
+        return {"class": name, "title": title, "terminal": False}
+
+    def modifiers_down(self) -> bool:
+        return bool(Q.CGEventSourceFlagsState(Q.kCGEventSourceStateCombinedSessionState) & _MODS)
+
+    def key_down(self, name: str) -> bool:
+        if name in _MASKS:  # left or right isn't reported here, only that one of them is down
+            return bool(Q.CGEventSourceFlagsState(Q.kCGEventSourceStateCombinedSessionState) & _MASKS[name])
+        return bool(Q.CGEventSourceKeyState(Q.kCGEventSourceStateCombinedSessionState, _CODES.get(name, 61)))
+
+    def clicked(self) -> bool:
+        return False  # the event tap reports clicks
+
+    def paste(self, target: dict) -> None:
+        source = Q.CGEventSourceCreate(Q.kCGEventSourceStatePrivate)
+        for down in (True, False):
+            e = Q.CGEventCreateKeyboardEvent(source, _V, down)
+            Q.CGEventSetFlags(e, Q.kCGEventFlagMaskCommand)
+            Q.CGEventKeyboardSetUnicodeString(e, 1, "v")  # right on Dvorak and other layouts too
+            Q.CGEventSetIntegerValueField(e, Q.kCGEventSourceUserData, _OURS)
+            Q.CGEventPost(Q.kCGSessionEventTap, e)
+
+    def _window(self, window_id: int):
+        view = objc.objc_object(c_void_p=window_id)
+        return view.window()
+
+    def overlay(self, window_id: int) -> None:
+        win = self._window(window_id)
+        win.setLevel_(AppKit.NSStatusWindowLevel)
+        win.setHidesOnDeactivate_(False)
+        win.setCollectionBehavior_(AppKit.NSWindowCollectionBehaviorCanJoinAllSpaces | AppKit.NSWindowCollectionBehaviorFullScreenAuxiliary
+                                   | AppKit.NSWindowCollectionBehaviorStationary)
+        win.setIgnoresMouseEvents_(True)
+
+    def click_through(self, window_id: int, on: bool) -> None:
+        self._window(window_id).setIgnoresMouseEvents_(on)

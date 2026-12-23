@@ -10,13 +10,16 @@ Window {
     title: "Sotto"
     color: "transparent"
     flags: Qt.Window | Qt.FramelessWindowHint
-    property int page: 0
+    property int page: hub.settings.setup_done ? 0 : 5
+    readonly property var pages: [["home", "Home", "HomePage"], ["wave", "Recordings", "RecordingsPage"], ["book", "Dictionary", "DictionaryPage"], ["zap", "Snippets", "SnippetsPage"], ["type", "Style", "StylePage"], ["cpu", "Models", "ModelsPage"], ["sliders", "Settings", "SettingsPage"]]
+    readonly property int pageCount: pages.length
+    Connections { target: hub; function onOpenPage(name) { win.page = win.pages.findIndex(p => p[0] === name) } }
     readonly property bool maxed: visibility === Window.Maximized
     Binding { target: Theme; property: "dark"; value: hub.settings.appearance === "dark" }
     onPageChanged: stack.currentItemFade()
 
     Shortcut { sequences: ["Ctrl+W", "Escape"]; onActivated: win.close() }
-    Repeater { model: 5; Item { required property int index; Shortcut { sequence: "Ctrl+" + (index + 1); onActivated: win.page = index } } }
+    Repeater { model: win.pageCount; Item { required property int index; Shortcut { sequence: "Ctrl+" + (index + 1); onActivated: win.page = index } } }
 
     Rectangle {
         anchors.fill: parent; color: Theme.base
@@ -38,7 +41,7 @@ Window {
                 Text { text: "Sotto"; font.family: Theme.serif; font.pixelSize: 29; font.weight: Font.Medium; color: Theme.ink }
             }
             Repeater {
-                model: [["home", "Home"], ["book", "Dictionary"], ["zap", "Snippets"], ["type", "Style"], ["sliders", "Settings"]]
+                model: win.pages
                 AbstractButton {
                     id: nav
                     required property var modelData
@@ -68,16 +71,17 @@ Window {
                     x: 14; y: 13; width: parent.width - 28; spacing: 4
                     Row {
                         spacing: 8
-                        Rectangle { width: 8; height: 8; radius: 4; anchors.verticalCenter: parent.verticalCenter; color: hub.server.ok ? Theme.good : Theme.bad }
-                        Text { text: hub.server.ok ? "Connected" : "Not connected"; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.ink }
+                        Rectangle { width: 8; height: 8; radius: 4; anchors.verticalCenter: parent.verticalCenter; color: hub.permission || !hub.server.ok ? Theme.bad : Theme.good }
+                        Text { text: hub.permission ? "Needs permission" : hub.server.ok ? "Ready" : "Not ready"; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.ink }
                     }
                     Text {
                         width: parent.width; wrapMode: Text.Wrap; font.family: Theme.sans; font.pixelSize: 13; lineHeight: 1.3; color: Theme.soft
                         text: !hub.server.ok ? hub.server.message
-                            : !hub.settings.cleanup || !hub.settings.llm_model ? "Transcribing without clean-up"
-                            : hub.server.llm ? "Speech and clean-up run on your server" : "Clean-up model isn't loaded. Using basic clean-up"
+                            : (hub.settings.stt_source === "builtin" ? "Listening on this computer" : "Listening through your server")
+                              + ({ "": ", with clean-up", "off": ", basic clean-up", "none": ", basic clean-up", "unloaded": ". The clean-up model isn't loaded, so clean-up is basic" }[hub.server.clean] ?? ". Clean-up is basic: can't use the model")
                     }
                 }
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.page = 5 }
             }
         }
 
@@ -91,7 +95,7 @@ Window {
                 anchors { fill: parent; margins: 1; topMargin: 30 }
                 function currentItemFade() { fade.restart() }
                 NumberAnimation { id: fade; target: stack; property: "opacity"; from: 0; to: 1; duration: 180; easing.type: Easing.OutCubic }
-                Loader { anchors.fill: parent; source: ["HomePage.qml", "DictionaryPage.qml", "SnippetsPage.qml", "StylePage.qml", "SettingsPage.qml"][win.page] }
+                Loader { anchors.fill: parent; source: win.pages[win.page][2] + ".qml" }
             }
             Row {
                 anchors { right: parent.right; top: parent.top; margins: 9 } spacing: 2

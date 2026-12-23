@@ -1,4 +1,4 @@
-"""Settings, stored as JSON in ~/.config/sotto/config.json (mode 0600)."""
+"""Settings, stored as JSON in the user's config folder, readable only by them."""
 from __future__ import annotations
 
 import copy
@@ -7,42 +7,59 @@ import os
 import subprocess
 from pathlib import Path
 
-CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "sotto"
-DATA_DIR = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "sotto"
-CACHE_DIR = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "sotto"
+from .system import MAC, folder
+
+CONFIG_DIR, DATA_DIR, CACHE_DIR = folder("CONFIG"), folder("DATA"), folder("CACHE")
 
 DEFAULTS: dict = {
-    # Any OpenAI-compatible server (llama-swap, LocalAI, speaches, vLLM, ...).
-    "server_url": "http://localhost:8080/v1",
-    # A literal key, "$ENV_VAR", or "!command" whose output is the key.
-    "api_key": "",
-    "stt_model": "stt",
-    "llm_model": "",
-    # llama-swap only: clean up with the LLM only while this model is already loaded, so that
-    # dictating never swaps a GPU model out from under someone else. Empty = always call the LLM.
-    "llm_guard": "",
+    # Speech to text: "builtin" runs a model inside Sotto, "server" uses any OpenAI-compatible API.
+    "stt_source": "builtin",
+    "stt_local": "parakeet-v3",
+    "stt_url": "",
+    "stt_key": "",  # keys: a literal key, "$ENV_VAR", or "!command" whose output is the key
+    "stt_model": "",
+    # Clean-up: any OpenAI-compatible chat API. Without one, Sotto only removes fillers and stutters.
     "cleanup": True,
-    "hotkey": "Control_R",
-    "mic": "",          # PulseAudio/PipeWire source name; empty = system default
-    "mic_command": "",  # advanced: a command that writes 16 kHz mono s16le PCM to stdout
-    # Used only when the server can't be reached. {wav} is the recording; the transcript is read from stdout.
+    "llm_url": "",
+    "llm_key": "",
+    "llm_model": "",
+    # llama-swap only: use the clean-up model only while this model is already loaded, so that
+    # dictating never swaps a GPU model out from under someone else. Empty = always call it.
+    "llm_guard": "",
+    # Used when the speech server can't be reached and no built-in model is downloaded.
+    # {wav} is the recording; the transcript is read from stdout.
     "offline_command": "",
+    "hotkey": "Alt_R" if MAC else "Control_R",  # MacBooks have no right Ctrl
+    "mic": "",          # empty = system default
+    "mic_command": "",  # advanced: a command that writes 16 kHz mono s16le PCM to stdout
     "sounds": True,
     "idle_pill": True,
     "history": True,
+    "keep_days": 0,        # delete history and recordings after this many days; 0 = keep forever
+    "keep_audio": False,   # keep the sound of long recordings, not just their text
     "appearance": "light",  # light | dark
     "name": "",
+    "setup_done": False,
     "styles": {"chat": "casual", "work": "casual", "email": "formal", "prompts": "casual", "other": "formal"},
 }
+
+
+def migrate(stored: dict) -> dict:
+    """0.1 had one server for both jobs."""
+    if "server_url" in stored:
+        url, key = stored.pop("server_url"), stored.pop("api_key", "")
+        stored = {"stt_source": "server", "stt_url": url, "stt_key": key, "llm_url": url, "llm_key": key,
+                  "stt_model": "stt", "setup_done": True, **stored}
+    return stored
 
 
 class Config:
     def __init__(self, path: Path | None = None):
         self.path = path or CONFIG_DIR / "config.json"
         self.data = copy.deepcopy(DEFAULTS)
-        self._key: str | None = None
+        self._keys: dict[str, str] = {}
         try:
-            stored = json.loads(self.path.read_text())
+            stored = migrate(json.loads(self.path.read_text(encoding="utf-8")))
         except FileNotFoundError:
             stored = {}
         styles = {**DEFAULTS["styles"], **stored.pop("styles", {})}
@@ -52,33 +69,40 @@ class Config:
     def __getitem__(self, key: str):
         return self.data[key]
 
-    def set(self, key: str, value) -> None:
-        if key not in DEFAULTS:
-            raise KeyError(key)
-        self.data[key] = value
-        if key == "api_key":
-            self._key = None
+    def update(self, values: dict) -> None:
+        for k in values:
+            if k not in DEFAULTS:
+                raise KeyError(k)
+        self.data.update(values)
+        self._keys.clear()
         self.save()
+
+    def set(self, key: str, value) -> None:
+        self.update({key: value})
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as f:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(self.data, f, indent=2)
         tmp.replace(self.path)
 
-    def api_key(self) -> str:
-        if self._key is None:
-            raw = str(self.data["api_key"]).strip()
+    def secret(self, name: str) -> str:
+        """The value of stt_key or llm_key, looked up once."""
+        if name not in self._keys:
+            raw = str(self.data[name]).strip()
             if raw.startswith("!"):
-                r = subprocess.run(raw[1:], shell=True, capture_output=True, text=True, timeout=10)
-                raw = r.stdout.strip()
+                raw = subprocess.run(raw[1:], shell=True, capture_output=True, text=True, timeout=10).stdout.strip()
             elif raw.startswith("$"):
                 raw = os.environ.get(raw[1:], "")
-            self._key = raw
-        return self._key
+            self._keys[name] = raw
+        return self._keys[name]
 
-    def forget_key(self) -> None:
-        """Re-read the key next time (it may have been rotated)."""
-        self._key = None
+    def forget_secrets(self) -> None:
+        """Look keys up again next time (one may have been rotated)."""
+        self._keys.clear()
+
+    @property
+    def can_polish(self) -> bool:
+        return bool(self.data["cleanup"] and self.data["llm_url"] and self.data["llm_model"])

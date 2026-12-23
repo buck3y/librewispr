@@ -1,4 +1,4 @@
-"""History, dictionary and snippets in a local SQLite file. Audio is never stored."""
+"""History, long recordings, dictionary and snippets in a local SQLite file."""
 from __future__ import annotations
 
 import sqlite3
@@ -16,9 +16,23 @@ CREATE TABLE IF NOT EXISTS history(
 CREATE INDEX IF NOT EXISTS history_ts ON history(ts);
 CREATE TABLE IF NOT EXISTS dictionary(id INTEGER PRIMARY KEY, word TEXT NOT NULL UNIQUE, sounds TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS snippets(id INTEGER PRIMARY KEY, trigger TEXT NOT NULL UNIQUE, text TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, started REAL NOT NULL, title TEXT NOT NULL DEFAULT '', seconds REAL NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS parts(note INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, n INTEGER NOT NULL, start REAL NOT NULL,
+  raw TEXT NOT NULL, text TEXT NOT NULL, PRIMARY KEY(note, n));
 -- Totals survive deleting history, and work when history is switched off.
 CREATE TABLE IF NOT EXISTS daily(day TEXT PRIMARY KEY, words INTEGER NOT NULL, speech_s REAL NOT NULL, count INTEGER NOT NULL);
 """
+
+
+def day_name(day: date, today: date) -> str:
+    if day in (today, today - timedelta(days=1)):
+        return "Today" if day == today else "Yesterday"
+    return f"{day:%B} {day.day}" + ("" if day.year == today.year else f", {day.year}")
+
+
+def clock(seconds: float) -> str:
+    s = int(seconds)
+    return f"{s // 3600}:{s // 60 % 60:02}:{s % 60:02}" if s >= 3600 else f"{s // 60}:{s % 60:02}"
 
 
 class Store:
@@ -30,8 +44,10 @@ class Store:
             path = DATA_DIR / "sotto.db"
         self.db = sqlite3.connect(str(path))
         self.db.row_factory = sqlite3.Row
+        self.db.execute("PRAGMA foreign_keys=ON")
         self.db.executescript(SCHEMA)
         if str(path) != ":memory:":
+            self.db.execute("PRAGMA journal_mode=WAL")
             Path(path).chmod(0o600)
 
     def _all(self, q: str, *a) -> list[dict]:
@@ -59,8 +75,7 @@ class Store:
             d = datetime.fromtimestamp(r["ts"])
             r["time"] = d.strftime("%I:%M %p").lstrip("0")
             day = d.date()
-            r["day"] = ("Today" if day == today else "Yesterday" if day == today - timedelta(days=1)
-                        else f"{d:%B} {d.day}" + ("" if day.year == today.year else f", {day.year}"))
+            r["day"] = day_name(day, today)
             r["first"] = r["day"] != prev
             prev = r["day"]
         return rows
@@ -83,6 +98,58 @@ class Store:
             streak += 1
             d -= timedelta(days=1)
         return {"words": r["w"], "wpm": round(r["w"] / (r["s"] / 60)) if r["s"] > 5 else 0, "streak": streak}
+
+    # long recordings ------------------------------------------------------------
+    def new_note(self) -> int:
+        with self.db:
+            return self.db.execute("INSERT INTO notes(started) VALUES(?)", (time.time(),)).lastrowid
+
+    def add_part(self, note: int, n: int, start: float, raw: str, text: str) -> None:
+        with self.db:
+            if self.db.execute("SELECT 1 FROM notes WHERE id=?", (note,)).fetchone():  # it may have been deleted meanwhile
+                self.db.execute("INSERT OR REPLACE INTO parts VALUES(?,?,?,?,?)", (note, n, start, raw, text))
+
+    def set_note(self, note: int, **values) -> None:
+        with self.db:
+            for k, v in values.items():
+                assert k in ("title", "seconds")
+                self.db.execute(f"UPDATE notes SET {k}=? WHERE id=?", (v, note))
+
+    def notes(self) -> list[dict]:
+        rows = self._all("SELECT n.*, (SELECT text FROM parts WHERE note=n.id AND text<>'' ORDER BY n LIMIT 1) AS preview,"
+                         " (SELECT COUNT(*) FROM parts WHERE note=n.id AND text<>'') AS parts FROM notes n ORDER BY started DESC")
+        today = date.today()
+        for r in rows:
+            d = datetime.fromtimestamp(r["started"])
+            r["when"] = f"{day_name(d.date(), today)}, " + d.strftime("%I:%M %p").lstrip("0")
+            r["length"] = clock(r["seconds"])
+            r["preview"] = (r["preview"] or "")[:200]
+            r["name"] = r["title"] or " ".join(r["preview"].split()[:7]).rstrip(".,;:?!") or "Recording"
+        return rows
+
+    def parts(self, note: int) -> list[dict]:
+        rows = self._all("SELECT n, start, text FROM parts WHERE note=? AND text<>'' ORDER BY n", note)
+        for r in rows:
+            r["at"] = clock(r["start"])
+        return rows
+
+    def has_note(self, note: int) -> bool:
+        return bool(self.db.execute("SELECT 1 FROM notes WHERE id=?", (note,)).fetchone())
+
+    def delete_note(self, note: int) -> None:
+        with self.db:
+            self.db.execute("DELETE FROM notes WHERE id=?", (note,))
+
+    def prune(self, days: int, skip: int = 0) -> list[int]:
+        """Delete everything older than `days` (0 = keep forever). Returns the recordings that went."""
+        if days <= 0:
+            return []
+        before = time.time() - days * 86400
+        gone = [r["id"] for r in self._all("SELECT id FROM notes WHERE started<? AND id<>?", before, skip)]
+        with self.db:
+            self.db.execute("DELETE FROM history WHERE ts<?", (before,))
+            self.db.executemany("DELETE FROM notes WHERE id=?", [(g,) for g in gone])
+        return gone
 
     # dictionary and snippets --------------------------------------------------
     def words(self) -> list[dict]:

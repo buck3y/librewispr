@@ -1,12 +1,12 @@
 """Two soft chimes, synthesised once into the cache folder."""
 from __future__ import annotations
 
-import subprocess
 import wave
 
 import numpy as np
 
 from .config import CACHE_DIR
+from .system import play as _play
 
 _NOTES = {"start": (587.3, 880.0), "stop": (880.0, 587.3)}
 _RATE = 48000
@@ -32,7 +32,6 @@ def play(name: str) -> None:
     try:
         if not path.exists():
             _render(name, path)
-        subprocess.Popen(["paplay", "--client-name=Sotto", str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         start_new_session=True)
+        _play(path)
     except OSError:
         pass

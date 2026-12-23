@@ -3,10 +3,7 @@ from __future__ import annotations
 
 import os
 import queue
-import shlex
-import subprocess
 import sys
-import tempfile
 import threading
 import time
 
@@ -16,8 +13,9 @@ from PySide6.QtGui import QGuiApplication
 from . import audio, sounds, text
 from .client import Client, ServerError
 from .config import Config
+from .desktop import HOTKEYS, Desktop, KeyWatcher
 from .store import Store
-from .x11 import HOTKEYS, Desktop, KeyWatcher
+from .system import WINDOWS
 
 TAP_S = 0.28          # shorter than this is a tap, not a hold
 DOUBLE_TAP_MS = 380   # wait this long for the second tap
@@ -47,12 +45,10 @@ class Session(threading.Thread):
         self.target = target or {}
         self.category = text.categorize(self.target.get("class", ""), self.target.get("title", ""))
         self.style = cfg["styles"].get(self.category, "formal")
-        self.use_llm = bool(cfg["cleanup"] and cfg["llm_model"])
-        self.offline = cfg["offline_command"]
         self.pcm: list[bytes] = []
         self.seconds = 0.0
         self.released = 0.0
-        self.abandoned = self.unreachable = False
+        self.abandoned = False
         self._q: queue.Queue = queue.Queue()
 
     def feed(self, pcm: bytes) -> None:
@@ -69,50 +65,21 @@ class Session(threading.Thread):
         self.abandoned = True
         self._q.put((b"", True))
 
-    def _transcribe(self, pcm: bytes) -> str:
-        if not (self.unreachable and self.offline):  # already known to be away: don't wait for timeouts
-            try:
-                return self.client.transcribe(pcm)
-            except ServerError:
-                if not self.offline:
-                    raise
-        if len(pcm) < 8000:
-            return ""
-        # Away from the server: a small model on this machine, via a RAM-backed file.
-        with tempfile.NamedTemporaryFile(suffix=".wav", dir=os.environ.get("XDG_RUNTIME_DIR")) as f:
-            f.write(audio.wav_bytes(pcm))
-            f.flush()
-            cmd = [os.path.expanduser(a).replace("{wav}", f.name) for a in shlex.split(self.offline)]
-            try:
-                r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-            except (OSError, subprocess.TimeoutExpired):
-                raise ServerError("Can't reach the speech server") from None
-        if r.returncode:
-            raise ServerError("Can't reach the speech server")
-        self.use_llm = False
-        return " ".join(r.stdout.split())
-
     def _clean(self, raw: str, before: str) -> tuple[str, bool]:
-        fixed = text.apply_dictionary(raw, self.entries)
-        clean = None
-        if self.use_llm and self.client.llm_ready:
-            clean = (self.client.polish(fixed, self.category, self.style, [e["word"] for e in self.entries], before)
-                     if text.needs_llm(fixed, self.style) else fixed)
-        polished = clean is not None
-        clean = text.apply_dictionary(clean if polished else text.quick_clean(fixed), self.entries)
-        return text.expand_snippets(clean, self.snippets), polished
+        out, polished = self.client.clean(raw, self.category, self.style, self.entries, before)
+        return text.expand_snippets(out, self.snippets), polished
 
     def run(self) -> None:
         blocks: list[tuple[str, str, bool]] = []  # raw, clean, polished
         pending = ""
         try:
-            self.unreachable = self.client.check().get("unreachable", False)
+            self.client.check(warm=True)
             last = False
             while not last:
                 pcm, last = self._q.get()
                 if self.abandoned:
                     return
-                heard = self._transcribe(pcm)
+                heard = self.client.transcribe(pcm)
                 if heard and not pending and blocks and text.depends_on_previous(heard):
                     pending = blocks.pop()[0]  # "scratch that..." or "third, ...": redo them together
                 pending = f"{pending} {heard}".strip()
@@ -135,7 +102,9 @@ class ClipboardText(QMimeData):
         super().__init__()
         self.asked = self.served = 0.0
         self.setText(value)
-        self.setData("x-kde-passwordManagerHint", b"secret")  # clipboard managers skip this entry
+        # Clipboard managers and Windows' clipboard history skip entries marked like this.
+        self.setData('application/x-qt-windows-mime;value="ExcludeClipboardContentFromMonitorProcessing"' if WINDOWS
+                     else "x-kde-passwordManagerHint", b"secret")
 
     def formats(self):
         self.asked = time.monotonic()
@@ -151,6 +120,7 @@ class Engine(QObject):
     bandsChanged = Signal()
     delivered = Signal()
     raisePill = Signal()
+    longRecording = Signal()  # the dictation key plus Space
     _key = Signal(str, float)
     _done = Signal(object, dict)
     _level = Signal(list)
@@ -242,10 +212,13 @@ class Engine(QObject):
                     self.stop()
         elif what == "escape":
             self.cancel()
+        elif what == "space":
+            self.cancel(silent=True)
+            self.longRecording.emit()
         else:
             self._caret = None
             # Hotkey plus another key is an ordinary shortcut, not dictation.
-            if what == "other" and active and not self._free and self.config["hotkey"].endswith("_R"):
+            if what == "other" and active and not self._free and (self.config["hotkey"].endswith("_R") or self.config["hotkey"] == "Fn"):
                 self.cancel(silent=True)
 
     def _watchdog(self) -> None:
@@ -265,11 +238,11 @@ class Engine(QObject):
         self._started = time.monotonic()
         session = self._new_session(self.desktop.focused())
         try:
-            rec = audio.Recorder(audio.record_command(self.config["mic"], self.config["mic_command"]),
+            rec = audio.Recorder(audio.open_source(self.config["mic"], self.config["mic_command"]),
                                  session.feed, self._level.emit, self._micError.emit)
             rec.start()
-        except (OSError, RuntimeError) as e:
-            self._set("notice", str(e) if isinstance(e, RuntimeError) else "Can't open the microphone")
+        except (OSError, RuntimeError):
+            self._set("notice", "Can't open the microphone")
             return
         self.recorder, self.session, self.last = rec, session, None
         session.start()
@@ -394,6 +367,8 @@ class Engine(QObject):
         if target is None:
             QGuiApplication.clipboard().setText(out)
             return show("notice", "No text box in focus. Copied instead")
+        if self.desktop.clicked():
+            self._caret = None
         if self._caret and self._caret[0] == target["class"] and time.monotonic() - self._caret[1] < 120:
             out = " " + out
         self._paste(out, target)
@@ -450,6 +425,12 @@ class Engine(QObject):
             else:
                 QTimer.singleShot(60, step)
         QTimer.singleShot(60, step)
+
+    @Slot(str)
+    def tell(self, message: str) -> None:
+        """Show a short message in the pill."""
+        if not self.recorder:
+            self._set("notice", message)
 
     def apply_config(self) -> None:
         self.keys.set_hotkey(self.config["hotkey"])

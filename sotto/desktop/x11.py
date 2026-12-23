@@ -27,6 +27,16 @@ _TERMINALS = ("ghostty", "terminal", "kitty", "alacritty", "konsole", "wezterm",
 _DESKTOPS = ("nemo-desktop", "caja-desktop", "xfdesktop", "desktop_window")
 
 
+def permission() -> str:
+    if os.environ.get("XDG_SESSION_TYPE") == "wayland":
+        return "This is a Wayland session, which hides the keyboard from apps like Sotto. Choose an X11 (Xorg) session when you log in."
+    return ""
+
+
+def ask_permission() -> None:
+    pass
+
+
 def _ignore(*_):
     return 1
 
@@ -84,20 +94,24 @@ class KeyWatcher(threading.Thread):
     def _sync_escape(self) -> None:
         if self._want_escape == self._has_escape:
             return
-        esc = self.d.keysym_to_keycode(XK.XK_Escape)
+        self._grab(XK.XK_Escape, self._want_escape)
+        self._has_escape = self._want_escape
+
+    def _grab(self, keysym: int, on: bool) -> None:
+        """Keep a key from reaching other apps, or let it through again."""
+        code = self.d.keysym_to_keycode(keysym)
         # One grab per modifier state: window managers own Alt+Escape, and AnyModifier fails if any
         # combination is taken. The held hotkey itself is usually a modifier.
         for held in (0, X.ControlMask, X.ShiftMask, X.Mod1Mask, X.Mod4Mask, X.Mod5Mask):
             for lock in (0, X.LockMask, X.Mod2Mask, X.LockMask | X.Mod2Mask):
-                if self._want_escape:
-                    self.root.grab_key(esc, held | lock, False, X.GrabModeAsync, X.GrabModeAsync, onerror=_ignore)
+                if on:
+                    self.root.grab_key(code, held | lock, False, X.GrabModeAsync, X.GrabModeAsync, onerror=_ignore)
                 else:
-                    self.root.ungrab_key(esc, held | lock, onerror=_ignore)
-        self._has_escape = self._want_escape
+                    self.root.ungrab_key(code, held | lock, onerror=_ignore)
         self.d.sync()
 
     def run(self) -> None:
-        esc = self.d.keysym_to_keycode(XK.XK_Escape)
+        esc, space = self.d.keysym_to_keycode(XK.XK_Escape), self.d.keysym_to_keycode(XK.XK_space)
         while self._running:
             if not self.d.pending_events():
                 ready, _, _ = select.select([self.d.fileno(), self._wake_r], [], [])
@@ -120,9 +134,10 @@ class KeyWatcher(threading.Thread):
                 down = kind == _RAW_PRESS
                 if down != self._down:  # raw events can repeat while held
                     self._down = down
+                    self._grab(XK.XK_space, down)  # only while the hotkey is held
                     self.on_key("down" if down else "up", now)
             elif kind == _RAW_PRESS and now >= self._muted_until:
-                self.on_key("escape" if code == esc and self._has_escape else "other", now)
+                self.on_key("escape" if code == esc and self._has_escape else "space" if code == space and self._down else "other", now)
 
 
 class Desktop:
@@ -165,6 +180,12 @@ class Desktop:
     def key_down(self, name: str) -> bool:
         code = keycode(self.d, name)
         return bool(self.d.query_keymap()[code // 8] & (1 << (code % 8)))
+
+    def clicked(self) -> bool:
+        return False  # KeyWatcher reports clicks
+
+    def overlay(self, window_id: int) -> None:
+        pass  # the pill already bypasses the window manager
 
     def paste(self, target: dict) -> None:
         """Ctrl+V, or Ctrl+Shift+V in terminals. The text must already be on the clipboard."""

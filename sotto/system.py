@@ -1,0 +1,157 @@
+"""Small differences between operating systems that don't involve the keyboard or windows."""
+from __future__ import annotations
+
+import getpass
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+MAC = sys.platform == "darwin"
+WINDOWS = sys.platform == "win32"
+LINUX = not MAC and not WINDOWS
+FROZEN = getattr(sys, "frozen", False)
+_HOME = Path.home()
+_QUIET = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+if WINDOWS:
+    _QUIET["creationflags"] = 0x08000000  # CREATE_NO_WINDOW
+
+
+def folder(kind: str) -> Path:
+    """kind: CONFIG, DATA or CACHE. The XDG variables win on every system, which tests rely on."""
+    if base := os.environ.get(f"XDG_{kind}_HOME"):
+        return Path(base) / "sotto"
+    if MAC:
+        return _HOME / "Library" / ("Caches" if kind == "CACHE" else "Application Support") / "Sotto"
+    if WINDOWS:
+        base = Path(os.environ.get("APPDATA" if kind == "CONFIG" else "LOCALAPPDATA", _HOME / "AppData/Local")) / "Sotto"
+        return base / "Cache" if kind == "CACHE" else base
+    return _HOME / {"CONFIG": ".config", "DATA": ".local/share", "CACHE": ".cache"}[kind] / "sotto"
+
+
+def first_name() -> str:
+    try:
+        if LINUX or MAC:
+            import pwd
+            full = pwd.getpwuid(os.getuid()).pw_gecos.split(",")[0]
+        else:
+            full = ""
+        name = (full or getpass.getuser()).split(" ")[0]
+    except (KeyError, OSError):
+        name = ""
+    return name[:1].upper() + name[1:]
+
+
+def play(path: Path) -> None:
+    try:
+        if WINDOWS:
+            import winsound
+            winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+        else:
+            subprocess.Popen(["afplay", str(path)] if MAC else ["paplay", "--client-name=Sotto", str(path)], start_new_session=True, **_QUIET)
+    except (OSError, RuntimeError):
+        pass
+
+
+def microphones() -> list[dict]:
+    out = [{"value": "", "label": "System default"}]
+    try:
+        if LINUX:
+            r = subprocess.run(["pactl", "-f", "json", "list", "sources"], capture_output=True, text=True, timeout=3)
+            return out + [{"value": s["name"], "label": s.get("description") or s["name"]}
+                          for s in json.loads(r.stdout) if not s["name"].endswith(".monitor")]
+        import sounddevice as sd
+        api = sd.default.hostapi
+        return out + [{"value": d["name"], "label": d["name"]} for d in sd.query_devices()
+                      if d["max_input_channels"] > 0 and d["hostapi"] == api]
+    except Exception:  # no audio system at all: the default entry still makes sense
+        return out
+
+
+class StayAwake:
+    """Stops the computer from going to sleep by itself while a long recording runs."""
+
+    def __init__(self):
+        self._proc = None
+        try:
+            if WINDOWS:
+                import ctypes
+                ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)  # CONTINUOUS | SYSTEM_REQUIRED
+            elif MAC:
+                self._proc = subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())], **_QUIET)
+            else:
+                self._proc = subprocess.Popen(["systemd-inhibit", "--what=idle:sleep", "--who=Sotto", "--why=Recording",
+                                               "tail", f"--pid={os.getpid()}", "-f", "/dev/null"], **_QUIET)
+        except OSError:
+            pass
+
+    def release(self) -> None:
+        if WINDOWS:
+            import ctypes
+            ctypes.windll.kernel32.SetThreadExecutionState(0x80000000)
+        if self._proc:
+            self._proc.terminate()
+            self._proc.wait()
+            self._proc = None
+
+
+# --- starting at login --------------------------------------------------------------------------------
+
+def command(*args: str) -> list[str]:
+    """How to start this copy of Sotto."""
+    if appimage := os.environ.get("APPIMAGE"):
+        return [appimage, *args]
+    if FROZEN:
+        return [sys.executable, *args]
+    exe = Path(sys.prefix) / ("Scripts/sotto.exe" if WINDOWS else "bin/sotto")
+    return [str(exe), *args]
+
+
+def desktop_entry(args: list[str], icon: str) -> str:
+    line = " ".join(f'"{a}"' if " " in a else a for a in command(*args))
+    return ("[Desktop Entry]\nType=Application\nName=Sotto\nComment=Talk instead of typing\n"
+            f"Exec={line}\nIcon={icon}\nCategories=Utility;AudioVideo;\nStartupWMClass=sotto\nTerminal=false\n")
+
+
+_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+
+def _login_file() -> Path:
+    if MAC:
+        return _HOME / "Library/LaunchAgents/io.github.buck3y.sotto.plist"
+    return folder("CONFIG").parent / "autostart" / "sotto.desktop"
+
+
+def starts_at_login() -> bool:
+    if WINDOWS:
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN_KEY) as k:
+                return bool(winreg.QueryValueEx(k, "Sotto")[0])
+        except OSError:
+            return False
+    return _login_file().exists()
+
+
+def start_at_login(on: bool) -> None:
+    if WINDOWS:
+        import winreg
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _RUN_KEY) as k:
+            if on:
+                winreg.SetValueEx(k, "Sotto", 0, winreg.REG_SZ, subprocess.list2cmdline(command("run", "--hidden")))
+            else:
+                try:
+                    winreg.DeleteValue(k, "Sotto")
+                except OSError:
+                    pass
+        return
+    path = _login_file()
+    if not on:
+        return path.unlink(missing_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if MAC:
+        import plistlib
+        path.write_bytes(plistlib.dumps({"Label": "io.github.buck3y.sotto", "RunAtLoad": True, "ProgramArguments": command("run", "--hidden")}))
+    else:
+        path.write_text(desktop_entry(["run", "--hidden"], "sotto"))

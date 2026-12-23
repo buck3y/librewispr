@@ -1,0 +1,90 @@
+"""The server client against a small fake server."""
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
+
+from sotto import localstt
+from sotto.client import Client, ServerError
+from sotto.config import Config
+
+PCM = b"\0\0" * 16000
+
+
+class Fake(BaseHTTPRequestHandler):
+    seen: list = []
+    picky = False  # refuse temperature and max_tokens, as current reasoning models do
+    reply = "Send it by Thursday."
+
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, body, kind="application/json"):
+        self.send_response(code)
+        self.send_header("content-type", kind)
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        self._send(200, json.dumps({"data": [{"id": "models/b"}, {"id": "a"}]}).encode())
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["content-length"]))
+        if self.path.endswith("/audio/transcriptions"):
+            Fake.seen.append(("stt", self.headers.get("authorization"), b"RIFF" in body))
+            return self._send(200, b'{"text": " send it by friday  no wait thursday "}')
+        d = json.loads(body)
+        Fake.seen.append(("chat", self.headers.get("authorization"), d))
+        if Fake.picky and "temperature" in d:
+            return self._send(400, b'{"error": "temperature"}')
+        chunks = [{"choices": [{"delta": {"content": w}}]} for w in ("<think>hm</think>", Fake.reply)]
+        self._send(200, b"".join(b"data: " + json.dumps(c).encode() + b"\n\n" for c in chunks) + b"data: [DONE]\n\n", "text/event-stream")
+
+
+@pytest.fixture
+def client(tmp_path):
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    Fake.seen, Fake.picky, Fake.reply = [], False, "Send it by Thursday."
+    c = Config(tmp_path / "c.json")
+    url = f"http://127.0.0.1:{srv.server_port}/v1"
+    c.update({"stt_source": "server", "stt_url": url, "stt_key": "sk", "stt_model": "m", "llm_url": url, "llm_key": "lk", "llm_model": "q"})
+    yield Client(c)
+    srv.shutdown()
+
+
+def test_speech_then_cleanup(client):
+    assert client.check()["ok"] and client.llm_ready
+    heard = client.transcribe(PCM)
+    assert heard == "send it by friday no wait thursday"
+    assert client.clean(heard, "other", "formal", []) == ("Send it by Thursday.", True)
+    assert [s[:2] for s in Fake.seen] == [("stt", "Bearer sk"), ("chat", "Bearer lk")]
+
+
+def test_models_that_refuse_settings_are_asked_again_plainly(client):
+    Fake.picky = True
+    assert client.polish("send it by friday no wait thursday", "other", "formal", []) == "Send it by Thursday."
+    client.polish("send it by friday no wait thursday", "other", "formal", [])
+    assert ["temperature" in s[2] for s in Fake.seen] == [True, False, False], "it should only learn this once"
+
+
+def test_an_answer_instead_of_a_cleanup_is_rejected(client):
+    Fake.reply = "Paris is the capital of France, famous for the Eiffel Tower, the Louvre and its wonderful food."
+    assert client.clean("what's um the capital of france", "other", "formal", []) == ("What's the capital of france", False)
+
+
+def test_model_names_are_listed(client):
+    assert client.models("llm") == ["a", "b"]
+
+
+def test_unreachable_server_falls_back_to_the_built_in_model(client, monkeypatch):
+    client.config.set("stt_url", "http://127.0.0.1:9/v1")
+    assert client.check()["message"] == "Can't reach it" and client.away
+    monkeypatch.setattr(localstt, "installed", lambda n: False)
+    with pytest.raises(ServerError):
+        client.transcribe(PCM)
+    monkeypatch.setattr(localstt, "installed", lambda n: n == "parakeet-small")
+    monkeypatch.setattr(client.local, "transcribe", lambda name, pcm: f"heard by {name}")
+    assert client.transcribe(PCM) == "heard by parakeet-small"
