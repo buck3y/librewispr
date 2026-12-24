@@ -296,10 +296,13 @@ class Notes(QObject):
                         name = "-".join(map(str, [f"{n + k:08}", int(start * 1000) + ms, *([said + ms] if said else []), who]))
                         jobs.append((note, n + k, start + ms / 1000, self._put(path.with_name(f"{name}.wav"), pcm[a:b])))
                     path.unlink()
-            except (OSError, EOFError, wave.Error, localstt.SpeechError):  # deleted meanwhile, or it can't be done here: then without speakers
+            except (OSError, EOFError, wave.Error, localstt.SpeechError) as e:  # deleted meanwhile, or it can't be done here: then without speakers
                 for j in jobs:
                     j is not job and j[3].unlink(missing_ok=True)
                 jobs = [job]
+                if isinstance(e, localstt.SpeechError) and not self._closing.is_set():
+                    self._voices[note] = None
+                    self.failed.emit("Speakers can't be told apart right now. The text goes on without them")
             with self._count:
                 self._waiting += len(jobs) - 1
                 self._left[note] += len(jobs) - 1

@@ -134,7 +134,8 @@ class Draft:
         self.done += 1
         if said:
             answer, tasks = _said_days(answer, said), _said_days(tasks, said)
-        answer, tasks = (re.sub(rf"({_NAME}) \((Speaker \d+)\)", lambda m: self._called(m[2], m[1], said), x) for x in (answer, tasks))  # it knew the name, and wrote both
+        answer, tasks = (re.sub(rf"({_NAME}) \((Speaker \d+)\)", lambda m: self._called(m[2], m[1], said),  # it knew the name, and wrote both
+                                re.sub(rf"(Speaker \d+) \(({_NAME})\)(?=:)", r"\2 (\1)", x)) for x in (answer, tasks))
         for mark, item in _marked(tasks):
             _add_new(self._list(mark), item)
         answer = re.sub(r"(?s)^\s*```(?:markdown|md)?\n(.*?)\n```\s*$", r"\1", answer.strip())

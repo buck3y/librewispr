@@ -59,9 +59,12 @@ def test_speakers_are_owners_and_their_names_only_guesses():
     assert "doesn't say who is speaking" not in notes[1]["content"] and "Start each TODO with the person" in tasks[1]["content"] and "Task: find out" in names[1]["content"]
     assert len(d.messages([{"at": "0:00", "text": "Just me."}])) == 2, "one voice: nothing about speakers"
     text = " ".join(p["text"] for p in said)
-    d.add("### Logo (0:00)\n- Dana (Speaker 2) sends it", "TODO: Dana (Speaker 2): send the logo", text)
-    assert d.todo == ["Dana: send the logo"] and "- Dana sends it" in d.body()
+    d.add("### Logo (0:00)\n- Dana (Speaker 2) sends it", "TODO: Dana (Speaker 2): send the logo\nTODO: Speaker 1 (Dana): nothing\nTODO: Speaker 1 (Monday) calls", text)
+    assert d.todo == ["Dana: send the logo", "Dana: nothing", "Speaker 1 (Monday) calls"] and "- Dana sends it" in d.body()
+    d.heard.clear()
     d.add_names("Speaker 1 = Robert\n- **Speaker 3**: Tom Fischer (he helps)\nSpeaker 2 = unknown\nNOTHING", text)
-    assert d.suggestions() == {"Speaker 2": "Dana", "Speaker 3": "Tom Fischer"}, "nobody said Robert"
+    assert d.suggestions() == {"Speaker 3": "Tom Fischer"}, "nobody said Robert"
+    d.add_names("Speaker 2 = Dana", text)
+    assert d.suggestions() == {"Speaker 2": "Dana", "Speaker 3": "Tom Fischer"}
     d.add_names("Speaker 1 = Dana", text)
     assert d.suggestions() == {"Speaker 3": "Tom Fischer"}, "two people with one name: no guess"

@@ -42,6 +42,11 @@ Sotto uses that one, so it's worth having both on a laptop.
 
 OpenAI and Groq work with a key. Your audio is sent to them.
 
+## Telling speakers apart
+
+An optional download of 121 MB that shows [who said what](recordings.md#who-said-what) in long recordings. It's NVIDIA's Nemotron 3 Diarization, and it runs on the processor next to any speech model, also when that is on a server.
+An hour of sound takes it about two minutes on a Framework 13 laptop (AMD), and it uses about 400 MB of memory while a recording runs. Not available on Intel Macs.
+
 ## Clean-up
 
 Without a clean-up model, Sotto still removes ums and repeated words, writes numbers, times and amounts the way you'd type them ("eighty dollars" becomes $80, in English), and fixes

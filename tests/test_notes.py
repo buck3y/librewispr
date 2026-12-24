@@ -428,6 +428,23 @@ def test_pieces_are_cut_where_the_speaker_changes(qt, tmp_path, monkeypatch):
     n.shutdown()
 
 
+def test_nothing_is_lost_when_speakers_cannot_be_told_apart(qt, tmp_path, monkeypatch):
+    client, n = conversation(tmp_path, monkeypatch)
+    told = []
+    n.failed.connect(told.append)
+
+    def broken(pcm, memory, last):
+        client.ear.heard.append(memory)
+        raise notes_module.localstt.SpeechError("The speech model failed")
+    client.ear.tell = broken
+    n.start()
+    assert spin(qt, lambda: len(n.store.parts(n.current)) >= 3)
+    n.stop()
+    assert spin(qt, lambda: n.waiting == 0)
+    assert sum(client.lengths) == n._take.bytes and len(told) == len(client.ear.heard) == 1, "tried and said once"
+    n.shutdown()
+
+
 def test_cut_pieces_keep_their_speakers_over_a_restart(qt, tmp_path, monkeypatch):
     monkeypatch.setattr(notes_module, "RETRY_S", 0.05)
     client, n = conversation(tmp_path, monkeypatch)
