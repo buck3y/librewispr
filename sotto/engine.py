@@ -683,14 +683,20 @@ class Engine(QObject):
             self._offer = do
 
     def paste_text(self, words: str) -> None:
-        if self._pasting:
+        if self._pasting or self.recorder and not self._free:  # not into the middle of the next dictation
             return QTimer.singleShot(50, lambda: self.paste_text(words))
         target = self.desktop.focused()
         if target is None:
             QGuiApplication.clipboard().setText(words)
             self.tell("No text box in focus. Copied instead")
         elif words:
+            self._last_text = words
             self._paste(words, target)
+
+    def busy(self, on: bool) -> None:
+        """Show that something is being worked on, such as the end of a long recording."""
+        if not self.recorder and (self._state in ("idle", "notice") if on else self._state == "processing" and not self.pending):
+            self._set("processing" if on else "idle")
 
     def apply_config(self) -> None:
         self.keys.set_hotkey(self.config["hotkey"])
