@@ -35,7 +35,7 @@ from .notes import Notes
 from .outline import real
 from .rows import Rows
 from .store import Store, label
-from .system import LINUX, MAC, desktop_entry, first_name, microphones, prefers_dark, prefers_still, start_at_login, starts_at_login
+from .system import LINUX, MAC, desktop_entry, first_name, microphones, prefers_dark, prefers_still, start_at_login, starts_at_login, tidy
 
 UI = Path(__file__).parent / "ui"
 PAGE = 40  # rows of history shown before scrolling further
@@ -878,7 +878,8 @@ class App:
         signal.signal(signal.SIGINT, lambda *_: self.qt.quit())
         signal.signal(signal.SIGTERM, lambda *_: self.qt.quit())
         self._beat = QTimer(interval=400)
-        self._beat.timeout.connect(lambda: None)
+        tidy(first=True)
+        self._beat.timeout.connect(tidy)
         self._beat.start()
 
     def _presence(self) -> None:

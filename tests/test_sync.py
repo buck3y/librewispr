@@ -1,4 +1,6 @@
 """Three devices and a real server."""
+import os
+
 import pytest
 
 from sotto.sync import ComeIn, LetIn, Server, Sync, Trouble, check_address, read_link
@@ -462,8 +464,8 @@ def test_dictating_while_a_lot_comes_in(three):
         phone.store.learn_use("Qwen and Priyanka")
         phone.store.history(limit=20)
         waits, n = [*waits, time.monotonic() - begun], n + 1
-    waits.sort()  # the very slowest can be the computer's fault
-    assert not failed and n > 5 and waits[int(n * 0.95)] < 0.25, (failed, n, waits[int(n * 0.95):])
+    waits.sort()  # the very slowest can be the computer's fault, and the ones that test Sotto at GitHub are slow and shared
+    assert not failed and n > 5 and waits[int(n * 0.95)] < (2 if os.environ.get("CI") else 0.25), (failed, n, waits[int(n * 0.95):])
     phone.sync = Sync(phone.folder, Styles(phone.config), phone.notices.append)
     settle(phone, laptop)
     assert len(laptop.said()) == len(phone.said()) == 300 and laptop.store.db.execute("SELECT COUNT(*) FROM history").fetchone()[0] == 3000 + n

@@ -14,9 +14,19 @@ for _v in [v for v in os.environ if v.startswith(("TMUX_PANE", "HERDR_", "CLAUDE
 tempfile.tempdir = None
 os.environ.setdefault("QT_QUICK_BACKEND", "software")
 
+import gc  # noqa: E402
 import time  # noqa: E402
 
 import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _tidy():
+    """As in the app: only this thread clears away what isn't used any more. See system.tidy."""
+    gc.disable()
+    yield
+    if gc.get_count()[0] > 5000:
+        gc.collect()
 
 
 class Keyboard:
@@ -125,3 +135,5 @@ def window(tmp_path, monkeypatch):
     yield open_
     for w in opened:
         w.close()
+    opened.clear()
+    gc.collect()  # the next window comes to a clean desk
