@@ -51,6 +51,7 @@ CREATE TRIGGER IF NOT EXISTS notes_gone AFTER DELETE ON notes BEGIN
 MANY = 2000  # matches
 SHARE = 0.3    # of a question, that the passages behind an answer need to have. In our tests, right answers had more and most made-up ones less
 LITTLE = 0.25  # what a word counts that is mostly about the asking
+WEAK = 0.25    # of the best score. In our tests nothing below it was ever the answer, and what isn't there can't distract
 MORE = 0.3   # what a word counts that wasn't in the question
 OVERWRITES = sqlite3.sqlite_version_info >= (3, 42)  # can it take single words out of the file for good?
 FORMAT = 1  # raise it when what goes into the index changes
@@ -182,10 +183,15 @@ class Shelf:
         return {r[0] for r in self.db.execute("SELECT id FROM notes WHERE private")}
 
     def around(self, m: Moment, before: int = 1, after: int = 2) -> list[Moment]:
-        """A moment with what was said just before and after it."""
-        if m.source != "parts":
+        """A moment with what was said just before and after it. For dictations that's the same project within an hour: orders to an agent come in series."""
+        if m.source == "parts":
+            return [x for i in range(m.n - before, m.n + after + 1) for x in self.moments("parts", m.ref, i)]
+        r = self.db.execute("SELECT * FROM history WHERE id=?", (m.ref,)).fetchone() if m.source == "history" else None
+        if not r or not r["folder"]:
             return [m]
-        return [x for i in range(m.n - before, m.n + after + 1) for x in self.moments("parts", m.ref, i)]
+        near = [x[0] for x in self.db.execute("SELECT id FROM history WHERE folder=? AND ts<? AND ts>? ORDER BY ts DESC LIMIT ?", (r["folder"], r["ts"], r["ts"] - 3600, before))][::-1]
+        near += [m.ref, *(x[0] for x in self.db.execute("SELECT id FROM history WHERE folder=? AND ts>? AND ts<? ORDER BY ts LIMIT ?", (r["folder"], r["ts"], r["ts"] + 3600, after)))]
+        return [x for i in near for x in self.moments("history", i)]
 
     def counts(self) -> dict[str, int]:
         """How much there is of each kind, for saying what is searched."""
@@ -574,6 +580,7 @@ class Memory:
         if not ranked:
             return []
         top, taken, of = ranked[0][0], [], Counter()
+        ranked = [x for x in ranked if x[0] >= top * WEAK]
         good = [x for x in ranked if x[0] >= top * 0.45]
         latest = sorted(good[:80], key=lambda x: -x[1]["ts"])[:max(1, limit // 4)] if not by_time else []
         extra = [x for x in ranked if x[1]["id"] in champions[:max(1, limit // 5)]] if len(ranked) > limit else []

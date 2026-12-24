@@ -455,10 +455,10 @@ class Recall:
             text, near = cut(m.said, matter, LONG), [m]
             if m.title and not m.recorded:
                 text = f"The agent asked: {m.title[:300]}\nThe user answered: {text}"
-            elif m.source == "parts" and len(m.text.split()) < LONG // 2:
+            elif m.source in ("parts", "history") and len(m.text.split()) < LONG // 2:
                 around = self.memory.shelf.around(m)
-                before, after = [x for x in around if x.n < m.n], [x for x in around if x.n > m.n]
-                room = LONG - len(m.text.split())
+                before, after = [x for x in around if x.ts < m.ts], [x for x in around if x.ts > m.ts]
+                room = (LONG if m.recorded else LONG // 2) - len(m.text.split())
                 lead = " ".join(" ".join(x.said for x in before).split()[-room // 3:])
                 text = f"{lead} {m.said} {' '.join(' '.join(x.said for x in after).split()[:room - len(lead.split())])}".strip()
                 near = around
