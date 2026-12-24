@@ -12,7 +12,7 @@ Every backend provides the same names:
         "enter"                 Enter while the reply key is held (swallowed)
         "edit" / "record"       a separate shortcut for editing, or for a long recording (Wayland)
         "other" / "click"       something else was pressed; what it was is never looked at or kept
-  Desktop()                     focused(), paste(target), copy(target), press_enter(), modifiers_down(), shift_down(),
+  Desktop()                     focused() (with "window", a number that tells two windows apart, where that can be known), paste(target), copy(target), press_enter(), modifiers_down(), shift_down(),
                                 key_down(name), overlay(window id)
   permission() / ask_permission()   what the user still has to allow, if anything
 """

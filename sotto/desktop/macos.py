@@ -138,7 +138,30 @@ class Desktop:
         if not err and window is not None:
             err, value = AX.AXUIElementCopyAttributeValue(window, "AXTitle", None)
             title = str(value or "") if not err else ""
-        return {"class": name, "title": title, "terminal": False}
+        return {"class": name, "title": title, "terminal": False, "window": int(app.processIdentifier())}
+
+    def windows(self) -> list[dict]:
+        """[{"id", "app", "title"}] of the windows someone could be showing slides in. Titles need the Screen Recording permission."""
+        out = []
+        for w in Q.CGWindowListCopyWindowInfo(Q.kCGWindowListOptionOnScreenOnly | Q.kCGWindowListExcludeDesktopElements, Q.kCGNullWindowID) or []:
+            box, app = w.get("kCGWindowBounds", {}), str(w.get("kCGWindowOwnerName", ""))
+            if w.get("kCGWindowLayer", 1) == 0 and app not in ("", "Sotto") and box.get("Width", 0) >= 300 and box.get("Height", 0) >= 200:
+                out.append({"id": int(w["kCGWindowNumber"]), "app": app, "title": str(w.get("kCGWindowName", "") or app)})
+        return out
+
+    def picture(self, window: int):
+        """What a window shows, even behind others. None if it can't be read. macOS asks for the Screen Recording permission the first time."""
+        import subprocess
+        import tempfile
+
+        from PySide6.QtGui import QImage
+        with tempfile.TemporaryDirectory(prefix="sotto-") as d:  # Apple's own tool: the function for this is gone from current versions
+            try:
+                subprocess.run(["/usr/sbin/screencapture", "-x", "-o", "-t", "png", "-l", str(window), f"{d}/w.png"], timeout=5, capture_output=True)
+            except (OSError, subprocess.TimeoutExpired):
+                return None
+            image = QImage(f"{d}/w.png")
+        return None if image.isNull() else image
 
     def modifiers_down(self) -> bool:
         # Both have to agree. The session's own state also counts keys that programs pressed, and can keep them after they were let go.
