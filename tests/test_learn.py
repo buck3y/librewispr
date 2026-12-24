@@ -93,3 +93,18 @@ def test_it_is_quick_with_a_big_vocabulary():
     t = time.perf_counter()
     p.fix(said + " again")
     assert time.perf_counter() - t < 0.4
+
+
+def test_an_amount_never_becomes_another_one():
+    p = Personal([Term("1 GB", uses=5), Term("Q3", uses=5), Term("p95", uses=3)])
+    for said in ("It needs 8GB of memory", "It needs 3 GB", "in Q4 and Q1", "the p99 latency"):
+        assert p.fix(said) == (said, [])
+    assert p.fix("in q3, the P95")[0] == "in Q3, the p95"
+
+
+def test_amounts_are_not_learned_as_words():
+    from sotto.store import Store
+    s = Store(":memory:")
+    assert s.learn_correction("It eats 1GB at 1430", "It eats 1 GB at 14:30") == []
+    assert s.learn_correction("the p 95 latency", "the p95 latency") in ([], ["p95"])
+    assert s.personal().fix("It eats 8GB at 1630")[0] == "It eats 8GB at 1630"
