@@ -44,7 +44,7 @@ class Trouble(Exception):
 SAYS = {  # what the server's refusals mean
     "invitation": "The invitation isn't valid any more. Each one works once, and only for some days",
     "removed": "This device was removed from your synced devices. What's already on it stays",
-    "unknown": "The server doesn't know this device. If the server was restored from a backup, let one of your other devices sync first",
+    "unknown": "The server doesn't know this device. If it was restored from a backup, let your other devices sync first. If that doesn't help, stop sync here and join again",
     "signature": "The server didn't accept this device's signature. If there's a proxy in front of it, it has to pass on the host name",
     "room": "That code isn't valid any more. Start again on the other device",
     "busy": "The server is busy. Sotto will try again", "slow down": "The server asks to go slower. Sotto will try again",
@@ -301,11 +301,19 @@ class Sync:
         self.data, self.server = {}, None
 
     # --- the register ----------------------------------------------------------------------------------------------
-    def _in(self, ask):
-        """Runs `ask`, logging in first if that's needed."""
+    def _in(self, ask, with_keys: bool = False):
+        """Runs `ask`, logging in first if that's needed. with_keys: what it sends was made with the keys and pages from before."""
         for attempt in (0, 1):
-            if not self.server.token and self.server.log_in(self.me) != self.account:
-                raise Trouble("The server mixed up two accounts")
+            if not self.server.token:
+                if self.server.log_in(self.me) != self.account:
+                    raise Trouble("The server mixed up two accounts")
+                try:  # a server that was restored from a backup has forgotten who was logged in
+                    changed = self._same_register()
+                except Exception:
+                    self.server.token = ""
+                    raise
+                if changed and with_keys:
+                    raise Trouble(SAYS["busy"], "busy")
             try:
                 return ask()
             except Trouble as e:
@@ -354,12 +362,71 @@ class Sync:
             self._check(page, self.page)
             if self.me.sign not in page.devices:
                 raise Trouble(SAYS["removed"], "removed")
-            if page.devices.keys() - self.page.devices.keys():
-                self.notice("Another device was let in. If that wasn't you, remove it here, and make a new recovery phrase")
-            if page.ways.keys() != self.page.ways.keys():
-                self.notice("The recovery phrase was changed on another device. The old one doesn't work any more")
+            before = self.page
             self._add_page(page, sealed.content_keys(page, self.me))
+            self._tell_changes(before)
         self._fetch_list()
+
+    def _same_register(self) -> bool:
+        """After a backup was restored, somebody may have written in the server's older register before this device was back, so that it goes on differently from ours.
+        As with everything else, what reached the server first keeps its place. What was changed in ours is done once more on top of it, before anything else is sent.
+        True if this device now has other pages than before."""
+        for _ in range(5):
+            newest = self.server.call("GET", "/v1/pages", after=self.page.n - 1).get("pages")
+            if isinstance(newest, list) and newest and sealed.read_page(newest[0]).hash == self.page.hash:
+                return False
+            theirs = self._all_pages(self.server)
+            shared = next((n for n, (a, b) in enumerate(zip(theirs, self.pages)) if a.hash != b.hash), len(theirs))
+            if shared == len(theirs):  # only shorter: _put_pages_back does that
+                return False
+            if done := self._go_on_from(theirs, shared):
+                return done
+        raise Trouble("Your devices are changing too much right now. Try again in a minute")
+
+    def _go_on_from(self, theirs: list[sealed.Page], shared: int) -> bool:
+        """theirs: the server's register, whose first `shared` pages are ours too. False if somebody wrote another page meanwhile."""
+        if not shared:
+            self._check(theirs[0], self.pages[0])  # somebody else's
+        old, now, trusted = self.page, theirs[-1], {**self.page.devices, **self.page.ways}.keys()
+        for before, page in zip(theirs[shared - 1:], theirs[shared:]):
+            self._check(page, before)
+            if page.by not in trusted:  # a device that was removed here, or a phrase that was replaced: that may be a thief
+                raise Trouble("The server was restored from a backup, and then a device or a phrase that you had taken away changed your list of devices. Sync has stopped. "
+                              "Stop it on all your devices and set it up again", "forged")
+            trusted |= {**page.devices, **page.ways}.keys() - {**before.devices, **before.ways}.keys()
+        if self.me.sign not in now.devices:
+            raise Trouble(SAYS["removed"], "removed")
+        root, here = self.pages[shared - 1], self.pages[shared:]
+        gone = {**root.devices, **root.ways}.keys() - {**old.devices, **old.ways}.keys()
+        devices = {d: v["box"] for d, v in now.devices.items() if d not in gone}
+        ways = {w: (v["kind"], v["box"]) for w, v in now.ways.items() if w not in gone}
+        for before, page in zip([root, *here], here):
+            if page.by in {**devices, **ways}:
+                devices |= {d: old.devices[d]["box"] for d in page.devices.keys() - before.devices.keys() if d in old.devices and not any(d in p.devices for p in theirs)}
+        keys = sealed.content_keys(now, self.me)
+        if devices.keys() != now.devices.keys() or ways.keys() != now.ways.keys():
+            marks, seq = self._survey(self.server, now, keys)
+            if gone & {**now.devices, **now.ways}.keys():
+                keys = {**keys, max(keys) + 1: secrets.token_bytes(32)}
+            page = sealed.write_page(self.me, now, self.account, keys, devices, ways, seq, sealed.inventory(marks))
+            if not self._post_page(self.server, page, marks, seq):
+                return False
+            theirs = [*theirs, page]
+        with self.items as i:
+            i.set("listed_page", 0)
+            i.set("cursor", 0)
+        self.pages, self.keys, self.over = theirs, keys, {}
+        self._save()
+        self._tell_changes(old)
+        if not self.page.ways:
+            self.notice("The server was restored from a backup, and there's no recovery phrase any more. Make a new one")
+        return True
+
+    def _tell_changes(self, before: sealed.Page) -> None:
+        if self.page.devices.keys() - before.devices.keys():
+            self.notice("Another device was let in. If that wasn't you, remove it here, and make a new recovery phrase")
+        if self.page.ways.keys() != before.ways.keys() and self.page.ways:
+            self.notice("The recovery phrase was changed on another device. The old one doesn't work any more")
 
     def _add_page(self, page: sealed.Page, keys: dict[int, bytes]) -> None:
         self.pages.append(page)
@@ -396,11 +463,12 @@ class Sync:
             keys = {**self.keys, max(self.keys) + 1: secrets.token_bytes(32)} if rotate else self.keys
             marks, seq = self.items.marks(), int(self.items.get("cursor", 0))
             page = sealed.write_page(self.me, self.page, self.account, keys, devices, ways, seq, sealed.inventory(marks), new_ways)
-            if self._in(lambda: self._post_page(self.server, page, marks, seq)):
+            if self._in(lambda: self._post_page(self.server, page, marks, seq), with_keys=True):
                 self._add_page(page, keys)
                 with self.items as i:
                     i.set("listed", sealed.inventory(marks))
                     i.set("listed_page", page.n)
+                    i.set("unlisted", 0)
                 return
         raise Trouble("Your devices are changing too much right now. Try again in a minute")
 
@@ -428,6 +496,8 @@ class Sync:
         """Fetch what others changed, send what changed here, and leave a receipt."""
         self._pull()
         self._push()
+        if self.items.get("unlisted"):  # see _put_pages_back
+            self._write_page(lambda devices, ways: None, rotate=False)
         self._sign_receipt()
 
     @staticmethod
@@ -459,11 +529,14 @@ class Sync:
         if everything:
             with i:
                 i.set("cursor", 0)
+                i.set("receipt", "")
         cursor = start = int(i.get("cursor", 0))
         found: set[bytes] = set()
         older = damaged = 0
         while True:
             got = self._in(lambda: self.server.call("GET", "/v1/items", after=cursor))
+            if int(i.get("cursor", 0)) != cursor or start and self._forgotten(got):  # logging in has changed more than that, or a backup was restored: then the numbers don't say what is new
+                return self._pull(everything=True)
             rows = self._read(got, cursor)
             if got["page"] > self.page.n:
                 self._turn_pages()
@@ -534,10 +607,18 @@ class Sync:
 
     def _put_pages_back(self, n: int, seq: int) -> None:
         """The server has forgotten pages that this device has, for example that another one was removed."""
-        for page in self.pages[n:]:
-            marks = sealed.read_inventory(self.items.get("listed", b"")) if page is self.page else None
-            if not self._post_page(self.server, page, marks, seq):
-                return
+        listed = sealed.read_inventory(self.items.get("listed", b"")) if int(self.items.get("listed_page", 0)) == self.page.n else None
+        with self.items as i:
+            i.set("unlisted", int(listed is None))  # this device never got what belongs to the newest page. So it has to write one more, or the server has none
+        done = False
+        try:
+            for page in self.pages[n:]:
+                if not self._post_page(self.server, page, listed if page is self.page else None, seq):
+                    return
+            done = True
+        finally:
+            if not done:  # somebody may write other ones instead: log in and compare again
+                self.server.token = ""
         self.notice("The server went back to an older list of your devices, as it does when a backup is restored. This device put the newer one back")
 
     def _compare(self, got: dict, whole: bool) -> None:
@@ -547,7 +628,7 @@ class Sync:
             wrong = "The server left out the list of what should be there"
         elif i.get("check_list"):
             marks = i.marks()
-            missing = sum(1 for id_, listed in sealed.read_inventory(i.get("listed", b"")).items() if marks.get(id_) != listed and marks.get(id_, (0,))[0] <= listed[0])
+            missing = sum(1 for id_, listed in sealed.read_inventory(i.get("listed", b"")).items() if marks.get(id_, (0,))[0] < listed[0])
             if missing:
                 wrong = f"The server left out {missing} thing{'s' * (missing != 1)} that should be there"
             else:
@@ -575,7 +656,7 @@ class Sync:
 
     def _push(self) -> None:
         i = self.items
-        for _ in range(8):
+        for n in range(8):
             behind = False
             for batch in i.outgoing(self.over):
                 envelopes = []
@@ -591,7 +672,7 @@ class Sync:
                         i.leaving(id_, H(envelope), item)
                 try:
                     got = self._in(lambda: self.server.call("POST", "/v1/items", {"items": [
-                        {"id": b64(id_), "version": version, "over": over, "epoch": self.page.epoch, "envelope": b64(e)} for id_, version, over, _, e in envelopes]}))
+                        {"id": b64(id_), "version": version, "over": over, "epoch": self.page.epoch, "envelope": b64(e)} for id_, version, over, _, e in envelopes]}), with_keys=True)
                     done, late = {unb64(d["id"], 16) for d in got["done"]}, {unb64(b["id"], 16): b["version"] for b in got["behind"]}
                     sealed.u64(got["seq"])
                 except (Trouble, Broken, KeyError, TypeError) as e:
@@ -620,16 +701,27 @@ class Sync:
                         i.set("cursor", got["seq"])
                 behind = behind or bool(late) or len(done) + len(late) < len(envelopes)
             if not behind:
+                self.over = {}
                 return
-            self._pull()
+            self._pull(everything=n > 0)  # what is in the way may have been there for long, and couldn't be read
         raise Trouble("The server keeps refusing what this device sends", "offline")
+
+    @staticmethod
+    def _short(page_hash: bytes, seq: int, inventory: bytes) -> str:
+        return b64(H(page_hash + seq.to_bytes(8, "big") + inventory))
+
+    def _forgotten(self, got: dict) -> bool:
+        """Doesn't the server have the receipt any more that this device left there last?"""
+        receipts = [sealed.read_receipt(r, self.account) for r in got["receipts"]] if isinstance(got.get("receipts"), list) else []
+        mine = next((self._short(r["page_hash"], r["seq"], r["inventory"]) for r in receipts if r["device"] == self.me.sign), None)
+        return bool(self.items.get("receipt")) and mine != self.items.get("receipt")
 
     def _sign_receipt(self) -> None:
         i = self.items
         raw, seq = sealed.inventory(i.marks()), int(i.get("cursor", 0))
-        now = b64(H(self.page.hash + seq.to_bytes(8, "big") + H(raw)))
+        now = self._short(self.page.hash, seq, H(raw))
         if i.get("receipt") != now or time.time() - float(i.get("receipt_at", 0)) > RECEIPT_S:
-            self._in(lambda: self.server.call("POST", "/v1/receipt", sealed.write_receipt(self.me, self.page, seq, raw, int(time.time()))))
+            self._in(lambda: self.server.call("POST", "/v1/receipt", sealed.write_receipt(self.me, self.page, seq, raw, int(time.time()))), with_keys=True)
             with i:
                 i.set("receipt", now)
                 i.set("receipt_at", time.time())

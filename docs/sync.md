@@ -103,9 +103,11 @@ sotto sync remove Phone
 | Sotto says | What it means |
 | --- | --- |
 | Can't reach the server | It's off, or this device has no internet. Sotto keeps trying |
-| The server doesn't know this device | The server was probably restored from an old backup. Open Sotto on a device that has synced for longer, then try again |
+| The server doesn't know this device | The server was probably restored from an old backup. Open Sotto on a device that has synced for longer, then try again. If that doesn't help, choose **Stop on this device** and join again |
 | This device was removed | Someone removed it on another device. If that was a mistake, choose **Stop on this device** and join again |
 | The server went back to an older state | Normal after restoring a backup: your devices put back what's missing. If nobody restored one, ask whoever runs the server |
 | … damaged, or not from your devices | Something on the server was changed by something else than your devices. It was ignored. If it keeps happening, check the server's disk |
 | The server left something out, or shows your devices different things | A fault, or a server you shouldn't trust. Nothing on your devices is lost |
 | … different lists of devices | Sync has stopped for safety. Don't go on until you know why |
+| … that you had taken away changed your list of devices | An old backup of the server let a removed device or an old phrase back in, and it was used. If you don't know by whom, count it as stolen. Stop sync on all your devices and set it up again |
+| There's no recovery phrase any more | The phrase was changed after the backup was made. Choose **More > New recovery phrase** |

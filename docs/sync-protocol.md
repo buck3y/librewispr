@@ -104,6 +104,10 @@ A device accepts the next page only if all of this is true:
 
 Where the first page comes from: the first device made it. A joining device gets the hash of the newest page from the device that lets it in. Someone with the phrase trusts the page that carries a proof by that phrase, and checks every page after it.
 
+**Two next pages.** When a backup of the server is restored, its register is shorter than what some devices have. A device that logs in compares: if the server only forgot the newest pages, the device puts them back. If another device has written a different page there first,
+that one counts, as long as whoever signed it is still trusted by this device. The device takes over the server's register, and does its own changes once more in a new page on top of it, before it sends anything else: it removes again what it had removed, with a new key, and lets in again whom it had let in.
+A new phrase can't be put back that way, because that needs the words. The one that it replaced is taken away all the same, and the device asks for a new one. If the other page was signed by a device or a phrase that this one had taken away, that may be a thief: then sync stops, and has to be set up again.
+
 **Items under an older key** are accepted only if they are on the newest page's inventory with the same version and mark. Otherwise a removed device and a hostile server could write "old" items together. A joining device also checks that nothing on the inventory is missing, and says so if the server shows another list than the one that the page has the hash of, or none.
 A device that reads a new page seals again what it had sent before and doesn't find on the inventory, because the others may not trust the old key any more. That happens when a server was restored from a backup, or held back a page for a while.
 
@@ -111,7 +115,7 @@ A device that reads a new page seals again what it had sent before and doesn't f
 
 Each device remembers the highest version and the mark of every item, also of deleted ones.
 
-- **An older version comes back**, or items vanish: refused. The device puts back what it knows and tells you, because a restored backup looks the same.
+- **An older version comes back**, or items vanish: refused. The device puts back what it knows and tells you, because a restored backup looks the same. If the server no longer has the last receipt that a device left, it has gone back too, and the device looks at everything again.
 - **A damaged or invented envelope**: doesn't open, so it's ignored, reported, and replaced if the device has the item. If that was an older state of it, a device with a newer one notices by [`seen`](#whose-changes-are-in-it).
 - **Different things for different devices**: after syncing, a device leaves a receipt, `{"v": 1, "account", "device", "page", "page_hash", "seq", "inventory", "at"}`, signed with "sotto receipt 1". A device that is at the same point compares. If the inventories differ, it fetches everything again. If they still differ, or the page hashes do, it says so.
   A receipt that mentions something newer than what the server says it has gives the server away too.

@@ -2,6 +2,7 @@
 import pytest
 
 from sotto import sync
+from sotto.sync import Trouble
 from syncing import Device, directly, let_in, settle
 
 
@@ -70,6 +71,16 @@ def test_an_invented_version_does_not_stand_in_the_way(two, server):
     desktop.round()
     damage(server, version=900)
     settle(laptop, desktop)
+    desktop.store.add_snippet("address", "Third Street 3")
+    settle(desktop, laptop)
+    assert see(desktop) == see(laptop) == ("Third Street 3", "Salaries", 1)
+
+
+def test_an_invented_version_that_nobody_looked_at(two, server):
+    laptop, desktop = two
+    change(desktop)
+    settle(desktop, laptop)
+    damage(server, version=900)
     desktop.store.add_snippet("address", "Third Street 3")
     settle(desktop, laptop)
     assert see(desktop) == see(laptop) == ("Third Street 3", "Salaries", 1)
@@ -170,6 +181,66 @@ def test_a_server_that_holds_back_a_removal(three, server):
     settle(laptop, desktop)
     settle(laptop, desktop)
     assert see(desktop) == see(laptop) == CHANGED
+
+
+# --- two devices each wrote the next page -----------------------------------------------------------------------
+@pytest.fixture
+def forked(three, server, tmp_path):
+    """The laptop removed the phone, and then a backup from before that was restored."""
+    laptop, _, phone = three
+    server.store.backup(tmp_path / "backup.db")
+    laptop.sync.remove(phone.sync.id)
+    change(laptop)
+    laptop.round()
+    restore(server, tmp_path / "backup.db")
+    return three
+
+
+def test_two_devices_that_each_changed_the_list_end_up_with_one(forked, tmp_path):
+    laptop, desktop, phone = forked
+    tablet = Device(tmp_path, "Tablet")
+    let_in(desktop, tablet)
+    desktop.say("Said on the desktop")
+    desktop.round()
+    laptop.round()
+    assert phone.sync.id not in {d["id"] for d in laptop.sync.devices()} and laptop.sync.page.epoch == 2, "it is removed once more, before anything is sent"
+    settle(desktop, tablet, laptop)
+    settle(desktop, tablet, laptop)
+    assert laptop.sync.page.hash == desktop.sync.page.hash == tablet.sync.page.hash and [d["name"] for d in laptop.sync.devices()] == ["Laptop", "Desktop", "Tablet"]
+    assert see(laptop) == see(desktop) == CHANGED and laptop.said() == desktop.said() == ["Said on the desktop"]
+    with pytest.raises(Trouble, match="removed"):
+        phone.round()
+
+
+def test_a_new_phrase_that_got_lost_with_the_register(forked):
+    laptop, desktop, _ = forked
+    desktop.sync.new_phrase()
+    settle(laptop, desktop)
+    assert len(laptop.sync.page.ways) == 1 and laptop.sync.page.ways.keys() == desktop.sync.page.ways.keys(), "the newer one counts"
+    assert any("phrase was changed" in n for n in laptop.notices) and see(desktop) == CHANGED
+
+
+def test_the_only_phrase_was_replaced(three, server, tmp_path):
+    laptop, desktop, phone = three
+    server.store.backup(tmp_path / "backup.db")
+    laptop.sync.new_phrase()
+    restore(server, tmp_path / "backup.db")
+    desktop.sync.remove(phone.sync.id)
+    settle(laptop, desktop)
+    assert not laptop.sync.page.ways and any("no recovery phrase any more" in n for n in laptop.notices), "the old one stays invalid, and the new one can't be put back without its words"
+    laptop.sync.new_phrase()
+    settle(desktop, laptop)
+    assert len(desktop.sync.page.ways) == 1
+
+
+def test_a_removed_device_cannot_write_its_way_back(forked, tmp_path):
+    laptop, _, phone = forked
+    let_in(phone, Device(tmp_path, "Thief"))
+    with pytest.raises(Trouble, match="set it up again") as e:
+        laptop.round()
+    assert e.value.why == "forged" and phone.sync.id not in {d["id"] for d in laptop.sync.devices()}
+    phone.round()
+    assert phone.snippets()["address"] == "Old Street 1", "and it learned nothing new"
 
 
 # --- killed at a bad moment ---------------------------------------------------------------------------------------
