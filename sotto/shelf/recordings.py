@@ -132,7 +132,8 @@ class Recording(Unit):
             if self.path:
                 os.rename(self.folder, self.home / path)
             self.path = path
-        self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.folder.parent.mkdir(exist_ok=True, mode=0o700)
+        self.folder.mkdir(exist_ok=True, mode=0o700)
         first = self.folder / tapes.SIDE  # so that it can be recognised if this is as far as it gets
         if not first.exists():
             swap.write(first, self._side(info), None)
@@ -207,7 +208,11 @@ def _bring(now: Path, to: Path) -> None:
     new = to.parent / f"{swap.OURS}{now.name}"
     new.unlink(missing_ok=True)
     try:
+        if now.stat().st_nlink > 1 and now.suffix != ".wav":  # an earlier version has it too. Only sound is large enough to share it
+            raise OSError
         os.link(now, new)
+        if new.stat().st_nlink == 2:
+            new.chmod(0o600)
     except OSError:
         shutil.copyfile(now, new)
         new.chmod(0o600)

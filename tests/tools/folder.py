@@ -185,6 +185,8 @@ small.mkdir()
 env["SOTTO_HOME"] = str(small)
 p = begin("unshare", "-rm", "sh", "-c", f'mount -t tmpfs -o size=200k none {small}; "$@" & while [ ! -e {tmp}/more ]; do sleep 0.1; done; mount -o remount,size=90m {small}; touch {tmp}/bigger; wait', "sh")
 if ready():
+    expect("isn't there" in sotto("folder", "check").stderr, "another folder that's empty isn't taken for the user's")
+    r = sotto("folder", "again")
     r = sotto("folder", "check")
     expect("Nothing is lost" in r.stderr and "o space" in r.stderr and f"{N:,} dictations" in r.stdout, f"on a full disk it says so: {r.stderr.splitlines()[0] if r.stderr else r.stdout}")
     expect(sotto("words", "add", "Fulldisk").returncode == 0 and "Fulldisk" in sotto("words").stdout, "and goes on working")
