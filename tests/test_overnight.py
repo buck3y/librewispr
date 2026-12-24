@@ -2,7 +2,7 @@
 import time
 
 from sotto import overnight
-from sotto.habits import Example, Habit, Habits
+from sotto.habits import Example, Habit, Habits, borrowed
 from sotto.store import Store
 
 
@@ -134,3 +134,35 @@ def test_a_dictation_uses_the_habits_and_remembers_the_text_without_them():
     assert here._clean("the pull request is at my link", "") == ("The PR is at https://example.com", True, "The pull request is at https://example.com")
     assert Session(client, {"class": "thunderbird"}, Personal(), [], None, habits=habits)._clean("the pull request", "")[0] == "The pull request"
     assert Session(client, {"class": "slack"}, Personal(), [], None)._clean("the pull request", "")[0] == "The pull request"  # switched off
+
+
+def test_the_clean_up_model_sees_earlier_corrections_only_if_that_helps():
+    from sotto.store import NO_SHOWING
+    s = Store(":memory:")
+    for i in range(12):
+        s.add(f"patient {i} walked", f"Patient {i} walked.", "app", 5, 500, True, True, kind="other", plain=f"Patient {i} walked.")
+        s.edit_history(i + 1, f"Pt {i} walked.", learn=False)
+    examples = s.examples()[0]
+
+    def copies(e, earlier):  # a model that does as it's shown
+        if not earlier:
+            return e.got
+        assert all(raw != e.raw for raw, _ in earlier.like(e.raw, e.kind))  # never the answer itself
+        return e.got.replace("Patient", earlier.like(e.raw, e.kind)[0][1].split()[0])
+    assert overnight.try_showing(examples, Habits(), copies) == (7, 7, 0)
+    assert overnight.try_showing(examples, Habits(), lambda e, earlier: e.got) == (7, 7, 7)
+    assert overnight.try_showing(examples, Habits(), copies, stopped=lambda: True) is None
+    assert overnight.try_showing(examples[:6], Habits(), copies) is None
+    assert s.earlier() is None
+    s.add_night([], [], 7, 7, 0, time.time(), shown=True)
+    assert s.last_night()["shown"] and s.earlier().like("patient 40 fell", "other")[0][1].startswith("Pt")
+    s.undo_night()
+    assert s.earlier() is None and NO_SHOWING in s.unwanted()
+
+
+def test_nothing_comes_over_from_an_earlier_dictation():
+    like = [("Lansoprazole 30 mg once a day", "Lansoprazole 30 mg OD"), ("catheter removed", "Catheter removed")]
+    assert borrowed("Clopidogrel 75 mg once a day", "Clopidogrel 30 mg OD", like) == ["30"]
+    assert borrowed("Kenya removed", "Catheter removed", like) == ["catheter"]
+    assert borrowed("Clopidogrel 30 mg once a day", "Clopidogrel 30 mg OD", like) == []
+    assert borrowed("the cathetor is out", "The catheter is out", like) == []

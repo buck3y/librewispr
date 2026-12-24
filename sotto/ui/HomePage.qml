@@ -63,6 +63,7 @@ Page {
             Text { text: hub.lastNight.title || ""; font.family: Theme.serif; font.pixelSize: 25; color: Theme.ink }
             Text { Layout.fillWidth: true; Layout.bottomMargin: 8; wrapMode: Text.Wrap; lineHeight: 1.3; text: hub.lastNight.detail || ""; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
             HabitList { Layout.fillWidth: true; Layout.leftMargin: -14; Layout.rightMargin: -8; habits: hub.lastNight.rows || [] }
+            Text { visible: text !== ""; Layout.fillWidth: true; Layout.topMargin: 4; wrapMode: Text.Wrap; lineHeight: 1.3; text: hub.lastNight.shown || ""; font.family: Theme.sans; font.pixelSize: 15; color: Theme.ink }
             RowLayout {
                 Layout.topMargin: 8; spacing: 10
                 Btn { text: "Good"; onClicked: hub.nightRead() }

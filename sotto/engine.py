@@ -15,7 +15,7 @@ from . import audio, project, sounds, text
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, Desktop, KeyWatcher
-from .habits import Habits
+from .habits import Earlier, Habits
 from .learn import Personal
 from .store import Store
 from .system import LINUX, WINDOWS
@@ -42,11 +42,11 @@ def log(*what) -> None:
 class Session(threading.Thread):
     """Transcribes and cleans one dictation, starting while it is still being spoken."""
 
-    def __init__(self, client: Client, target: dict | None, personal: Personal, snippets: list[dict], done, editing: bool = False, habits: Habits | None = None):
+    def __init__(self, client: Client, target: dict | None, personal: Personal, snippets: list[dict], done, editing: bool = False, habits: Habits | None = None, earlier: Earlier | None = None):
         super().__init__(name="sotto-session", daemon=True)
         cfg = client.config
         self.client, self.done = client, done
-        self.personal, self.snippets, self.habits = personal, snippets, habits or Habits()
+        self.personal, self.snippets, self.habits, self.earlier = personal, snippets, habits or Habits(), earlier
         self.listen_for = personal.often() if cfg["overnight"] else []  # an early version, behind the same switch
         self.target = target or {}
         self.category = text.categorize(self.target.get("class", ""), self.target.get("title", ""))
@@ -84,7 +84,7 @@ class Session(threading.Thread):
 
     def _clean(self, raw: str, before: str) -> tuple[str, bool, str]:
         """The text, whether a model tidied it, and how it would have been without this person's habits, which is what new ones are learned from."""
-        out, polished = self.client.clean(raw, self.category, self.style, self.personal, before, self.project)
+        out, polished = self.client.clean(raw, self.category, self.style, self.personal, before, self.project, self.earlier)
         return text.expand_snippets(self.habits.apply(out, self.category), self.snippets), polished, text.expand_snippets(out, self.snippets)
 
     def _edit(self, instruction: str) -> None:
@@ -345,7 +345,8 @@ class Engine(QObject):
         session.category, session.style, session.press_enter = "prompts", self.config["styles"]["prompts"], False
 
     def _new_session(self, target: dict | None, editing: bool = False) -> Session:
-        return Session(self.client, target, self.store.personal(), self.store.snippets(), self._done.emit, editing, self.store.habits() if self.config["overnight"] else None)
+        learned = (self.store.habits(), self.store.earlier()) if self.config["overnight"] else ()
+        return Session(self.client, target, self.store.personal(), self.store.snippets(), self._done.emit, editing, *learned)
 
     def _start(self, free: bool, editing: bool = False, answering: bool = False, to: tuple | None = None) -> None:
         self._free = free

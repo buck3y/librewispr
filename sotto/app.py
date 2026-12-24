@@ -26,9 +26,10 @@ from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, ask_permission
 from .desktop import permission as permission_needed
 from .engine import Engine
+from .habits import Habits
 from .learn import study
 from .notes import Notes
-from .store import Store
+from .store import NO_SHOWING, Store
 from .system import LINUX, MAC, desktop_entry, first_name, microphones, prefers_dark, start_at_login, starts_at_login
 
 UI = Path(__file__).parent / "ui"
@@ -218,23 +219,38 @@ class Hub(QObject):
         if self._studying or not self.config["overnight"] or not now and not overnight.good_moment(self.engine.last_input, self._looked):
             return
         examples, seen, upto = self.store.examples()
-        habits, never, since = self.store.habits().all, self.store.unwanted(), self.engine.last_input
+        habits, never, since, personal = self.store.habits().all, self.store.unwanted(), self.engine.last_input, self.store.personal()
+        shown = self.store.earlier() is not None
         self._studying, self._looked = True, time.time()
+
+        def back() -> bool:
+            return self.engine.last_input != since and not now
+
+        def clean(e, earlier) -> str:
+            return self.client.clean(e.raw, e.kind, self.config["styles"].get(e.kind, "formal"), personal, earlier=earlier)[0]
 
         def work():
             night = None
             try:
-                night = overnight.study(examples, seen, habits, never, stopped=lambda: self.engine.last_input != since and not now)
-                if self.engine.last_input != since and not now:
-                    self._looked = 0.0  # someone came back: another time
+                night = overnight.study(examples, seen, habits, never, back)
+                if night:
+                    night.shown = shown
+                    if self.client.shows_earlier and NO_SHOWING not in never and (got := overnight.try_showing(examples, Habits(night.habits if night.better else habits), clean, back)):
+                        night.shown = got[2] < got[1]
+                        if night.shown and not shown:  # that's the news
+                            night.tested, night.before, night.after = got
+                if back():
+                    night, self._looked = None, 0.0  # another time
             finally:
                 self._nightDone.emit(night, upto)
         self._run(work)
 
     def _set_night(self, night, upto: float) -> None:
         self._studying = False
-        if night and night.better and self.config["overnight"]:
-            self.store.add_night(night.habits, night.new, night.tested, night.before, night.after, upto)
+        if night and self.config["overnight"]:
+            shown, now = self.store.earlier() is not None, self.store.habits().all
+            if night.better or night.shown != shown:
+                self.store.add_night(*((night.habits, night.new) if night.better else (now, [])), night.tested, night.before, night.after, upto, night.shown)
         self.dataChanged.emit()
 
     def _habit_rows(self, habits: list) -> list[dict]:
@@ -242,10 +258,11 @@ class Hub(QObject):
 
     def _last_night(self) -> dict:
         night = self.store.last_night() if self.config["overnight"] else None
-        if not night or not night["new"] or time.time() - night["ts"] > 3 * 86400 or night["ts"] <= self.config["night_seen"]:
+        if not night or not (night["new"] or night["shown"]) or time.time() - night["ts"] > 3 * 86400 or night["ts"] <= self.config["night_seen"]:
             return {}
-        n = len(night["new"])
+        n = len(night["new"]) + night["shown"]
         return {"title": f"Sotto learned {n} thing{'s' if n > 1 else ''} last night", "rows": self._habit_rows(night["new"]),
+                "shown": "To tidy up like you do, the clean-up model now sees the three corrections you made in the most similar dictations." if night["shown"] else "",
                 "detail": f"Tried on {night['tested']} dictations you had corrected, without having seen them: {night['before']} words to fix before, {night['after']} now."}
 
     lastNight = Property(dict, _last_night, notify=dataChanged)

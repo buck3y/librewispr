@@ -16,6 +16,7 @@ import httpx
 
 from . import audio, locallm, localstt, providers, text
 from .config import Config
+from .habits import Earlier, borrowed
 from .learn import Personal
 
 FIRST_TOKEN_S = 5  # a busy or cold model: after this long, basic clean-up is the better answer
@@ -57,6 +58,11 @@ class Client:
         if c["llm_source"] == "server" and self.has_server_llm and self.llm_ready:
             return "server"
         return "builtin" if self._built_in() else ""  # chosen, or standing in for a server that is away
+
+    @property
+    def shows_earlier(self) -> bool:
+        """May the clean-up model see earlier dictations? Only one on this computer or in the house."""
+        return self.polisher == "builtin" or self.polisher == "server" and providers.is_local(self.config["llm_url"])
 
     def _built_in(self) -> str:
         c = self.config
@@ -233,8 +239,8 @@ class Client:
             body |= {"reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": False}}
         return body
 
-    def polish(self, raw: str, category: str, style: str, words: list[str], before: str = "", hints=()) -> str | None:
-        """Cleaned text, or None when the model is unavailable, slow or produced something suspicious."""
+    def polish(self, raw: str, category: str, style: str, words: list[str], before: str = "", hints=(), like: list[tuple[str, str]] = ()) -> str | None:
+        """Cleaned text, or None when the model is unavailable, slow or produced something suspicious. like: earlier dictations, and how the user wanted them."""
         builtin = self.polisher == "builtin"
         url, model = self.config["llm_url"], self.config["llm_model"]
         if builtin:
@@ -242,10 +248,15 @@ class Client:
             if not self.local_llm.ready(model, FIRST_TOKEN_S):
                 return None
         limit = len(raw.split()) * 3 + 80
+        if not builtin and not providers.is_local(url):
+            like = ()  # what was said earlier stays here
         if text.is_tuned(model):
             msgs = text.tuned_messages(raw, category, style, words, hints)
         else:
             msgs = text.messages(raw, category, style, words, before, hints, self.config["style_notes"].get(category, ""))
+        if like:
+            gap = "\n" if text.is_tuned(model) else ""
+            msgs[-1:-1] = [m for heard, wanted in like for m in ({"role": "user", "content": f"<transcript>{gap}{heard}{gap}</transcript>"}, {"role": "assistant", "content": wanted})]
         # Current Claude and OpenAI reasoning models refuse a temperature or max_tokens. Learn that once.
         plain = (url, model) in self._plain or urlsplit(url).hostname == "api.anthropic.com"
         for attempt in (1, 2):
@@ -258,6 +269,8 @@ class Client:
         if out is None:
             return None
         clean, known = text.tidy(out, style), [*words, *(h.word for h in hints)]
+        if like and (borrowed(raw, clean, like) or not text.plausible(raw, clean, known) or len(text.lost(raw, clean)) > 2):
+            return self.polish(raw, category, style, words, before, hints)  # led astray: without them, then
         if not text.plausible(raw, clean, known):
             return None
         if gone := text.lost(raw, clean):  # nothing that was said may disappear
@@ -380,19 +393,19 @@ class Client:
             return 0, None
         return 200, re.sub(r"(?s)^\s*<think>.*?</think>", "", "".join(out))
 
-    def clean(self, raw: str, category: str, style: str, personal: Personal, before: str = "", project=None) -> tuple[str, bool]:
+    def clean(self, raw: str, category: str, style: str, personal: Personal, before: str = "", project=None, earlier: Earlier | None = None) -> tuple[str, bool]:
         """The open project's names and personal vocabulary, then the model or basic rules. Returns the text and whether the model did it."""
         blocks = text.blocks(raw)
         if len(blocks) > 1:
             done = []
             for b in blocks:
-                done.append(self.clean(b, category, style, personal, " ".join(d[0] for d in done)[-300:], project))
+                done.append(self.clean(b, category, style, personal, " ".join(d[0] for d in done)[-300:], project, earlier))
             return text.join(d[0] for d in done), all(d[1] for d in done)
         fixed, hints = personal.fix(project.fix(raw) if project else raw)
         done = None
         if self.polisher:
             if hints or self.config["style_notes"].get(category) or text.needs_llm(fixed, style):
-                done = self.polish(fixed, category, style, personal.relevant(fixed), before, hints)
+                done = self.polish(fixed, category, style, personal.relevant(fixed), before, hints, earlier.like(raw, category) if earlier else ())
             else:
                 done = fixed
         out = done if done is not None else text.quick_clean(fixed)

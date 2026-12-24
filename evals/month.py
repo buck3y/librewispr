@@ -2,7 +2,8 @@
 
   month.py HEARD.json live RATE        three weeks of dictating; RATE of the wrong ones get corrected (0.4)
   month.py HEARD.json pairs RATE       what a clean-up model would be trained on, CACHE/pairs-PERSON-RATE.json
-  month.py HEARD.json test RATE WAY…   week 4 with: none, today, habits, nights, first10 (habits from the first ten corrections), 3like (that many earlier dictations in the request), 3like+habits
+  month.py HEARD.json test RATE WAY…   week 4 with: none, today, habits, nights, first10 (habits from the first ten corrections), 3like (that many earlier dictations in the request),
+                                       3like+habits, 3like+nights (all of it, as in the app)
 
 Clean-up runs on the built-in model. Every answer is kept in CACHE, so that a second run costs nothing."""
 from __future__ import annotations
@@ -15,7 +16,6 @@ import re
 import sqlite3
 import sys
 import tempfile
-from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -24,7 +24,7 @@ import people  # noqa: E402
 from sotto import text  # noqa: E402
 from sotto.client import Client  # noqa: E402
 from sotto.config import DEFAULTS, Config  # noqa: E402
-from sotto.habits import Habits, learn  # noqa: E402
+from sotto.habits import Earlier, Habits, learn  # noqa: E402
 from sotto.learn import Personal  # noqa: E402
 from sotto.overnight import study  # noqa: E402
 from sotto.store import Store  # noqa: E402
@@ -42,7 +42,7 @@ class Cached(Client):
         c = Config(Path(tempfile.mkdtemp()) / "config.json")
         c.data |= {"llm_local": model, "stt_local": "cohere", "cleanup": model != "none"}
         super().__init__(c)
-        self.model, self.asked, self.like = model, 0, None
+        self.model, self.asked = model, 0
         self._built_in = lambda: model
         adapter = os.environ.get("ADAPTER", "")  # one trained by research/overnight/textedit.py, and how much of it to use
         if adapter:
@@ -52,11 +52,6 @@ class Cached(Client):
         self.memory.execute("CREATE TABLE IF NOT EXISTS answers(k TEXT PRIMARY KEY, v TEXT)")
 
     def _stream(self, body, limit, first=60, builtin=False, pace=25, local=None):
-        if self.like:  # earlier dictations of this person, as if they were the conversation so far
-            *head, last = body["messages"]
-            gap = "\n" if text.is_tuned(self.model) else ""
-            turns = [t for raw, wrote in self.like for t in ({"role": "user", "content": f"<transcript>{gap}{raw}{gap}</transcript>"}, {"role": "assistant", "content": wrote})]
-            body = {**body, "messages": [*head, *turns, last]}
         k = hashlib.sha256(json.dumps([body["messages"], limit], ensure_ascii=False).encode()).hexdigest()
         if row := self.memory.execute("SELECT v FROM answers WHERE k=?", (k,)).fetchone():
             return 200, json.loads(row[0])
@@ -105,15 +100,6 @@ def nights(store: Store) -> list:
     return habits
 
 
-def nearest(raw: str, kind: str, rows: list[dict], n: int) -> list[tuple[str, str]]:
-    """The corrected dictations most like this one: rare words in common count most, and the same kind of text."""
-    words = [set(re.findall(r"\w+", r["raw"].lower())) for r in rows]
-    seen = Counter(w for ws in words for w in ws)
-    mine = set(re.findall(r"\w+", raw.lower()))
-    worth = [(sum(1 / (1 + seen[w]) ** 0.5 for w in mine & ws) / (len(ws) + 5) ** 0.3 + 0.6 * (r["kind"] == kind), i) for i, (r, ws) in enumerate(zip(rows, words))]
-    return [(rows[i]["raw"], rows[i]["text"]) for _, i in sorted(sorted(worth, reverse=True)[:n])]
-
-
 def week4(who: str) -> list[people.Line]:
     return [x for x in people.lines(who) if x.week == 4]
 
@@ -145,7 +131,7 @@ if __name__ == "__main__":
             total, row, fell = [], [], 0
             for who in names:
                 store = Store(STORES / f"{who}-{rate}.db")
-                p, habits = Personal([], {}) if way == "none" else store.personal(), []
+                p, habits, earlier = Personal([], {}) if way == "none" else store.personal(), [], None
                 if way == "habits":      # learned from everything there is
                     habits = learn(store.examples()[0])
                 elif n := re.fullmatch(r"first(\d+)", way):  # how many corrections does it take?
@@ -158,15 +144,15 @@ if __name__ == "__main__":
                 if "-v" in sys.argv and habits:
                     for h in habits:
                         print("   ", who, h)
-                if m := re.fullmatch(r"(\d+)like(\+habits)?", way):
-                    rows = store._all("SELECT raw, text, kind FROM history WHERE edited<>'' ORDER BY ts, id")
+                if m := re.fullmatch(r"(\d+)like(\+habits|\+nights)?", way):
+                    earlier = Earlier(store.examples()[0])
+                    earlier.like = lambda raw, kind, me=earlier, n=int(m[1]): Earlier.like(me, raw, kind, n)
                     if m[2]:  # the habits are for what is left after that; this is the quick way, learned without the examples
-                        use = Habits(learn(store.examples()[0]))
+                        use = Habits(nights(store) if m[2] == "+nights" else learn(store.examples()[0]))
                 pairs = []
                 for x in week4(who):
                     raw = ears[f"{who}-{x.n}"]
-                    client.like = nearest(raw, x.kind, rows, int(m[1])) if m else None
-                    out, polished = client.clean(raw, x.kind, DEFAULTS["styles"][x.kind], p)
+                    out, polished = client.clean(raw, x.kind, DEFAULTS["styles"][x.kind], p, earlier=earlier)
                     fell += not polished
                     pairs.append((use.apply(out, x.kind), x.wanted))
                 if "-w" in sys.argv:

@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass
 from difflib import SequenceMatcher
 from functools import lru_cache
 
-from .learn import common
+from .learn import alike, common, sound
 
 LONGEST = 6            # words on either side
 MOST = 200             # habits
@@ -233,6 +233,38 @@ class Example:
     got: str
     wanted: str
     corrected: bool
+    raw: str = ""   # what was heard
+
+
+class Earlier:
+    """Dictations this person has corrected. The most similar ones go along with a new one, so that the clean-up model sees how they like it."""
+    LONGEST = 80   # words: long ones cost time and teach little
+
+    def __init__(self, rows: list[Example] = ()):
+        self.rows = [e for e in rows if e.corrected and e.raw and len(e.raw.split()) <= self.LONGEST]
+        self._words = [set(re.findall(r"\w+", e.raw.lower())) for e in self.rows]
+        self._seen = Counter(w for ws in self._words for w in ws)
+
+    def like(self, raw: str, kind: str, n: int = 3) -> list[tuple[str, str]]:
+        """[(what was heard, what they wanted)]. Rare words in common count most, and the same kind of text."""
+        mine = set(re.findall(r"\w+", raw.lower()))
+        worth = [(sum(1 / (1 + self._seen[w]) ** 0.5 for w in mine & ws) / (len(ws) + 5) ** 0.3 + 0.6 * (e.kind == kind), i)
+                 for i, (e, ws) in enumerate(zip(self.rows, self._words))]
+        return [(self.rows[i].raw, self.rows[i].wanted) for _, i in sorted(sorted(worth, reverse=True)[:n])]
+
+
+def borrowed(raw: str, clean: str, like: list[tuple[str, str]]) -> list[str]:
+    """Numbers and words that come from the earlier dictations shown to the model and not from this one. "75 mg" must never become the "30 mg" of last week."""
+    said = re.findall(r"[^\W_]+", raw.lower())
+    shown = set(re.findall(r"[^\W_]+", " ".join(t for _, t in like).lower()))
+    near = [sound(" ".join(said[i:i + n])) for n in (1, 2, 3) for i in range(len(said) - n + 1)]
+    out = []
+    for w in re.findall(r"[^\W_]+", clean.lower()):
+        if w in said or w not in shown:
+            continue
+        if w.isdigit() or any(c.isdigit() for c in w) or len(w) > 3 and common().get(w, 99999) >= 1000 and not any(s[:3] == w[:3] for s in said) and max((alike(sound(w), s) for s in near), default=0) < 0.6:
+            out.append(w)
+    return out
 
 
 def learn(examples: list[Example], known: list[Habit] = (), never: set[tuple[str, str]] = frozenset(), stopped=lambda: False, eager: int = 0) -> list[Habit]:

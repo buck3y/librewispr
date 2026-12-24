@@ -16,10 +16,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .habits import Example, Habit, Habits, errors, learn
+from .habits import Earlier, Example, Habit, Habits, errors, learn
 from .system import LINUX, MAC, WINDOWS
 
 FEWEST = 5            # corrections before it's worth a look
+TRIED = 20            # corrected dictations to try the clean-up model on
 ROUNDS = 5
 QUIET_S = 10 * 60     # nobody touched the keyboard or talked for this long
 EVERY_S = 20 * 3600   # once a night
@@ -36,6 +37,7 @@ class Night:
     before: int = 0                                       # words still wrong in those, with the habits there were
     after: int = 0                                        # and with the new ones
     better: bool = False
+    shown: bool = False                                   # the clean-up model gets to see earlier corrections
 
 
 def study(examples: list[Example], since: int, now: list[Habit], never: set[tuple[str, str]], stopped: Callable[[], bool] = lambda: False) -> Night | None:
@@ -57,6 +59,25 @@ def study(examples: list[Example], since: int, now: list[Habit], never: set[tupl
         return None
     had, have = {(h.said, h.typed) for h in now}, {(h.said, h.typed) for h in habits}
     return Night(habits, [h for h in habits if (h.said, h.typed) not in had], [h for h in now if (h.said, h.typed) not in have], len(fresh), before, after, after < before)
+
+
+def try_showing(examples: list[Example], habits: Habits, clean: Callable[[Example, Earlier | None], str | None], stopped: Callable[[], bool] = lambda: False) -> tuple[int, int, int] | None:
+    """Would the clean-up model do better if it saw how this person corrected similar dictations? Each of the newest ones is done over, with and without
+    the ones before it. (how many, words wrong without, words wrong with), or None if there aren't enough or someone came back."""
+    corrected = [e for e in examples if e.corrected and e.raw]
+    tried = range(max(FEWEST, len(corrected) - TRIED), len(corrected))
+    if len(tried) < FEWEST:
+        return None
+    without = with_ = 0
+    for i in tried:
+        e = corrected[i]
+        for earlier in (None, Earlier(corrected[:i])):
+            out = None if stopped() else clean(e, earlier)
+            if out is None:
+                return None
+            wrong = errors(habits, [Example(e.kind, out, e.wanted, True)])
+            without, with_ = (without + wrong, with_) if earlier is None else (without, with_ + wrong)
+    return len(tried), without, with_
 
 
 # --- is this a good moment? -------------------------------------------------------------------------------------
