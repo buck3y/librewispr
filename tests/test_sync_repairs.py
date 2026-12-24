@@ -120,3 +120,53 @@ def test_private_when_both_switched_it(two, here, there, both):
     desktop.store.set_note(desktop.store.notes()[0]["id"], private=1 - both)
     settle(desktop, laptop)
     assert see(laptop)[2] == see(desktop)[2] == 1 - both, "and it can be switched again"
+
+
+# --- a new key that somebody hasn't heard of --------------------------------------------------------------------
+@pytest.fixture
+def three(two, tmp_path):
+    phone = Device(tmp_path, "Phone")
+    let_in(two[0], phone)
+    settle(*two, phone)
+    return *two, phone
+
+
+def restore(server, copy) -> None:
+    from sotto_server import store
+    store.restore(server.store.path.parent, copy)
+    server.logins.things.clear()  # it was stopped for that
+
+
+def test_changes_after_a_backup_from_before_a_removal_was_restored(three, server, tmp_path):
+    laptop, desktop, phone = three
+    server.store.backup(tmp_path / "backup.db")
+    laptop.sync.remove(phone.sync.id)  # the desktop is asleep
+    laptop.say("After the phone was stolen")
+    laptop.round()
+    restore(server, tmp_path / "backup.db")
+    change(desktop)
+    desktop.say("The first one to be back")
+    desktop.round()
+    settle(laptop, desktop)
+    settle(laptop, desktop)
+    assert see(desktop) == see(laptop) == CHANGED, "nothing is lost, and nothing is there twice"
+    assert sorted(desktop.said()) == sorted(laptop.said()) == ["After the phone was stolen", "The first one to be back"]
+    for d in (laptop, desktop):
+        d.notices.clear()
+        d.round()
+    assert not laptop.notices + desktop.notices, "and then it's quiet"
+
+
+def test_a_server_that_holds_back_a_removal(three, server):
+    laptop, desktop, phone = three
+    n = laptop.sync.page.n
+    laptop.sync.remove(phone.sync.id)
+    with server.store.open(write=True) as db:
+        db.execute("UPDATE accounts SET n=?, epoch=1", (n,))
+    change(desktop)
+    desktop.round()
+    with server.store.open(write=True) as db:
+        db.execute("UPDATE accounts SET n=?, epoch=2", (n + 1,))
+    settle(laptop, desktop)
+    settle(laptop, desktop)
+    assert see(desktop) == see(laptop) == CHANGED

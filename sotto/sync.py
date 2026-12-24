@@ -371,6 +371,10 @@ class Sync:
             i.set("listed", sealed.inventory(listed or {}))
             i.set("listed_page", 0 if listed is None else self.page.n)  # 0: _compare says so, and the next round asks again
             i.set("check_list", 1)
+            # What this device sent before it knew this page, and whoever wrote the page hadn't seen, may be sealed with a key that the others don't trust any more.
+            for id_, (version, mark) in i.marks().items() if listed is not None else ():
+                if version >= listed.get(id_, (0,))[0] and listed.get(id_) != (version, mark):
+                    i.again(id_)
 
     def _post_page(self, server: Server, page: sealed.Page, marks: dict | None, seq: int) -> bool:
         try:
