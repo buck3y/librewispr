@@ -429,6 +429,13 @@ class Hub(QObject):
         if folder:
             self.configure({"notes_folder": folder})
 
+    @Slot()
+    def chooseInbox(self) -> None:
+        folder = QFileDialog.getExistingDirectory(None, "Choose the folder to watch", self.config["inbox"] or str(Path.home()))
+        if folder:
+            self.notes.inbox.begin(folder)
+            self.configure({"inbox": folder})
+
     @Slot(int)
     def openFile(self, note: int) -> None:
         info = self.store.note(note)

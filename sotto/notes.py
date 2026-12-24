@@ -21,6 +21,8 @@ from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 from . import audio, project, slides, sounds, text, writer
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
+from .inbox import EVERY_S as INBOX_S
+from .inbox import Inbox
 from .store import Store, clock
 from .system import StayAwake
 
@@ -100,6 +102,10 @@ class Notes(QObject):
         self._seen.connect(self._set_seen)
         self._look = QTimer(self, interval=int(slides.EVERY_S * 1000))
         self._look.timeout.connect(self._watch)
+        self.inbox = Inbox(store)
+        self._arrivals = QTimer(self, interval=INBOX_S * 1000)
+        self._arrivals.timeout.connect(self._look_in)
+        self._arrivals.start()
         threading.Thread(target=self._write_work, name="sotto-writer", daemon=True).start()
         threading.Thread(target=self._work, name="sotto-notes", daemon=True).start()
         self._recover()
@@ -150,6 +156,11 @@ class Notes(QObject):
         sounds.play("start", self.config["sound"])
         self.changed.emit()
         self.dataChanged.emit()
+
+    def _look_in(self) -> None:
+        """The watched folder: one file at a time, and nothing while the last one is still being read."""
+        if self.config["inbox"] and not self._files and (path := self.inbox.look(self.config["inbox"])):
+            self.importFile(path)
 
     @Slot(str, result=int)
     def importFile(self, path: str) -> int:

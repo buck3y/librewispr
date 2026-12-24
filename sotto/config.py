@@ -48,6 +48,7 @@ DEFAULTS: dict = {
     "keep_audio": False,   # keep the sound of long recordings, not just their text
     "paste_long": True,    # when a long recording ends, type it into the window it was started in
     "notes_folder": "",    # long recordings are also written here as Markdown, while they run; empty = only in Sotto
+    "inbox": "",           # a folder whose new recordings become text by themselves
     "notes_kind": "lecture",  # lecture | meeting | talk
     "notes_write": True,   # write notes from a long recording, if there's a model that can
     "notes_clock": False,  # show the time of day in recordings, not the time since they began
