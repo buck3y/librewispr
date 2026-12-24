@@ -127,6 +127,7 @@ if __name__ == "__main__":
             fixed = s.db.execute("SELECT count(*) FROM history WHERE edited<>''").fetchone()[0]
             print(who, "corrections:", fixed, "words:", len(s.words()), "confusions:", s.db.execute("SELECT count(*) FROM confusions").fetchone()[0], "asked:", client.asked, flush=True)
     else:
+        first: list = []
         for way in [w for w in sys.argv[4:] if not w.startswith('-')]:
             total, row, fell = [], [], 0
             for who in names:
@@ -163,5 +164,7 @@ if __name__ == "__main__":
                 s = people.score(pairs)
                 row.append(f"{who} {s['per100']:.1f} ({s['right']:.0f}%)" + (f" with {len(habits)}" if habits else ""))
             s = people.score(total)
-            print(f"{way:8} all {s['per100']:.1f} per 100 words, {s['right']:.1f}% right, {fell} by rules only |", ", ".join(row), flush=True)
+            first = first or total
+            low, high = people.surely(first, total)
+            print(f"{way:8} all {s['per100']:.1f} per 100 words, {s['right']:.1f}% right, {fell} by rules only, compared with the first {low:+} to {high:+} |", ", ".join(row), flush=True)
     client.local_llm.stop()

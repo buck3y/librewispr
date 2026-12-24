@@ -4,6 +4,7 @@ evals/people/*.txt holds one dictation a line: the kind of app, then the words, 
 Weeks 1 to 3 are for learning. Week 4 is the test, and nothing may be learned from it."""
 from __future__ import annotations
 
+import random
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,6 +71,17 @@ def score(pairs: list[tuple[str, str]]) -> dict:
     wrong = [edits(g, w) for g, w in pairs]
     words = sum(len(tokens(w)) for _, w in pairs)
     return {"n": len(pairs), "right": round(100 * sum(e == 0 for e in wrong) / max(1, len(pairs)), 1), "per100": round(100 * sum(wrong) / max(1, words), 1)}
+
+
+def surely(before: list[tuple[str, str]], after: list[tuple[str, str]], times: int = 2000) -> tuple[float, float]:
+    """Between which two values the change in words to fix per 100 lies, 95 times out of 100, if other dictations of the same people had been the test."""
+    rows = [(edits(a, w), edits(b, w), len(tokens(w))) for (a, w), (b, _) in zip(before, after)]
+    dice, found = random.Random(1), []
+    for _ in range(times):
+        some = dice.choices(rows, k=len(rows))
+        found.append(100 * (sum(r[1] for r in some) - sum(r[0] for r in some)) / sum(r[2] for r in some))
+    found.sort()
+    return round(found[int(times * 0.025)], 1), round(found[int(times * 0.975)], 1)
 
 
 if __name__ == "__main__":
