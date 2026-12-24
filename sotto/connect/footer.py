@@ -90,7 +90,7 @@ def draw(state: dict) -> dict | None:
         if words:
             part(words, f"status-{color}")
     if word := presence.now():
-        part(presence.MARK if word == "ready" else f"{presence.MARK} {word}", None if word == "ready" else "magenta")
+        part(presence.MARK if word == "ready" else f"{presence.shown()} {word}", None if word == "ready" else "magenta")
     return {"type": "text", "props": {"maxLines": 1}, "children": parts} if parts else None
 
 

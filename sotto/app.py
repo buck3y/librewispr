@@ -1048,6 +1048,8 @@ class App:
         self.engine.changed.connect(self._presence)  # for the mark in coding agents
         self.notes.changed.connect(self._presence)
         self.hub.poll.timeout.connect(presence.alive)
+        self._moving = QTimer(interval=95)  # the pill in a terminal moves while something is heard
+        self._moving.timeout.connect(self._presence)
         self._presence()
         threading.Thread(target=connect.refresh, daemon=True).start()
         self.hub.checkServer()
@@ -1064,7 +1066,14 @@ class App:
         self._beat.start()
 
     def _presence(self) -> None:
-        presence.tell("recording" if self.notes.active and not self.notes.paused else self.engine.state, self.sock.fullServerName())
+        long = self.notes.active and not self.notes.paused and self.engine.state != "recording"
+        hears = long or self.engine.state == "recording"
+        presence.tell("recording" if hears else self.engine.state, self.sock.fullServerName(),
+                      presence.bars(self.notes.bands if long else self.engine.bands) if hears and (long or self.engine.live) else "")
+        if not hears:
+            self._moving.stop()
+        elif not self._moving.isActive() or self._moving.interval() != (290 if long else 95):  # for hours, it needn't be as smooth
+            self._moving.start(290 if long else 95)
 
     def _place(self, *_) -> None:
         screen = QGuiApplication.screenAt(QCursor.pos()) or self.qt.primaryScreen()

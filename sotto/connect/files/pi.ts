@@ -6,14 +6,16 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 const SOTTO = @LAUNCHER@;
 const STATE = "@STATE@";
 
-/** What the app is doing: ready, listening or tidying up. Nothing when it isn't running. */
-function word(): string {
+/** What the app is doing (ready, listening or tidying up), and what to show for it: while it listens, bars as high as those in its pill. Nothing when it isn't running. */
+function look(): [string, string] {
 	try {
-		const [pid, ...rest] = readFileSync(STATE, "utf8").split("\n")[0].split(" ");
+		const [first, , bars] = readFileSync(STATE, "utf8").split("\n");
+		const [pid, ...rest] = first.split(" ");
 		process.kill(Number(pid), 0);
-		return rest.join(" ");
+		const word = rest.join(" ");
+		return [word, word === "ready" ? "@MARK@" : /^[▁-█]+$/.test(bars ?? "") ? bars : `@MARK@ ${word}`];
 	} catch {
-		return "";
+		return ["", ""];
 	}
 }
 
@@ -54,14 +56,14 @@ export default function (pi: ExtensionAPI) {
 		if (ctx.mode !== "tui") return;
 		let shown: string | undefined;
 		const show = () => {
-			const now = word();
+			const [word, now] = look();
 			if (now === shown) return;
 			shown = now;
 			const { theme } = ctx.ui;
-			ctx.ui.setStatus("sotto", !now ? undefined : now === "ready" ? theme.fg("dim", "@MARK@") : theme.fg("accent", `@MARK@ ${now}`));
+			ctx.ui.setStatus("sotto", !now ? undefined : theme.fg(word === "ready" ? "dim" : "accent", now));
 		};
 		show();
-		timer = setInterval(show, 250);
+		timer = setInterval(show, 120);
 		timer.unref?.();
 	});
 	pi.on("before_agent_start", async (_event, ctx) => tell("UserPromptSubmit", ctx));

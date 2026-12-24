@@ -290,6 +290,8 @@ def test_the_mark(icon):
     assert icon("ready") == ("\033[2m▂▄▆▃▁\033[0m\n", 0)
     assert icon("listening") == ("\033[35m▂▄▆▃▁ listening\033[0m\n", 0)
     assert icon("tidying up") == ("\033[35m▂▄▆▃▁ tidying up\033[0m\n", 0)
+    assert icon("listening\n/tmp/door\n▁▁▄▁▁▁█▁▁▁▄▁▁") == ("\033[35m▁▁▄▁▁▁█▁▁▁▄▁▁ listening\033[0m\n", 0), "as loud as the voice"
+    assert icon("listening\n/tmp/door\n\033[2J") == ("\033[35m▂▄▆▃▁ listening\033[0m\n", 0)
     assert icon("") == icon("ready", pid=2 ** 22 + 1) == icon("$(rm -rf x)") == ("", 0)
 
 
@@ -317,6 +319,10 @@ def test_presence(tmp_path, monkeypatch):
     for state, word in {"idle": "ready", "recording": "listening", "processing": "tidying up", "notice": "ready"}.items():
         presence.tell(state)
         assert presence.now() == word
+    presence.tell("recording", "/tmp/door", presence.bars([1, 0, 0, 0, 0.5, 0, 0]))
+    assert presence.now() == "listening" and presence.door() == "/tmp/door"
+    assert presence.shown() == presence.FILE.read_text().split("\n")[2] == "▁▁▄▁▁▁█▁▁▁▄▁▁", "the loudness of the middle voices, mirrored like the pill"
+    presence.tell("idle")
     presence.FILE.unlink()
     presence.alive()
     assert presence.now() == "ready"
