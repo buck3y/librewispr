@@ -7,7 +7,7 @@
 
 <p align="center">
   <b>Hold a key, talk, and clean text lands in whatever app you are using.</b><br>
-  Sotto is free, open source, and can run completely on your own computer.
+  The free and open source alternative to Wispr Flow, and it can run completely on your own computer.
 </p>
 
 <p align="center">
@@ -34,7 +34,7 @@
 
 ## What is Sotto?
 
-Sotto is a voice app that turns what you say into clean text, in any app, on Windows, macOS and Linux. You hold a key, talk, and let go. The ums are gone, your corrections are applied, and the text is typed wherever your cursor is.
+Sotto is a free and open source alternative to Wispr Flow. It is a voice app that turns what you say into clean text, in any app, on Windows, macOS and Linux. You hold a key, talk, and let go. The ums are gone, your corrections are applied, and the text is typed wherever your cursor is.
 
 I built Sotto because I believe your voice should belong to you. Most of the popular dictation apps send what you say to a company's servers. To better understand why that matters, imagine handing your diary to a stranger so they can type it up
 for you. They may be fast, and they may be fantastic at it. However, they have still read your diary. With Sotto, the typing happens in your own room.
