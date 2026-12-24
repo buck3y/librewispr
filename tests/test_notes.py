@@ -873,7 +873,7 @@ def test_a_video_at_twice_the_speed(qt, tmp_path):
             return " ".join(["word"] * self.words)
     client = Hearing()
     store, n, note = recording(tmp_path, client)
-    n.config["stt_source"] = "builtin"
+    n.config.data["stt_source"] = "builtin"
     client.heard.clear()
 
     def listen(words, seconds=10):
