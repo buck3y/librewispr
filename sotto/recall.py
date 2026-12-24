@@ -373,13 +373,13 @@ class Recall:
             have = {m.key for m in found.moments}  # what the first answer came from is likely to be of use again
             found.moments = [*found.moments[:PASSAGES - 3], *[m for m in before.sources if m.key not in have][:3]]
         a.sources = self._closest(found, a.question)
-        if self._read(a, found, now) or not self.second_look:
+        if self._read(a, found, personal, now) or not self.second_look:
             return
         # Not in there. It may have been said in other words: the model knows some, and there are passages it hasn't read.
         read = {m.key for m in found.moments}
         again = self.search(a.question, personal, now, more=words or self._words(a.question, None)[1], limit=2 * PASSAGES)
         again.moments = [m for m in again.moments if m.key not in read][:PASSAGES]
-        self._read(a, again, now)
+        self._read(a, again, personal, now)
 
     @staticmethod
     def _closest(found: Found, question: str) -> list[Moment]:
@@ -390,11 +390,13 @@ class Recall:
     def _words(self, question: str, before: Answer | None) -> tuple[str, list[str]]:
         return read_words(self.client.ask(word_messages(question, before, self.memory.languages()), 90, cut=True), question)
 
-    def _read(self, a: Answer, found: Found, now: float) -> bool:
+    def _read(self, a: Answer, found: Found, personal: Personal | None, now: float) -> bool:
         """Have the model answer from these passages. False if they don't have the answer."""
         if not found.moments:
             return False
         near = self.passages(found.moments, _matter(a.question))
+        if personal:  # names that were misheard back then
+            near = [(m, personal.fix(text)[0], pieces) for m, text, pieces in near]
         passages = [(m, text) for m, text, _ in near]
         a.read += len(passages)
         written = self.client.ask(answer_messages(a.question, passages, now), 260)

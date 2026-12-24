@@ -240,7 +240,7 @@ COMMON = {  # words that say nothing about what a question is about, and give it
 }
 COMMON = {lang: frozenset(plain(words).split()) for lang, words in COMMON.items()}
 # Mostly about the asking, but now and then about the matter: "the talk in Copenhagen". They count, a little.
-FAINT = frozenset("say said says tell told talk talked mention mentioned discuss discussed think thing things much many still let lets get got getting make made making do doing go going want wanted need needed give giving take happen happened use used using long big fast often gesagt gesprochen parle dit dijo hablamos detto parlato".split())
+FAINT = frozenset("ask asked say said says tell told talk talked mention mentioned discuss discussed think thing things much many still let lets get got getting make made making do doing go going want wanted need needed give giving take happen happened use used using long big fast often gesagt gesprochen parle dit dijo hablamos detto parlato".split())
 _SMALL_SIGNS = set("的了是在我你他她它们們这那個个有和就不也都很到说說要去会會着看好自己什么甚麼怎哪谁誰吗嗎呢吧啊几幾")
 _KANA = re.compile(r"^[\u3040-\u309f]+$")
 _KOREAN_SMALL = {"무엇", "뭐라", "라고", "했지", "했나", "언제", "어디", "누가", "우리", "하고", "에서", "으로", "하는", "말했", "에게", "대해", "했어"}
@@ -506,6 +506,7 @@ class Memory:
         strong: dict[int, float] = {}  # how much of the question is in it
         weights = 0.0
         champions: list[int] = []  # the best one for each word by itself, the rarest word first
+        fits: set[int] = set()     # all that have one of the words that matter
         ideas = q.ideas + [[(p, MORE), *((x, MORE) for x in self._like(p))] for p in q.more]
         sized = [(self._matches(phrases := " OR ".join(quoted(p) for p, _ in idea)), i, phrases, idea) for i, idea in enumerate(ideas)]
         for size, i, phrases, idea in sorted(sized):  # the rare ones first
@@ -524,6 +525,7 @@ class Memory:
                         got[id_] = max(got.get(id_, 0.0), min(-s * weight, 2 * worth))
             if asked and got and idea[0][1] > LITTLE:
                 champions.append(max(got, key=lambda i: (got[i], i)))
+                fits |= got.keys()
             for id_, s in got.items():
                 scores[id_] = scores.get(id_, 0.0) + s
                 strong[id_] = strong.get(id_, 0.0) + (worth if asked else worth / 2)
@@ -532,7 +534,7 @@ class Memory:
                 return []  # "who is going to the opera?" Nothing about an opera, and "going" alone is no reason
             if q.span or q.kinds or q.place:
                 scores.clear()  # "what was yesterday's lecture about?" has nothing to look for but a time and a kind
-        rows = self._rows(q, scores, now, champions)
+        rows = self._rows(q, scores, now, champions, fits)
         out = []
         for r in rows:
             if r["ref"] in private and r["source"] != "history":
@@ -549,15 +551,17 @@ class Memory:
         out.sort(key=lambda x: -x[0])
         if q.span and q.span.sure:  # "what did we say last week" isn't answered by what was said in May, unless there's nothing else
             inside = [x for x in out if q.span.start <= x[1]["ts"] < q.span.end]
-            out = inside if inside and inside[0][0] > 0.3 * out[0][0] else out
+            out = inside if inside and (q.span.near or inside[0][0] > 0.3 * out[0][0]) else out
         return self._pick(out, limit, champions, by_time=not scores)
 
-    def _rows(self, q: Query, scores: dict[int, float], now: float, champions: list[int]) -> list[sqlite3.Row]:
+    def _rows(self, q: Query, scores: dict[int, float], now: float, champions: list[int], fits: set[int]) -> list[sqlite3.Row]:
         if scores:
             best = nlargest(300, scores, key=scores.__getitem__) + champions
             if q.span:  # those of that time must not be lost among the many
                 then = {i for (i,) in self.db.execute("SELECT id FROM moments WHERE ts>=? AND ts<?", (q.span.start, q.span.end))}
                 best += nlargest(100, then & scores.keys(), key=scores.__getitem__)
+                if q.span.near and not then & fits:  # what was said on a certain day may be meant even if none of the words fit
+                    best += sorted(then - scores.keys())[-200:]
             return self.db.execute("SELECT * FROM moments WHERE ts<=? AND id IN (SELECT value FROM json_each(?))", (now, json.dumps(best))).fetchall()
         if not (q.span or q.kinds or q.place):
             return []

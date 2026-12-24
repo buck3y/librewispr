@@ -151,6 +151,13 @@ def test_an_older_sotto_can_go_on_writing(kept):
     assert not found(m, s, "lemons")
 
 
+def test_what_was_said_on_a_day_is_found_without_its_words(kept):
+    s, m = kept
+    say(s, "Add a monthly report, one line for each category", "2026-07-27 10:00", "ghostty", "/code/ledger")
+    say(s, "Could you ask them for the report?", "2026-11-07 10:00")
+    assert found(m, s, "What did I ask for in the ledger project on July 27?") == ["Add a monthly report, one line for each category"]
+
+
 def test_mishearings_are_the_same_word(kept):
     s, m = kept
     s.add_word("Hetzner", "hats ner")

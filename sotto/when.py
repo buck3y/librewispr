@@ -72,6 +72,11 @@ class Span:
     sure: bool  # it says when something was said. Otherwise it may be what the question is about: "What is due on Friday?"
 
     @property
+    def near(self) -> bool:
+        """A certain day or week, which is as good as naming the entry itself."""
+        return self.sure and self.end - self.start <= 9 * 86400
+
+    @property
     def label(self) -> str:
         a, b = date.fromtimestamp(self.start) if self.start > 0 else None, date.fromtimestamp(self.end - 1)
         if a is None:
