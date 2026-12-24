@@ -40,7 +40,8 @@ class Fake(BaseHTTPRequestHandler):
         Fake.seen.append(("chat", self.headers.get("authorization"), d))
         if Fake.picky and "temperature" in d:
             return self._send(400, b'{"error": "temperature"}')
-        chunks = [{"choices": [{"delta": {"content": w}}]} for w in ("<think>hm</think>", Fake.reply)]
+        reply = Fake.reply if isinstance(Fake.reply, str) else Fake.reply.pop(0)
+        chunks = [{"choices": [{"delta": {"content": w}}]} for w in ("<think>hm</think>", reply)]
         self._send(200, b"".join(b"data: " + json.dumps(c).encode() + b"\n\n" for c in chunks) + b"data: [DONE]\n\n", "text/event-stream")
 
 
@@ -112,3 +113,20 @@ def test_personal_words_reach_the_model_as_hints(client):
     assert client.clean("um put the quen notes in silver bullet", "other", "formal", me)[0] == "Put the Qwen notes in SilverBullet."
     asked = Fake.seen[-1][2]["messages"][-1]["content"]
     assert "Qwen notes" in asked and '"silver bullet" may be SilverBullet' in asked
+
+
+def test_a_number_that_nobody_said_is_asked_for_again_and_never_typed(client):
+    client.check()
+    said = "um it's twelve oh five a month on birch street"
+    Fake.reply = ["It's 12,050 a month on Birch Street.", "It's 1205 a month on Birch Street."]
+    assert client.clean(said, "other", "formal", Personal()) == ("It's 1205 a month on Birch Street.", True)
+    assert "12,050" in Fake.seen[-1][2]["messages"][-1]["content"]
+    Fake.reply = "It's 12,050 a month on Birch Street."
+    text, polished = client.clean(said, "other", "formal", Personal())
+    assert not polished and "12,050" not in text
+
+
+def test_words_that_went_missing_are_asked_for_again(client):
+    client.check()
+    Fake.reply = ["I'm returning the router and the cords.", "I'm returning the modem, the router and the cords."]
+    assert client.clean("um I'm returning the modem the router and the cords", "other", "formal", Personal())[0] == "I'm returning the modem, the router and the cords."

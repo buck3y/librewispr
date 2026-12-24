@@ -109,3 +109,14 @@ def test_a_word_that_disappears_is_noticed():
                 "Get milk and call the plumber tomorrow morning first.") == ["boiler", "basement"], "far from the correction, so really lost"
     assert lost("we deployed the web socket server", "We deployed the WebSocket server.") == [] and lost("she sings and sang", "She sings and sang.") == []
     assert lost("it costs forty two dollars", "It costs $42.") == []
+
+
+def test_numbers_that_nobody_said_are_noticed():
+    from sotto.text import invented
+    assert invented("it's twelve oh five a month on birch street", "It's 12,050 a month on Birch Street.") == ["12,050"]
+    assert invented("it's 1,200 a month", "It's 12,000 a month.") == ["12,000"]
+    assert invented("the router is at 192.168.0.1", "The router is at 1.168.0.1.") == ["1.168.0.1"]
+    for said, typed in (("it returns four twenty nine when it's too much", "It returns 429 when it's too much."), ("let's meet at three pm", "Let's meet at 3:00 PM."), ("the call is at three thirty", "The call is at 3:30."),
+                        ("half past three is fine", "3:30 is fine."), ("get a dozen eggs", "Get 12 eggs."), ("call five five five oh one four two", "Call 555-0142."), ("we have forty two of them", "We have 42 of them."),
+                        ("first the bug second the docs third ship it", "1. The bug\n2. The docs\n3. Ship it"), ("in twenty twenty six", "In 2026."), ("the build is two point one", "The build is 2.1."), ("wir treffen uns um halb vier", "Wir treffen uns um 15:30.")):
+        assert invented(said, typed) == [], (said, typed)

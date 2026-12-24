@@ -328,6 +328,23 @@ def lost(raw: str, clean: str) -> list[str]:
     return out
 
 
+_ROUGHLY = re.compile(r"\b(half|quarter|dozen|noon|midnight|hundred|thousand|grand|k|million|billion|double|triple|twice|\w+(?:ties|teens)|percent)\b", re.I)
+
+
+def invented(raw: str, clean: str) -> list[str]:
+    """Numbers of two digits or more that were typed but not said. The worst mistake there is: it looks right, and nobody checks it."""
+    typed = numbers.write(raw)
+    if not _english(raw) or _ROUGHLY.search(typed):  # "half past three", "a dozen": there's too much to work out
+        return []
+    row = "".join(numbers.said(typed))
+    out = []
+    for n in re.findall(r"\d[\d,.:]*", clean):
+        d = re.sub(r"\D", "", n.removesuffix(":00"))
+        if len(d) > 1 and d not in row:
+            out.append(n.rstrip(".,:"))
+    return out
+
+
 def tidy(clean: str, style: str = "formal") -> str:
     t = re.sub(r"</?transcript>", "", clean).strip()
     t = re.sub(r"\s*\u2014\s*", ", ", t).replace("`", "")

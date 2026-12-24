@@ -209,6 +209,16 @@ def _with_unit(w: _Words, figure: str, j: int) -> tuple[str, int] | None:
     return (figure, j) if big else None
 
 
+def said(text: str) -> list[str]:
+    """Every number in a text as bare digits, however it was said: "four twenty nine" -> 429."""
+    w, out, i = _Words(text), [], 0
+    while i < len(w):
+        pieces, j = _pieces(w, i)
+        out.append(_join(pieces) if pieces else re.sub(r"\D", "", w.low[i]))
+        i = max(j, i + 1)
+    return [d for d in out if d]
+
+
 def write(text: str, keep=()) -> str:
     """The text with its numbers written the way people type them. Names in `keep` ("Sector Seven") stay as they are."""
     w, out, done, i = _Words(text), [], 0, 0
