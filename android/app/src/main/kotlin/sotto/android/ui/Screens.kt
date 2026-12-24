@@ -37,6 +37,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,6 +73,7 @@ fun Screens(activity: MainActivity) {
         if (prefs.setUp) Main(activity) else Setup(activity) { prefs.setUp = true }
         // Pages scroll under the clock without running into it.
         Spacer(Modifier.fillMaxWidth().background(look.paper).statusBarsPadding())
+        if (!prefs.setUp) Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(look.paper).navigationBarsPadding())
     }
 }
 
@@ -198,6 +200,7 @@ fun ModelCard(activity: MainActivity, m: Model, best: Boolean) {
 
 // --- set-up ------------------------------------------------------------------------------------------------------------
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Setup(activity: MainActivity, onDone: () -> Unit) {
     val app = activity.app
@@ -213,8 +216,12 @@ private fun Setup(activity: MainActivity, onDone: () -> Unit) {
         !hasModel -> 3
         else -> 4
     }
+    val scroll = rememberScrollState()
+    if (next == 4 && WindowInsets.isImeVisible) LaunchedEffect(Unit) {
+        snapshotFlow { scroll.maxValue }.collect { scroll.animateScrollTo(it) } // the whole box above the keyboard
+    }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().statusBarsPadding().navigationBarsPadding().padding(22.dp, 32.dp, 22.dp, 28.dp),
+        Modifier.fillMaxSize().verticalScroll(scroll).imePadding().statusBarsPadding().navigationBarsPadding().padding(22.dp, 32.dp, 22.dp, 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(12.dp)) {

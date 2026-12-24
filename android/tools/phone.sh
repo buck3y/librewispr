@@ -25,7 +25,7 @@ on shell rm -rf /data/local/tmp/sotto-pictures
 # A clock and a battery that are the same in every picture.
 on shell settings put global sysui_demo_allowed 1
 demo() { on shell am broadcast -a com.android.systemui.demo -e command "$@" >/dev/null; }
-demo enter; demo clock -e hhmm 0941; demo battery -e level 100 -e plugged false; demo notifications -e visible false
+demo enter; demo clock -e hhmm 0941; demo battery -e level 100 -e plugged false; demo notifications -e visible false; demo network -e satellite hide -e wifi hide -e mobile hide
 
 fails=0
 run() {

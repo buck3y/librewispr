@@ -8,6 +8,8 @@ import android.os.Build
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
+import android.view.Window
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -36,8 +38,23 @@ class Keyboard : InputMethodService(), Place, Panel.Keys {
         super.onDestroy()
     }
 
-    override fun onCreateInputView(): View =
-        Panel(this, Palette.of(app.prefs.theme, resources.configuration), this).also { panel = it }
+    override fun onCreateInputView(): View {
+        val colours = Palette.of(app.prefs.theme, resources.configuration)
+        window.window?.let { systemButtons(it, colours) }
+        return Panel(this, colours, this).also { panel = it }
+    }
+
+    /** The system draws its buttons for going back and changing keyboards on top of ours. */
+    @Suppress("DEPRECATION") // the new ways don't exist on older phones, where the old ones still work
+    private fun systemButtons(window: Window, colours: Palette) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            val light = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(if (colours.dark) 0 else light, light)
+        } else {
+            window.navigationBarColor = colours.base
+            window.decorView.systemUiVisibility = if (colours.dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
+    }
 
     /** With a hardware keyboard attached, Android would hide this one. But it isn't for typing. */
     override fun onEvaluateInputViewShown(): Boolean {

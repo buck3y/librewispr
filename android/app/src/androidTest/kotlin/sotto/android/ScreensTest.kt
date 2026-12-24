@@ -4,6 +4,7 @@ import android.os.Build
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -91,6 +92,7 @@ class ScreensTest {
         tap("note")
         until("the model is ready") { app.recognizer.process != 0 }
         shot("idle")
+        val place = key("space").visibleBounds
         hold(1300) { shot("holding") }
         until("it is done") { Phone.onMain { app.dictation.mode } != Dictation.Mode.PROCESSING }
         hold(60)
@@ -103,6 +105,7 @@ class ScreensTest {
         Phone.picture("$theme-keyboard-thinking", settle = 0)
         until("the sentence arrives") { Phone.textIn("note").contains("report") }
         shot("typed")
+        assertEquals("the keys never moved", place, key("space").visibleBounds)
         tap("secret")
         shot("password")
         Phone.device.setOrientationLandscape()

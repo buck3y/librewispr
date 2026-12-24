@@ -151,6 +151,11 @@ class Panel(context: Context, val colours: Palette, private val keys: Keys) : Fr
         if (keys.vibrates) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        requestApplyInsets()
+    }
+
     /** Below the keys is the system's bar for going back and changing keyboards. */
     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
         if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -160,6 +165,7 @@ class Panel(context: Context, val colours: Palette, private val keys: Keys) : Fr
             @Suppress("DEPRECATION")
             setPadding(insets.systemWindowInsetLeft, 0, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
         }
+        post(::requestLayout) // when the window first opens, Android is in the middle of a layout, and forgets this one
         return insets
     }
 
