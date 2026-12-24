@@ -71,3 +71,111 @@ def test_shortcuts_are_written_the_way_people_do():
     from sotto.desktop.portal import readable
     assert readable("Press <Control><Alt>space") == "Ctrl + Alt + Space"
     assert readable("Ctrl+Alt+Space") == "Ctrl + Alt + Space" and readable("Meta+F9") == "Super + F9" and readable("F9") == "F9" and readable("") == ""
+
+
+class FakePortal:
+    """A desktop's shortcut service that answers from a script."""
+    signals: list = []
+
+    def __init__(self, bound):
+        self.bound = bound
+
+    def version(self, iface):
+        return 2
+
+    def session(self, iface):
+        return "/session"
+
+    def request(self, iface, method, signature, body, options=None):
+        if isinstance(self.bound, Exception):
+            raise self.bound
+        return self.bound
+
+    def signal(self, timeout):
+        time.sleep(0.01)
+        return self.signals.pop(0) if self.signals else None
+
+    def close(self):
+        pass
+
+
+def shortcuts(monkeypatch, bound, kde=True):
+    from sotto.desktop import portal
+    monkeypatch.setattr(portal, "Portal", lambda: FakePortal(bound))
+    monkeypatch.setattr(portal, "KDE", kde)
+    states = []
+    s = portal.Shortcuts([("dictate", "Hold to talk", "F9"), ("edit", "Edit", "F10")], lambda *a: None, states.append)
+    s.start()
+    assert spin(lambda: states)
+    return s, states
+
+
+def bound(**keys):
+    return {"shortcuts": [(i, {"trigger_description": ("s", k)}) for i, k in keys.items()]}
+
+
+def test_shortcuts_without_keys_on_kde(monkeypatch):
+    """KDE asks once. If its window was closed, it later says yes to shortcuts that have no keys, and no key press would ever come."""
+    from types import SimpleNamespace
+
+    from jeepney import HeaderFields
+
+    from sotto.desktop import portal
+    s, states = shortcuts(monkeypatch, bound(dictate="", edit="Ctrl+Alt+E"))
+    assert states == ["unset"]
+    changed = {HeaderFields.interface: portal.SHORTCUTS, HeaderFields.member: "ShortcutsChanged"}
+    FakePortal.signals = [SimpleNamespace(header=SimpleNamespace(fields=changed), body=("/session", bound(dictate="F9")["shortcuts"]))]
+    assert spin(lambda: states == ["unset", "ready"]) and s.keys == {"dictate": "F9"}  # the user has chosen one in the settings
+    s.stop()
+    s, states = shortcuts(monkeypatch, portal.PortalError("BindShortcuts was refused", refused=True))
+    assert states == ["unset"] and s.is_alive()
+    s.stop()
+
+
+def test_shortcuts_on_other_desktops(monkeypatch):
+    from sotto.desktop import portal
+    s, states = shortcuts(monkeypatch, bound(dictate=""), kde=False)  # Hyprland leaves the keys to its own configuration
+    assert states == ["ready"]
+    s.stop()
+    _, states = shortcuts(monkeypatch, portal.PortalError("BindShortcuts was refused", refused=True), kde=False)
+    assert states == ["refused"]
+
+
+def test_kde_settings_open_for_shortcuts_without_keys(monkeypatch):
+    from sotto.desktop import wayland
+    monkeypatch.setattr(evdev, "readable", lambda: False)
+    opened = []
+    monkeypatch.setattr(wayland.subprocess, "Popen", lambda cmd, **_: opened.append(cmd))
+    k = wayland.KeyWatcher("Control_R", lambda what, at: None)
+    k.state = "unset"
+    assert "System Settings" in wayland.permission()
+    wayland.ask_permission()
+    assert opened == [["systemsettings", "kcm_keys"]]
+
+
+def test_what_was_copied_in_a_wayland_app_can_be_put_back():
+    from sotto.engine import from_formats
+    kept = from_formats({"text/plain;charset=utf-8": "Grüße".encode(), "UTF8_STRING": "Grüße".encode(), "text/plain": b"Gr??e", "text/html": b"<b>Hi</b>"})
+    assert kept.text() == "Grüße" and bytes(kept.data("text/html")) == b"<b>Hi</b>" and "UTF8_STRING" not in kept.formats()
+    assert from_formats({}).formats() == []
+
+
+def test_the_pill_stays_off_a_panel_that_kde_does_not_mention(monkeypatch):
+    from types import SimpleNamespace as Some
+
+    from PySide6.QtCore import QRect
+
+    from sotto import app
+    whole, places = QRect(0, 0, 1280, 768), []
+
+    def place(free, hidden):
+        screen = Some(geometry=lambda: QRect(whole), availableGeometry=lambda: QRect(free))
+        monkeypatch.setattr(app, "QGuiApplication", Some(screenAt=lambda at: screen))
+        monkeypatch.setattr(app, "QCursor", Some(pos=lambda: None))
+        pill = Some(width=lambda: 460, height=lambda: 150, setGeometry=places.append, raise_=lambda: None)
+        card = Some(setProperty=lambda *_: None, raise_=lambda: None)
+        app.App._place(Some(pill=pill, card=card, answer_card=card, _stack=lambda: None, engine=Some(desktop=Some(hidden_panel=hidden))))
+        return places[-1].bottom() + 1
+    assert place(whole, 54) == 768 - 54  # KDE, and it says there's nothing there
+    assert place(QRect(0, 0, 1280, 722), 54) == 722  # KDE told us
+    assert place(whole, 0) == 768  # other desktops

@@ -20,7 +20,7 @@ side, so this page says nothing about which one hears you better. Sotto is an in
 | Source code | [Open](https://github.com/buck3y/sotto), GPL-3.0-or-later | [Closed](https://wisprflow.ai/terms-of-service) |
 | Windows | 10 and 11 | [10 and 11](https://docs.wisprflow.ai/articles/1036674442-supported-devices-and-system-requirements) |
 | macOS | 14 or later | [12 or later](https://docs.wisprflow.ai/articles/1036674442-supported-devices-and-system-requirements) |
-| Linux | X11, and Wayland (new: tested on GNOME and Sway, experimental on KDE), as a .deb or AppImage | [X11 and Wayland, as an AppImage](https://docs.wisprflow.ai/articles/6059562140-install-wispr-flow-on-linux) |
+| Linux | X11, and Wayland (new: tested on GNOME, KDE Plasma 6 and Sway), as a .deb or AppImage | [X11 and Wayland, as an AppImage](https://docs.wisprflow.ai/articles/6059562140-install-wispr-flow-on-linux) |
 | Phones and tablets | No | [iPhone, iPad and Android](https://docs.wisprflow.ai/articles/1036674442-supported-devices-and-system-requirements) |
 | Learns your words | From corrections in its history, from how you talk, and from a folder of notes if you allow it | [From the spelling fixes you make in the text box](https://wisprflow.ai/data-controls) |
 | Style for each kind of app | Yes, and your own instructions with a general language model | [Yes, from a set of styles](https://docs.wisprflow.ai/articles/2368263928-how-to-setup-flow-styles) |

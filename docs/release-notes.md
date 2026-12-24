@@ -30,12 +30,13 @@ Answer your coding agents out loud, a calmer and faster Sotto, and better text w
 - **The pill** answers in a few hundredths of a second and stays out of the way. Right-click it to paste the last dictation again, change the microphone or hide it for an hour.
 - **The first run** is one download and a box to try it in.
 - **Home** puts what you said first, and shows what was left out.
-- **GNOME on Wayland** is now tested from beginning to end.
+- **Wayland:** GNOME and KDE Plasma 6 are now tested from beginning to end, with their own permission windows.
 - Recordings can show the time of day, and `sotto type` types your last dictation key by key for windows that take no paste.
 
 ## Fixed
 
 - Sotto could freeze for up to 35 seconds after pasting, when the app you had copied something from was slow to answer
+- On KDE with Wayland, what you had copied was lost after each dictation, and closing the shortcut window left Sotto without a key
 - Quitting while a large model was loading could take a minute
 - A file that called itself a recording, but was really a playlist, could make Sotto open other files
 - Pages were cut off in small windows
@@ -44,7 +45,7 @@ New to Sotto? [Here's everything it does](https://github.com/buck3y/sotto#readme
 
 ## Known limits
 
-- Wayland on KDE is experimental. Cards for agents appear on Wayland, but the reply key doesn't work there: click **Answer**.
+- Cards for agents appear on Wayland, but the reply key doesn't work there: click **Answer**.
 - The cards are new on Windows and macOS. Try them on something unimportant first.
 - Windows and macOS were tested by automated runs on real machines: key presses, speech, pasting and installing. They haven't had
   much everyday use, so please [report](https://github.com/buck3y/sotto/issues) what's off.

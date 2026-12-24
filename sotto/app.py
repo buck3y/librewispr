@@ -27,7 +27,7 @@ from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, ask_permission
 from .desktop import permission as permission_needed
-from .engine import Engine
+from .engine import Engine, plain
 from .learn import study
 from .notes import Notes
 from .rows import Rows
@@ -217,7 +217,7 @@ class Hub(QObject):
 
     @Slot(str)
     def copy(self, value: str) -> None:
-        QGuiApplication.clipboard().setText(value)
+        QGuiApplication.clipboard().setMimeData(plain(value))
         self.toast.emit("Copied")
 
     @Slot(int)
@@ -879,6 +879,8 @@ class App:
     def _place(self, *_) -> None:
         screen = QGuiApplication.screenAt(QCursor.pos()) or self.qt.primaryScreen()
         a = screen.availableGeometry()
+        if a == screen.geometry():
+            a.setBottom(a.bottom() - getattr(self.engine.desktop, "hidden_panel", 0))
         w, h = self.pill.width(), self.pill.height()
         self.pill.setGeometry(QRect(a.x() + (a.width() - w) // 2, a.y() + a.height() - h, w, h))
         self.pill.raise_()
