@@ -26,6 +26,7 @@ Notes of any window, who said what, and the same Sotto on all your computers.
 ## Better
 
 - To-dos have the right name next to them far more often, now that Sotto knows who was talking
+- **Notes without a server** are clearly better with a second model on the Models page, Qwen 3.5 9B, for computers with 16 GB of memory or more
 - Long recordings can hear both sides of a call on Windows and macOS too, not only on Linux
 - The documentation says what every part does with your data, and how to check it
 

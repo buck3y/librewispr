@@ -52,6 +52,7 @@ DEFAULTS: dict = {
     "notes_folder": "",    # long recordings are also written here as Markdown, while they run; empty = only in Sotto
     "inbox": "",           # a folder whose new recordings become text by themselves
     "notes_kind": "lecture",  # lecture | meeting | talk
+    "notes_model": "",     # which of the downloaded models writes notes on this computer; empty = the best one
     "notes_write": True,   # write notes from a long recording, if there's a model that can
     "notes_clock": False,  # show the time of day in recordings, not the time since they began
     "notes_speakers": True,  # tell the voices in them apart, if the model for it is there

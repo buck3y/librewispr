@@ -37,7 +37,7 @@ Page {
             ColumnLayout {
                 spacing: 5
                 Strong { text: card.modelData.label }
-                Body { text: card.modelData.detail + " " + (card.modelData.mb >= 1000 ? (card.modelData.mb / 1000).toFixed(1) + "\u00a0GB." : card.modelData.mb + "\u00a0MB.") }
+                Body { text: card.modelData.detail + " Size: " + (card.modelData.mb >= 1000 ? (card.modelData.mb / 1000).toFixed(1) + "\u00a0GB" : card.modelData.mb + "\u00a0MB") + "." }
             }
             Btn { visible: !card.modelData.installed; primary: card.best && !card.busy; text: card.busy ? "Cancel" : "Download"; onClicked: { if (card.busy) hub.cancelDownload(card.modelData.id); else { card.use(); hub.downloadModel(card.modelData.id) } } }
             Text { visible: card.modelData.installed && card.chosen; text: "In use"; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.good }
@@ -153,7 +153,7 @@ Page {
         visible: hub.notesModels.length + hub.speakerModels.length > 0; Layout.topMargin: 38; text: "3. Notes"
         note: page.s.llm_source === "server" && notes.canWrite ? "Your clean-up model writes the notes for long recordings too. With this one, they can also be written while it's away." : "Writes up long recordings and edits by voice, on this computer. Optional."
     }
-    Repeater { model: hub.notesModels; Offer { chosen: true; best: false } }
+    Repeater { model: hub.notesModels; Offer { chosen: modelData.used; best: modelData.best && !hub.notesModels.some(m => m.installed); onUse: hub.set("notes_model", modelData.id); Layout.topMargin: index ? 10 : 0; required property int index } }
     Repeater { model: hub.speakerModels; Offer { chosen: true; best: false; Layout.topMargin: 10 } }
     RowLayout {
         visible: !page.s.setup_done; Layout.topMargin: 34; spacing: 14

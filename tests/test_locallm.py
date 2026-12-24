@@ -52,3 +52,16 @@ def test_quitting_does_not_wait_for_a_model_that_is_still_loading(tmp_path, monk
     loading.join(5)
     assert time.monotonic() - t < 2 and got == [False] and not server.running
     assert not server.ensure("text-edit-0.8b"), "and it doesn't start again"
+
+
+def test_the_best_notes_model_is_used_unless_another_was_chosen(monkeypatch):
+    here = set()
+    monkeypatch.setattr(locallm, "installed", lambda m: m in here)
+    assert locallm.for_notes() == ""
+    here.add("qwen3.5-4b")
+    assert locallm.for_notes() == locallm.for_notes("qwen3.5-9b") == "qwen3.5-4b"  # the chosen one was deleted, or is still on its way
+    here.add("qwen3.5-9b")
+    assert locallm.for_notes() == "qwen3.5-9b" and locallm.for_notes("qwen3.5-4b") == "qwen3.5-4b"
+    for memory, best in ((16, "qwen3.5-4b"), (31, "qwen3.5-9b")):
+        monkeypatch.setattr(locallm, "memory_gb", lambda m=memory: m)
+        assert locallm.recommended_for_notes() == best
