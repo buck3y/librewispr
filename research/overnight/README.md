@@ -15,7 +15,7 @@ Week 4, words to fix per 100, and dictations that are fine as they are. 40% of t
 | + three earlier corrections shown to the clean-up model | **17.5, 34.0%** | **35.9, 15.2%** |
 
 The steps from today to habits (-6.9 to -4.4) and from habits to examples (-2.5 to -1.0) are more than luck, 95% sure. With every mistake corrected it goes from 24.5 to 14.6, with 15% corrected from 25.5 to 21.2.
-Habits help after 5 to 20 corrections and are nearly complete after 80. Of 240 transcripts of strangers they change one. The 30 tricky dictations of `evals/cleanup.py` stay at 28 (2B) and 29 (0.8B).
+Habits help after 5 to 20 corrections and are nearly complete after 80. Of 240 transcripts of strangers they change two at most, and the lawyer's nine, all "don't" to "do not". The 30 tricky dictations of `evals/cleanup.py` stay at 28 (2B) and 29 (0.8B).
 
 **Tried and not built**
 
