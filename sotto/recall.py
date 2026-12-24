@@ -9,7 +9,6 @@ import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
-from pathlib import Path
 
 from . import providers
 from .client import Client, ServerError
@@ -507,7 +506,7 @@ def as_text(a: Answer, file_names: bool = True) -> str:
     else:
         lines += [NOT_FOUND, ""]
     for i, m in enumerate(a.sources, 1):
-        lines.append(f"[{i}] {stamp(m)}" + (f"  ({Path(m.file)})" if m.file and file_names else ""))
+        lines.append(f"[{i}] {stamp(m)}" + (f"  ({m.file})" if m.file and file_names else ""))
         lines.append("    " + excerpt(m, 300))
     return "\n".join(lines).rstrip()
 

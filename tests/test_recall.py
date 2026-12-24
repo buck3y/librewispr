@@ -2,8 +2,10 @@
 import json
 import os
 import re
+import select
 import subprocess
 import sys
+import time
 from datetime import datetime
 
 import pytest
@@ -282,6 +284,13 @@ def test_a_conversation_in_a_terminal(tmp_path):
     os.write(ours, b"1\n")
     assert "Good evening" in (opened := until("\n> ")) and "Mussels in the middle" in opened
     os.write(ours, b"\x04")
+    end = time.monotonic() + 20
+    while p.poll() is None and time.monotonic() < end:  # macOS holds a program until its last words have been read
+        if select.select([ours], [], [], 0.2)[0]:
+            try:
+                os.read(ours, 65536)
+            except OSError:
+                break
     assert p.wait(10) == 0
     os.close(ours)
 
