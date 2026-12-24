@@ -19,7 +19,7 @@ AbstractButton {
     ToolTip {
         visible: root.hovered && root.text !== ""; delay: 500; text: root.text
         font.family: Theme.sans; font.pixelSize: 12
-        contentItem: Text { text: root.text; font.family: Theme.sans; font.pixelSize: 12; color: "#FDFCF0" }
+        contentItem: Text { textFormat: Text.PlainText; text: root.text; font.family: Theme.sans; font.pixelSize: 12; color: "#FDFCF0" }
         background: Rectangle { color: "#1A1A1A"; radius: 7 }
     }
 }

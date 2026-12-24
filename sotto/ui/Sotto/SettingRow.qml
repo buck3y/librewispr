@@ -14,7 +14,7 @@ Item {
         id: texts
         anchors { left: parent.left; right: slot.left; rightMargin: 24; verticalCenter: parent.verticalCenter }
         spacing: 5
-        Text { text: root.title; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.Medium; color: Theme.ink; Layout.fillWidth: true }
+        Text { textFormat: Text.PlainText; text: root.title; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.Medium; color: Theme.ink; Layout.fillWidth: true }
         Detail { visible: root.detail; text: root.detail; font.pixelSize: 13 }
     }
     Item { id: slot; width: childrenRect.width; height: childrenRect.height; anchors { right: parent.right; verticalCenter: parent.verticalCenter } }

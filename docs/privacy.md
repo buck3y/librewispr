@@ -11,6 +11,8 @@ Sotto has no account, no analytics and no server of its own. What leaves your co
 
 The built-in models, and the engine for clean-up, are downloaded once, from Hugging Face and GitHub.
 
+Sotto's own window fetches nothing from the internet. If written notes or a title contain a link to a picture, for example because it was on a slide that somebody shared, the picture isn't loaded.
+
 **On your computer** Sotto keeps your settings (with any API keys) and one database with your history, recordings, dictionary and snippets.
 Both can be read only by your user account. They aren't encrypted, so use disk encryption if others can get at the computer. API
 keys can be kept elsewhere: enter `$VARIABLE` or `!command` instead of the key.

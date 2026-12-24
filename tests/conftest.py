@@ -45,7 +45,6 @@ class Window:
     def __init__(self, tmp_path, monkeypatch, **settings):
         from PySide6.QtCore import QUrl
         from PySide6.QtGui import QFontDatabase
-        from PySide6.QtQml import QQmlApplicationEngine
         from PySide6.QtQuickControls2 import QQuickStyle
         from PySide6.QtWidgets import QApplication
 
@@ -67,10 +66,9 @@ class Window:
         self.engine = engine.Engine(self.config, self.store, self.client)
         self.notes = app.Notes(self.config, self.store, self.client, tmp_path / "recordings")
         self.hub = app.Hub(self.config, self.store, self.client, self.engine, self.notes)
-        self.qml = QQmlApplicationEngine()
+        self.qml = app.interface()
         for name in ("engine", "hub", "notes"):
             self.qml.rootContext().setContextProperty(name, getattr(self, name))
-        self.qml.addImportPath(str(app.UI))
         self.complaints = []
         self.qml.warnings.connect(lambda found: self.complaints.extend(w.toString() for w in found))
         self.qml.load(QUrl.fromLocalFile(str(app.UI / "Hub.qml")))

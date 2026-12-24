@@ -21,7 +21,7 @@ AbstractButton {
     }
     contentItem: Text {
         id: label
-        text: root.text; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold
+        text: root.text; textFormat: Text.PlainText; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold
         color: !root.enabled ? Theme.faint : root.primary ? Theme.lavenderInk : root.danger ? Theme.bad : Theme.ink
         horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
     }
