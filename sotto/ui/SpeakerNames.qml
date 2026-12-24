@@ -33,7 +33,7 @@ ColumnLayout {
         id: box
         property string voice
         property string was
-        width: 330; padding: 16; focus: true
+        width: 330; padding: 16; margins: 12; focus: true
         background: Rectangle { radius: 16; color: Theme.raised; border.color: Theme.line }
         contentItem: ColumnLayout {
             spacing: 10
