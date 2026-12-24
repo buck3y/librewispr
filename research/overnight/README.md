@@ -25,7 +25,7 @@ The steps from today to habits (-6.9 to -4.4) and from habits to examples (-2.5 
 | And earlier corrections shown | 26.6 | 20.6 | 17.5 | 14.4 |
 
 That's why there is a key for [putting the last one right](../../docs/editing.md#put-the-last-one-right). Measured on the way: marking rare words and names finds 46% of what these people corrected, with two marks in each dictation. After a word has
-been learned, the line "Next time it's ..." came true 31 of 44 times. The others were misheard in yet another way.
+been learned, it's right the next time in 37 of 57 cases. The others were misheard in yet another way, so Sotto says "Sotto listens for Kowalski now" and doesn't promise more.
 
 Habits help after 5 to 20 corrections and are nearly complete after 80. Of 240 transcripts of strangers they change two at most, and the lawyer's nine, all "don't" to "do not". The 30 tricky dictations of `evals/cleanup.py` stay at 29 with both sizes.
 

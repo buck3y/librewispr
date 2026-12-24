@@ -261,8 +261,8 @@ SAID = "Hi Anna, can you ask Kowalsky about the invoice? He said it's on its way
 for name, words in (("short", SAID), ("long", "\n\n".join([SAID] * 5))):
     steps += [fix_card(words), lambda: None, lambda: None, lambda n=name: a.right.grabWindow().save(str(out / f"fix-{n}.png")),
               lambda: a.right.findChild(object, "edit").select(21, 29), lambda: None, lambda n=name: a.right.grabWindow().save(str(out / f"fix-{n}-tab.png")), a.fix.close]
-steps += [lambda: a.engine.tell("Got it. Next time it's Kowalski."), lambda: None, lambda: a.pill.grabWindow().save(str(out / "pill-learned.png")),
-          lambda: a.engine.leave("x", "Got it. Next time it's Kowalski.", {}), lambda: None, lambda: a.pill.grabWindow().save(str(out / "pill-learned-copied.png"))]
+steps += [lambda: a.engine.tell("Got it. Sotto listens for Kowalski now."), lambda: None, lambda: a.pill.grabWindow().save(str(out / "pill-learned.png")),
+          lambda: a.engine.leave("x", "Got it. Sotto listens for Kowalski now.", {}), lambda: None, lambda: a.pill.grabWindow().save(str(out / "pill-learned-copied.png"))]
 
 
 def tick():

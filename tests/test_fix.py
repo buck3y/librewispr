@@ -61,11 +61,10 @@ def test_the_words_it_marks():
     assert fix.unsure("Kannst du bitte morgen die Unterlagen schicken?", "", personal) == set()  # it only knows which words are rare in English
 
 
-def test_it_promises_only_what_comes_true():
-    knows = Personal([Term("Kowalski")], {("kowalsky", "Kowalski"): 1})
-    assert fix.promise(["Kowalski"], "ask kowalsky", knows) == "Got it. Next time it's Kowalski."
-    assert fix.promise(["Czech"], "check the plan", Personal([Term("Czech")], {("check", "Czech"): 1})) == "Got it. Sotto listens for Czech now."
-    assert fix.promise([], "", knows) == ""
+def test_it_says_only_what_is_always_true():
+    assert fix.thanks(["Kowalski"]) == "Got it. Sotto listens for Kowalski now."
+    assert fix.thanks(["Kowalski", "Qwen"]) == "Got it. Sotto listens for Kowalski and Qwen now."
+    assert fix.thanks(["Kowalski", "Qwen", "Czech"]) == "Got it. Sotto listens for 3 new words now." and fix.thanks([]) == ""
 
 
 # --- the card, in the window it really has ------------------------------------------------------------------------------------------
@@ -158,7 +157,7 @@ def test_tab_type_enter(card):
     assert not card.fix.isOpen and card.desk.swapped == [("Kowalsky about it.", 7)]
     row = card.store.entry(card.engine._last_id)
     assert row["text"] == NEW and row["edited"] == "1" and "Kowalski" in [x["word"] for x in card.store.words()]
-    assert card.engine._notice == "Got it. Next time it's Kowalski." and card.engine._caret.text == NEW
+    assert card.engine._notice == "Got it. Sotto listens for Kowalski now." and card.engine._caret.text == NEW
     assert not card.complaints
 
 

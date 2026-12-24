@@ -65,14 +65,11 @@ def fitting(said: str, before: str, after: str, instead: str = "") -> str:
     return (" " if re.search(r"[\w.,;:!?)]$", before) and re.match(r"\w", said) else "") + said + (" " if re.match(r"\w", after) and re.search(r"[\w.,;:!?)]$", said) else "")
 
 
-def promise(words: list[str], raw: str, personal: Personal) -> str:
-    """The line for words that were learned just now. It only promises what comes true: the same sound, once more."""
+def thanks(words: list[str]) -> str:
+    """The line for words that were learned just now. It says what is always true: a word can still be misheard in a way nobody has heard before."""
     if not words:
         return ""
-    if len(words) > 2:
-        return f"Got it. Sotto knows {len(words)} new words now."
-    names = " and ".join(words)
-    return f"Got it. Next time it's {names}." if all(w in personal.fix(raw)[0] for w in words) else f"Got it. Sotto listens for {names} now."
+    return f"Got it. Sotto listens for {' and '.join(words) if len(words) < 3 else f'{len(words)} new words'} now."
 
 
 class _Marks(QSyntaxHighlighter):
@@ -186,12 +183,12 @@ class Fix(QObject):
     @Slot(str)
     def save(self, value: str) -> None:
         """Enter went down. Everything is done now but the last step."""
-        value, old, raw = value.strip(), self._text, self._raw
+        value, old = value.strip(), self._text
         if not self._open or self._go or not value or value == old:
             return
         known = {t.word.lower() for t in self.store.personal().terms}
         learned, problem = self.hub.correct(self._id, old, value)
-        line = problem or promise([w for w in learned if w.lower() not in known], raw or old, self.store.personal())
+        line = problem or thanks([w for w in learned if w.lower() not in known])
         front = self._front
 
         def done(there: bool) -> None:
