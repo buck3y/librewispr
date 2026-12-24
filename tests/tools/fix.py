@@ -138,11 +138,12 @@ def settled():
     pump(0.3)
 
 
-def round_trip(name, cmd, wait, read=everything, there=True):
-    """Text before and after, a dictation in between, a wrong word put right. Or, if not `there`, on the clipboard."""
+def round_trip(name, cmd, wait, read=everything, there=True, tries=3):
+    """Text before and after, a dictation in between, a wrong word put right. Or, if not `there`, on the clipboard. On a busy computer a browser
+    can take so long that Sotto rather leaves the text alone. That's fine now and then, touching anything else never is."""
     if only and name not in only or not shutil.which(str(cmd[0])):
         return
-    p = start(cmd, wait)
+    p, slow = start(cmd, wait), False
     try:
         for _ in range(8):  # a browser may still be loading, and swallow the first letters
             typed("before after")
@@ -166,13 +167,18 @@ def round_trip(name, cmd, wait, read=everything, there=True):
         settled()
         took = a.engine._caret.at - begun if a.engine._caret else 0
         now = read().strip()
-        if there:
+        if there and now == f"before {OLD}after" and copied() == NEW and tries > 1:
+            slow = True
+            print(f"     {name}: that took too long, so the text was left alone and the right version copied", flush=True)
+        elif there:
             expect(now == f"before {NEW}after", f"{name}: just that word is right now, {took * 1000:.0f} ms after Enter: {now!r}")
         else:
             expect(now.lower() == f"before {OLD}after".lower() and copied() == NEW, f"{name}: left alone, and the right version is copied: {now!r}")
     finally:
         stop(p)
         a.engine._caret = None
+    if slow:
+        round_trip(name, cmd, wait, read, there, tries - 1)
 
 
 def has_gtk(what="Gtk", version="3.0"):
