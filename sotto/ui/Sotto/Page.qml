@@ -8,13 +8,13 @@ Flickable {
     property string title
     property string subtitle
     default property alias body: column.data
-    contentHeight: column.implicitHeight + 88
+    contentHeight: column.implicitHeight + 72
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar { width: 8 }
     ColumnLayout {
         id: column
-        x: Math.max(40, (root.width - width) / 2); y: 44
+        x: Math.max(40, (root.width - width) / 2); y: 28
         width: Math.min(root.width - 80, 780)
         spacing: 0
         Text { visible: root.title; text: root.title; font.family: Theme.serif; font.pixelSize: 40; color: Theme.ink; Layout.fillWidth: true }

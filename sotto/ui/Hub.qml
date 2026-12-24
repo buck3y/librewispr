@@ -94,7 +94,7 @@ Window {
             MouseArea { anchors.fill: parent; onPressed: { win.contentItem.forceActiveFocus(); win.startSystemMove() } }
             Item {
                 id: stack
-                anchors { fill: parent; margins: 1; topMargin: 30 }
+                anchors { fill: parent; margins: 1; topMargin: 46 }
                 function currentItemFade() { fade.restart() }
                 NumberAnimation { id: fade; target: stack; property: "opacity"; from: 0; to: 1; duration: 180; easing.type: Easing.OutCubic }
                 Loader { anchors.fill: parent; source: win.pages[win.page][2] + ".qml" }

@@ -51,6 +51,6 @@ ColumnLayout {
         visible: !root.cloud || root.current !== null; spacing: 6; Layout.fillWidth: true
         Label { text: "Model" }
         ModelField { Layout.fillWidth: true; value: root.s[root.which + "_model"]; options: root.names; placeholderText: "Model name"; onPicked: v => root.save({ model: v }) }
-        Text { visible: hub.lists[root.which + "_error"] !== "" && root.url !== ""; text: hub.lists[root.which + "_error"]; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
+        Text { visible: hub.lists[root.which + "_error"] !== "" && root.url !== "" && (!root.cloud || root.s["has_" + root.which + "_key"]); text: hub.lists[root.which + "_error"]; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
     }
 }

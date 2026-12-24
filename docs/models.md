@@ -13,7 +13,7 @@ Choose a model and press **Download**. It runs on the processor, so you don't ne
 
 | Model | Languages | Download | Word errors* | Time for a 5-second sentence** |
 | --- | --- | --- | --- | --- |
-| **Cohere Transcribe** | 14, see below | 955 MB | **5.7%** | 0.5 s |
+| **Cohere Transcribe** | 14, see below | 954 MB | **5.7%** | 0.5 s |
 | **Parakeet Unified** | English | 663 MB | 6.4% | **0.2 s** |
 | **Parakeet v3** | 25 European languages | 672 MB | 7.6% | 0.2 s |
 | **Parakeet small** | English | 108 MB | 8.7% | 0.1 s |
