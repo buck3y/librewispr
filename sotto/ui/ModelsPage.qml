@@ -5,24 +5,23 @@ import Sotto
 Page {
     id: page
     readonly property var s: hub.settings
-    readonly property bool welcome: !s.setup_done
     readonly property var clouds: hub.cleanupProviders.filter(p => p.key).map(p => p.url).concat(hub.speechProviders.filter(p => p.key).map(p => p.url))
     function kind(url) { return clouds.includes(url) ? "api" : "server" }
     property string speechTab: s.stt_source === "builtin" ? "local" : kind(s.stt_url)
     readonly property var installedCleaner: hub.cleanupModels.find(m => m.installed && m.id === s.llm_local) ?? hub.cleanupModels.find(m => m.installed) ?? null
     property string cleanTab: !s.cleanup ? "off" : s.llm_source === "builtin" || /:(11434|1234)\b/.test(s.llm_url) ? "local" : kind(s.llm_url)
-    title: welcome ? "Welcome to Sotto" : "Models"
-    subtitle: welcome ? "Two choices and you're talking. You can change both later." : "What listens to you, and what tidies up your words."
+    title: "Models"
+    subtitle: "What listens to you, and what tidies up your words."
     Component.onCompleted: hub.lookAround()
 
     component Heading: ColumnLayout {
         property string text
         property string note
-        spacing: 4; Layout.fillWidth: true; Layout.bottomMargin: 14
+        spacing: 5; Layout.fillWidth: true; Layout.bottomMargin: 18
         Text { text: parent.text; font.family: Theme.serif; font.pixelSize: 27; color: Theme.ink }
-        Text { text: parent.note; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft; wrapMode: Text.Wrap; lineHeight: 1.3; Layout.fillWidth: true }
+        Detail { text: parent.note }
     }
-    component Body: Text { font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft; wrapMode: Text.Wrap; lineHeight: 1.35; Layout.fillWidth: true }
+    component Body: Detail {}
     component Strong: Text { font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
     // A model that can be downloaded and used.
     component Offer: Card {
@@ -36,9 +35,9 @@ Page {
         RowLayout {
             spacing: 14
             ColumnLayout {
-                spacing: 3
+                spacing: 5
                 Strong { text: card.modelData.label }
-                Body { text: card.modelData.detail + " " + (card.modelData.mb >= 1000 ? (card.modelData.mb / 1000).toFixed(1) + " GB." : card.modelData.mb + " MB.") }
+                Body { text: card.modelData.detail + " Size: " + (card.modelData.mb >= 1000 ? (card.modelData.mb / 1000).toFixed(1) + "\u00a0GB" : card.modelData.mb + "\u00a0MB") + "." }
             }
             Btn { visible: !card.modelData.installed; primary: card.best && !card.busy; text: card.busy ? "Cancel" : "Download"; onClicked: { if (card.busy) hub.cancelDownload(card.modelData.id); else { card.use(); hub.downloadModel(card.modelData.id) } } }
             Text { visible: card.modelData.installed && card.chosen; text: "In use"; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.good }
@@ -94,7 +93,7 @@ Page {
         Repeater {
             model: hub.cleanupModels
             Offer {
-                chosen: page.s.llm_source === "builtin" && (page.installedCleaner ? page.installedCleaner.id : page.s.llm_local) === modelData.id; best: modelData.id === "text-edit-2b"
+                chosen: page.s.llm_source === "builtin" && (page.installedCleaner ? page.installedCleaner.id : page.s.llm_local) === modelData.id; best: modelData.best
                 onUse: hub.configure({ cleanup: true, llm_source: "builtin", llm_local: modelData.id })
             }
         }
@@ -103,7 +102,7 @@ Page {
             RowLayout {
                 spacing: 14
                 ColumnLayout {
-                    spacing: 3
+                    spacing: 5
                     Strong { text: "Ollama" }
                     Body {
                         text: !localClean.ollama ? "Free, and runs models in the background. Install it, open it, then come back here."
@@ -151,14 +150,15 @@ Page {
         }
     }
     Heading {
-        visible: !page.welcome && hub.notesModels.length > 0; Layout.topMargin: 38; text: "3. Notes"
+        visible: hub.notesModels.length + hub.speakerModels.length > 0; Layout.topMargin: 38; text: "3. Notes"
         note: page.s.llm_source === "server" && notes.canWrite ? "Your clean-up model writes the notes for long recordings too. With this one, they can also be written while it's away." : "Writes up long recordings and edits by voice, on this computer. Optional."
     }
-    Repeater { model: page.welcome ? [] : hub.notesModels; Offer { chosen: true; best: false } }
+    Repeater { model: hub.notesModels; Offer { chosen: modelData.used; best: modelData.best && !hub.notesModels.some(m => m.installed); onUse: hub.set("notes_model", modelData.id); Layout.topMargin: index ? 10 : 0; required property int index } }
+    Repeater { model: hub.speakerModels; Offer { chosen: true; best: false; Layout.topMargin: 10 } }
     RowLayout {
-        visible: page.welcome; Layout.topMargin: 34; spacing: 14
-        Btn { primary: true; text: "Start dictating"; enabled: hub.server.ok; onClicked: { hub.set("setup_done", true); hub.openPage("home") } }
-        Body { text: hub.server.ok ? "" : "Set up speech first. " + hub.server.message + "." }
+        visible: !page.s.setup_done; Layout.topMargin: 34; spacing: 14
+        Btn { primary: true; text: "Try it out"; enabled: hub.server.ok; onClicked: hub.openPage("home") }
+        Body { text: hub.server.ok ? "" : hub.server.message + "." }
     }
     Text {
         Layout.topMargin: 26; textFormat: Text.StyledText; linkColor: Theme.ink; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft

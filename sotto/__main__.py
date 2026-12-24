@@ -1,6 +1,6 @@
 import sys
 
-COMMANDS = ("toggle", "press", "release", "record", "paste", "cancel", "show", "quit")
+COMMANDS = ("toggle", "press", "release", "record", "paste", "type", "cancel", "show", "quit")
 USAGE = """usage: sotto [command]
 
   run [--hidden]   start the app (default; opens the window if it is already running)
@@ -9,12 +9,22 @@ USAGE = """usage: sotto [command]
   record           start or stop a long recording
   record --to F    start one and write it to a Markdown file or a folder as you talk; also --lecture, --meeting, --memo, --stop,
                    and --slides "Zoom" to keep the slides shown in that window
+  capture [WINDOW] take notes of a window: its sound, its slides, and the microphone for calls. Again, or with --stop, to end.
+                   Also --to FILE, --lecture or --meeting. Without a name it takes the window in front
   paste            type the last dictation again
+  type             the same key by key, for windows that take no paste, such as remote desktops
   cancel           throw away the current dictation
   listen           speak, press Enter, and print the text: claude "$(sotto listen)"
   recap [N]        print what you said in this project's last session: claude "$(sotto recap)"
-  mcp              let coding agents use Sotto: claude mcp add sotto -- sotto mcp
-  transcribe FILE  print the text of a 16 kHz mono WAV file, using the running app
+  sync             use the same words, snippets and history on all your devices: sotto sync help
+  handoff [N]      hand your last recording to an agent, notes and all: claude "$(sotto handoff)"
+  connect          plug Sotto into the coding agents on this computer: Claude Code, Codex, Antigravity, OpenCode, Pi and more
+  disconnect       take it out of them again
+  mcp, hook AGENT  what those agents run
+  serve            let other programs use this computer's models, with OpenAI's API; --lan for other computers too
+  words FILE       add words and snippets from a CSV or a list, for example from another dictation app; - reads what you pipe in
+  words --save F   write yours to a CSV
+  transcribe FILE  print the text of any audio or video file, of any length, using the running app; --times adds when it was said
   show             open the window
   quit             stop the app
   install          add Sotto to the applications menu (Linux, when running from source)
@@ -28,6 +38,29 @@ def install() -> int:
     _qt = QGuiApplication(sys.argv[:1])
     print(f"Added {app.install_menu_entry()}")
     return 0
+
+
+def words(args: list[str]) -> int:
+    from pathlib import Path
+
+    from . import app, bring
+    from .store import Store
+    store, save = Store(), args[0] == "--save"
+    if len(args) != 1 + save:
+        print(USAGE, file=sys.stderr)
+        return 2
+    try:
+        if save:
+            Path(args[1]).expanduser().write_text(bring.write(store.words(), store.snippets()), encoding="utf-8")
+            print(f"Saved {bring.Found(store.words(), store.snippets())} to {args[1]}")
+            return 0
+        found = store.bring(sys.stdin.read() if args[0] == "-" else Path(args[0]).expanduser().read_text(encoding="utf-8-sig", errors="replace"))
+    except OSError as e:
+        print(f"{e.filename or args[-1]}: {e.strerror}", file=sys.stderr)
+        return 1
+    app.send("words")  # the running app, if there is one
+    print(f"Added {found}")
+    return 0 if found.words or found.snippets else 1
 
 
 def quick(cmd: str) -> bool:
@@ -62,11 +95,29 @@ def main() -> int:
     if cmd == "record" and len(args) > 1:
         from . import agent
         return agent.record(args[1:])
-    if cmd in ("listen", "recap", "mcp"):
+    if cmd == "sync":
+        from . import sync_cli
+        return sync_cli.command(args[1:])
+    if cmd == "capture":
         from . import agent
-        if cmd == "recap":
-            return agent.recap(args[1:])
-        return agent.listen(args[1:]) if cmd == "listen" else agent.mcp()
+        return agent.capture(args[1:])
+    if cmd in ("listen", "recap", "handoff", "mcp", "hook") or cmd == "transcribe" and len(args) > 1:
+        from . import agent
+        if cmd == "hook":
+            from . import hooks
+            return hooks.run(args[1:])
+        return getattr(agent, cmd)(args[1:])
+    if cmd in ("connect", "disconnect"):
+        from . import connect
+        return getattr(connect, cmd)(args[1:])
+    if cmd == "serve":
+        import signal
+
+        from .serve import serve
+        signal.signal(signal.SIGTERM, signal.default_int_handler)
+        return serve(args[1:])
+    if cmd == "words" and len(args) > 1:
+        return words(args[1:])
     if cmd in COMMANDS and sys.platform.startswith("linux"):
         if quick(cmd):
             return 0
@@ -86,14 +137,6 @@ def main() -> int:
             return 0
         print("Sotto isn't running", file=sys.stderr)
         return 1
-    if cmd == "transcribe" and len(args) == 2:
-        import os
-        got = app.ask("transcribe\t" + os.path.abspath(args[1]))
-        if got is None or "error" in got:
-            print(got["error"] if got else "Sotto isn't running", file=sys.stderr)
-            return 1
-        print(got["text"])
-        return 0
     if cmd != "run":
         print(USAGE, file=sys.stderr)
         return 2

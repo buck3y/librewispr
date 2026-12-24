@@ -68,3 +68,14 @@ def test_answers_are_unwrapped():
     assert slides.tidy("```markdown\n# Metrics\n```\nThe chart shows a river.") == "# Metrics\n\nThe chart shows a river."
     assert slides.tidy("Run this:\n```sh\nls\n```") == "Run this:\n```sh\nls\n```", "code on a slide stays code"
     assert slides.tidy("NOTHING.") == "" == slides.tidy("  ")
+
+
+def test_the_same_words_are_the_same_slide():
+    before = "ETH zurich\n\n# It's time for\nOperating Systems to\nrediscover Hardware\n\nTimothy Roscoe (Molty)\n\nThe image shows a slide with a view of a city from above."
+    assert slides.says_nothing_new("It's time for Operating Systems to rediscover Hardware\n\n**Timothy Roscoe (Mothy)**\n\nThe slide has a photo of Zurich.", before), "one letter was misread"
+    assert not slides.says_nothing_new(before, "ETH zurich"), "too few words to tell"
+    code = "lock = threading.Lock()\nlock.acquire()\ncounter += 1\nlock.release()"
+    assert not slides.says_nothing_new(code.replace("Lock()", "RLock()"), code), "small changes in code matter"
+    results = "Results of the run in 2025\n\nThroughput: 450 jobs per second"
+    assert not slides.says_nothing_new(results.replace("450", "470"), results) and not slides.says_nothing_new(results.replace("2025", "2026"), results)
+    assert not slides.says_nothing_new(results + "\n\nLatency went down as well", results)

@@ -1,6 +1,7 @@
 """Ways to lose a dictation, tried for real on a hidden Linux display: nested.sh python losses.py MODELS_FOLDER"""
 import json
 import os
+import shutil
 import signal
 import sqlite3
 import subprocess
@@ -78,6 +79,75 @@ expect(wait(lambda: not spools(), 2), "and the copy on disk is gone")
 n = len(box.read_text())
 subprocess.run([SOTTO, "paste"], env=env)
 expect(wait(lambda: box.read_text().count("report") == 2, 4), "`sotto paste` types it again")
+before = box.read_text()
+subprocess.run([SOTTO, "type"], env=env)
+expect(wait(lambda: box.read_text() == before + before[len(before) // 2:], 12), f"`sotto type` does it key by key: {box.read_text()[len(before):]!r}")
+subprocess.run([SOTTO, "type"], env=env)
+time.sleep(0.6)
+key("Escape", True)
+key("Escape", False)
+time.sleep(1.2)
+stopped = len(box.read_text())
+time.sleep(0.6)
+expect(len(before) * 1.5 < stopped < len(before) * 2 and len(box.read_text()) == stopped, "and Escape stops that")
+from sotto.desktop.x11 import type_out  # noqa: E402
+
+box.write_text("")
+box.write_text("")
+app_text = before.strip()
+subprocess.run([SOTTO, "type"], env=env)
+time.sleep(0.7)
+key("Control_R", True)  # talking goes first
+time.sleep(5.6)
+key("Control_R", False)
+expect(wait(lambda: "report" in box.read_text()[20:], 8), f"the dictation key stops it, and listens: {box.read_text()!r}")
+time.sleep(2)  # until all of it has arrived
+odd = "AbC {x: [1, 2]} ~/a_b-c.txt \"q\" 100% #2 & | \\ @home caf\u00e9 \u20ac5 na\u00efve \u65e5\u672c\n\tdone;"
+expect(type_out(odd) and wait(lambda: box.read_text().endswith(odd), 3), f"every sign comes out, also those the keyboard doesn't have: {box.read_text()[-len(odd):]!r}")
+many = "".join(map(chr, [*range(0x430, 0x450), *range(0x3b1, 0x3c9), *range(0x105, 0x11f)]))  # more letters than there are keys to borrow
+expect(type_out(many) and wait(lambda: box.read_text().endswith(many), 6), f"also very many of them: {box.read_text()[-len(many):]!r}")
+
+def copied(words):
+    """Another app that holds what the user copied."""
+    p = subprocess.Popen(["xclip", "-selection", "clipboard", "-quiet"], stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    p.stdin.write(words)
+    p.stdin.close()
+    time.sleep(0.5)
+    return p
+
+
+time.sleep(8)  # until the clipboard is as it was
+other = copied(b"KEPT")
+for time_ in ("first", "second"):  # by then the clipboard is Sotto's own copy
+    n = len(box.read_text())
+    key("Control_R", True)
+    time.sleep(4.6)
+    key("Control_R", False)
+    expect(wait(lambda: len(box.read_text()) > n + 15, 8) and wait(lambda: subprocess.run(["xclip", "-selection", "clipboard", "-o"], capture_output=True).stdout == b"KEPT", 10),
+           f"what was copied before is back on the clipboard afterwards, the {time_} time")
+other.kill()
+other = copied(b"STUCK")
+other.send_signal(signal.SIGSTOP)  # an app that hangs can't hand over what was copied in it
+n = len(box.read_text())
+key("Control_R", True)
+time.sleep(4.6)
+key("Control_R", False)
+begun = time.monotonic()
+expect(wait(lambda: len(box.read_text()) > n + 15, 12), f"an app that hangs doesn't hold it up: {time.monotonic() - begun:.1f} s")
+other.kill()
+
+if shutil.which("xterm"):  # it pastes what is highlighted rather than what was copied
+    lit = subprocess.Popen(["xclip", "-selection", "primary", "-quiet"], stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    lit.stdin.write(b"HIGHLIGHTED")
+    lit.stdin.close()
+    got = tmp / "xterm.txt"
+    terminal = subprocess.Popen(["xterm", "-e", sys.executable, here / "ttybox.py", got], env=env)
+    time.sleep(2.5)
+    subprocess.run([SOTTO, "paste"], env=env)
+    expect(wait(lambda: got.exists() and "report" in got.read_text(), 4) and "HIGHLIGHTED" not in got.read_text(), f"xterm gets the words, not what was highlighted: {got.exists() and got.read_text()!r}")
+    terminal.kill()
+    lit.kill()
+    time.sleep(1)
 
 key("Control_R", True)
 time.sleep(4)

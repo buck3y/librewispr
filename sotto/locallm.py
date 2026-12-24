@@ -22,7 +22,7 @@ from pathlib import Path
 import httpx
 
 from .localstt import DownloadError, _fetch, _Stopped, root
-from .system import LINUX, MAC, WINDOWS
+from .system import LINUX, MAC, WINDOWS, memory_gb
 
 _HF = "https://huggingface.co/OpenWhispr/"
 MODELS = {
@@ -35,38 +35,53 @@ MODELS = {
         "url": _HF + "openwhispr-text-edit-0.8b-GGUF/resolve/10d3c105d746f24f3ea7e18b151fef77ef62a39b/openwhispr-text-edit-0.8b-v1-Q4_K_M.gguf",
         "sha256": "ff8c0e370a6be9cc4e0cc7937fe2cc14a3257a657d73e72c688e6de5248733a2"},
 }
-# A general model that follows instructions and can look at pictures. Too slow for dictation, right for writing up a recording.
+# General models that follow instructions and can look at pictures. Too slow for dictation, right for writing up a recording. The best one last.
 NOTES = "qwen3.5-4b"
 _QWEN = "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/"
+_QWEN9 = "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/"
 NOTES_MODELS = {
     NOTES: {
         "label": "Qwen 3.5 4B", "detail": "Writes notes, edits by voice and reads slides. Needs 8 GB of memory, better 16.", "mb": 3413,
         "url": _QWEN + "Qwen3.5-4B-Q4_K_M.gguf", "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
         "eyes": (_QWEN + "mmproj-F16.gguf", "Qwen3.5-4B-mmproj-F16.gguf", "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864")},
+    "qwen3.5-9b": {
+        "label": "Qwen 3.5 9B", "detail": "Better notes: it leaves out less, and more often knows who does what. Needs 16 GB of memory, better 24.", "mb": 6599,
+        "url": _QWEN9 + "Qwen3.5-9B-Q4_K_M.gguf", "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+        "eyes": (_QWEN9 + "mmproj-F16.gguf", "Qwen3.5-9B-mmproj-F16.gguf", "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f")},
 }
-_ALL = {**MODELS, **NOTES_MODELS}
-_BUILD = "b12110"
-_RUNTIMES = {  # each can use the graphics chip and falls back to the processor
-    "linux-x86_64": ("ubuntu-vulkan-x64.tar.gz", "a5d741940956ec62e8783aee7e5a4c7c761af867d6f027c3277a51e1a3ac59b0", 35),
-    "mac-arm64": ("macos-arm64.tar.gz", "4f5b8de12e0b9516658ca6a5764c6ffb3d7c659c3dd538556b1413c7b4050662", 16),
-    "mac-x86_64": ("macos-x64.tar.gz", "c8094268b6bf62f4998f0e45656fd9f5e2d4afb6b1cd0044d761db64be1dd47d", 12),
-    "windows-x86_64": ("win-vulkan-x64.zip", "9732a5e48887ca54d0bfe4af4324dc85fd56cd8cda19b52df3542fa6ebe6874f", 37),
+# The full-size Cohere Transcribe. It listens instead of reading, but runs on the same engine. localstt.py offers it.
+SPEECH = "cohere-2b"
+_COHERE = "https://huggingface.co/ggml-org/cohere-transcribe-2.0-GGUF/resolve/b26fe47af11efd31155c56ae45299a56840fcfb8/"
+_SPEECH = {SPEECH: {
+    "mb": 2266, "since": 13683, "url": _COHERE + "cohere-transcribe-2.0-Q8_0.gguf", "sha256": "5f116bff673ecc27741874ee67d1a21e81afac19ea6bdf0444a49d91dbf1077b",
+    "eyes": (_COHERE + "mmproj-cohere-transcribe-2.0-Q8_0.gguf", "mmproj-cohere-transcribe-2.0-Q8_0.gguf", "0e454afa0be67a1bd0b9bd9ee04ddd3edaec613a0ba709d0ef9b067000b94a7a")}}
+_ALL = {**MODELS, **NOTES_MODELS, **_SPEECH}
+_RUNTIMES = {  # build, file, checksum, MB. Each can use the graphics chip and falls back to the processor. There are no newer builds for Intel Macs
+    "linux-x86_64": (13683, "ubuntu-vulkan-x64.tar.gz", "73d78f3a5e5808b915a7e66f33e19a928196e54f0a74067049f5a9d4e27aaacc", 30),
+    "mac-arm64": (13683, "macos-arm64.tar.gz", "6883f442716abeedd0aedb4cf896a27d2ac20d01a5c0b2acd3bfa02104e240c7", 18),
+    "mac-x86_64": (12110, "macos-x64.tar.gz", "c8094268b6bf62f4998f0e45656fd9f5e2d4afb6b1cd0044d761db64be1dd47d", 12),
+    "windows-x86_64": (13683, "win-vulkan-x64.zip", "1ead5466700663b7229ec90b5634e68352a88eb206726462352778610ce95f3a", 31),
 }
+_EARLIER = (12110,)  # still good for the models that came with them, so that nobody has to download again
 IDLE_S = 1800
 
 
-def _runtime() -> tuple[str, str, int] | None:
+def _runtime() -> tuple[int, str, str, int] | None:
     machine = {"amd64": "x86_64", "aarch64": "arm64"}.get(platform.machine().lower(), platform.machine().lower())
     return _RUNTIMES.get(f"{'mac' if MAC else 'windows' if WINDOWS else 'linux'}-{machine}")
 
 
-def available() -> bool:
-    return _runtime() is not None
+def available(name: str = "") -> bool:
+    """Can this computer run the engine, and the model `name` with it?"""
+    r = _runtime()
+    return r is not None and r[0] >= _ALL.get(name, {}).get("since", 0)
 
 
-def _engine() -> Path | None:
-    name = "llama-server.exe" if WINDOWS else "llama-server"
-    return next((root() / f"llama-{_BUILD}").glob(f"**/{name}"), None)
+def _engine(since: int = 0) -> Path | None:
+    """The newest engine there is, of build `since` or later."""
+    name, r = "llama-server.exe" if WINDOWS else "llama-server", _runtime()
+    builds = [b for b in ((r[0] if r else 0), *_EARLIER) if b >= since]
+    return next((f for b in builds for f in (root() / f"llama-b{b}").glob(f"**/{name}")), None)
 
 
 def _file(name: str) -> Path:
@@ -79,7 +94,20 @@ def _eyes(name: str) -> Path | None:
 
 
 def installed(name: str) -> bool:
-    return name in _ALL and _file(name).exists() and (not _eyes(name) or _eyes(name).exists()) and _engine() is not None
+    return name in _ALL and _file(name).exists() and (not _eyes(name) or _eyes(name).exists()) and _engine(_ALL[name].get("since", 0)) is not None
+
+
+def recommended() -> str:
+    return "text-edit-2b" if memory_gb() > 9 else "text-edit-0.8b"
+
+
+def for_notes(chosen: str = "") -> str:
+    """The notes model on this computer: the chosen one, or the best that was downloaded, or ""."""
+    return next((m for m in (chosen, *reversed(NOTES_MODELS)) if m in NOTES_MODELS and installed(m)), "")
+
+
+def recommended_for_notes() -> str:
+    return "qwen3.5-9b" if memory_gb() > 23 else NOTES
 
 
 def remove(name: str) -> None:
@@ -89,9 +117,9 @@ def remove(name: str) -> None:
 
 def download(name: str, progress: Callable[[float, str], None], stopped: Callable[[], bool] = lambda: False) -> None:
     m, runtime = _ALL[name], _runtime()
-    if not runtime:
+    if not runtime or not available(name):
         raise DownloadError("There's no version for this kind of computer yet")
-    asset, sha, mb = runtime
+    build, asset, sha, mb = runtime
     root().mkdir(parents=True, exist_ok=True)
     if shutil.disk_usage(root()).free < (m["mb"] + mb) * 1_500_000:
         raise DownloadError(f"Not enough disk space. This needs about {(m['mb'] + mb) * 3 // 2000 + 1} GB free")
@@ -103,10 +131,10 @@ def download(name: str, progress: Callable[[float, str], None], stopped: Callabl
         progress(min(0.99, done / ((m["mb"] + mb) * 1_000_000)), "Downloading")
 
     try:
-        if not _engine():
-            packed = root() / f"llama-{_BUILD}-bin-{asset}"
-            _fetch(f"https://github.com/ggml-org/llama.cpp/releases/download/{_BUILD}/{packed.name}", packed, sha, step, stopped)
-            tmp = root() / f"llama-{_BUILD}.new"
+        if not _engine(build):
+            packed = root() / f"llama-b{build}-bin-{asset}"
+            _fetch(f"https://github.com/ggml-org/llama.cpp/releases/download/b{build}/{packed.name}", packed, sha, step, stopped)
+            tmp = root() / f"llama-b{build}.new"
             shutil.rmtree(tmp, ignore_errors=True)
             if asset.endswith(".zip"):
                 with zipfile.ZipFile(packed) as z:
@@ -114,8 +142,8 @@ def download(name: str, progress: Callable[[float, str], None], stopped: Callabl
             else:
                 with tarfile.open(packed) as t:
                     t.extractall(tmp, filter="data")
-            shutil.rmtree(root() / f"llama-{_BUILD}", ignore_errors=True)
-            tmp.rename(root() / f"llama-{_BUILD}")
+            shutil.rmtree(root() / f"llama-b{build}", ignore_errors=True)
+            tmp.rename(root() / f"llama-b{build}")
             packed.unlink()
         if not _file(name).exists():
             _fetch(m["url"], _file(name), m["sha256"], step, stopped)
@@ -166,21 +194,25 @@ class LocalServer:
         self._proc: subprocess.Popen | None = None
         self._idle: threading.Timer | None = None
         self._cpu_only = False
+        self._closed = False
         self._ready = threading.Event()
         self.name = ""
         self.url = ""
         self.key = ""
 
     def _launch(self, name: str) -> bool:
-        engine = _engine()
+        engine = _engine(_ALL[name].get("since", 0))
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
         self.key, self.url, self.name = secrets.token_urlsafe(24), f"http://127.0.0.1:{port}/v1", name
         cmd = [str(engine), "--model", str(_file(name)), "--host", "127.0.0.1", "--port", str(port), "--parallel", "1", "--sleep-idle-seconds", str(int(self._idle_s)),
-               "--jinja", "--threads", str(max(2, min(8, (os.cpu_count() or 4) // 2)))]
+               "--jinja", "--threads", str(max(2, min(8, (os.cpu_count() or 4) // 2))),
+               "--cache-ram", "256"]  # MB. By itself the engine keeps earlier prompts, up to 8 GB of them: 5 GB after 150 dictations
         big = name in NOTES_MODELS
-        if big:
+        if name in _SPEECH:
+            cmd += ["--ctx-size", "4096", "--mmproj", str(_eyes(name))]
+        elif big:
             cmd += ["--ctx-size", "16384", "--mmproj", str(_eyes(name))]
         else:
             cmd += ["--ctx-size", "8192", "--spec-type", "ngram-cache", "--spec-draft-n-max", "32"]  # clean-up mostly copies, so guess ahead from the input
@@ -194,9 +226,9 @@ class LocalServer:
         self._proc = subprocess.Popen(cmd, env=env, cwd=engine.parent, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **quiet)
         _started(self._proc.pid)
         end = time.monotonic() + 60
-        while time.monotonic() < end and self._proc.poll() is None:
+        while time.monotonic() < end and self._proc.poll() is None and not self._closed:
             try:
-                if httpx.get(f"http://127.0.0.1:{port}/health", timeout=1).is_success:
+                if httpx.get(f"http://127.0.0.1:{port}/health", timeout=1, trust_env=False).is_success:
                     self._ready.set()
                     return True
             except httpx.HTTPError:
@@ -230,12 +262,12 @@ class LocalServer:
             if self._proc and self._proc.poll() is None and self.name == name:
                 return True
             self._end()
-            if not installed(name):
+            if self._closed or not installed(name):
                 return False
             try:
                 if self._launch(name):
                     return True
-                if not self._cpu_only:  # some graphics drivers crash it
+                if not self._cpu_only and not self._closed:  # some graphics drivers crash it
                     self._cpu_only = True
                     return self._launch(name)
             except OSError:
@@ -249,3 +281,10 @@ class LocalServer:
     def stop(self) -> None:
         with self._lock:
             self._end()
+
+    def close(self) -> None:
+        """Sotto is quitting: end it now, also in the middle of loading a large model, and start nothing any more."""
+        self._closed = True
+        if proc := self._proc:
+            proc.kill()
+        self.stop()

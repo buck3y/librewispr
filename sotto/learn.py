@@ -189,9 +189,9 @@ class Personal:
                     continue  # "a Lama swap": the "a" isn't part of the name
                 around = set(around_all[max(0, i - 8):i] + around_all[i + n:i + n + 8])
                 options: dict[int, tuple[Term, int]] = {id(t): (t, c) for t, c in self._known.get(key, [])}
-                snd = sound(re.sub(r"[’']s$", "", key))
+                snd, digits = sound(re.sub(r"[’']s$", "", key)), re.sub(r"\D", "", key)
                 for t in self._by_start.get(self._start(snd), []) if snd else []:
-                    if abs(len(t.sound) - len(snd)) <= 2 + len(snd) // 4:
+                    if abs(len(t.sound) - len(snd)) <= 2 + len(snd) // 4 and digits == re.sub(r"\D", "", t.word):  # digits have no sound here: "8 GB" isn't "1 GB"
                         options.setdefault(id(t), (t, 0))
                 best = sorted(((self._score(heard, t, around, c), t) for t, c in options.values()), key=lambda b: -b[0])
                 if best and best[0][0] >= MAYBE:
