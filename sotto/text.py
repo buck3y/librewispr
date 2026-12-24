@@ -185,9 +185,9 @@ def split_enter(raw: str) -> tuple[str, bool]:
 
 # --- rules that need no model ---------------------------------------------------------------------
 
-_FILLER = re.compile(r"(?:(?<=^)|(?<=[\s,.?!]))(?:u+m+|u+h+|e+r+m*|h+m+|mhm)\b[,.]?\s*", re.I)
-_REPEAT = re.compile(r"\b(\w+)(?:,?\s+\1\b)+", re.I)
-_KEEP_DOUBLE = {"that", "had", "very", "really", "no", "so", "bye", "ha", "yeah", "knock", "go", "wait", "ok", "okay", "is", "many", "far"}
+_FILLER = re.compile(r"(?:(?<=^)|(?<=[\s,.?!]))(?:u+m+|u+h+|(?-i:[Ee]r)|e+r+m+|h+m+|mhm)\b(?!-)[,.]?\s*", re.I)  # not the ER, and not uh-oh
+# Only little words that nobody says twice on purpose: "I gave her her book" is right, and so is "if we don't end war, war will end us".
+_REPEAT = re.compile(r"\b(the|a|an|i|to|of|and|we|they|she|my|your|our|if|but|or|i'm|it's|we're|with|from|could|would|should|because)(?:\s+\1\b)+(?!-)", re.I)
 
 
 def _english(raw: str) -> bool:
@@ -220,7 +220,7 @@ def quick_clean(raw: str) -> str:
     if not _english(raw):  # "um" is a word in Portuguese and German, and French says "nous nous"
         return raw.strip()
     t = _FILLER.sub("", raw)
-    t = _REPEAT.sub(lambda m: m[0] if m[1].lower() in _KEEP_DOUBLE or m[1].isdigit() else m[1], t)
+    t = _REPEAT.sub(lambda m: m[1], t)
     t = re.sub(r"\s+([,.?!])", r"\1", re.sub(r"[ \t]+", " ", t)).strip(" ,")
     return t[:1].upper() + t[1:]
 
