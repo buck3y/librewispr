@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Thanks for taking the time. **Please leave out anything private you dictated.** A made-up sentence that goes wrong in the same way is perfect.
-        If it's about a model or a server, [this list](https://github.com/buck3y/librewispr/blob/main/docs/models.md#it-isnt-working) may already have the answer.
+        If it's about a model or a server, [this list](https://github.com/librewispr-org/librewispr-app/blob/main/docs/models.md#it-isnt-working) may already have the answer.
   - type: textarea
     id: what
     attributes:

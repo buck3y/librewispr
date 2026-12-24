@@ -11,13 +11,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/buck3y/librewispr/releases/latest"><img src="docs/images/download-windows.webp" width="180" alt="Download for Windows"></a>
-  <a href="https://github.com/buck3y/librewispr/releases/latest"><img src="docs/images/download-macos.webp" width="180" alt="Download for macOS"></a>
-  <a href="https://github.com/buck3y/librewispr/releases/latest"><img src="docs/images/download-linux.webp" width="180" alt="Download for Linux"></a>
+  <a href="https://github.com/librewispr-org/librewispr-app/releases/latest"><img src="docs/images/download-windows.webp" width="180" alt="Download for Windows"></a>
+  <a href="https://github.com/librewispr-org/librewispr-app/releases/latest"><img src="docs/images/download-macos.webp" width="180" alt="Download for macOS"></a>
+  <a href="https://github.com/librewispr-org/librewispr-app/releases/latest"><img src="docs/images/download-linux.webp" width="180" alt="Download for Linux"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/buck3y/librewispr/releases/latest"><img src="https://img.shields.io/github/v/release/buck3y/librewispr?style=flat-square&label=latest&labelColor=1A1A1A&color=0F4A43" alt="Latest release"></a>
+  <a href="https://github.com/librewispr-org/librewispr-app/releases/latest"><img src="https://img.shields.io/github/v/release/librewispr-org/librewispr-app?style=flat-square&label=latest&labelColor=1A1A1A&color=0F4A43" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-0F4A43?style=flat-square&labelColor=1A1A1A" alt="License: GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/for-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-0F4A43?style=flat-square&labelColor=1A1A1A" alt="For Windows, macOS and Linux">
 </p>
@@ -37,7 +37,7 @@
 
 ## Download
 
-The installers are on the **[latest release](https://github.com/buck3y/librewispr/releases/latest)** page.
+The installers are on the **[latest release](https://github.com/librewispr-org/librewispr-app/releases/latest)** page.
 
 | Your computer | Choose |
 | --- | --- |
@@ -197,14 +197,14 @@ text is sent to the provider you choose, and to no one else. The history is stor
 - **Calls on Windows and macOS.** Long recordings contain only your microphone, not the other participants.
 - **Mobile devices.** There are no applications for phones or tablets.
 - **Maturity.** Releases are tested automatically on all three systems, but there is little experience yet with daily use on Windows and macOS. Please
-  [report problems](https://github.com/buck3y/librewispr/issues/new/choose).
+  [report problems](https://github.com/librewispr-org/librewispr-app/issues/new/choose).
 
 ## Building from source
 
 With [uv](https://docs.astral.sh/uv/) installed:
 
 ```sh
-git clone https://github.com/buck3y/librewispr && cd librewispr
+git clone https://github.com/librewispr-org/librewispr-app && cd librewispr-app
 uv sync
 uv run sotto
 ```

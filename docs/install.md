@@ -2,7 +2,7 @@
 
 > LibreWispr was called Sotto until December 24, 2026. Version 0.6 still has the old name in its files, in the app, and in the command `sotto`.
 
-Get the file for your computer from the [latest release](https://github.com/buck3y/librewispr/releases/latest).
+Get the file for your computer from the [latest release](https://github.com/librewispr-org/librewispr-app/releases/latest).
 
 | Your computer | File |
 | --- | --- |
@@ -14,7 +14,7 @@ Get the file for your computer from the [latest release](https://github.com/buck
 
 LibreWispr isn't signed with a paid Apple or Microsoft certificate yet, so both systems ask you to confirm the first
 time. You can check a download against `SHA256SUMS.txt` in the release, and every file is built in public by
-[GitHub Actions](https://github.com/buck3y/librewispr/actions) from the source in this repository.
+[GitHub Actions](https://github.com/librewispr-org/librewispr-app/actions) from the source in this repository.
 
 ## Windows
 
@@ -46,7 +46,7 @@ chmod +x Sotto-*.AppImage && ./Sotto-*.AppImage                    # anything el
 
 ### Wayland
 
-Wayland support is new. It has been tested on Sway. On GNOME 48+ and KDE Plasma 6 it's experimental, so please [report](https://github.com/buck3y/librewispr/issues) how it goes. If something doesn't work, choose the "Xorg" or "X11" session when you log in, if your
+Wayland support is new. It has been tested on Sway. On GNOME 48+ and KDE Plasma 6 it's experimental, so please [report](https://github.com/librewispr-org/librewispr-app/issues) how it goes. If something doesn't work, choose the "Xorg" or "X11" session when you log in, if your
 system has one.
 
 - **GNOME and KDE:** the first time, your desktop opens a window to choose the shortcut keys, and asks whether LibreWispr may press the paste keys (it calls that remote control). A single key such as F9 works best.
@@ -65,7 +65,7 @@ The AppImage needs `parecord` (from `pulseaudio-utils`) or `pw-record`, which ne
 ## From source
 
 ```sh
-git clone https://github.com/buck3y/librewispr && cd librewispr
+git clone https://github.com/librewispr-org/librewispr-app && cd librewispr-app
 uv sync
 uv run sotto
 ```
