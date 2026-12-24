@@ -52,7 +52,7 @@ def server(tmp_path):
 
 def test_what_it_says_about_itself(server):
     r = httpx.get(server.url)
-    assert "AGPL-3.0-or-later" in r.text and "github.com/buck3y/librewispr" in r.text and "waitress" not in str(r.headers).lower()
+    assert "AGPL-3.0-or-later" in r.text and "github.com/librewispr-org/librewispr-app" in r.text and "waitress" not in str(r.headers).lower()
     assert httpx.get(server.url + "/health").json() == {"ok": True} and server.run("health").returncode == 0
     assert httpx.get(server.url + "/v1/nothing").status_code == 404 and httpx.get(server.url + "/../etc/passwd").status_code == 404
 

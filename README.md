@@ -11,13 +11,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/buck3y/librewispr/releases/latest"><img src="docs/images/download-windows.webp" width="180" alt="Download for Windows"></a>
-  <a href="https://github.com/buck3y/librewispr/releases/latest"><img src="docs/images/download-macos.webp" width="180" alt="Download for macOS"></a>
-  <a href="https://github.com/buck3y/librewispr/releases/latest"><img src="docs/images/download-linux.webp" width="180" alt="Download for Linux"></a>
+  <a href="https://github.com/librewispr-org/librewispr-app/releases/latest"><img src="docs/images/download-windows.webp" width="180" alt="Download for Windows"></a>
+  <a href="https://github.com/librewispr-org/librewispr-app/releases/latest"><img src="docs/images/download-macos.webp" width="180" alt="Download for macOS"></a>
+  <a href="https://github.com/librewispr-org/librewispr-app/releases/latest"><img src="docs/images/download-linux.webp" width="180" alt="Download for Linux"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/buck3y/librewispr/releases/latest"><img src="https://img.shields.io/github/v/release/buck3y/librewispr?style=flat-square&label=latest&labelColor=1A1A1A&color=0F4A43" alt="Latest release"></a>
+  <a href="https://github.com/librewispr-org/librewispr-app/releases/latest"><img src="https://img.shields.io/github/v/release/librewispr-org/librewispr-app?style=flat-square&label=latest&labelColor=1A1A1A&color=0F4A43" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0--or--later-0F4A43?style=flat-square&labelColor=1A1A1A" alt="Licence: GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/for-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-0F4A43?style=flat-square&labelColor=1A1A1A" alt="For Windows, macOS and Linux">
 </p>
@@ -48,7 +48,7 @@ There is no account, no subscription, and no server of mine that hears you.
 
 ## How do I get it?
 
-First off, download the file for your computer from the **[latest release](https://github.com/buck3y/librewispr/releases/latest)**:
+First off, download the file for your computer from the **[latest release](https://github.com/librewispr-org/librewispr-app/releases/latest)**:
 
 | Your computer | Choose |
 | --- | --- |
@@ -215,14 +215,14 @@ I would rather tell you now than have you find out later:
 - **Know who somebody is.** LibreWispr tells the people in a call apart, but you say once in each recording who is who. It never recognizes anyone by their voice, and that is on purpose.
 - **Phones.** There are no apps for them yet.
 - **A second pair of eyes on sync.** It is new, and nobody outside of the project has checked the encryption yet. The whole design is [written down](docs/sync-protocol.md) so that anyone can.
-- **A long track record.** Every release is tested automatically on all three systems. However, not many people have used it every day on Windows and macOS. If something is off, please [let me know](https://github.com/buck3y/librewispr/issues/new/choose).
+- **A long track record.** Every release is tested automatically on all three systems. However, not many people have used it every day on Windows and macOS. If something is off, please [let me know](https://github.com/librewispr-org/librewispr-app/issues/new/choose).
 
 ## How do I build it myself?
 
 You need [uv](https://docs.astral.sh/uv/), and then three commands:
 
 ```sh
-git clone https://github.com/buck3y/librewispr && cd librewispr
+git clone https://github.com/librewispr-org/librewispr-app && cd librewispr-app
 uv sync
 uv run librewispr
 ```

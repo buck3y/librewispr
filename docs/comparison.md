@@ -17,7 +17,7 @@ side, so this page says nothing about which one hears you better. LibreWispr is 
 | Where speech is processed | On your computer. Or on your own server or an API, if you choose | [In the cloud](https://docs.wisprflow.ai/articles/4048537120-what-to-expect-from-flow-accuracy-and-known-limitations) |
 | Without internet | Works, once the models are downloaded | [Saves the recording, so you can retry when you're back online](https://docs.wisprflow.ai/articles/4048537120-what-to-expect-from-flow-accuracy-and-known-limitations) |
 | Account | None | [Needed to set it up](https://docs.wisprflow.ai/articles/6059562140-install-wispr-flow-on-linux) |
-| Source code | [Open](https://github.com/buck3y/librewispr), GPL-3.0-or-later | [Closed](https://wisprflow.ai/terms-of-service) |
+| Source code | [Open](https://github.com/librewispr-org/librewispr-app), GPL-3.0-or-later | [Closed](https://wisprflow.ai/terms-of-service) |
 | Windows | 10 and 11 | [10 and 11](https://docs.wisprflow.ai/articles/1036674442-supported-devices-and-system-requirements) |
 | macOS | 14 or later | [12 or later](https://docs.wisprflow.ai/articles/1036674442-supported-devices-and-system-requirements) |
 | Linux | X11, and Wayland (new: tested on GNOME, KDE Plasma 6 and Sway), as a .deb or AppImage | [X11 and Wayland, as an AppImage](https://docs.wisprflow.ai/articles/6059562140-install-wispr-flow-on-linux) |
@@ -31,4 +31,4 @@ side, so this page says nothing about which one hears you better. LibreWispr is 
 | Several devices | [Words, snippets, styles and, if you want, history](sync.md), through a server you run yourself. It can't read them. New, and not audited yet | [Dictionary and snippets are shared between your devices](https://docs.wisprflow.ai/articles/5284722493-sync-flow-across-your-devices) |
 | Teams | No | [Shared words, single sign-on and admin controls](https://wisprflow.ai/pricing) |
 
-Spotted something wrong or out of date? [Open an issue](https://github.com/buck3y/librewispr/issues/new/choose) and we'll fix it.
+Spotted something wrong or out of date? [Open an issue](https://github.com/librewispr-org/librewispr-app/issues/new/choose) and we'll fix it.

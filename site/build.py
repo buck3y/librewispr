@@ -15,7 +15,7 @@ from markdown_it import MarkdownIt
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 DOCS = ROOT / "docs"
-SOURCE = "https://github.com/buck3y/librewispr"
+SOURCE = "https://github.com/librewispr-org/librewispr-app"
 BRANCH = "all"  # where the links to the source lead: main, as soon as 0.9 is there
 # Shown at the top of every page while the website is ahead of the download. Empty it with the release.
 NEWS = f'This website describes version 0.9, which is in preparation. The <a href="{SOURCE}/releases/latest">current release</a> is version 0.6, published under the previous name, Sotto.'

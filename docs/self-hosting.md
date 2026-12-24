@@ -40,7 +40,7 @@ Put your own name in the third line.
 
 ```sh
 mkdir -p ~/sotto-sync && cd ~/sotto-sync
-curl -L https://github.com/buck3y/librewispr/archive/main.tar.gz | tar xz --strip-components=2 librewispr-main/server
+curl -L https://github.com/librewispr-org/librewispr-app/archive/main.tar.gz | tar xz --strip-components=2 librewispr-app-main/server
 echo "SOTTO_DOMAIN=sync.example.com" > .env
 echo "COMPOSE_PROFILES=caddy" >> .env
 docker compose up -d
@@ -79,7 +79,7 @@ Now [set up backups](#backups). It's one line.
 
    ```sh
    mkdir -p ~/sotto-sync && cd ~/sotto-sync
-   curl -L https://github.com/buck3y/librewispr/archive/main.tar.gz | tar xz --strip-components=2 librewispr-main/server
+   curl -L https://github.com/librewispr-org/librewispr-app/archive/main.tar.gz | tar xz --strip-components=2 librewispr-app-main/server
    echo "SOTTO_DOMAIN=pi.tail1234.ts.net" > .env
    docker compose up -d
    sudo tailscale serve --bg 8000
@@ -91,14 +91,14 @@ The names of computers with a certificate appear in a [public list](https://cert
 
 ## On a NAS
 
-A NAS already uses ports 80 and 443 for its own pages, so let its built-in reverse proxy do the HTTPS part. These steps follow what the makers and others have written. **We haven't tried them on a NAS ourselves**, so please [tell us](https://github.com/buck3y/librewispr/issues) how it goes.
+A NAS already uses ports 80 and 443 for its own pages, so let its built-in reverse proxy do the HTTPS part. These steps follow what the makers and others have written. **We haven't tried them on a NAS ourselves**, so please [tell us](https://github.com/librewispr-org/librewispr-app/issues) how it goes.
 
 1. Install **Container Manager** (Synology, DSM 7.2 or later) or **Container Station** (QNAP, QTS 5 or later) from the app centre. Switch on SSH in the control panel.
 2. Log in with SSH, become administrator with `sudo -i`, and go to a folder for containers. On Synology that's `/volume1/docker`, on QNAP `/share/Container`. Then:
 
    ```sh
    mkdir -p sotto-sync && cd sotto-sync
-   curl -L https://github.com/buck3y/librewispr/archive/main.tar.gz | tar xz --strip-components=2 librewispr-main/server
+   curl -L https://github.com/librewispr-org/librewispr-app/archive/main.tar.gz | tar xz --strip-components=2 librewispr-app-main/server
    echo "SOTTO_DOMAIN=sync.example.com" > .env
    docker compose up -d
    ```
@@ -191,7 +191,7 @@ Then open LibreWispr on the device that you've used most lately. Your devices no
 
 ```sh
 docker compose exec -T sync sotto-server backup - > before-update.db
-curl -L https://github.com/buck3y/librewispr/archive/main.tar.gz | tar xz --strip-components=2 librewispr-main/server
+curl -L https://github.com/librewispr-org/librewispr-app/archive/main.tar.gz | tar xz --strip-components=2 librewispr-app-main/server
 docker compose build --pull
 docker compose pull --ignore-buildable
 docker compose up -d

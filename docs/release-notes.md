@@ -10,14 +10,14 @@ Ask LibreWispr what you've said, and get the answer with the moment it comes fro
 - **For your agents:** the tool `ask_memory`. An agent can find out that you settled on Postgres in August before it asks you again. It gets the answer and the few passages behind it, never your whole history, and nothing from private recordings.
 - **It stays with you.** Searching happens on your computer, and so does the answer with one of the notes models from the Models page. LibreWispr says who wrote it, next to every answer. What you delete is gone from the index at once.
 
-- **A wrong word? Hold your key and press J.** What you said last opens on a small card. Put the word right, press Enter, and LibreWispr [has learned it](https://github.com/buck3y/librewispr/blob/main/docs/editing.md#put-the-last-one-right). On Linux
+- **A wrong word? Hold your key and press J.** What you said last opens on a small card. Put the word right, press Enter, and LibreWispr [has learned it](https://github.com/librewispr-org/librewispr-app/blob/main/docs/editing.md#put-the-last-one-right). On Linux
   with X11 it's also put right where you were typing, if nothing else can have happened to that text since. Everywhere else the right version is on the clipboard.
-- **It learns how you like things written.** You say "blood pressure" and always make it "BP"? Turn on **Settings > Learn overnight**, and LibreWispr [goes over your corrections](https://github.com/buck3y/librewispr/blob/main/docs/learning.md#how-you-like-things-written-early-version)
+- **It learns how you like things written.** You say "blood pressure" and always make it "BP"? Turn on **Settings > Learn overnight**, and LibreWispr [goes over your corrections](https://github.com/librewispr-org/librewispr-app/blob/main/docs/learning.md#how-you-like-things-written-early-version)
   while nobody needs the computer. New habits are only kept if they help, and the Home page shows them to you. This is an early version.
 
 ## How good is it?
 
-We asked 118 questions about half a year of a made-up person. Qwen 3.5 4B got about one in ten wrong. Qwen 3.5 9B got one wrong, and said "I can't find that" more often. So take the larger one if your computer has the memory for it, and look at the source before you rely on an answer. [All the numbers](https://github.com/buck3y/librewispr/blob/main/docs/memory.md#how-good-is-it)
+We asked 118 questions about half a year of a made-up person. Qwen 3.5 4B got about one in ten wrong. Qwen 3.5 9B got one wrong, and said "I can't find that" more often. So take the larger one if your computer has the memory for it, and look at the source before you rely on an answer. [All the numbers](https://github.com/librewispr-org/librewispr-app/blob/main/docs/memory.md#how-good-is-it)
 
 ## Better
 
@@ -55,16 +55,16 @@ Notes of any window, who said what, and the same LibreWispr on all your computer
 | Other Linux | `LibreWispr-0.8.0-x86_64.AppImage` |
 
 **These files aren't signed with a paid certificate**, so Windows and macOS will ask you to confirm. The
-[install guide](https://github.com/buck3y/librewispr/blob/main/docs/install.md) shows how.
+[install guide](https://github.com/librewispr-org/librewispr-app/blob/main/docs/install.md) shows how.
 
 ## New
 
 - **Take notes of a window.** Hold your key and press N, and LibreWispr writes down the lecture, webinar or call in front of you: what is said, the slides, and in calls your own voice too. A lavender outline shows what it's looking at, for as long as it does.
-  With Shift you choose a window, a screen or an area, like in a screenshot tool. LibreWispr doesn't join the call, so [tell the others](https://github.com/buck3y/librewispr/blob/main/docs/recordings.md#the-others-arent-told).
+  With Shift you choose a window, a screen or an area, like in a screenshot tool. LibreWispr doesn't join the call, so [tell the others](https://github.com/librewispr-org/librewispr-app/blob/main/docs/recordings.md#the-others-arent-told).
 - **Who said what.** Conversations are split up by speaker, on your own computer. Click "Speaker 2" and type a name, and it's right in the transcript, the notes and the file. LibreWispr forgets the voices afterwards and recognises nobody.
 - **From a call to work.** Open a recording and press **Start working on this**: your coding agent gets the notes and the full text, says what it would start with, and asks before anything that can't be undone.
 - **Private recordings.** One switch, and LibreWispr never hands it to an agent, whatever you ask.
-- **The same LibreWispr on all your computers.** Words, snippets, styles and, if you want, your history, through [a server you run yourself](https://github.com/buck3y/librewispr/blob/main/docs/self-hosting.md). It takes about five minutes, and the server can't read any of it.
+- **The same LibreWispr on all your computers.** Words, snippets, styles and, if you want, your history, through [a server you run yourself](https://github.com/librewispr-org/librewispr-app/blob/main/docs/self-hosting.md). It takes about five minutes, and the server can't read any of it.
   This is new, and nobody outside the project has audited it yet.
 
 ## Better
@@ -74,7 +74,7 @@ Notes of any window, who said what, and the same LibreWispr on all your computer
 - Long recordings can hear both sides of a call on Windows and macOS too, not only on Linux
 - The documentation says what every part does with your data, and how to check it
 
-New to LibreWispr? [Here's everything it does](https://github.com/buck3y/librewispr#readme).
+New to LibreWispr? [Here's everything it does](https://github.com/librewispr-org/librewispr-app#readme).
 
 ## Known limits
 
@@ -83,4 +83,4 @@ New to LibreWispr? [Here's everything it does](https://github.com/buck3y/librewi
 - **Sync has no phone app yet,** and an older LibreWispr on one of your computers won't show speaker names until you update it.
 - Cards for agents appear on Wayland, but the reply key doesn't work there: click **Answer**.
 - Windows and macOS were tested by automated runs on real machines: key presses, speech, pasting, installing and capturing. They haven't had
-  much everyday use, so please [report](https://github.com/buck3y/librewispr/issues) what's off.
+  much everyday use, so please [report](https://github.com/librewispr-org/librewispr-app/issues) what's off.

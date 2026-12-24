@@ -21,7 +21,7 @@ USAGE = """usage: librewispr sync [command]
   stop [--delete]                    stop on this device. With --delete, everything on the server goes too
 
 Add --name NAME to setup, join or recover to call this device something else than the computer's name.
-Sync is new and hasn't been independently audited. More: https://github.com/buck3y/librewispr/blob/main/docs/sync.md
+Sync is new and hasn't been independently audited. More: https://github.com/librewispr-org/librewispr-app/blob/main/docs/sync.md
 """
 
 

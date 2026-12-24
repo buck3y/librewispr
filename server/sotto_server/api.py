@@ -21,7 +21,7 @@ from nacl.signing import VerifyKey
 from . import __version__
 from .store import Store, code_hash, new_code
 
-SOURCE = "https://github.com/buck3y/librewispr/tree/main/server"
+SOURCE = "https://github.com/librewispr-org/librewispr-app/tree/main/server"
 BODY = 9_000_000       # bytes in one request
 PAGE = 40_000_000      # and in one with a page of the register: the list of everything comes along, and this is enough for 500,000 things
 ENVELOPE = 2_100_000   # bytes in one envelope

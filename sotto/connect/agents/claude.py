@@ -46,7 +46,7 @@ class Claude(Agent):
         return [
             Change(own / ".claude-plugin/plugin.json", "LibreWispr as a plugin", pretty({
                 "name": "sotto", "version": __version__, "description": "LibreWispr: talk instead of typing. Written by `librewispr connect`, taken away by `librewispr disconnect`.",
-                "author": {"name": "LibreWispr contributors"}, "homepage": "https://github.com/buck3y/librewispr", "license": "GPL-3.0-or-later"})),
+                "author": {"name": "LibreWispr contributors"}, "homepage": "https://github.com/librewispr-org/librewispr-app", "license": "GPL-3.0-or-later"})),
             Change(own / ".mcp.json", "its tools", pretty({"mcpServers": {"sotto": server(me)}})),
             Change(own / "hooks/hooks.json", "tells LibreWispr which project a session is in, and when it needs you", pretty({**({"modules": ["./mark.js"]} if mods else {}), "hooks": hooks})),
             *([Change(own / "hooks/mark.js", "the mark", template("claude-mark.js"))] if mods else []),
