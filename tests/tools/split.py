@@ -200,7 +200,7 @@ app.wait(10)
 # --- partners of another age -----------------------------------------------------------------------------------
 old = os.environ.get("SOTTO_TEST_OLD")  # the folder of a checkout from before the split
 if old:
-    theirs, now, env = [sys.executable, "-m", "sotto"], env, {**env, "PYTHONPATH": old}  # what isn't theirs is started with `now`
+    theirs, now, env = [sys.executable, "-m", "sotto"], env, {**env, "PYTHONPATH": old, "PYTHONSAFEPATH": "1"}  # what isn't theirs is started with `now`
     engine = subprocess.Popen([bin_ / "sotto-engine", "--stay"], env=now, stderr=subprocess.DEVNULL)
     wait(lambda: mark(), 10)
     asks = subprocess.Popen([*theirs, "hook", "claude-code"], env=env, cwd=tmp / "api", stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
