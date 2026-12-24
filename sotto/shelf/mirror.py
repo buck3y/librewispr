@@ -395,6 +395,7 @@ class Mirror:
             with self.db:
                 self.db.execute("DELETE FROM shelf WHERE name=?", (name,))
             self.store.delete_note(int(name.split("/")[1]))
+            shutil.rmtree(self.store.work / name, ignore_errors=True)  # with the file for an agent, if there was one
             self.news(Recording.kind)
 
     def _point(self, name: str) -> None:

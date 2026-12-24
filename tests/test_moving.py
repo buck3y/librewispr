@@ -134,6 +134,8 @@ def test_a_new_index_is_made_when_the_old_one_is_damaged_or_somebody_wants_one(b
     assert s.words() == []  # the folder has them
     s.add_word("Later")
     s.db.close()
+    moving.finished()
+    assert not list(before.glob("index-before*"))
     assert moving.begin() == "ready"
     moving.REMAKE.touch()
     assert moving.begin() == "again" and moving.begin() == "again" and not moving.REMAKE.exists()

@@ -6,12 +6,14 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import date
 
 from .config import DEFAULTS, Config
 
 KINDS = {  # kind -> its table, and what tells its rows apart. Styles are in the settings, not in a table
     "device": ("devices", "{}.id"), "word": ("dictionary", "{}.id"), "heard": ("confusions", "{0}.heard || char(10) || {0}.typed"), "ignored": ("ignored", "{}.word"),
-    "snippet": ("snippets", "{}.id"), "history": ("history", "{}.id"), "note": ("notes", "{}.id"), "speakers": ("speakers", "{}.id")}
+    "snippet": ("snippets", "{}.id"), "history": ("history", "{}.id"), "note": ("notes", "{}.id"), "speakers": ("speakers", "{}.id"),
+    "private": ("private_days", "{}.day")}
 
 
 class Styles:
@@ -88,6 +90,8 @@ class Kept:
             row = self._one("SELECT * FROM confusions WHERE heard=? AND typed=?", heard, typed)
         elif kind == "ignored":
             row = self._one("SELECT * FROM ignored WHERE word=?", local)
+        elif kind == "private":
+            row = self._one("SELECT * FROM private_days WHERE day=?", local)
         else:
             row = self._one(f"SELECT * FROM {KINDS[kind][0]} WHERE id=?", local)
         if row is None:
@@ -132,7 +136,8 @@ class Kept:
         else:
             q, *a = {"word": ("SELECT id FROM dictionary WHERE word=?", data.get("word")), "ignored": ("SELECT word AS id FROM ignored WHERE word=?", data.get("word")),
                      "snippet": ("SELECT id FROM snippets WHERE trigger=?", data.get("trigger")), "device": ("SELECT id FROM devices WHERE id=?", data.get("id")),
-                     "history": ("SELECT id FROM history WHERE ts=? AND raw=?", data.get("ts"), data.get("raw")), "note": ("SELECT id FROM notes WHERE started=?", data.get("started")), "speakers": ("SELECT id FROM speakers WHERE started=?", data.get("started"))}[kind]
+                     "history": ("SELECT id FROM history WHERE ts=? AND raw=?", data.get("ts"), data.get("raw")), "note": ("SELECT id FROM notes WHERE started=?", data.get("started")), "speakers": ("SELECT id FROM speakers WHERE started=?", data.get("started")),
+                     "private": ("SELECT day AS id FROM private_days WHERE day=?", data.get("day"))}[kind]
             row = self._one(q, *a)
         return str(row["id"]) if row else None
 
@@ -157,6 +162,9 @@ class Kept:
         if kind == "ignored":
             self.db.execute("INSERT INTO ignored(word) VALUES(?) ON CONFLICT DO NOTHING", (str(d["word"]),))
             return d["word"]
+        if kind == "private":
+            self.db.execute("INSERT INTO private_days(day) VALUES(?) ON CONFLICT DO NOTHING", (date.fromisoformat(d["day"]).isoformat(),))
+            return d["day"]
         if kind == "word":
             near = {str(w): int(n) for w, n in d["near"].items()}
             if local is not None and self._one("SELECT 1 FROM dictionary WHERE word=? AND id<>?", d["word"], local):
@@ -189,6 +197,8 @@ class Kept:
             self.db.execute("DELETE FROM confusions WHERE heard=? AND typed=?", local.split("\n", 1))
         elif kind == "ignored":
             self.db.execute("DELETE FROM ignored WHERE word=?", (local,))
+        elif kind == "private":
+            self.db.execute("DELETE FROM private_days WHERE day=?", (local,))
         else:
             self.db.execute(f"DELETE FROM {KINDS[kind][0]} WHERE id=?", (local,))
             if kind == "note":

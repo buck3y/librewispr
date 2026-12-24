@@ -66,10 +66,16 @@ def _damaged() -> bool:
 
 
 def again() -> None:
-    """The next start makes a new index from the folder. The one there is stays beside it, just in case."""
+    """The next start makes a new index from the folder. The one there is stays beside it until that has worked."""
     for end in ("", "-wal", "-shm"):
         with contextlib.suppress(FileNotFoundError):
             os.replace(f"{INDEX}{end}", f"{INDEX.with_name('index-before.db')}{end}")
+
+
+def finished() -> None:
+    """Everything is in the new index. What the old one knew that isn't in the folder was deleted, and has to be gone."""
+    for f in INDEX.parent.glob("index-before.db*"):
+        f.unlink(missing_ok=True)
 
 
 def begin() -> str:

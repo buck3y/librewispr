@@ -96,7 +96,10 @@ def test_renamed_and_deleted_by_hand(desk):
     settled(desk).look()
     assert desk.store.note(note)["title"] == "Kick-off" and (desk.home / "recordings/Kick-off/transcript.md").exists() and desk.store.slides(note)[0]["picture"].endswith("Kick-off/slides/0.11.jpg")
     shutil.rmtree(desk.home / "recordings/Kick-off")
+    (desk.data / f"work/recordings/{note}").mkdir(parents=True)
+    (desk.data / f"work/recordings/{note}/Kick-off.md").write_text("for an agent")
     desk.look()
+    assert not (desk.data / f"work/recordings/{note}").exists()
     assert [n["id"] for n in desk.store.notes()] == [other]
 
 

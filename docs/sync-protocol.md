@@ -73,6 +73,7 @@ make two items, and the devices tidy that up: the lower id stays. (Ids worked ou
 | `style` | `category` (`chat`, `work`, `email`, `prompts`, `other`, or `notes` for written notes), `style` (`formal`, `casual`…), `note` (the user's own wishes). No item means that nothing was changed from the default | `category` |
 | `history` | `ts` (seconds since 1970), `raw` (as heard), `text`, `app`, `words`, `speech_s`, `latency_ms`, `polished` (0 or 1), `folder` (of the project, or empty), `device` (where it was said) | `ts` and `raw` |
 | `note` | A recording: `started`, `title`, `seconds`, `kind` (`lecture`, `meeting`, `talk`), `written` (Markdown), `private` (1: never for agents), `parts` (`[number, second, raw, text, clock]`), `slides` (`[number, second, text, clock]`), `device`. `clock` is when it was said, in seconds since 1970, or 0 | `started` |
+| `private` | A day whose dictations no agent gets: `day`, as `2026-12-23` |
 | `speakers` | Who speaks in a recording: `started` (the recording's), `voices` (`[number of the part, who]`, with `you`, `call`, or `s1`, `s2`… for voices that were told apart), `names` (`{"s1": "Priya"}`, as typed by the user), `device`. In `written`, they are always "Speaker 1", and apps fill in the names. It can arrive before its recording | `started` |
 | `device` | `id` (its public signing key), `name` | `id` |
 

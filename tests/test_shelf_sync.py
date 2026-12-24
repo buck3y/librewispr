@@ -164,3 +164,29 @@ def test_they_agree_in_the_end(tmp_path, monkeypatch, seed):
         d.round()
     assert devices[0].sync.items.marks() == before, "and then they are quiet"
     shutil.rmtree(tmp_path)
+
+
+def test_a_private_day_is_private_on_all_devices(tmp_path, monkeypatch):
+    call = directly(None, tmp_path / "server")
+    call.lose = lambda: False
+    monkeypatch.setattr(sync.Server, "call", call)
+    a, b = Folder(tmp_path, "A"), Folder(tmp_path, "B")
+    a.sync.set_up("http://localhost", call.app.store.invite(1), "A")
+    let_in(a, b)
+    for d in (a, b):
+        d.sync.switch("history", True)
+    day = time.strftime("%Y-%m-%d")
+    a.say("Secret plan")
+    a.files()
+    page = a.home / f"history/{day}.md"
+    page.write_text("---\nprivate: true\n---\n" + page.read_text())
+    a.files()
+    a.round()
+    b.round()
+    b.files()
+    assert b.store.private_days() == {day} and not b.store.history(private=False) and "private: true" in (b.home / f"history/{day}.md").read_text()
+    b.store.set_private_day(day, False)
+    b.round()
+    a.round()
+    a.files()
+    assert not a.store.private_days() and "private" not in page.read_text()

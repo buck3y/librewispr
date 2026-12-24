@@ -85,3 +85,5 @@ same words and history on all your devices, [sync](sync.md) is made for it, and 
 
 At the first start, Sotto copies everything into the folder, in the background, while you go on working. It takes a few seconds, or a minute if you have years of history. The old files stay exactly as they were, and aren't used any more. When everything is in the
 folder, `sotto folder` says which ones you can delete. Until you do, what you delete in Sotto is still in there.
+
+If you go back to that earlier version, it goes on where it stopped, with its own files. It doesn't know this folder.

@@ -14,7 +14,7 @@ from .kept import Kept, Styles
 from .sealed import Broken, H, b64, dumps
 
 # What can be switched on by itself -> the kinds of items in it. The first is always on.
-GROUPS = {"words": ("device", "word", "heard", "ignored", "snippet", "style"), "history": ("history",), "recordings": ("note", "speakers")}
+GROUPS = {"words": ("device", "word", "heard", "ignored", "snippet", "style"), "history": ("history", "private"), "recordings": ("note", "speakers")}
 COUNTS = ("uses", "n")          # numbers that go up on several devices at once
 QUIET = {"uses", "near"}        # changes with every dictation. Sending it every time would tell the server how many of your words you just used
 QUIET_S = 3600

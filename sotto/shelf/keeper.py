@@ -11,6 +11,7 @@ from sotto_cli import places
 
 from ..config import Config
 from ..store import Store
+from . import moving
 from .mirror import Mirror
 
 SOON_MS = 700            # more may follow: another word, or the rest of a file that is being saved
@@ -55,8 +56,10 @@ class _Worker(QObject):
             self.watcher.addPaths(sorted(new))
             self.seen()  # somebody may have been quicker than that
         self.report()
-        if fine and not self.mirror.left() and not self.mirror.done():
-            self.shelf.moved.emit()
+        if fine and not self.mirror.left():
+            moving.finished()
+            if not self.mirror.done():
+                self.shelf.moved.emit()
 
     def report(self) -> None:
         self.shelf._told.emit({"trouble": dict(self.mirror.trouble), "notices": self.mirror.notices[-5:], "left": self.mirror.left()})
