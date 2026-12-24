@@ -75,6 +75,20 @@ for name, st in {"idle": pill("idle"), "hold": pill("recording"), "free": pill("
     steps += [st, lambda: None, lambda n=name: a.pill.grabWindow().save(str(out / f"pill-{n}.png"))]
 
 
+def note_pill(paused=False):
+    def go():
+        a.engine._set("idle")
+        a.notes._recorder = type("R", (), {"seconds": 754.0, "stop": lambda self: b""})()
+        a.notes._paused = paused
+        a.notes._bands = [0.9, 0.7, 0.55, 0.4, 0.3, 0.2, 0.1]
+        a.notes.changed.emit()
+        a.notes.bandsChanged.emit()
+    return go
+
+
+steps += [note_pill(), lambda: None, lambda: a.pill.grabWindow().save(str(out / "pill-note.png")), lambda: setattr(a.notes, "_recorder", None)]
+
+
 def tick():
     if not steps:
         return a.qt.quit()

@@ -173,6 +173,7 @@ class Engine(QObject):
         self._ours: ClipboardText | None = None
         self._pasting = self._enter_after = False
         self._last_text = ""
+        self._offer = None  # what the notice's button does, when it isn't Undo or Retry
         self._recover()
 
         self._show = self._timer(SHOW_AFTER_MS, self._reveal)
@@ -207,6 +208,8 @@ class Engine(QObject):
 
     def _set(self, state: str, notice: str = "", action: str = "") -> None:
         self._state, self._notice, self._action = state, notice, action
+        if state != "notice":
+            self._offer = None
         log("state", state, notice)
         self._clear.stop()
         if state == "notice":
@@ -371,6 +374,10 @@ class Engine(QObject):
     @Slot()
     def act(self) -> None:
         """The notice's button: Undo a cancel, or Retry after a failure. Both reprocess the audio."""
+        if self._offer:
+            offer, self._offer = self._offer, None
+            self._dismiss()
+            return offer()
         old, self.last = self.last, None
         if not old:
             return self._dismiss()
@@ -619,6 +626,20 @@ class Engine(QObject):
         """Show a short message in the pill."""
         if not self.recorder:
             self._set("notice", message)
+
+    def offer(self, message: str, button: str, do) -> None:
+        """A message with a button of its own."""
+        if not self.recorder:
+            self._set("notice", message, button)
+            self._offer = do
+
+    def paste_text(self, words: str) -> None:
+        target = self.desktop.focused()
+        if target is None:
+            QGuiApplication.clipboard().setText(words)
+            self.tell("No text box in focus. Copied instead")
+        elif words and not self._pasting:
+            self._paste(words, target)
 
     def apply_config(self) -> None:
         self.keys.set_hotkey(self.config["hotkey"])

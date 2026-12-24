@@ -504,6 +504,8 @@ class App:
         self.notes = Notes(self.config, self.store, self.client)
         self.engine.longRecording.connect(self.notes.toggle)
         self.notes.failed.connect(self.engine.tell)
+        self.notes.finished.connect(lambda note, length: self.engine.offer(
+            f"Saved to Recordings, {length}", "Paste it", lambda: self.engine.paste_text(self.notes.as_text(note))))
         self.hub = Hub(self.config, self.store, self.client, self.engine, self.notes)
 
         self.qml = QQmlApplicationEngine()
