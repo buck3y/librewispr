@@ -20,6 +20,7 @@ dependencies = [
   "pyobjc-framework-Cocoa>=10; sys_platform == 'darwin'",
   "pyobjc-framework-ApplicationServices>=10; sys_platform == 'darwin'",
   "pynacl>=1.5",  # sync: libsodium
+  "certifi",      # sync: which certificates to trust
   "segno>=1.6",   # sync: QR codes
 ]
 
