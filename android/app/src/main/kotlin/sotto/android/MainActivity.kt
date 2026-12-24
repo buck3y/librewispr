@@ -25,6 +25,14 @@ import sotto.android.ui.Look
 import sotto.android.ui.Screens
 import sotto.android.ui.Themed
 
+/** The page goes on behind the clock and the buttons for going back. */
+fun ComponentActivity.bars(colours: Palette) {
+    val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { colours.dark }
+    enableEdgeToEdge(bars, bars)
+    if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false // no pale strip behind the buttons
+    window.decorView.setBackgroundColor(colours.paper)
+}
+
 class MainActivity : ComponentActivity() {
     /** What the phone still has to allow. Looked at again whenever the app comes to the front. */
     class Ready(val microphone: Boolean, val enabled: Boolean, val chosen: Boolean)
@@ -47,12 +55,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val colours = Palette.of(app.prefs.theme, LocalConfiguration.current)
             val look = remember(colours) { Look(colours, assets) }
-            SideEffect {
-                val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { colours.dark }
-                enableEdgeToEdge(bars, bars)
-                if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false // no pale strip behind the buttons
-                window.decorView.setBackgroundColor(colours.paper)
-            }
+            SideEffect { bars(colours) }
             Themed(look) { Screens(this) }
         }
     }

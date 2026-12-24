@@ -14,7 +14,7 @@ This is a first version. It has been tested on emulators with Android 9, 15 and 
 | Needs | Android 9 or later, and a 64-bit phone |
 | Size | 42 MB (the debug build is about 100 MB), plus the speech model you choose (108 to 663 MB), and 529 MB if you want the clean-up model |
 | Memory while in use | About 300 MB with the small speech model, and up to 1.2 GB with the large ones. The clean-up model adds 230 MB (or 720 MB on phones with 8 GB, for twice the speed), and Android can use the memory its file is read into for other things. All of it is given back after a few minutes without use |
-| Uses the internet | To download a model, when you tap Download. And to look for a new version once a day, if you turn that on |
+| Uses the internet | To download a model, when you tap Download. To look for a new version once a day, if you turn that on. And to [sync](#the-same-words-on-all-your-devices), if you connect your other devices |
 
 ## Try it
 
@@ -39,6 +39,33 @@ to throw a dictation away.
 - Keeps a history on the phone, with search, copy and delete.
 - Keeps the sound when something goes wrong, so you can try again: from the keyboard at once, or from the history tomorrow.
 
+## The same words on all your devices
+
+The phone can join the devices that your desktop Sotto [syncs](../docs/sync.md) with, through a server of your own. Set that up on a computer first. Then:
+
+1. On the computer: **Settings > Devices > Connect another device**. It shows a QR code.
+2. On the phone: **Settings > Your other devices > Connect > Scan the code**. Or type it in.
+3. Both show a number. If it's the same, say yes on both.
+
+| | |
+| --- | --- |
+| Words with what Sotto has learned, snippets, and the style for each kind of app | Always, in both directions, a few seconds after a change |
+| History | A switch, off at first. What you say on the phone is on the laptop, marked with the phone's name, and the other way round |
+| Recordings | A switch, off at first. The notes and the transcript of what you recorded on a computer, to read on the phone. What is private there is marked private here |
+| Sound, pictures of slides, models and other settings | Never |
+
+The phone looks for news when you open Sotto or its keyboard, once a minute while the app is open, and at most once an hour in the background, on Wi-Fi only unless you allow more. Nothing keeps it awake.
+
+When the phone leaves, or is removed on another device, its keys and everything that came from the others go from it. What you said, added or changed on the phone stays.
+
+**This is new, and nobody outside the project has audited it.** Everything is locked on the phone, with [libsodium](https://doc.libsodium.org), and the server never gets the key.
+[How it works, and what it doesn't protect](../docs/sync-protocol.md)
+
+- The keys are in a file that is locked with a key from Android's keystore, which never leaves the phone. They aren't in backups.
+- It uses https. Plain http only works for a server in your home or a private network such as Tailscale.
+- Since Android 17 the phone asks whether Sotto may reach devices in your home network. Only a server in your home needs that.
+- The camera is on only while you scan. The code has a key in it, so Sotto reads it itself and doesn't accept such links from other apps.
+
 ## Keep the keyboard you love
 
 Sotto is also a voice input that other keyboards can open with their own microphone key. It listens at once, stops after a pause (or when you tap), types the text, and goes back
@@ -58,6 +85,9 @@ If another voice typing opens instead of Sotto, turn that one off in Android's l
 ## Privacy
 
 - No account, no analytics, no crash reports, no Google Play Services.
+- **Without sync, nothing you say or write ever leaves the phone.** The permission for the internet is there to download models, to look for a new version if you turn that on, and to sync if you connect your other devices.
+- With sync, your words, snippets and styles go to the server that you chose, and your history and recordings only if you switch them on. All of it is locked before it leaves the phone. The server can see when the phone syncs, from
+  which network address, and roughly how much, but not what.
 - The microphone is on only between pressing the button and letting go (or stopping), and goes off when you close the keyboard, choose another text field or
   the screen goes dark.
 - It never listens in password fields. Fields that ask keyboards to remember nothing, such as those in private browser tabs, leave no trace in the history or the dictionary.
@@ -84,7 +114,17 @@ PHONE=emulator-5554 tools/phone.sh          # about ten minutes
 PHONE=emulator-5554 tools/phone.sh models   # the two large speech models: downloads more than a gigabyte
 PHONE=emulator-5554 tools/phone.sh writer   # the clean-up model: another half
 PHONE=emulator-5554 tools/keyboards.sh      # the microphone keys of three other keyboards
+PHONE=emulator-5554 tools/phone.sh devices  # syncs with a real desktop Sotto and a real server on your computer, both thrown away afterwards
 ```
+
+Sync itself is tested without a phone, against the desktop app and the server as they are: joining, changes on both sides, servers that lose, hold back or invent things, and stories in which three devices do anything in any order.
+
+```sh
+./gradlew :core:puppet && uv run pytest tools/sync_test.py
+```
+
+The build compiles two libraries from source, [llama.cpp](https://github.com/ggml-org/llama.cpp) and libsodium. Gradle fetches both and checks them against the hashes in `gradle/verification-metadata.xml`. libsodium uses its own `configure`, so you need a Linux or
+macOS computer with `make`.
 
 ### How fast it is
 
@@ -103,7 +143,9 @@ Not measured on a phone yet. What there is instead:
 
 | | |
 | --- | --- |
-| `core/` | Plain Kotlin, nothing from Android: clean-up, dictionary, cutting at pauses, the list of models, downloading and unpacking |
+| `core/` | Plain Kotlin, nothing from Android: clean-up, dictionary, history, cutting at pauses, the list of models, downloading and unpacking |
+| `core/…/sync/` | Sync, after the desktop app's `sealed.py`, `sync.py`, `items.py` and `kept.py`. `Sealed.kt` has all of the cryptography, on top of `core/src/main/cpp/sodium.c`, a thin bridge to libsodium |
+| `app/…/Devices.kt`, `KeyVault.kt` | When the phone syncs, and where it keeps the keys |
 | `app/…/Keyboard.kt`, `Panel.kt` | The keyboard and what it looks like |
 | `app/…/Dictation.kt` | From pressing the button to text in the field, and what happens when something goes wrong |
 | `app/…/Writer.kt`, `app/src/main/cpp/` | The clean-up model, in another process: [llama.cpp](https://github.com/ggml-org/llama.cpp), and a small writer on top of it |
@@ -136,7 +178,8 @@ built from source too, instead of the ready-made library used here.
 ## What's missing
 
 - **A test on a real phone.** The microphone with a real voice, speed, battery, heat, Bluetooth headsets and other makers' versions of Android are all untested.
-- Styles for each app, editing by voice, long recordings and learning from notes.
+- Editing by voice, making long recordings, and learning from notes.
+- Setting up sync on the phone, a new recovery phrase, and getting back in with one. That needs a computer.
 - Keys for letters. It is meant to sit next to your usual keyboard, and the key at the bottom left takes you back to that one.
 - Languages other than English for the app's own words.
 - Signed releases.

@@ -18,6 +18,12 @@ on:
       - "sotto/bring.py"
       - "sotto/jargon.py"
       - "sotto/data/tools-en.txt"
+      - "sotto/sealed.py"
+      - "sotto/sync.py"
+      - "sotto/items.py"
+      - "sotto/kept.py"
+      - "server/sotto_server/**"
+      - "docs/sync-vectors.json"
       - "tests/test_*.py"
       - "evals/cleanup.py"
   pull_request:
@@ -40,6 +46,26 @@ jobs:
       - run: uv run python android/tools/parity.py
       - name: Has the desktop app changed its mind?
         run: git add -A android && git diff --cached --stat --exit-code || { echo "::error::Port the change to android/core, and commit the new answers"; exit 1; }
+
+  devices:
+    name: Syncing with the desktop app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - id: ready
+        name: Does this desktop app speak the protocol already?
+        run: if grep -qs "def lacks" sotto/items.py; then echo yes=1 >> "$GITHUB_OUTPUT"; else echo "::notice::Not yet. Run android/tools/sync_test.py with SOTTO_DESKTOP"; fi
+      - if: steps.ready.outputs.yes
+        uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "21", cache: gradle }
+      - if: steps.ready.outputs.yes
+        uses: astral-sh/setup-uv@v6
+      - if: steps.ready.outputs.yes
+        run: |
+          (cd android && ./gradlew --no-daemon :core:puppet)
+          uv run pytest android/tools/sync_test.py -n 3
+        env: { SOTTO_SEEDS: "40" }
 
   build:
     runs-on: ubuntu-24.04
@@ -113,6 +139,13 @@ jobs:
       - name: The clean-up model
         if: ${{ !cancelled() && matrix.name == '15' }}
         run: REUSE=1 android/tools/phone.sh writer
+      - uses: astral-sh/setup-uv@v6
+        if: ${{ !cancelled() && matrix.name == '15' }}
+      - name: Syncing with a laptop
+        if: ${{ !cancelled() && matrix.name == '15' }}
+        run: |
+          grep -qs "def lacks" sotto/items.py || { echo "::notice::The desktop app here doesn't speak the protocol yet"; exit 0; }
+          uv sync --quiet && REUSE=1 PYTHON=$PWD/.venv/bin/python android/tools/phone.sh devices
       - name: The microphone keys of other keyboards
         if: ${{ !cancelled() && matrix.name == '15' }}
         run: android/tools/keyboards.sh

@@ -197,6 +197,8 @@ def talking(dice, little) -> str:
 
 
 def newer(dice, said, everyday) -> None:
+    if (vectors := Path(localstt.__file__).parents[1] / "docs/sync-vectors.json").exists():
+        (HERE / "core/src/sharedTest/resources/sotto/sync-vectors.json").write_bytes(vectors.read_bytes())
     (HERE / "core/src/main/resources/sotto/tools-en.txt").write_bytes((Path(jargon.__file__).parent / "data/tools-en.txt").read_bytes())
     alone, person = NoModel(), Personal(PERSON, CONFUSIONS)
     texts, pairs = [], list(CLEANED)

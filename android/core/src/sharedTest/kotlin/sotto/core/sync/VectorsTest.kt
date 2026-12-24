@@ -145,6 +145,23 @@ class VectorsTest {
         refused("a public key that would make the secret zero") { Joining.of(unb64(j["there_secret"]), j.text("room"), there, ByteArray(32), ByteArray(0)) }
     }
 
+    /** Examples for what the document left open. The merges among them are in MergeTest. */
+    @Test fun moreExamples() {
+        val more = asObject(Json.read(VectorsTest::class.java.getResourceAsStream("/sotto/sync-more-vectors.json")!!.bufferedReader().readText()))
+        for (e in rows("envelopes", more)) {
+            val key = keys.getValue(e.whole("epoch"))
+            assertEquals(e.whole("json").toInt(), Json.bytes(e["item"]).size)
+            assertEquals(e.whole("padded").toInt(), paddedSize(e.whole("json").toInt() + 1))
+            assertEquals(e["envelope"], b64(seal(key, account, unb64(e["id"]), e.whole("version"), e.whole("epoch"), e.obj("item"), unb64(e["nonce"]))!!))
+            assertEquals(e["item"], unseal(key, account, unb64(e["id"]), e.whole("version"), e.whole("epoch"), unb64(e["envelope"])))
+        }
+        for (n in rows("numbers", more)) assertEquals(n["number"], Joining(unb64(n["secret"])).number)
+        for ((typed, address) in more.obj("addresses").obj("good")) assertEquals(address, checkAddress(typed))
+        for (wrong in more.obj("addresses").list("wrong")) assertThrows("$wrong", Trouble::class.java) { checkAddress(wrong as String) }
+        for (h in rows("login_hosts", more)) assertEquals(h["host"], hostOf(checkAddress(h.text("address"))))
+        for (r in rows("rooms", more)) assertEquals(r["room"], roomOf(r.text("typed")))
+    }
+
     @Test fun onlyOneWayToWriteBytes() {
         assertArrayEquals(byteArrayOf(0, 1), unb64("AAE"))
         for (wrong in listOf("AAE=", "AAF", "AA E", "A", "AA+/", null, 5L, "\u00e9")) refused("$wrong") { unb64(wrong) }

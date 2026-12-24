@@ -164,14 +164,15 @@ class Devices(private val app: App) {
         visible = on
         main.removeCallbacks(minute)
         if (on) {
-            open(10_000)
+            open(0)
             main.postDelayed(minute, EVERY_MS)
         }
     }
-    private val minute: Runnable = Runnable { if (visible) watch(true) }
+    private val minute = Runnable { if (visible) watch(true) }
 
     /** Something was changed here. After a few seconds without more of it, it goes to the others. */
     fun nudge() {
+        if (!state.on) return
         main.removeCallbacks(soon)
         main.postDelayed(soon, SOON_MS)
     }

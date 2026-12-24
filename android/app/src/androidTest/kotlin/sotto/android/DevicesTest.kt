@@ -120,6 +120,8 @@ class DevicesTest {
         shown("Join my other devices")
         picture("light-devices-off")
 
+        val before = app.store.totals().words
+
         // --- joining
         join()
         picture("light-devices-number")
@@ -197,7 +199,7 @@ class DevicesTest {
 
         // --- recordings to read, and pictures in the dark
         shell("cmd uimode night yes")
-        while (device.findObject(By.text("OK")) != null) press("OK")
+        noticed()
         shown("Recordings").click()
         laptop("switch", "group" to "recordings", "on" to "1")
         until("it's on") { app.devices.state.recordings }
@@ -236,7 +238,7 @@ class DevicesTest {
         assertTrue(app.getSystemService(android.app.job.JobScheduler::class.java).allPendingJobs.isEmpty())
 
         // --- back in with a code, and leaving
-        press("OK")
+        noticed()
         join(typed = true)
         press("Yes, the same")
         laptop("yes")
@@ -252,8 +254,11 @@ class DevicesTest {
         assertEquals(setOf("Phoneword", "Zanzibar"), app.store.words().map { it.word }.toSet())
     }
 
-    private val before by lazy { app.store.totals().words }
     private fun busy() = app.devices.state.busy
+    private fun noticed() {
+        shown("OK").click()
+        until("the notices are gone") { app.devices.state.notices.isEmpty() && !busy() }
+    }
 
     @Test fun theCodeOnTheLaptopsScreen() {
         val shows = asObject(laptop("connect"))

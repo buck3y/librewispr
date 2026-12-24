@@ -127,9 +127,12 @@ class Sync(db: Db, private val vault: Vault, private val pace: Pace = Pace(), pr
 
     /** The keys go, and with them everything that came from other devices. What was said, added or changed here stays. */
     fun forget() {
-        vault.delete()
         state = null
-        items.stop(clear = true)
+        try {
+            items.stop(clear = true) // first, because if the app is killed right now, the keys are what brings it back here
+        } finally {
+            vault.delete()
+        }
     }
 
     // --- the register ------------------------------------------------------------------------------------------------
@@ -539,9 +542,10 @@ class Sync(db: Db, private val vault: Vault, private val pace: Pace = Pace(), pr
 
     companion object {
         /** When the keys can't be read any more: as [forget], without knowing them. */
-        fun abandon(db: Db, vault: Vault) {
-            vault.delete()
+        fun abandon(db: Db, vault: Vault) = try {
             Items(db).stop(clear = true)
+        } finally {
+            vault.delete()
         }
 
         /** Say "still here" this often, for "last synced" on the other devices. */

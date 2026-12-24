@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +80,7 @@ class ScanActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             val colours = Palette.of(app.prefs.theme, LocalConfiguration.current)
+            SideEffect { bars(colours) }
             Themed(remember(colours) { Look(colours, assets) }) {
                 Box(Modifier.fillMaxSize().background(look.paper).safeDrawingPadding(), Alignment.TopCenter) {
                     Column(Modifier.padding(22.dp, 26.dp), Arrangement.spacedBy(16.dp)) {

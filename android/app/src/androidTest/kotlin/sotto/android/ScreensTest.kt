@@ -105,6 +105,12 @@ class ScreensTest {
         shot("licences")
         Phone.device.pressBack()
         press("Home")
+        press("Settings")
+        press("Choose")
+        seen("Used in Slack.*")
+        shot("style")
+        press("Back")
+        press("Home")
     }
 
     /** The second model is offered after the first, and can wait. */

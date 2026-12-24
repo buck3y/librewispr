@@ -58,7 +58,7 @@ private fun private(host: String): Boolean {
 
 /** Is this server in the house, or in a private network? Asks what its name stands for, so it may take a while. */
 fun isAtHome(address: String): Boolean {
-    val host = URI(address).host.lowercase().removeSurrounding("[", "]")
+    val host = hostOf(address)
     return private(host) || try {
         InetAddress.getAllByName(host).any(::private)
     } catch (e: IOException) {
@@ -71,6 +71,9 @@ private fun private(ip: InetAddress): Boolean {
     return ip.isLoopbackAddress || ip.isSiteLocalAddress && b.size == 4 || ip.isLinkLocalAddress || b.size == 16 && b[0].toInt() and 0xfe == 0xfc ||
         b.size == 4 && b[0].toInt() == 100 && b[1].toInt() and 0xc0 == 64 // the last one is Tailscale's
 }
+
+/** What is signed when logging in: as the server hears it from the Host header, without the port. */
+fun hostOf(address: String): String = URI(address).host.lowercase().removeSurrounding("[", "]")
 
 /** What a link or a QR code from the other device says. */
 class JoinLink(val server: String, val room: String, val key: String) {
@@ -90,7 +93,7 @@ class JoinLink(val server: String, val room: String, val key: String) {
 /** The network side. Whatever comes back is checked: nothing here trusts the server to behave. [slowMs]: for one request, however slowly the answer trickles in. */
 internal class Server(val address: String, private val slowMs: Long = 60_000) {
     @Volatile var token = ""
-    private val host = URI(address).host.removeSurrounding("[", "]")
+    private val host = hostOf(address)
 
     fun call(method: String, path: String, body: Map<String, Any?>? = null, vararg query: Pair<String, Any>): Map<String, Any?> {
         // The list of everything that a page of the register is about may be long. The server takes as much.

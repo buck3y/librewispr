@@ -587,6 +587,72 @@ def test_two_lists_of_devices_after_a_restored_copy(two, server, tmp_path, make)
         old.round()
 
 
+def test_a_server_that_holds_back_a_removal(two, server, make):
+    """The phone goes on with the old key for a while, because it wasn't told that somebody had been removed. What it sealed with that has to be sealed again."""
+    import sqlite3
+    laptop, phone = two
+    other = make("Other")
+    join(laptop, other)
+    settle(laptop, phone, other)
+    n = laptop.sync.page.n
+    laptop.sync.remove(other("id"))
+
+    def says(page: int, epoch: int) -> None:
+        with sqlite3.connect(server.folder / "sync.db", timeout=15) as db:
+            db.execute("UPDATE accounts SET n=?, epoch=?", (page, epoch))
+        db.close()
+    says(n, 1)
+    phone("add_snippet", trigger="address", text="New Street 2")
+    phone("add_word", word="Priyanka", sounds="")
+    phone.round()
+    assert phone("page")["epoch"] == 1
+    says(n + 1, 2)
+    settle(laptop, phone)
+    settle(laptop, phone)
+    assert same(laptop, phone) and laptop.snippets() == {"address": "New Street 2"} and phone("page")["epoch"] == 2
+
+
+def test_only_the_phone_was_awake(two, server, tmp_path, make):
+    """The laptop removed somebody and wrote more. A backup from before that is restored, and the phone, which knows nothing of it, is the first one back."""
+    laptop, phone = two
+    other = make("Other")
+    join(laptop, other)
+    with_history(laptop, phone)
+    settle(laptop, phone, other)
+    server.run("backup", str(tmp_path / "backup.db"))
+    laptop.sync.remove(other("id"))
+    laptop.say("After the phone was stolen")
+    laptop.round()
+    server.stop()
+    server.run("restore", str(tmp_path / "backup.db"))
+    server.start()
+    phone("add_snippet", trigger="address", text="New Street 2")
+    phone.say("The first one to be back")
+    phone.round()
+    settle(laptop, phone)
+    settle(laptop, phone)
+    assert same(laptop, phone) and sorted(phone.said()) == ["After the phone was stolen", "The first one to be back"]
+    phone.notices()
+    phone.round()
+    assert not phone.notices(), "and then it's quiet"
+
+
+def test_a_removed_device_cannot_write_its_way_back(two, server, tmp_path, make):
+    laptop, phone = two
+    old = Device(tmp_path, "Old")
+    let_desktop_in(laptop, old)
+    settle(laptop, phone, old)
+    server.run("backup", str(tmp_path / "backup.db"))
+    phone("remove", device=old.sync.id)
+    server.stop()
+    server.run("restore", str(tmp_path / "backup.db"))
+    server.start()
+    join(old, make("Thief"))
+    with pytest.raises(Trouble, match="set it up again") as e:
+        phone.round()
+    assert e.value.why == "forged" and old.sync.id not in phone("page")["devices"]
+
+
 def test_one_bit_on_the_server(two, server, make):
     laptop, phone = two
     phone("pace", again=0)

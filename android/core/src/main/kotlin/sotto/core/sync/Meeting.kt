@@ -1,5 +1,8 @@
 package sotto.core.sync
 
+/** A code as somebody typed it, who may have read O for 0. */
+fun roomOf(typed: String) = typed.uppercase().replace(Regex("[\\s-]"), "").replace('O', '0').replace('I', '1').replace('L', '1')
+
 /**
  * Joining an account, from the side of the new device, after ComeIn in sotto/sync.py. Call [look] every second or so until [stage] is CHECK, have the user compare
  * [number] with the other screen, call [yes], and go on looking until it's DONE.
@@ -10,8 +13,7 @@ class ComeIn(private val sync: Sync, address: String, room: String, private val 
     enum class Stage { WAITING, CHECK, FINISHING, DONE }
 
     private val server = Server(checkAddress(address), slowMs)
-    // Somebody may have read O for 0.
-    private val room = room.uppercase().replace(Regex("[\\s-]"), "").replace('O', '0').replace('I', '1').replace('L', '1')
+    private val room = roomOf(room)
     private val linkKey = try {
         if (key.isEmpty()) ByteArray(0) else unb64(key, 32)
     } catch (e: Broken) {
