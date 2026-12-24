@@ -113,7 +113,7 @@ expect(all(f"Dictation number {i}." in all_ for i in range(1, N + 1)) and all_.c
 rec = sorted((home / "recordings").iterdir())
 expect(len(rec) == 5 and all(len(list((r / "slides").iterdir())) == 8 and (r / "transcript.md").read_text().count("Said ") == 200 and "![" in (r / "notes.md").read_text() for r in rec), "and every recording, with its slides")
 expect(before() == was, "the old places are still as they were")
-expect(not list(home.rglob(".sotto-*")) and not (data / "work/recordings").exists() or not list((data / "work/recordings").rglob("*.jpg")), "nothing half-finished lies about")
+expect(not list((data / "work").rglob("*.jpg")), "each picture is in one place")
 modes = {oct(f.stat().st_mode & 0o777) for f in home.rglob("*") if f.is_file()} | {oct(f.stat().st_mode & 0o777) for f in [home, *home.rglob("*")] if f.is_dir()}
 expect(modes == {"0o600", "0o700"}, f"only the user can read it {modes - {'0o600', '0o700'} or ''}")
 

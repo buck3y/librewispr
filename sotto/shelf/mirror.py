@@ -154,6 +154,12 @@ class Mirror:
         else:
             self._set(f"let go {name}", "1")
 
+    def done(self) -> bool:
+        """Has everything been here before? Says no only once."""
+        before = self._meta("done")
+        self._set("done", "1") if not before else None
+        return bool(before)
+
     # --- what somebody asks for -------------------------------------------------------------------------------------
     def check(self) -> str:
         """Reads everything again, however old it looks, and compares it with the index. Returns what is there, in words."""
@@ -221,6 +227,8 @@ class Mirror:
                 raise Away
             base = unit.base = json.loads(row["base"]) if not unit.quiet else {}
             theirs, mine = unit.parse(had), unit.mine()
+            for key in unit.overlooked(mine, theirs):  # as if it had never been in the file: it's written again
+                del base[key]
             gone = sum(k not in theirs and k in mine for k in base)
             if unit.many and gone > MANY and gone > len(theirs):
                 if not self._meta(f"let go {unit.name}"):
@@ -268,6 +276,9 @@ class Mirror:
                 self._settings = now
                 self._point(self.units[0].name)
             with swap.alone(self.home / ".kept"):
+                if look and not self._looked:  # what a crash has left
+                    for d in (self.home, *(self.home / d for d in ("styles", "snippets", history.ROOT, ".kept", ".kept/" + history.ROOT)), *(d / x for d in recordings.there(self.home).values() for x in (".", "slides", "sound"))):
+                        swap.tidy(d)
                 if look:
                     self._recordings()
                     self._days()

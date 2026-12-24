@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from datetime import date, datetime
 from pathlib import Path
 
@@ -22,6 +23,7 @@ from .units import Files, Unit, digest, spares
 from .words import Mistake
 
 ROOT = "history"
+OPEN_S = 3600  # how long a file may have been open in an editor
 DAY = re.compile(r"\d{4}-\d\d-\d\d")
 _HEAD = re.compile(r"## (\d\d?:\d\d(?::\d\d)?)(?: · (?!in )(.+?))?(?: · in (.+))?$")
 
@@ -130,6 +132,16 @@ class Day(Unit):
 
     def mine(self) -> dict:
         return ({"private": True} if self.day in self.store.private_days() else {}) | {k: _value(r) for k, r in self._rows().items()}
+
+    def overlooked(self, mine: dict, theirs: dict) -> list[str]:
+        """Somebody had the file open in an editor, went on dictating, and saved. An editor that doesn't notice writes back the file as it was before, without the newest
+        ones. That isn't deleting: whoever deletes the last thing they said has changed nothing else."""
+        known = [k for k in mine if k != "private" and k in self.base]
+        gone = [k for k in known if k not in theirs]
+        edited = any(digest(v) != self.base.get(k) for k, v in theirs.items())
+        if gone and edited and gone == known[-len(gone):] and time.time() - float(gone[0].split(" ")[1]) < OPEN_S:
+            return gone
+        return []
 
     def take(self, changes: dict, clashes: dict) -> None:
         here = self._rows()

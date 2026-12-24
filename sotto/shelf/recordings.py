@@ -158,9 +158,12 @@ class Recording(Unit):
             path, n = f"{ROOT}/{want}", 2
             while not _free(self.home / path):
                 path, n = f"{ROOT}/{want} ({n})", n + 1
-            if self.path:
-                os.rename(self.folder, self.home / path)
-            self.path = path
+            try:
+                if self.path:
+                    os.rename(self.folder, self.home / path)
+                self.path = path
+            except OSError:  # Windows doesn't rename a folder while somebody has a file in it open. It keeps its name, which harms nobody
+                pass
         self.folder.parent.mkdir(exist_ok=True, mode=0o700)
         self.folder.mkdir(exist_ok=True, mode=0o700)
         first = self.folder / tapes.SIDE  # so that it can be recognised if this is as far as it gets

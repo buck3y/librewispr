@@ -7,6 +7,7 @@ import signal
 
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
+from sotto_cli import places
 
 from . import __version__, localstt, mark, presence, project
 from .capture import Capture
@@ -94,6 +95,7 @@ class Core(QObject):
         if self._moved:
             self.shelf = Shelf(self.config, self.store, hub, self.notes.unfinished)
             self.shelf.trouble.connect(lambda text: self.engine.tell("Your Sotto folder needs you", text))
+            self.shelf.moved.connect(self._moved_in)
             self._beat.timeout.connect(self.shelf.beat)
             self.dataChanged.connect(self.shelf.nudge)
             QTimer.singleShot(1500, self.shelf.begin)  # after what the user is waiting for
@@ -102,6 +104,10 @@ class Core(QObject):
         """Everything is there. From here on, others can ask for something."""
         self.door.listen()
         self._presence()
+
+    def _moved_in(self) -> None:
+        if moving.OLD_INDEX.exists():  # there was something to move
+            self.engine.tell(f"Everything that's yours is in {places.short(self.shelf.home)} now", "As files that you can read and change. The old ones aren't used any more.")
 
     # --- what the window does differently -------------------------------------------------------------------------
     def configure(self, values: dict) -> None:

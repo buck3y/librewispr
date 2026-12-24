@@ -55,6 +55,8 @@ class _Worker(QObject):
             self.watcher.addPaths(sorted(new))
             self.seen()  # somebody may have been quicker than that
         self.report()
+        if fine and not self.mirror.left() and not self.mirror.done():
+            self.shelf.moved.emit()
 
     def report(self) -> None:
         self.shelf._told.emit({"trouble": dict(self.mirror.trouble), "notices": self.mirror.notices[-5:], "left": self.mirror.left()})
@@ -75,6 +77,7 @@ class Shelf(QObject):
     """`state`: what's in the way (by file, "" is the folder), what else to tell the user, and how many files are waiting to be written."""
     changed = Signal()
     trouble = Signal(str)       # something to tell the user, once
+    moved = Signal()            # everything from an earlier version is in the folder
     _nudge = Signal()
     _close = Signal()
     _ask = Signal(object)

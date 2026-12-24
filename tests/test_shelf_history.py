@@ -248,3 +248,23 @@ def test_several_in_one_second_do_not_get_mixed_up(desk, tmp_path):
     desk.put("history/2025-12-23.md", desk.file("history/2025-12-23.md").replace("Mine\n", "Yours\n"))
     desk.look()
     assert sorted(texts(desk)) == ["First", "Same", "Same", "Yours"] and {r["raw"] for r in whole(desk)} == {"uh One", "uh Mine", "uh Same"}
+
+
+def test_an_editor_that_did_not_notice(desk):
+    """The file was open in Notepad while they went on dictating, and then they saved."""
+    now = time.time() - 300
+    for i in range(3):
+        say(desk, f"Said {i}", now + i)
+    desk.round()
+    day = next((desk.home / "history").iterdir()).name
+    opened = desk.file(f"history/{day}")
+    for i in range(3, 6):
+        say(desk, f"Said {i}", now + i)
+    desk.round()
+    desk.put(f"history/{day}", opened.replace("Said 1\n", "Said one\n"))
+    desk.look()
+    assert texts(desk) == ["Said 0", "Said one", "Said 2", "Said 3", "Said 4", "Said 5"] and "Said 5" in desk.file(f"history/{day}") and "Said one" in desk.file(f"history/{day}")
+    text = desk.file(f"history/{day}")  # but whoever deletes the last thing they said means it
+    desk.put(f"history/{day}", text[:text.rindex("\n## ")] + "\n")
+    desk.look()
+    assert texts(desk) == ["Said 0", "Said one", "Said 2", "Said 3", "Said 4"]

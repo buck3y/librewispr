@@ -594,3 +594,11 @@ def test_three_programs_at_once(tmp_path):
     assert len(list((tmp_path / "home/snippets").glob("*.md"))) == 75
     day = "".join(f.read_text() for f in (tmp_path / "home/history").glob("*.md"))
     assert all(day.count(f"{who} said {i}\n") == 1 for who in "ABC" for i in range(25)), said
+
+
+def test_what_a_crash_left_lying_about(desk):
+    for name in ("snippets/.sotto-abc", ".sotto-def", "history/.sotto-123"):
+        desk.put(name, "half")
+        os.utime(desk.home / name, (time.time() - 100, time.time() - 100))
+    desk.open().look()
+    assert not list(desk.home.rglob(".sotto-*"))

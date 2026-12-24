@@ -72,6 +72,10 @@ class Unit:
     def mine(self) -> dict:
         raise NotImplementedError
 
+    def overlooked(self, mine: dict, theirs: dict) -> list[str]:
+        """What is missing from the file, but wasn't deleted by anybody."""
+        return []
+
     def take(self, changes: dict, clashes: dict) -> None:
         """Changes by hand: key -> value, or None if it's gone. clashes: what the index had for those that were changed there as well."""
         raise NotImplementedError

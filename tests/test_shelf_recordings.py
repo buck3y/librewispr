@@ -257,10 +257,13 @@ def test_the_power_goes_while_a_recording_is_put_away(desk, monkeypatch):
                 done = False
         settled(desk).open()
         assert desk.look(), desk.mirror.trouble
+        if desk.mirror.waiting:  # it has just cleared up after itself in there, which looks like something that is still arriving
+            assert settled(desk).look()
         steps += 1
         here = [f for f in (desk.home / "recordings").iterdir()]
         assert len(here) == steps == len(desk.store.notes()), sorted(f.name for f in here)
-        assert all((f / "transcript.md").exists() and (f / "slides/0.11.jpg").read_bytes() == b"picture 1" and json.loads((f / ".recording.json").read_text())["parts"] for f in here)
+        for f in here:
+            assert (f / "transcript.md").exists() and (f / "slides/0.11.jpg").read_bytes() == b"picture 1" and json.loads((f / ".recording.json").read_text())["parts"], (steps, f.name, [str(x) for x in f.rglob("*")])
         assert all(os.path.exists(s["picture"]) for n in desk.store.notes() for s in desk.store.slides(n["id"]))
         if done and steps > 1 and not steps % 2:
             break
