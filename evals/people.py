@@ -1,4 +1,4 @@
-"""Five invented people and a month of their dictations: what each of them said, and what they wanted to have written.
+"""Invented people and a month of their dictations: what each of them said, and what they wanted to have written.
 
 evals/people/*.txt holds one dictation a line: the kind of app, then the words, with {spoken|written} where the two differ.
 Weeks 1 to 3 are for learning. Week 4 is the test, and nothing may be learned from it."""
@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 NAMES = ("developer", "nurse", "luthier", "lawyer", "bilingual")
+ASIDE = ("teacher", "accountant")  # written before the last changes to the method and measured once, at the very end
 
 
 @dataclass(frozen=True)
@@ -31,7 +32,7 @@ def lines(who: str) -> list[Line]:
             assert not set("{|}") & set(said + wanted), row
             out.append((week, m[1], said, wanted))
     out.sort(key=lambda r: r[0])  # stable: a week may be written in several pieces
-    return [Line(who, w, i, k, s, t[:1].upper() + t[1:] if s[:1].isupper() and not re.match(r"(kubectl|mangrove|p9)", t) else t) for i, (w, k, s, t) in enumerate(out)]
+    return [Line(who, w, i, k, s, t[:1].upper() + t[1:] if s[:1].isupper() and not re.match(r"(kubectl|mangrove|p9|s4)", t) else t) for i, (w, k, s, t) in enumerate(out)]
 
 
 # --- how much is still wrong? ---------------------------------------------------------------------------------
@@ -72,7 +73,7 @@ def score(pairs: list[tuple[str, str]]) -> dict:
 
 
 if __name__ == "__main__":
-    for who in NAMES:
+    for who in NAMES + ASIDE:
         ls = lines(who)
         print(who, len(ls), "dictations,", sum(x.week == 4 for x in ls), "of them in week 4,", sum(len(x.wanted.split()) for x in ls), "words")
         for x in ls[:2] + ls[-2:]:

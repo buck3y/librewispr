@@ -3,6 +3,7 @@
   speak.py say VOICES_FOLDER OUT      sound for every dictation, OUT/<person>-<n>.wav
   speak.py hear OUT MODEL             what Sotto's speech model makes of it, OUT/heard-MODEL.json"""
 import json
+import os
 import re
 import sys
 import time
@@ -14,8 +15,10 @@ import numpy as np
 sys.path[:0] = [str(Path(__file__).parents[2]), str(Path(__file__).parents[2] / "evals")]
 import people  # noqa: E402
 
+WHO = os.environ.get("WHO", " ".join(people.NAMES)).split()
+
 # Kokoro 82M (Apache-2.0), Piper VCTK (voices CC BY 4.0) and Piper Thorsten (CC0). The number is the speaker.
-VOICES = {"developer": ("kokoro", 29), "nurse": ("vctk", 87), "luthier": ("vctk", 79), "lawyer": ("kokoro-gb", 21), "bilingual": ("thorsten", 0), "english": ("vctk", 5)}
+VOICES = {"developer": ("kokoro", 29), "nurse": ("vctk", 87), "luthier": ("vctk", 79), "lawyer": ("kokoro-gb", 21), "teacher": ("vctk", 58), "accountant": ("vctk", 92), "bilingual": ("thorsten", 0), "english": ("vctk", 5)}
 FOLDERS = {"kokoro": "kokoro-multi-lang-v1_0", "vctk": "vits-piper-en_GB-vctk-medium", "thorsten": "vits-piper-de_DE-thorsten-medium"}
 
 
@@ -48,7 +51,7 @@ if __name__ == "__main__" and sys.argv[1] == "say":
     root, out, engines = Path(sys.argv[2]), Path(sys.argv[3]), {}
     out.mkdir(parents=True, exist_ok=True)
     total, t0 = 0.0, time.time()
-    for who in people.NAMES:
+    for who in WHO:
         for x in people.lines(who):
             to = out / f"{who}-{x.n}.wav"
             if to.exists():
@@ -72,7 +75,7 @@ elif __name__ == "__main__":
     to = out / f"heard-{model}.json"
     done = json.loads(to.read_text()) if to.exists() else {}
     rec, t0 = localstt.Recognizer(), time.time()
-    for who in people.NAMES:
+    for who in WHO:
         for x in people.lines(who):
             if done.get(f"{who}-{x.n}", {}).get("said") == x.said:
                 continue
@@ -80,6 +83,8 @@ elif __name__ == "__main__":
                 pcm = w.readframes(w.getnframes())
             t = time.time()
             done[f"{who}-{x.n}"] = {"said": x.said, "raw": " ".join(rec.transcribe(model, pcm).split()), "s": round(time.time() - t, 2)}
+            if len(done) % 25 == 0:
+                to.write_text(json.dumps(done, ensure_ascii=False, indent=0))
         to.write_text(json.dumps(done, ensure_ascii=False, indent=0))
         print(who, round(time.time() - t0), "s", flush=True)
     rec.stop()

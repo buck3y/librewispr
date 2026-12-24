@@ -116,3 +116,21 @@ def test_the_present_habits_are_the_ones_to_beat():
     n = overnight.study(same, 0, [Habit("blood pressure", "BP", ("other",), 5)], set())
     assert not n.better and n.before == n.after == 0
     assert Habits(n.habits).apply("Blood pressure", "other") == "BP"
+
+
+def test_a_dictation_uses_the_habits_and_remembers_the_text_without_them():
+    from sotto.config import Config
+    from sotto.engine import Session
+    from sotto.learn import Personal
+
+    class Client:
+        config = Config()
+
+        def clean(self, raw, *_):
+            return raw.capitalize(), True
+    client = Client()
+    habits = Habits([Habit("pull request", "PR", ("work",), 3)])
+    here = Session(client, {"class": "slack"}, Personal(), [{"trigger": "my link", "text": "https://example.com"}], None, habits=habits)
+    assert here._clean("the pull request is at my link", "") == ("The PR is at https://example.com", True, "The pull request is at https://example.com")
+    assert Session(client, {"class": "thunderbird"}, Personal(), [], None, habits=habits)._clean("the pull request", "")[0] == "The pull request"
+    assert Session(client, {"class": "slack"}, Personal(), [], None)._clean("the pull request", "")[0] == "The pull request"  # switched off

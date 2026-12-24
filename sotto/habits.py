@@ -38,8 +38,8 @@ class Habit:
     broke: int = 0
 
     def shown(self) -> tuple[str, str]:
-        """For people: "number 1" and "#1" """
-        return tuple(re.sub(r"<(\d)>", r"\1", t) or "(nothing)" for t in (self.said, self.typed))
+        """For people, with some numbers filled in: "number 12" and "#12" """
+        return tuple(re.sub(r"<(\d)>", lambda m: str(12 + 22 * (int(m[1]) - 1)), t) or "(nothing)" for t in (self.said, self.typed))
 
 
 @dataclass

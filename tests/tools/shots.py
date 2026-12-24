@@ -33,6 +33,11 @@ s._learn_word("Anoushka", "used", 5)
 s._learn_word("Tailscale", "notes", 12)
 s._personal = None
 s.db.commit()
+from sotto.habits import Habit  # noqa: E402
+
+learned = [Habit("pull request", "PR", ("work", "prompts"), 7), Habit("blood pressure <1> over <2>", "BP <1>/<2>", ("other",), 4), Habit("number <1>", "#<1>", ("email", "other"), 3), Habit("back and sides", "back & sides", ("email",), 2)]
+s.add_night(learned, learned, 21, 34, 12, 0)
+a.config.data["overnight"] = True
 s.add_snippet("my calendar link", "https://cal.example.com/sam/30min")
 s.add_snippet("review prompt", "Review this diff for correctness bugs only. For each one, give the file, the line, and an input that triggers it.")
 n = s.new_note()

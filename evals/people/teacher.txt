@@ -1,0 +1,78 @@
+# Aoife, a primary school teacher. Invented, and kept aside: only measured once, after everything else was finished.
+== week 1
+other | Fionn read {twenty minutes|20 minutes} today, {learning support|LS} on Thursday.
+email | Dear Mrs Gallagher, {um, |}Caoimhe forgot her PE bag. Could you send it in tomorrow? Kind regards, Aoife Brennan
+work | Is the hall free {on Tuesday, no, |}on Wednesday for the {parent teacher meetings|PTMs}?
+other | {Individual education plan|IEP} for Oisín, review in {six weeks|6 weeks}.
+chat | {Yeah, |Yeah, }I'll be home by {five|5}.
+other | {Fourth class|4th class}, fractions, most of them get halves and quarters.
+work | Niamh, can you cover yard duty for me at {eleven|11}?
+other | {Fionn's|Fionn's} spelling age is {seven years|7 years}, {learning support|LS} twice a week.
+email | Dear parents, the school tour to Glendalough is on {the ninth of May|9 May}. It costs {fifteen euros|€15}. Kind regards, Aoife Brennan
+work | {Uh, |}the photocopier is out of toner again.
+other | {Special needs assistant|SNA} hours for Oisín, {ten hours|10 hours} a week from Easter.
+other | Gaeilge, we did the weather song and Cúla Four.
+chat | Did you book the cottage in Dingle?
+other | {Individual education plan|IEP} meeting with Caoimhe's mam went well.
+work | The {special needs assistant|SNA} for {fourth class|4th class} is out sick.
+email | Dear Mr Kowalczyk, Zuzanna has settled in very well. Kind regards, Aoife Brennan
+other | {Parent teacher meetings|PTMs}, {twelve|12} families on Monday, {nine|9} on Tuesday.
+other | Fionn was upset after lunch, rang home.
+== week 2
+other | Maths test, average {seventy two percent|72%}, Zuzanna got everything right.
+work | {So |}the inspector is coming on Friday.
+other | {Learning support|LS} group is down to {four|4} children.
+email | Dear Mrs Gallagher, Caoimhe has an {individual education plan|IEP} review on {the twelfth of March|12 March}. Kind regards, Aoife Brennan
+work | Niamh, do you have the Seesaw password?
+other | Oisín, good week, {special needs assistant|SNA} says he joins in at break.
+chat | {Um, |}what's for dinner?
+other | {Fourth class|4th class}, volcanoes, bring vinegar and baking soda.
+other | Put the reading logs on Seesaw before {three|3}.
+work | Are {parent teacher meetings|PTMs} online this year?
+other | Zuzanna helps the others with maths, move her to group {two|2}.
+email | Dear parents, please send in {two euros|€2} for the cake sale. Kind regards, Aoife Brennan
+other | Fionn finished his first chapter book!
+chat | The match was brutal, we lost by {ten points|10 points}.
+other | Yard duty, {two|2} grazed knees, both rang home.
+work | The {learning support|LS} timetable changes after Easter.
+other | {Individual education plan|IEP} targets for Caoimhe, tidy handwriting and full stops.
+other | Gaeilge test on Friday, {twenty|20} words.
+== week 3
+work | {Uh, |}can the {special needs assistant|SNA} come on the tour to Glendalough?
+other | {Fourth class|4th class}, long division, half of them are lost.
+email | Dear Mr Kowalczyk, Zuzanna won the art prize of {twenty euros|€20}. Kind regards, Aoife Brennan
+other | Oisín has a new {individual education plan|IEP}, his mam signed it.
+chat | I'm wrecked, going to bed.
+other | {Learning support|LS}, Fionn and Caoimhe, reading in pairs.
+work | Who took my Cúla Four cards?
+other | {Parent teacher meetings|PTMs} are done, thank God.
+other | Spelling test, average {eighty percent|80%}.
+email | Dear Mrs Gallagher, Caoimhe has nits. There's a lotion for {eight euros|€8} in the chemist. Kind regards, Aoife Brennan
+work | {So |}Niamh is swapping with me on Thursday.
+other | Zuzanna was absent for {three days|3 days}.
+chat | Will we go to Dingle at Halloween?
+== week 4
+other | {Fourth class|4th class}, area and perimeter, ran out of rulers.
+other | Fionn, {learning support|LS} is down to once a week.
+email | Dear parents, the {parent teacher meetings|PTMs} are on {the third of June|3 June}. Kind regards, Aoife Brennan
+work | {Um, |}is the {special needs assistant|SNA} in today?
+other | {Individual education plan|IEP} for Tadhg, new in the class, very quiet.
+chat | {Yeah, |Yeah, }grand, see you there.
+other | Maths test, average {seventy six percent|76%}.
+email | Dear Mr Kowalczyk, could Zuzanna bring {five euros|€5} for the bus? Kind regards, Aoife Brennan
+work | Niamh, the inspector loved your classroom.
+other | Oisín, {special needs assistant|SNA} hours are being cut to {eight|8}.
+other | Seesaw is down, sent the homework home on paper.
+work | Can we move the {individual education plan|IEP} meeting to {one, no, |}two?
+other | Caoimhe read {thirty minutes|30 minutes} every day this week.
+chat | I left the oven on!
+other | {Learning support|LS} for Tadhg from Monday.
+email | Dear Mrs Gallagher, the Glendalough photos are on Seesaw. Kind regards, Aoife Brennan
+other | Gaeilge, days of the week, Tadhg knows them all.
+work | {Parent teacher meetings|PTMs} clash with the staff party.
+other | {Fourth class|4th class} raised {two hundred euros|€200} at the cake sale.
+chat | Can you collect the kids?
+other | Fionn, reading age is up to {eight years|8 years}.
+work | {So |}who's doing yard duty on Friday?
+other | Attendance {ninety four percent|94%} this month.
+email | Dear parents, school closes at {twelve|12} on {the twenty sixth of June|26 June}. Kind regards, Aoife Brennan

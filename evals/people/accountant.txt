@@ -1,0 +1,66 @@
+# Rajesh, an accountant. Invented, and kept aside: only measured once, after everything else was finished.
+== week 1
+other | Brightwell Bakery, {year end|YE} March, {profit and loss|P&L} looks fine, margin {thirty two percent|32%}.
+email | Hi Dorota, {um, |}please send me the bank statements for {quarter two|Q2}. Thanks, Rajesh
+work | Has anyone reconciled the Xero account for Ferncliffe?
+other | {Profit and loss|P&L} for Ferncliffe, turnover {one point two million pounds|£1.2m}.
+email | Dear Mr Castellanos, your {corporation tax|CT} of {eighteen thousand pounds|£18,000} is due on {the first of January|1 January}. Kind regards, Rajesh Venkataraman
+chat | {Um, |}shall we get a takeaway?
+other | {Accounts receivable|AR} at Brightwell is {forty five days|45 days}, too slow.
+work | {So |}HMRC have opened an enquiry into Castellanos.
+other | Depreciation on the vans, {twenty five percent|25%} reducing balance.
+email | Hi Dorota, the {year end|YE} accounts are ready to sign. I've sent them through DocuSign. Thanks, Rajesh
+work | Can you check the {accounts payable|AP} list before {noon, no, |}two?
+other | {Corporation tax|CT} computation for Ferncliffe, disallow the entertaining.
+chat | Mum's flight lands at {nine|9}.
+other | Brightwell, {accounts payable|AP} {twelve thousand pounds|£12,000}, mostly flour.
+work | {Uh, |}the Sage export is broken again.
+email | Dear Mr Castellanos, HMRC want the mileage logs. Kind regards, Rajesh Venkataraman
+== week 2
+other | {Profit and loss|P&L} for {quarter three|Q3}, wages are up {eight percent|8%}.
+work | Priti, who does the {year end|YE} for Ferncliffe?
+email | Hi Dorota, {corporation tax|CT} is lower this year. You owe {six thousand pounds|£6,000}. Thanks, Rajesh
+other | {Accounts receivable|AR} ageing for Castellanos, {two|2} invoices over {ninety days|90 days}.
+chat | {Yeah, |Yeah, }the cricket was rained off.
+other | Dividend for Dorota, {ten thousand pounds|£10,000}, minutes needed.
+work | {Um, |}is Xero down for anyone else?
+other | {Accounts payable|AP} run on Friday, hold the Ferncliffe invoice.
+email | Dear Mr Castellanos, please sign the {year end|YE} accounts by {the tenth of March|10 March}. Kind regards, Rajesh Venkataraman
+other | Accruals for {quarter four|Q4}, audit fee {nine thousand pounds|£9,000}.
+work | Priti, the {profit and loss|P&L} doesn't tie to Sage.
+other | Director's loan at Brightwell, {section four five five|s455} tax if it isn't repaid.
+chat | Did you water the tomatoes?
+== week 3
+email | Hi Dorota, I've posted the {accounts receivable|AR} journal. Thanks, Rajesh
+other | Ferncliffe {year end|YE}, stock count is out by {four percent|4%}.
+work | {So |}the {corporation tax|CT} deadline is Monday.
+other | {Profit and loss|P&L}, gross margin fell to {twenty nine percent|29%}.
+email | Dear Mr Castellanos, your {accounts payable|AP} includes a personal expense of {four hundred pounds|£400}. Kind regards, Rajesh Venkataraman
+work | {The the |The }HMRC portal logged me out.
+other | {Quarter one|Q1} forecast for Brightwell, turnover {three hundred thousand pounds|£300,000}.
+chat | Happy Diwali to you all!
+work | Priti, can you book the Ferncliffe stock take?
+other | {Accounts receivable|AR} for Ferncliffe, chase Halloran again.
+== week 4
+other | {Profit and loss|P&L} for Halloran, first draft, loss of {seven thousand pounds|£7,000}.
+email | Hi Dorota, the {year end|YE} is closed. Well done. Thanks, Rajesh
+work | {Um, |}has HMRC answered on Castellanos?
+other | {Accounts payable|AP} at Ferncliffe is {sixty days|60 days} on average.
+email | Dear Mr Castellanos, your {corporation tax|CT} refund of {two thousand pounds|£2,000} has arrived. Kind regards, Rajesh Venkataraman
+other | {Quarter two|Q2} at Brightwell, margin {thirty five percent|35%}, best ever.
+chat | I'm stuck in the lift.
+work | Priti, the {accounts receivable|AR} report is in Xero.
+other | {Corporation tax|CT} losses at Halloran, carry back one year.
+work | {So |}Sage wants {fifty pounds|£50} more a month.
+other | Dorota's dividend, {fifteen thousand pounds|£15,000}, tax at {thirty three percent|33%}.
+email | Dear Ms Halloran, {uh, |}welcome to the firm. Please connect your bank to Xero. Kind regards, Rajesh Venkataraman
+other | {Year end|YE} checklist, stock, accruals, {accounts receivable|AR}, director's loan.
+chat | {Yeah, |Yeah, }see you at the temple.
+work | Can someone explain the {profit and loss|P&L} to Mr Castellanos?
+other | {Accounts payable|AP}, two duplicate invoices, {nine hundred pounds|£900}.
+email | Hi Dorota, {quarter three|Q3} starts well. Turnover is up {eleven percent|11%}. Thanks, Rajesh
+other | Ferncliffe, {corporation tax|CT} payment plan agreed with HMRC.
+work | {The the |The }DocuSign link has expired.
+chat | Who won the toss?
+other | Impairment on the oven at Brightwell, {three thousand pounds|£3,000}.
+work | Priti, close {quarter four|Q4} in Sage please.
