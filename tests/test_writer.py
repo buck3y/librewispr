@@ -60,6 +60,17 @@ def test_a_tidy_list_can_neither_lose_nor_invent_anything():
     assert d.todo == ["Dana: send the logo and decide on the texts", "Sam: write the quote by Wednesday", "Marcus: open the Square account", "Priya: pick five photos"]
 
 
+def test_nobody_gets_somebody_elses_job():
+    d = writer.Draft(1, "meeting")
+    d.todo = ["Dana: send the logo", "Tom: book the room", "Sam: pay the printer $400", "Sam: pay the painter $900"]
+    was = list(d.todo)
+    d.merge("TODO: Tom: send the logo\nTODO: Dana: book the room\nTODO: Sam: pay the printer $900\nTODO: Sam: pay the painter $400")
+    assert sorted(d.todo) == sorted(was)
+    d.todo = ["Sam: is going to book the big meeting room downstairs", "Dana: send the logo", "Priya: pick the photos", "Tom: write the texts"]
+    d.merge("TODO: Sam: book the meeting room\nTODO: Dana: send the logo\nTODO: Priya: pick the photos\nTODO: Tom: write the texts")
+    assert d.todo == ["Sam: book the meeting room", "Dana: send the logo", "Priya: pick the photos", "Tom: write the texts"], "shorter is fine, and not listed twice"
+
+
 def test_what_was_decided_later_replaces_what_was_said_first():
     d = writer.Draft(1, "meeting")
     d.decided, d.todo = ["The launch date is March 1", "The budget is 12,000"], ["Dana: send the logo", "Sam: write the quote"]
@@ -67,7 +78,7 @@ def test_what_was_decided_later_replaces_what_was_said_first():
     assert "The launch date is March 1" in d.decided, "March 10 was never found, so it was made up"
     d.decided = ["The launch date is March 1", "The launch date moves to March 10", "The budget is 12,000"]
     d.merge("DECIDED: The launch date moves to March 10\nDECIDED: The budget is agreed\nTODO: Dana: send the logo\nTODO: Sam: write the quote")
-    assert d.decided == ["The launch date moves to March 10", "The budget is 12,000"]
+    assert d.decided == ["The launch date moves to March 10", "The budget is agreed", "The budget is 12,000"]
 
 
 def test_only_meetings_have_open_questions():
