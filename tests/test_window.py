@@ -1,4 +1,5 @@
 import re
+import time
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, Qt
@@ -385,3 +386,30 @@ def test_the_last_dictation_again(window, tmp_path, monkeypatch):
     monkeypatch.setattr(w.client, "transcribe", no)
     w.engine._on_key("last", 0)
     assert w.wait(lambda: w.engine.notice == "The server still doesn't answer", 3) and len(pasted) == 2 and sound.exists()
+
+
+def test_a_press_that_comes_twice_is_still_a_click():
+    """KDE's XWayland can report every press two times. The second one then went to what lies behind the button, and took the click with it."""
+    from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QUrl
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtQuick import QQuickView
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    v = QQuickView()
+    v.engine().addImportPath(str(UI))
+    v.setSource(QUrl.fromLocalFile(str(UI / "PillCard.qml")))
+    card, acted = v.rootObject(), []
+    assert card, [e.toString() for e in v.errors()]
+    card.acted.connect(lambda: acted.append(1))
+    for name, value in (("text", "Copied"), ("action", "Paste for me"), ("on", True)):
+        card.setProperty(name, value)
+    v.show()
+    for _ in range(30):
+        app.processEvents()
+        time.sleep(0.01)
+    button = next(c for c in card.childItems() if c.childItems() and any(t.property("text") == "Paste for me" for t in c.childItems()))
+    at = button.mapToScene(QPointF(button.width() / 2, button.height() / 2))
+    left, none = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
+    for kind, held in ((QEvent.Type.MouseButtonPress, left), (QEvent.Type.MouseButtonPress, left), (QEvent.Type.MouseButtonRelease, none), (QEvent.Type.MouseButtonRelease, none)):
+        QCoreApplication.sendEvent(v, QMouseEvent(kind, at, QPointF(v.mapToGlobal(QPoint(int(at.x()), int(at.y())))), left, held, Qt.KeyboardModifier.NoModifier))
+    assert acted == [1]

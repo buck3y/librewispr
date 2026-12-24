@@ -33,7 +33,6 @@ Rectangle {
     Behavior on opacity { NumberAnimation { duration: Theme.ms(110) } }
     Accessible.role: Accessible.AlertMessage; Accessible.name: text
 
-    MouseArea { anchors.fill: parent }  // it's solid
     Column {
         id: words
         readonly property real limit: root.room - root.extras - 36
