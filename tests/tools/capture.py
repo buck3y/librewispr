@@ -566,7 +566,7 @@ if "selection" in wanted:
     time.sleep(2)
     shoot("selection")
     time.sleep(max(0, 36 - (time.monotonic() - begun)))
-    streams = json.loads(subprocess.run(["pactl", "-f", "json", "list", "source-outputs"], capture_output=True, text=True).stdout)
+    streams = [x for x in json.loads(subprocess.run(["pactl", "-f", "json", "list", "source-outputs"], capture_output=True, text=True).stdout) if x["properties"].get("application.name") == "Sotto"]
     print("     recorded:", [(x.get("source"), x["properties"].get("application.name"), x["properties"].get("media.name")) for x in streams])
     expect(len(streams) == 1 and "all sound" not in str([x.get_wm_name() for x in named("Sotto is taking notes")]), "only the sound of the app below it is recorded")
     move()
@@ -588,7 +588,7 @@ if "screens" in wanted:
     left, right = plain("Zoom Meeting", 40, 90, 480, 360), plain("Notes of the call", half + 60, 160, 560, 380)
     for w in (left, right):
         move(shift=True)
-        expect(wait(lambda: len(covers()) == 2, 3), "both screens are covered")
+        expect(wait(lambda: len(covers()) == 2, 3), f"both screens are covered: {[place(c) for c in covers()]}")
         x, y, a, b = with_frame(w)
         pointer(x + a // 2, y + b // 2)
         time.sleep(0.5)

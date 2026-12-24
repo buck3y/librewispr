@@ -1009,8 +1009,6 @@ class App:
             base = min(base, pill.y() + round(above.y()) - 10)
         if self.card.isVisible():
             base = min(base, self.card.y() - 10)
-        if not self.engine.desktop.composited():  # there, the empty part of the pill's window is black and on top of everything
-            base = pill.y()
         self.choices.setPosition(pill.x() + (pill.width() - self.choices.width()) // 2, base - self.choices.height())
 
     def _open_recording(self, note: int) -> None:

@@ -121,6 +121,9 @@ def _run(*cmd: str, stdin: str | None = None) -> str | None:
 class Desktop(x11.Desktop):
     sees_windows = False  # Wayland keeps them apart. Only the sound can be captured, and there's nowhere to draw an outline
 
+    def composited(self) -> bool:
+        return True
+
     def __init__(self):
         super().__init__()
         self._lock = threading.Lock()

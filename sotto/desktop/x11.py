@@ -289,6 +289,7 @@ class Desktop:
         self._active = self.d.intern_atom("_NET_ACTIVE_WINDOW")
         self._name = self.d.intern_atom("_NET_WM_NAME")
         self._camera = None
+        self._cut = False  # the pill's window is reduced to what can be seen of it
 
     def focused(self) -> dict | None:
         """{"class", "title", "terminal"} of the focused window, or None when there is nothing to type into."""
@@ -441,8 +442,14 @@ class Desktop:
         self.d.sync()
 
     def click_region(self, window_id: int, rects: list[tuple[int, int, int, int]]) -> None:
-        """Only these parts of a window take the mouse; everywhere else, clicks fall through."""
+        """Only these parts of a window take the mouse; everywhere else, clicks fall through. Without a compositor, the rest of it would be a
+        black box on top of other apps, so there it's cut off."""
         w = self.d.create_resource_object("window", window_id)
-        w.shape_rectangles(shape.SO.Set, shape.SK.Input, X.Unsorted, 0, 0,
-                           [{"x": x, "y": y, "width": max(1, a), "height": max(1, b)} for x, y, a, b in rects])
+        parts = [{"x": x, "y": y, "width": max(1, a), "height": max(1, b)} for x, y, a, b in rects]
+        cut = not self.composited()
+        for kind in (shape.SK.Input, *([shape.SK.Bounding] if cut else [])):
+            w.shape_rectangles(shape.SO.Set, kind, X.Unsorted, 0, 0, parts)
+        if self._cut and not cut:  # a compositor has been started since
+            w.shape_mask(shape.SO.Set, shape.SK.Bounding, 0, 0, X.NONE)
+        self._cut = cut
         self.d.sync()
