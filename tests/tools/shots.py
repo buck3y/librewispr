@@ -80,6 +80,7 @@ m = s.new_note("talk")
 s.add_part(m, 0, 0, "x", "Notes for the shed. We need two more sheets of plywood and a better hinge for the side door.")
 s.set_note(m, seconds=212)
 s.db.execute("UPDATE notes SET started=started-90000 WHERE id=?", (n,))
+s.db.commit()
 a.hub.poll.stop()
 a.config.data.update(name="Sam", setup_done=True, stt_source="builtin", llm_url="", llm_model="")
 a.hub.configChanged.emit()
@@ -261,6 +262,18 @@ SAID = "Hi Anna, can you ask Kowalsky about the invoice? He said it's on its way
 for name, words in (("short", SAID), ("long", "\n\n".join([SAID] * 5))):
     steps += [fix_card(words), lambda: None, lambda: None, lambda n=name: a.right.grabWindow().save(str(out / f"fix-{n}.png")),
               lambda: a.right.findChild(object, "edit").select(21, 29), lambda: None, lambda n=name: a.right.grabWindow().save(str(out / f"fix-{n}-tab.png")), a.fix.close]
+
+
+def answered():
+    """An answer, while an agent waits underneath."""
+    from sotto import asking
+    from sotto.recall import Answer
+    a.cards.news({"event": "permission", "does": "run", "text": "npm test", "name": "docs", "session": "s", "ask": "1", "pane": "p"}, lambda got: None)
+    a.asking._card = asking.Asked("done", "Who has the spare key?", Answer("Who has the spare key?", "Mrs. Halloran has the spare key.", True, by="this computer", read=10))
+    a.asking.changed.emit()
+
+
+steps += [answered, lambda: None, lambda: None, lambda: a.answer_card.grabWindow().save(str(out / "answer-and-agent.png")), lambda: (a.cards.later(), a.asking.close())]
 steps += [lambda: a.engine.tell("Got it. Sotto listens for Kowalski now."), lambda: None, lambda: a.pill.grabWindow().save(str(out / "pill-learned.png")),
           lambda: a.engine.leave("x", "Got it. Sotto listens for Kowalski now.", {}), lambda: None, lambda: a.pill.grabWindow().save(str(out / "pill-learned-copied.png"))]
 

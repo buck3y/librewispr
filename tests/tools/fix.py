@@ -402,6 +402,36 @@ if p := case("from-the-menu"):  # a click on the pill isn't a click in the text
     expect(file.read_text() == "before " + NEW, f"and the text can still be put right in its place: {file.read_text()!r}")
     stop(p)
 
+if p := case("cards"):  # one at a time above the pill
+    from sotto import asking
+    from sotto.recall import Answer
+    replies = []
+
+    def standing():
+        return [n for n, w in (("agent", a.card), ("answer", a.answer_card), ("fix", a.right)) if w and w.isVisible()]
+    a.cards.news({"event": "permission", "does": "run", "text": "rm -rf build", "name": "docs", "session": "s", "ask": "1", "pane": "p"}, replies.append)
+    pump(1)
+    expect(standing() == ["agent"], f"an agent asks: {standing()}")
+    a.asking._card = asking.Asked("done", "Who has the key?", Answer("Who has the key?", "Mrs. Halloran.", True))
+    a.asking.changed.emit(), pump(0.6)
+    expect(standing() == ["answer"] and a.deck.waiting == "docs", f"an answer comes: {standing()}, and says who waits: {a.deck.waiting!r}")
+    ask(), pump(0.6)
+    expect(standing() == ["fix"], f"the key plus J: {standing()}")
+    key("Escape", hold=0.05), pump(0.6)
+    expect(standing() == ["answer"], f"afterwards the answer is back: {standing()}")
+    ask(), pump(0.6)
+    key("Return", "Control_R", "Alt_L", hold=0.05), pump(0.5)  # allows what is on an agent's card, if that is on the screen
+    expect(replies == [], "what can't be seen can't be allowed")
+    if a.fix.isOpen:
+        key("Escape", hold=0.05)
+    pump(0.6)
+    expect(standing() == ["agent"], f"but whoever reaches for the agent's key gets its card next: {standing()}")
+    a.cards.later(), pump(0.6)
+    expect(standing() == ["answer"], f"and then the answer: {standing()}")
+    a.asking.close(), pump(0.3)
+    expect(standing() == [], "and then there's none")
+    stop(p)
+
 # 4. At the worst moment -------------------------------------------------------------------------------------------------------------------
 if not only or "races" in only:
     rng, second, seen = random.Random(7), tmp / "second.txt", {"right": 0, "copied": 0}

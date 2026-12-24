@@ -165,15 +165,16 @@ QCursor.setPos(QPoint(5, 5))
 click(a.answer_card, find(a.answer_card, "typeIt"))
 expect(pump(5, lambda: box.toPlainText() == words), f"'Type it here' types it into the app in front: {box.toPlainText()!r}")
 
-# --- an agent's card stays in view next to an answer ----------------------------------------------------------------------
+# --- one card at a time: an agent that asks meanwhile comes first, and the answer comes back ----------------------------------
 a.asking._card = asking.Asked("done", "What did we decide?", a.asking.recall.talk[-1])
 a.asking.changed.emit()
+pump(0.3)
 a.cards.news({"event": "permission", "does": "run", "text": "git push --force", "name": "api"}, lambda got: None)
-pump(1)
-one, two = a.card.geometry(), a.answer_card.geometry()
-expect(a.card.isVisible() and a.answer_card.isVisible() and not one.intersects(two), "an answer never covers what an agent wants")
-shot("both")
+pump(0.5)
+expect(a.card.isVisible() and not a.answer_card.isVisible(), "an answer never covers what an agent wants")
 a.cards.later()
+pump(0.5)
+expect(a.answer_card.isVisible() and not a.card.isVisible(), "and it's there again afterwards")
 a.asking.close()
 
 # --- on Home ----------------------------------------------------------------------------------------------------------------
