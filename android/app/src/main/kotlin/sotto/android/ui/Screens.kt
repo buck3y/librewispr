@@ -267,7 +267,7 @@ private fun Setup(activity: MainActivity, onDone: () -> Unit) {
                     for (m in Models.all) ModelCard(activity, m, best = m == app.recommended)
                 }
             }
-            if (app.canWrite) Step(4, next, "Get finished text", "\"Friday, no wait, Thursday\" becomes \"Thursday\". This second model takes in your corrections and makes lists. You can also do this later, on the Models page.") {
+            if (app.canWrite) Step(4, next, "Get finished text", "\"Friday, no wait, Thursday\" becomes \"Thursday\". This second model takes in your corrections. You can also do this later, on the Models page.") {
                 ModelCard(activity, Models.writer, best = true)
                 Btn(if (job != null) "Go on while it downloads" else "Skip this") { later = true }
             }

@@ -63,7 +63,7 @@ object Models {
 
     /** Tidies what was heard: "Friday, no wait, Thursday" becomes "Thursday". */
     val writer = Model(
-        "text-edit-0.8b", "Text Edit 0.8B", "Applies corrections, punctuation and lists.", 529, "openwhispr-text-edit-0.8b", big = true,
+        "text-edit-0.8b", "Text Edit 0.8B", "Takes in your corrections, and tidies punctuation.", 529, "openwhispr-text-edit-0.8b", big = true,
         files = listOf(
             Piece(
                 "openwhispr-text-edit-0.8b-v1-Q4_K_M.gguf",

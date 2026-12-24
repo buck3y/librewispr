@@ -41,7 +41,10 @@ object Phone {
     fun until(what: String, seconds: Int = 15, check: () -> Boolean) {
         val end = SystemClock.uptimeMillis() + seconds * 1000
         while (!check()) {
-            assertTrue("Waited $seconds s in vain: $what", SystemClock.uptimeMillis() < end)
+            if (SystemClock.uptimeMillis() >= end) {
+                picture("failed-" + what.filter(Char::isLetterOrDigit), settle = 0)
+                error("Waited $seconds s in vain: $what")
+            }
             SystemClock.sleep(20)
         }
     }
@@ -137,6 +140,11 @@ object Phone {
             field(name).click()
             picture("other-keyboard", settle = 4000)
             for (step in way.split(";")) {
+                if (step == "ask") { // only the first time
+                    val end = SystemClock.uptimeMillis() + 4000
+                    while (Tape.open.get() == 0 && SystemClock.uptimeMillis() < end) runCatching { device.findObject(By.text(Pattern.compile("(?i)sotto.*")))?.click() }
+                    return
+                }
                 val at = step.split(",", ">").mapNotNull(String::toFloatOrNull).chunked(2).map { (x, y) -> Point((device.displayWidth * x).toInt(), (device.displayHeight * y).toInt()) }
                 when (at.size) {
                     0 -> (device.wait(Until.findObject(By.desc(Pattern.compile("(?i).*$step.*"))), 4000) ?: error("no $step")).click()

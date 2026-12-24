@@ -105,6 +105,7 @@ class KeyboardTest {
         fun current() = shell("settings get secure default_input_method")
         fun pressIt() {
             shell("ime set $other")
+            assertEquals(other, current())
             openPad()
             Phone.pressMicrophoneOf("note")
             until("it listens at once") { Tape.open.get() == 1 }

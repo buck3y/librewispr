@@ -4,7 +4,7 @@ A keyboard you talk to. Hold the button, say it, let go, and clean text lands at
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="pictures/dark.webp">
-  <img src="pictures/light.webp" width="100%" alt="Five screens: the Home page with a searchable history, the keyboard while listening and after typing a sentence into another app, the dictionary, and the speech models.">
+  <img src="pictures/light.webp" width="100%" alt="Five screens: the Home page with a searchable history, the keyboard while listening and after typing a finished sentence into another app, the dictionary, and the snippets.">
 </picture>
 
 This is a first version. It has been tested on emulators with Android 9, 15 and 17, not yet on a real phone.
@@ -12,7 +12,7 @@ This is a first version. It has been tested on emulators with Android 9, 15 and 
 | | |
 | --- | --- |
 | Needs | Android 9 or later, and a 64-bit phone |
-| Size | 30 MB (the debug build is 84 MB), plus the speech model you choose (108 to 663 MB) |
+| Size | 42 MB (the debug build is about 100 MB), plus the speech model you choose (108 to 663 MB), and 529 MB if you want the clean-up model |
 | Memory while in use | About 300 MB with the small speech model, and up to 1.2 GB with the large ones. The clean-up model adds 230 MB (or 720 MB on phones with 8 GB, for twice the speed), and Android can use the memory its file is read into for other things. All of it is given back after a few minutes without use |
 | Uses the internet | To download a model, when you tap Download. And to look for a new version once a day, if you turn that on |
 
@@ -48,7 +48,9 @@ to your keyboard by itself.
 | --- | --- |
 | [HeliBoard](https://github.com/Helium314/HeliBoard) | Opens Sotto. If you don't see the key, turn on "Voice input" under Settings, Toolbar |
 | [FlorisBoard](https://florisboard.org) | Opens Sotto |
-| [AnySoftKeyboard](https://anysoftkeyboard.github.io), [Unexpected Keyboard](https://github.com/Julow/Unexpected-Keyboard), Android's own open-source keyboard | Open Android's voice input, which Sotto is |
+| [Unexpected Keyboard](https://github.com/Julow/Unexpected-Keyboard) | Opens Sotto: swipe from Enter to the top left. The first time it asks which voice input to use |
+| Android's own open-source keyboard, on many phones without Google's apps | Opens Sotto |
+| [AnySoftKeyboard](https://anysoftkeyboard.github.io) | Is said to open Android's voice input too. Not tried yet |
 | Gboard, Samsung Keyboard | Only their maker's own voice typing. Switch keyboards instead, with the button at the bottom of the screen |
 
 If another voice typing opens instead of Sotto, turn that one off in Android's list of keyboards. "Google voice typing" is there on many phones, and Android prefers it.
