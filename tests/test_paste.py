@@ -193,8 +193,7 @@ def test_a_key_that_is_still_held_loses_nothing(terminal):
     w = terminal
     w.desk.modifiers_down = lambda: True
     s = w.talk(LONG.strip(), "Before the last.")
-    w.wait(seconds=1.9)
-    assert w.desk.pasted == [] and s.sent == "", "nothing could be typed"
+    assert s.sent and w.wait(lambda: s.sent == "", 8) and w.desk.pasted == [], "nothing could be typed"  # after 1.5 seconds, more on a slow computer
     w.desk.modifiers_down = lambda: False
     w.engine._on_done(s, end(s, "Before the last.", "The end."))
     assert w.wait(lambda: "".join(w.desk.pasted).endswith("The end."), 4) and "".join(w.desk.pasted).startswith(LONG[:50])
