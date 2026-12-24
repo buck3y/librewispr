@@ -250,6 +250,14 @@ key("hot", False)
 key("reply", False)
 expect(pump(10, lambda: answers) and "text" in answers[0] and answers[0]["text"], f"the reply key answers it: {answers}")
 got = []
+a.cards.news({"event": "asks", "name": "api", "questions": [{"text": "And this one?"}]}, got.append)
+pump(1)
+a.cards.talk()  # the card's button, for desktops without a reply key
+expect(pump(2, lambda: a.engine.state == "recording") and a.engine.free, "the button on a card starts recording")
+pump(5.4)
+a.engine.stop()
+expect(pump(10, lambda: got) and got[0]["answers"][0], f"and answers that card: {got}")
+got = []
 a.cards.news({"event": "permission", "name": "api", "does": "run", "text": "git push"}, got.append)
 pump(1)
 key("hot", True)  # in the other order

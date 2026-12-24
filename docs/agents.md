@@ -14,9 +14,10 @@ Hold the dictation key and talk, as anywhere else. Two things are different in a
 
 When an agent has a question or needs your permission, a card appears above the pill. It opens no microphone and takes no focus, so carry on until you're ready. Then **hold Alt and the dictation key**
 (on a Mac, Command and the dictation key), say your answer and let go. It goes to that agent, and the next card appears. A normal dictation, without Alt, still goes to the app you're in, cards or not.
+The agent has to tell Sotto when it needs you, through [hooks in its settings](#the-hooks-behind-it).
 
 - **Later:** hold the two keys and press Esc before you've said anything, or click the ×. The question is still open in the agent's own terminal.
-- **In the terminal:** the agent's own prompt stays there too. Answer it there and the card goes away by itself.
+- **In the terminal:** Claude Code's own prompt stays there too. Answer it there and the card goes away by itself. Codex shows its own once you've set the card aside, or after two minutes.
 - **Choices** can be clicked, or read out loud, or answered with something else altogether.
 - **Too late?** If the agent has moved on while you were talking, your words go nowhere, and a button copies them.
 
@@ -51,6 +52,7 @@ An agent is called what you named it in Herdr, or its tmux window, or else its p
 - **Wayland:** cards appear, but the reply key doesn't work there, because a Wayland desktop lets no app keep a key from the others. Click **Answer** on the card and talk. What needs a key press has to be allowed in the terminal, and "say who" isn't available.
 - **Windows and macOS:** the cards and the reply key are there but new. Try them on something unimportant first.
 - **Agents:** Claude Code asks questions and permission through cards. Codex only asks permission, and since it mostly asks to leave its sandbox, that always takes the key press. Other agents can use the `ask_by_voice` tool below.
+  One prompt of Claude Code never reaches its hooks: the one for a sandboxed command that wants to use the network.
 - **Terminals:** other terminals, tmux servers with a name of their own and Herdr's new app aren't searched for agents. Their questions still come through.
 - **Yes and no** are understood in English. In other languages use the key.
 - `claude -p`, which scripts use, puts up no cards: there may be nobody to answer them.
