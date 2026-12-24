@@ -126,10 +126,12 @@ def test_the_terminal_of_a_hook():
 def test_agents_that_change_the_temporary_folder(tmp_path, monkeypatch):
     """Copilot does, and Codex leaves out DISPLAY. The app writes down where its socket is."""
     import socket
+    import tempfile
     import threading
 
     from sotto import presence
-    door = str(tmp_path / "door")
+    short = tempfile.TemporaryDirectory(dir="/tmp")  # the name of a socket can't be long
+    door = f"{short.name}/door"
     server = socket.socket(socket.AF_UNIX)
     server.bind(door)
     server.listen()
@@ -149,3 +151,4 @@ def test_agents_that_change_the_temporary_folder(tmp_path, monkeypatch):
     presence.tell("idle", door)
     assert agent.ask({"do": "x"}, 5) == {"text": "hello"}
     assert presence.now() == "ready" and presence.door() == door
+    short.cleanup()

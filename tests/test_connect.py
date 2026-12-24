@@ -258,6 +258,13 @@ def test_a_new_sotto_refreshes_its_own_files_only(home, monkeypatch):
     assert now == good
 
 
+@pytest.mark.parametrize("line,mine", [("/home/me/.local/share/sotto/connect/sotto hook codex", True), ("'/Users/Jane Doe/Library/Application Support/Sotto/connect/sotto' hook grok", True),
+                                       ('"C:\\Users\\Jane Doe\\AppData\\Local\\Programs\\Sotto\\sotto-cli.exe" hook codex', True), ("C:\\x\\.venv\\Scripts\\sotto.exe hook codex", True),
+                                       ("say done", False), ("/home/sotto/hooks/mine.sh", False), ("sottovoce hook", False)])
+def test_which_hooks_are_ours(line, mine):
+    assert agents.ours({"hooks": [{"type": "command", "command": line}]}) is mine
+
+
 # --- the mark ---------------------------------------------------------------------------------------------------
 
 @pytest.fixture

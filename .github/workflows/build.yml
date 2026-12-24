@@ -117,7 +117,7 @@ jobs:
           printf '#!/bin/sh\n[ "$1" = --version ] && echo 9.9.9\n' > "$RUNNER_TEMP/agents/pi"; chmod +x "$RUNNER_TEMP/agents/pi"
           export HOME="$CI_HOME" SOTTO_FROM="file://$files" PATH="$CI_HOME/.local/bin:$RUNNER_TEMP/agents:$PATH"
           sh packaging/install.sh --yes
-          sh packaging/install.sh --yes | tee /dev/stderr | grep -q "already installed"
+          sh packaging/install.sh --yes > "$RUNNER_TEMP/again"; cat "$RUNNER_TEMP/again"; grep -q "already installed" "$RUNNER_TEMP/again"
           sotto connect pi --yes
           grep -q 'registerMcpServer("sotto"' "$HOME/.pi/agent/extensions/sotto/index.ts"
           sh packaging/install.sh --uninstall --yes

@@ -253,7 +253,7 @@ def carry_out(p: Plan, record: Record, off: bool = False) -> None:
 
 def _run(args: list[str], said: str = "", seconds: float = 20) -> subprocess.CompletedProcess | None:
     try:
-        return subprocess.run(args, input=said, capture_output=True, text=True, encoding="utf-8", timeout=seconds)
+        return subprocess.run(args, input=said, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=seconds)
     except (OSError, subprocess.TimeoutExpired):
         return None
 
@@ -282,6 +282,12 @@ def _proof(agent: Agent) -> bool | None:
 
 # --- the commands ---------------------------------------------------------------------------------------------
 
+def _plain() -> None:
+    """Windows writes to files and pipes in an old alphabet that has no ✓."""
+    with contextlib.suppress(AttributeError):
+        sys.stdout.reconfigure(errors="replace")
+
+
 def _name(p: Plan) -> str:
     return f"{p.agent.name} {'.'.join(map(str, p.version))}".strip()
 
@@ -303,6 +309,7 @@ def _yes(question: str) -> bool:
 
 
 def connect(args: list[str]) -> int:
+    _plain()
     flags = {a for a in args if a.startswith("-")}
     agents, unknown = _pick([a for a in args if not a.startswith("-")])
     if unknown or flags - {"--yes", "-y", "--dry-run", "--status"}:
@@ -367,6 +374,7 @@ def connect(args: list[str]) -> int:
 
 
 def disconnect(args: list[str]) -> int:
+    _plain()
     flags = {a for a in args if a.startswith("-")}
     agents, unknown = _pick([a for a in args if not a.startswith("-")])
     if unknown or flags - {"--yes", "-y", "--dry-run"}:

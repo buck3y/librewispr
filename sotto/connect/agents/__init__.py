@@ -101,7 +101,7 @@ def pretty(value: object) -> str:
 
 def ours(value: object) -> bool:
     """Is this entry one of Sotto's hooks?"""
-    return bool(re.search(r"sotto(?:-cli\.exe)?\W{1,6}(?:args\W+)?hook\b", json.dumps(value)))
+    return bool(re.search(r"sotto(?:-cli)?(?:\.exe)?\W{1,6}(?:args\W+)?hook\b", json.dumps(value)))
 
 
 def skill(me: Me, name: str = "recap") -> str:
