@@ -173,6 +173,28 @@ expect(pump(10, lambda: a.notes.waiting == 0 and a.store.notes()[0]["parts"] > 0
 expect(pump(5, lambda: len(box.toPlainText()) > len(before) + 15), f"and typed where it was started: {box.toPlainText()[len(before):]!r}")
 
 
+# one other window's picture, for slides
+import subprocess  # noqa: E402
+
+from sotto import slides  # noqa: E402
+
+show = subprocess.Popen([sys.executable, here / "slideshow.py", "60"])
+pump(4)
+found = a.engine.desktop.windows() if hasattr(a.engine.desktop, "windows") else []
+print("     windows:", [(w["app"], w["title"]) for w in found], flush=True)
+other = next((w for w in found if "Zoom" in w["title"]), None) or next((w for w in found if "python" in w["app"].lower() and w["title"] != "Text box"), None)
+picture = other and a.engine.desktop.picture(other["id"])
+if picture is None and sys.platform == "darwin":
+    print("     macOS doesn't let this test see other windows (Screen Recording permission)", flush=True)
+else:
+    expect(picture is not None and picture.width() > 500 and slides.small(picture).std() > 6, f"another window's picture can be taken: {picture and (picture.width(), picture.height(), round(float(slides.small(picture).std())))}")
+    if picture and os.environ.get("SOTTO_SHOTS"):
+        Path(os.environ["SOTTO_SHOTS"]).mkdir(exist_ok=True)
+        picture.save(os.environ["SOTTO_SHOTS"] + "/other-window.png")
+show.kill()
+pump(0.5)
+
+
 def edit(select, first, second):
     """Hold two keys, in either order, and speak an instruction."""
     box.setPlainText("keep this. change this")
