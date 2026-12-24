@@ -219,7 +219,9 @@ class Draft:
             tops.append("**For the exam**\n\n" + "\n".join(f"- {t}" for t in self.exam))
         if self.terms:
             tops.append("**Key terms**\n\n" + "\n".join(f"- {t}" for t in self.terms.values()))
-        return title[1].strip(' *".')[:80] if title else "", "\n\n".join([*tops, self.body()]).strip()
+        out = "\n\n".join([*tops, self.body()]).strip()
+        out = "".join(part if i % 2 else re.sub(r"(?<=\S) ?\u2014 ?(?=\S)", ", ", part) for i, part in enumerate(re.split(r"(```.*?```)", out, flags=re.S)))  # plain writing has no long dashes
+        return title[1].strip(' *".')[:80] if title else "", out
 
 
 def _marked(answer: str) -> list[tuple[str, str]]:

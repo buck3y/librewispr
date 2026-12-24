@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtQuick.Window
 import Sotto
@@ -56,8 +57,42 @@ Page {
                 visible: notes.canWrite && !live && !page.busy; primary: page.open !== null && page.open.written === ""
                 text: page.open && page.open.written ? "Write again" : "Write notes"; onClicked: notes.write(page.openId)
             }
+            Btn {
+                id: start
+                visible: page.open !== null && !page.open.private && !page.busy && !(notes.active && notes.currentId === page.openId)
+                primary: page.reading; text: "Start working on this"; onClicked: { hub.findAgents(); who.open() }
+                Popup {
+                    id: who
+                    y: start.height + 8; width: 320; padding: 8; focus: true
+                    background: Rectangle { radius: 16; color: Theme.raised; border.color: Theme.line }
+                    contentItem: ColumnLayout {
+                        spacing: 2
+                        Text { Layout.leftMargin: 12; Layout.topMargin: 6; Layout.bottomMargin: 4; text: hub.agents.length ? "Give it to" : "No agent is running right now"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.soft }
+                        Repeater {
+                            model: [...hub.agents, { id: "", label: "Copy it for another agent", kind: "" }]
+                            RowBtn {
+                                id: one
+                                required property var modelData
+                                Layout.fillWidth: true; Layout.leftMargin: 0; Layout.rightMargin: 0; implicitHeight: 38; Accessible.name: modelData.label
+                                onClicked: { who.close(); hub.handOver(page.openId, modelData.id) }
+                                Row {
+                                    x: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 10
+                                    Icon { anchors.verticalCenter: parent.verticalCenter; name: one.modelData.id ? "send" : "copy"; size: 15; color: Theme.soft }
+                                    Text { text: one.modelData.label; textFormat: Text.PlainText; font.family: Theme.sans; font.pixelSize: 15; color: Theme.ink }
+                                }
+                            }
+                        }
+                        Text {
+                            Layout.fillWidth: true; Layout.margins: 12; Layout.topMargin: 6; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint
+                            text: "It gets the notes and the full text. What an agent reads goes to the company behind it, unless its model runs at your place."
+                        }
+                    }
+                }
+            }
             Text { visible: page.busy; text: notes.active && notes.currentId === page.openId ? "Notes are being written as you go" : "Writing notes. This can take a few minutes"; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
             Item { Layout.fillWidth: true }
+            Text { visible: closed.visible; text: closed.checked ? "Private: no agent gets this" : "Private"; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
+            Toggle { id: closed; visible: page.open !== null; Accessible.name: "Private: no agent gets this"; checked: page.open !== null && !!page.open.private; onClicked: hub.setPrivate(page.openId, checked) }
         }
         NotesView { visible: page.reading; Layout.fillWidth: true; sheet: page.reading ? (hub.recordings, hub.sheet(page.openId)) : { summary: "", lists: [], topics: [] } }
         Repeater {

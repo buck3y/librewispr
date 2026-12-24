@@ -85,3 +85,10 @@ def test_only_meetings_have_open_questions():
     d = writer.Draft(1, "lecture")
     d.add("### Channels (0:10)\n- **Open**: ions flow through\n- **Closed**: nothing does", "NOTHING")
     assert "**Open**: ions flow through" in d.body()
+
+
+def test_no_long_dashes():
+    d = writer.Draft(1, "meeting")
+    d.add("### Launch (0:10)\n- March 10 \u2014 four days before the sale\n\n```\na \u2014 b\n```", "TODO: Sam: send the quote \u2014 by Wednesday")
+    out = d.finish("TITLE: x\nSUMMARY: It moves to March 10 \u2014 four days before the sale.")[1]
+    assert "March 10, four days" in out and "send the quote, by Wednesday" in out and "a \u2014 b" in out

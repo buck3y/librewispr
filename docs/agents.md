@@ -94,9 +94,9 @@ A recorded call ends with notes, decisions and a to-do list. Give all of it to a
 claude "$(sotto handoff)"
 ```
 
-That's the newest recording; `sotto handoff 2` is the one before. The agent gets a file with the notes and the full text. It's asked to say what it would start with, to do the to-dos it can do from there, and to ask before anything that can't be undone.
+That's the newest recording; `sotto handoff 2` is the one before. In the window, open a recording and press **Start working on this**: it lists the agents that are running in tmux or Herdr, or copies the words for any other. The agent gets a file with the notes and the full text. It's asked to say what it would start with, to do the to-dos it can do from there, and to ask before anything that can't be undone.
 
-**What an agent reads goes to the company behind it**, unless its model runs on your own hardware. If a call has to stay with you, mark the recording as private: no agent gets it through Sotto, by this or any other way. That's a promise about Sotto, not a lock:
+**What an agent reads goes to the company behind it**, unless its model runs on your own hardware. If a call has to stay with you, turn on **Private** on its page: no agent gets it through Sotto, by this or any other way. That's a promise about Sotto, not a lock:
 a program that may read all of your files can still find it.
 
 ## Let agents use Sotto

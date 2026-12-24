@@ -301,3 +301,26 @@ def test_finished_notes_are_a_page(window, tmp_path):
     assert all(any(t in x for x in names) for t in ("It moves by a week.", "Decided", "Launch is on March 10", "You: tell the newsletter people <today>", "The date")), names
     shot = next(i for i in w.items() if i.property("modelData") and "picture" in str(i.property("modelData").toVariant() if hasattr(i.property("modelData"), "toVariant") else i.property("modelData")) and i.width() == 196)
     assert shot.height() > 100 and w.complaints == []
+
+
+def test_a_recording_is_handed_to_a_running_agent(window, monkeypatch):
+    from sotto import app
+    sent = []
+    herdr = app.route.Agent("importer", "claude", "/home/sam/code/importer", "herdr:w1:p2", False, "Herdr")
+    monkeypatch.setattr(app.route, "agents", lambda: [herdr])
+    monkeypatch.setattr(app.route, "send", lambda to, words: sent.append((to.name, words)) or "")
+    w = window()
+    note = w.store.new_note("meeting")
+    w.store.add_part(note, 0, 0, "x", "Dana sends the logo by Friday.")
+    w.store.set_note(note, title="Bike shop", written="Dana sends the logo.\n\n**To do**\n\n- [ ] Dana: send the logo, Friday")
+    w.hub.dataChanged.emit()
+    w.win.setProperty("recording", note)
+    w.page(1)
+    w.find("Start working on this").click()
+    assert w.wait(lambda: any(a["label"] == "importer" for a in w.hub.agents), 3)
+    w.hub.handOver(note, "herdr:w1:p2")
+    assert w.wait(lambda: sent, 3) and sent[0][0] == "importer" and "Bike shop.md" in sent[0][1]
+    w.hub.setPrivate(note, True)
+    w.wait()
+    assert w.find("Start working on this") is None and w.find("Private: no agent gets this")
+    assert w.notes.hand_over(note) == "" and w.complaints == []
