@@ -12,7 +12,7 @@ from Xlib import XK, X, display
 from Xlib.ext import xtest
 
 if not os.environ.get("SOTTO_TEST_BUS"):  # a message bus of its own, or the notifications would come up on the real desktop
-    os.execvpe("dbus-run-session", ["dbus-run-session", "--", sys.executable, *sys.argv], {**os.environ, "SOTTO_TEST_BUS": "1"})
+    os.execvpe("dbus-run-session", ["dbus-run-session", f"--config-file={Path(__file__).resolve().parent / 'bus.conf'}", "--", sys.executable, *sys.argv], {**os.environ, "SOTTO_TEST_BUS": "1"})
 here, bin_ = Path(__file__).resolve().parent, Path(sys.executable).parent
 tmp = Path(tempfile.mkdtemp(prefix="sotto-split-"))
 notes = tmp / "notifications.json"
@@ -64,12 +64,12 @@ def windows():
 
 
 def memory(p):
-    """Megabytes that are this program's own, helpers included."""
+    """Megabytes in use, helpers included. What several programs share counts in full."""
     kids = subprocess.run(["pgrep", "-P", str(p.pid)], capture_output=True, text=True).stdout.split()
     total = 0
     for pid in [str(p.pid), *kids]:
         try:
-            total += sum(int(line.split()[1]) for line in Path(f"/proc/{pid}/smaps_rollup").read_text().splitlines() if line.startswith("Pss:"))
+            total += sum(int(line.split()[1]) for line in Path(f"/proc/{pid}/smaps_rollup").read_text().splitlines() if line.startswith("Rss:"))
         except OSError:
             pass
     return total // 1024
@@ -112,6 +112,7 @@ expect("Sotto CLI" in who and "Sotto engine" in who and "running" in who, f"both
 expect(sotto("stop").returncode == 0 and wait(lambda: not state.exists(), 5), "and sotto stop ends it")
 engine = subprocess.Popen([*(ENGINE.split() if ENGINE else [bin_ / "sotto-engine"]), "--stay"], env=env, stderr=open(tmp / "log", "w"))
 expect(wait(lambda: mark() == "▂▄▆▃▁", 10), "it says that it is ready")
+time.sleep(1)
 print(f"     {memory(engine)} MB of memory, at rest", flush=True)
 conforms("the engine")
 expect(windows() == [], f"nothing is on the screen: {windows()}")
@@ -186,6 +187,7 @@ expect(wait(lambda: codex.poll() is not None, 5) and codex.stdout.read() == "", 
 app = subprocess.Popen([bin_ / "sotto-desktop", "run", "--hidden"], env=env, stderr=open(tmp / "log2", "w"))
 expect(wait(lambda: engine.poll() is not None, 10), "the desktop app takes over from the engine")
 expect(wait(lambda: "Sotto Desktop" in sotto("--version").stdout.split("\n", 1)[1], 12), "and the same commands talk to it")
+time.sleep(3)
 print(f"     {memory(app)} MB of memory for the app, at rest", flush=True)
 second = subprocess.run([bin_ / "sotto-engine"], env=env, timeout=20)
 expect(second.returncode == 0 and "Sotto Desktop" in sotto("--version").stdout, "a second engine sees that, and leaves")

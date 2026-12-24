@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 if not os.environ.get("SOTTO_TEST_BUS"):  # a message bus of its own, or the notifications would come up on the real desktop
-    os.execvpe("dbus-run-session", ["dbus-run-session", "--", sys.executable, *sys.argv], {**os.environ, "SOTTO_TEST_BUS": "1"})
+    os.execvpe("dbus-run-session", ["dbus-run-session", f"--config-file={Path(__file__).resolve().parent / 'bus.conf'}", "--", sys.executable, *sys.argv], {**os.environ, "SOTTO_TEST_BUS": "1"})
 here = Path(__file__).resolve().parent
 tmp = Path(tempfile.mkdtemp(prefix="sotto-setup-"))
 CLI = os.environ.get("SOTTO_TEST_CLI", str(Path(sys.executable).parent / "sotto")).split()
