@@ -1,0 +1,290 @@
+"""Listening in advance, while somebody is still speaking: fast when the key goes up, and never at the price of a word."""
+import os
+import threading
+import time
+
+import numpy as np
+import pytest
+
+from sotto import audio, cohere, engine, localstt
+from sotto.config import Config
+from sotto.learn import Personal
+
+RATE = audio.RATE
+
+
+# --- the speech model: a draft is only a hint -----------------------------------------------------------------
+
+END = 3
+
+
+def model(says):
+    """A decoder that would write `says`, whatever draft it's given. Counts how often it's asked."""
+    m = cohere.Cohere.__new__(cohere.Cohere)
+    names = ["\u2581", "<|startofcontext|>", "<|startoftranscript|>", "<|pnc|>", "<|clean|>", "<|verbatim|>", "<|en|>", "<|unklang|>"]
+    m._ids = {t: 1000 + i for i, t in enumerate(names)}
+    m._tokens = {i: f"\u2581w{i}" for i in range(10, 100)}
+    m._cache, m.asked = (1, 1, 1, 1024, 1), 0
+    m._enc = type("E", (), {"run": lambda self, *a: (np.zeros(1), np.zeros(1))})()
+    line = [*says, END]
+
+    def run(_, x, options=None):
+        m.asked += 1
+        tokens, at = x["tokens"][0].tolist(), int(x["offset"])
+        logits = np.zeros((1, len(tokens), 1100), np.float32)
+        for i in range(len(tokens)):
+            place = at + i - 5  # after the six tokens of the question
+            if place >= 0:
+                right = tokens[max(0, 6 - at):i + 1] == line[max(0, at - 6):max(0, at - 6) + len(tokens[max(0, 6 - at):i + 1])]
+                logits[0, i, line[min(place, len(line) - 1)] if right else 99] = 1  # after a wrong word, it would say nonsense
+        return logits, x["in_n_layer_self_k_cache"], x["in_n_layer_self_v_cache"]
+    m._dec = type("D", (), {"run": staticmethod(run)})()
+    return m
+
+
+@pytest.mark.parametrize("draft", [[], list(range(10, 40)), list(range(10, 30)), list(range(11, 40)), [10, 11, 55, 13, 14, 15, 16], [10, 11, 13, 14, 15, 16, 17],
+                                   [10, 11, 12, 60, 61, 13, 14, 15], [70, 71, 72], [*range(10, 40), 41, 42, 43], [10] * 20])
+def test_a_draft_never_changes_the_words(draft):
+    m, says = model(range(10, 40)), list(range(10, 40))
+    sound = np.zeros(RATE * 20, np.float32)
+    heard = m.transcribe(sound, "en", draft=draft)
+    assert m.tokens == says and heard == " ".join(f"w{i}" for i in says)
+    if draft == says:
+        assert m.asked == 1, "all of it is checked at once"
+    if draft == list(range(10, 30)):
+        assert m.asked <= 12, "only the new words are written one by one"
+
+
+# --- the recorder: when to listen, and whether that was everything ----------------------------------------------
+
+class Tape:
+    """Speech and pauses, at once."""
+
+    def __init__(self, *parts):
+        rng = np.random.default_rng(1)
+        self.pcm = b"".join((rng.normal(0, loud, int(RATE * seconds))).astype("<i2").tobytes() for loud, seconds in parts)
+        self.at = 0
+
+    def read(self):
+        self.at += audio.CHUNK
+        return self.pcm[self.at - audio.CHUNK:self.at]
+
+    def stop(self):
+        pass
+
+    close = stop
+
+
+TALK, HUSH, SOFT, CLICK = 2000, 8, 40, 900
+
+
+def record(*parts, soon=False):
+    looks, pieces = [], []
+    r = audio.Recorder(Tape((HUSH, 0.4), *parts), lambda pcm: pieces.append((len(pcm), r.said_all)), lambda b: None, lambda why: None, on_look=lambda pcm: looks.append(len(pcm) / 2 / RATE), soon=soon)
+    r._run()
+    return r, looks, pieces
+
+
+def test_it_listens_at_every_pause_and_now_and_then():
+    r, looks, _ = record((TALK, 1), (HUSH, 0.5), (TALK, 1), (HUSH, 0.4))
+    assert len(looks) == 2 and abs(looks[0] - 1.56) < 0.05 and r.said_all, "once for each pause, a moment after it began"
+    r, looks, _ = record((TALK, 7), (HUSH, 0.3))
+    assert len(looks) == 3 and r.said_all, "and every few seconds when there is none"
+    assert not record((TALK, 1), (HUSH, 0.1))[0].said_all, "too early to say"
+
+
+def test_no_word_after_a_look_is_missed():
+    assert record((TALK, 1), (HUSH, 0.4), (CLICK, 0.03), (HUSH, 0.2))[0].said_all, "a key that clicks is no word"
+    assert not record((TALK, 1), (HUSH, 0.4), (TALK, 0.15))[0].said_all, "a short word at the very end"
+    r, looks, _ = record((TALK, 1), (HUSH, 0.4), (SOFT, 0.2), (HUSH, 0.1))
+    assert not r.said_all, "a word so quiet that it doesn't count as speech otherwise"
+
+
+def test_pieces_begin_anew():
+    r, looks, pieces = record((TALK, 13), (HUSH, 0.8), (TALK, 1), (HUSH, 0.3))
+    assert len(pieces) == 1 and pieces[0][1], "the pause that ends a piece has been listened to already"
+    assert r.said_all and looks[-1] < 2, "the next one is looked at by itself"
+    r, _, pieces = record((TALK, 13), (HUSH, 0.8))
+    assert pieces and not r.said_all
+
+
+# --- a dictation ------------------------------------------------------------------------------------------------
+
+class Ears:
+    """A client that hears how long a sound is, and takes its time."""
+
+    def __init__(self, tmp_path):
+        self.config = Config(tmp_path / "c.json")
+        self.config.data["project_names"] = False
+        self.asked, self.hurried, self.wait = [], 0, threading.Event()
+        self.wait.set()
+
+    def check(self, warm=False):
+        return {}
+
+    def hurry(self):
+        self.hurried += 1
+
+    def peek(self, pcm, talk, wanted):
+        if not wanted():
+            return None
+        self.asked.append(("peek", len(pcm)))
+        self.wait.wait(5)
+        return f"heard {len(pcm)}"
+
+    def transcribe(self, pcm, talk=""):
+        self.asked.append(("all", len(pcm), bool(talk)))
+        return f"heard {len(pcm)}"
+
+    def clean(self, raw, *a):
+        return raw, False
+
+
+@pytest.fixture
+def talk(tmp_path):
+    ears, got = Ears(tmp_path), {}
+    there = threading.Event()
+    s = engine.Session(ears, None, Personal(), [], lambda s, result: (got.update(result), there.set()))
+    s.start()
+
+    def until(what, seconds=3):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end and not what():
+            time.sleep(0.005)
+        return what()
+
+    def text():
+        assert there.wait(5)
+        return got["text"]
+    s.until, s.text, s.ears = until, text, ears
+    return s
+
+
+def test_what_was_heard_in_advance_counts_if_it_was_everything(talk):
+    talk.look(b"a" * 1000)
+    assert talk.until(lambda: talk._ahead)
+    talk.finish(b"a" * 1200, time.monotonic(), said_all=True)
+    assert talk.text() == "heard 1000" and talk.ears.asked == [("peek", 1000)], "nothing is heard twice"
+
+
+def test_and_not_if_something_came_after_it(talk):
+    talk.look(b"a" * 1000)
+    assert talk.until(lambda: talk._ahead)
+    talk.finish(b"a" * 1600, time.monotonic(), said_all=False)
+    assert talk.text() == "heard 1600" and talk.ears.asked[-1] == ("all", 1600, True) and talk.ears.hurried == 1
+
+
+def test_one_that_is_still_going_on_is_waited_for_if_it_is_everything(talk):
+    talk.ears.wait.clear()
+    talk.look(b"a" * 1000)
+    assert talk.until(lambda: talk._hearing)
+    talk.finish(b"a" * 1200, time.monotonic(), said_all=True)
+    assert talk.ears.hurried == 0
+    talk.ears.wait.set()
+    assert talk.text() == "heard 1000" and len(talk.ears.asked) == 1
+
+
+def test_an_older_look_is_never_taken_for_the_newest(talk):
+    talk.ears.wait.clear()
+    talk.look(b"a" * 1000)
+    assert talk.until(lambda: talk._hearing)
+    talk.look(b"a" * 2000)  # more was said, and nobody has listened to it yet
+    talk.finish(b"a" * 2200, time.monotonic(), said_all=True)
+    assert talk.ears.hurried == 1, "the running one is of no use any more"
+    talk.ears.wait.set()
+    assert talk.text() == "heard 2200"
+
+
+def test_pieces_are_kept_apart(talk):
+    talk.look(b"a" * 1000)
+    assert talk.until(lambda: talk._ahead)
+    talk.feed(b"a" * 1100, said_all=True)
+    talk.finish(b"b" * 500, time.monotonic(), said_all=True)  # it's quiet since the last look, but that was at the piece before
+    assert talk.text() == "heard 1000 heard 500"
+
+
+def test_a_cancelled_one_stops_at_once(talk):
+    talk.ears.wait.clear()
+    talk.look(b"a" * 1000)
+    assert talk.until(lambda: talk._hearing)
+    talk.abandon()
+    assert talk.ears.hurried == 1
+    talk.ears.wait.set()
+    talk.join(3)
+    assert not talk.is_alive() and len(talk.ears.asked) == 1
+
+
+# --- the helper process ---------------------------------------------------------------------------------------
+
+@pytest.fixture
+def slow(tmp_path, monkeypatch):
+    """The real helper with a stand-in for ONNX Runtime, whose encoder needs a second for each second of sound, and can be stopped."""
+    (tmp_path / "onnxruntime.py").write_text(
+        "import time\nimport numpy as np\n"
+        "class SessionOptions: pass\n"
+        "class RunOptions: terminate = False\n"
+        "class I: shape = (1, 1, 1, 1024, 1)\n"
+        "class InferenceSession:\n"
+        "    def __init__(self, path, *a, **k): self.encoder = 'encoder' in path\n"
+        "    def get_inputs(self): return [I, I]\n"
+        "    def run(self, _, x, options=None):\n"
+        "        if self.encoder:\n"
+        "            end = time.monotonic() + x['mel'].shape[2] / 100\n"
+        "            while time.monotonic() < end:\n"
+        "                time.sleep(0.005)\n"
+        "                if options and options.terminate: raise RuntimeError('stopped')\n"
+        "            return np.zeros(1), np.zeros(1)\n"
+        "        logits = np.zeros((1, x['tokens'].shape[1], 20), np.float32)\n"
+        "        logits[0, :, 9 if x['offset'] == 0 else 3] = 1\n"
+        "        return logits, x['in_n_layer_self_k_cache'], x['in_n_layer_self_v_cache']\n")
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join([str(tmp_path), os.getcwd()]))
+    monkeypatch.setenv("SOTTO_MODELS", str(tmp_path))
+    d = tmp_path / localstt.MODELS["cohere"]["folder"]
+    d.mkdir()
+    for part in ("encoder", "decoder"):
+        (d / f"cohere-{part}.int8.onnx").write_text("")
+    names = ["\u2581", "<|startofcontext|>", "<|startoftranscript|>", "<|endoftext|>", "<|pnc|>", "<|clean|>", "<|verbatim|>", "<|en|>", "<|unklang|>", "\u2581yes"]
+    (d / "tokens.txt").write_text("\n".join(f"{t} {i}" for i, t in enumerate(names)), encoding="utf-8")
+    r = localstt.Recognizer()
+    yield r
+    r.stop()
+
+
+def test_the_model_can_be_stopped_for_something_more_important(slow):
+    second, got = b"\1\0" * RATE, []
+    assert slow.transcribe("cohere", second, "en") == "yes"
+    t = threading.Thread(target=lambda: got.append(slow.peek("cohere", second * 20, "en", False, "a", lambda: True)))
+    t.start()
+    while not slow._peeking:
+        time.sleep(0.01)
+    time.sleep(0.2)
+    begun = time.monotonic()
+    slow.hurry()
+    assert slow.transcribe("cohere", second, "en", talk="a") == "yes"
+    assert time.monotonic() - begun < 4, "it didn't wait for twenty seconds of listening"
+    t.join(1)
+    assert got == [None]
+    slow.hurry()  # nothing is going on
+    assert slow.peek("cohere", second, "en", False, "b", lambda: False) is None, "not needed any more"
+    assert slow.peek("cohere", second, "en", False, "b", lambda: True) == "yes"
+
+
+def test_a_stop_that_comes_too_late_does_no_harm(slow):
+    second = b"\1\0" * RATE
+    slow.load("cohere")
+    slow._pipe.send_bytes(localstt._STOP)
+    assert slow.transcribe("cohere", second, "en") == "yes"
+
+
+def test_the_larger_model_goes_on_from_what_it_has_heard(monkeypatch):
+    r, asked = localstt.Recognizer(), []
+    monkeypatch.setattr(r, "_server", lambda name: None)
+    monkeypatch.setattr(r, "_transcribe", lambda s, name, pcm, language: asked.append("") or "Send the report to Ana by Friday")
+    monkeypatch.setattr(r, "_go_on", lambda s, pcm, language, known: asked.append(known) or f"{known} Ana by Friday, please.")
+    pcm = b"\0\0" * RATE
+    assert r.peek("cohere-2b", pcm, "en", False, "a", lambda: True).startswith("Send") and r.peek("cohere-2b", pcm, "en", False, "a", lambda: False) is None
+    assert r.transcribe("cohere-2b", pcm, "en", talk="a") == "Send the report to Ana by Friday, please."
+    assert asked == ["", "Send the report to"], "without the last words, which may still change"
+    r.transcribe("cohere-2b", pcm, "en", talk="b")
+    r.transcribe("cohere-2b", pcm, "en")
+    assert asked[2:] == ["", ""], "another piece begins at the beginning"

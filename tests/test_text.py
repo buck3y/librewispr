@@ -54,6 +54,8 @@ def test_segments_end_at_shorter_pauses_as_they_grow():
     from sotto.audio import Recorder
     needed = [Recorder.pause_needed(s) for s in (5, 13, 18, 40)]
     assert needed == sorted(needed, reverse=True) and needed[0] == float("inf")
+    needed = [Recorder.pause_needed(s, soon=True) for s in (7, 9, 13, 18, 30, 50)]
+    assert needed == sorted(needed, reverse=True) and needed[0] == float("inf") and needed[-1] == 0
 
 
 def test_press_enter_only_counts_at_the_end():

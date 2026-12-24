@@ -279,6 +279,11 @@ class Later:
             self._source.close()
 
 
+LOOK_MS = 160  # a pause this long is worth a look: most people let go of the key a little later
+LOOK_S = 3     # and without a pause, look this often
+_CLICK = 3     # so many 20 ms of noise are a key or a chair, and not a word
+
+
 class PauseDetector:
     """Decides, chunk by chunk, whether someone is talking, relative to the room's own noise."""
 
@@ -306,7 +311,7 @@ class Recorder:
     MAX_SEGMENT_S = 60
 
     def __init__(self, source, on_segment: Callable[[bytes], None], on_level: Callable[[list], None],
-                 on_error: Callable[[str], None], muted: Callable[[], bool] = lambda: False, spool: Path | None = None):
+                 on_error: Callable[[str], None], muted: Callable[[], bool] = lambda: False, spool: Path | None = None, on_look: Callable[[bytes], None] | None = None, soon: bool = False):
         self._spool = None  # a copy on disk, in case the app doesn't live to finish. On a full disk it goes without
         with suppress(OSError):
             self._spool = open(spool, "wb", buffering=0) if spool else None
@@ -317,11 +322,19 @@ class Recorder:
         self._thread: threading.Thread | None = None
         self._stopping = False
         self.loud = array("f")  # how loud each 20 ms were
+        self.on_look = on_look  # gets the piece so far at every short pause, to be listened to in advance
+        self._soon = soon
+        self._looked = False  # at the piece that is being recorded
+        self._since, self._new = 0, 0  # how much had been recorded at the last look, and how many 20 ms have sounded like something since then
         self._ref = 1.0  # loudest band seen recently, for scaling the waveform
 
     @classmethod
-    def pause_needed(cls, seconds: float) -> float:
-        """How long a pause (ms) ends a segment. Fussy at first, then less so as the segment grows."""
+    def pause_needed(cls, seconds: float, soon: bool = False) -> float:
+        """How long a pause (ms) ends a segment. Fussy at first, then less so as the segment grows. `soon`: for a dictation with
+        a model that takes long over long pieces, because somebody waits for the last one. Measured with long readings: the larger Cohere model hears
+        pieces from 8 seconds on as well as those from 12, the small one a little worse, and from 5 seconds on both clearly do."""
+        if soon:
+            return float("inf") if seconds < 8 else 500 if seconds < 11 else 350 if seconds < 16 else 240 if seconds < 25 else 60 if seconds < 45 else 0
         if seconds < cls.MIN_SEGMENT_S:
             return float("inf")
         return 600 if seconds < 15 else 400 if seconds < 25 else 240 if seconds < 40 else 60 if seconds < cls.MAX_SEGMENT_S else 0
@@ -352,15 +365,20 @@ class Recorder:
             self.loud.append(db)
             if self.total > RATE * 2 * 0.1:  # ignore the microphone's switch-on pop
                 self.vad.feed(db)
+                self._new += db > self.vad.floor + 6 and db > -70  # quieter than what counts as speech: no last word may be missed
             recent = np.concatenate([recent[320:], x])
             n += 1
             if n % 2 == 0:
                 self.on_level(self._bands(recent))
-            if self.vad.quiet_ms >= self.pause_needed(len(self._buf) / (RATE * 2)):
+            if self.vad.quiet_ms >= self.pause_needed(len(self._buf) / (RATE * 2), self._soon):
                 # Leave half the pause on each side so no word loses its edge.
                 keep = max(CHUNK, min(self.vad.quiet_ms, 600) // 40 * CHUNK)
                 seg, self._buf = bytes(self._buf[:-keep]), self._buf[-keep:]
                 self.on_segment(seg)
+                self._looked, self._since, self._new = False, self.total, 0
+            elif self.on_look and self._new > _CLICK and (self.vad.quiet_ms >= LOOK_MS or self.total - self._since >= LOOK_S * RATE * 2):
+                self._looked, self._since, self._new = True, self.total, 0
+                self.on_look(bytes(self._buf))
         if self._spool:
             self._spool.close()
         if not self._stopping:
@@ -380,6 +398,11 @@ class Recorder:
             self._thread.join(3)
         self.source.close()
         return bytes(self._buf)
+
+    @property
+    def said_all(self) -> bool:
+        """Nothing has been said since the last look, so there's nothing new to hear. A key that clicks doesn't count."""
+        return self._looked and self._new <= _CLICK and self.vad.quiet_ms >= LOOK_MS
 
     @property
     def seconds(self) -> float:

@@ -35,6 +35,9 @@ ASKED_MS = 1800       # a question asked hands-free is over after a pause this l
 MAX_MINUTES = 20
 PASTE = "Cmd+V" if MAC else "Ctrl+V"
 CLIPBOARD_S = 2       # how long an app may take to hand over what was copied in it
+PART_MS = 120         # between two parts of a long text for a terminal. Claude Code takes what comes within 100 ms for one paste, and hides it
+SETTLE_MS = 50        # apps ask what a new clipboard holds. That has to be over before the keys are pressed
+EARLY = 200           # so many characters are worth typing while the last sentence is still being heard
 BLOCK_WORDS = 30      # long dictations are cleaned up in blocks while the speaker is still talking
 
 
@@ -84,20 +87,64 @@ class Session(threading.Thread):
         self.released = 0.0
         self.abandoned = False
         self._q: queue.Queue = queue.Queue()
+        # A piece is what lies between two longer pauses. While one is being spoken, it's listened to in advance at every short pause.
+        self._finished = 0                    # how many pieces are complete
+        self._newest: tuple[int, bytes] | None = None     # the latest look: the number of its piece, and that piece so far
+        self._blocks: list[tuple[str, str, bool, str]] = []  # what is finished: raw, clean, polished, clean without habits
+        self.may_begin = False  # with what is finished when the key is let go
+        self.sent = ""     # that text, once it has been typed
+        self.sent_to = 0   # and the window
+        self._hearing: tuple[int, int] | None = None      # the one that is being listened to right now
+        self._ahead: tuple[int, int, str] | None = None   # the last one that was listened to: its piece, how long it was, and the words
 
-    def feed(self, pcm: bytes) -> None:
+    def look(self, pcm: bytes) -> None:
+        """The piece so far, while it's still being spoken."""
+        self._newest = self._finished, pcm
+        self._q.put((None, False, False))
+
+    def feed(self, pcm: bytes, said_all: bool = False) -> None:
         self.pcm.append(pcm)
-        self._q.put((pcm, False))
+        self._next(pcm, False, said_all)
 
-    def finish(self, pcm: bytes, released: float) -> None:
+    def finish(self, pcm: bytes, released: float, said_all: bool = False) -> None:
+        """`said_all`: nobody has spoken since the latest look."""
         self.pcm.append(pcm)
         self.seconds = sum(map(len, self.pcm)) / (audio.RATE * 2)
         self.released = released
-        self._q.put((pcm, True))
+        self._next(pcm, True, said_all)
+
+    def so_far(self) -> str:
+        """What is finished while the last sentence is still being heard, if that's worth typing already. The last block may still change: "scratch that"."""
+        done = text.join(b[1] for b in self._blocks[:-1]) if self.may_begin else ""
+        return done if len(done) >= EARLY else ""
+
+    def _next(self, pcm: bytes, last: bool, said_all: bool) -> None:
+        number, newest = self._finished, self._newest
+        self._q.put((pcm, last, said_all))
+        self._finished += 1  # from here on, no look at this piece begins
+        if not (said_all and newest and newest[0] == number and self._hearing == (number, len(newest[1]))):  # else it's hearing all of it right now
+            self.client.hurry()
 
     def abandon(self) -> None:
         self.abandoned = True
-        self._q.put((b"", True))
+        self._finished = -1
+        self._q.put((b"", True, False))
+        self.client.hurry()
+
+    def _peek(self, piece: int) -> None:
+        look = self._newest
+        if not look or look[0] != piece or self._ahead and self._ahead[:2] == (piece, len(look[1])):
+            return
+        self._hearing = piece, len(look[1])
+        words = self.client.peek(look[1], f"{id(self)}-{piece}", lambda: self._finished == piece)
+        self._hearing = None
+        if words is not None:
+            self._ahead = piece, len(look[1]), words
+
+    def _hear(self, piece: int, pcm: bytes, said_all: bool) -> str:
+        if said_all and self._ahead and self._newest and self._ahead[:2] == (piece, len(self._newest[1])) and self._newest[0] == piece:
+            return self._ahead[2]
+        return self.client.transcribe(pcm, f"{id(self)}-{piece}") if self._ahead and self._ahead[0] == piece else self.client.transcribe(pcm)
 
     def _clean(self, raw: str, before: str) -> tuple[str, bool, str]:
         """The text, whether a model tidied it, and how it would have been without this person's habits, which is what new ones are learned from."""
@@ -110,7 +157,7 @@ class Session(threading.Thread):
         self.done(self, {"raw": instruction, "text": out, "polished": True, "edit": True})
 
     def run(self) -> None:
-        blocks: list[tuple[str, str, bool, str]] = []  # raw, clean, polished, clean without habits
+        blocks = self._blocks
         pending = ""
         enter = False
         try:
@@ -125,12 +172,16 @@ class Session(threading.Thread):
                 elif not window:  # Wayland doesn't say what is in front. Names can only help, but this may be an email: don't keep it with the project
                     self.project, self.guess = project.of_session(), True
             self.client.check(warm=True)
-            last = False
+            last, piece = False, 0
             while not last:
-                pcm, last = self._q.get()
+                pcm, last, said_all = self._q.get()
                 if self.abandoned:
                     return
-                heard = self.client.transcribe(pcm)
+                if pcm is None:
+                    self._peek(piece)
+                    continue
+                heard = self._hear(piece, pcm, said_all)
+                piece += 1
                 if self.editing:
                     pending = f"{pending} {heard}".strip()
                     if last:
@@ -281,6 +332,7 @@ class Engine(QObject):
         self._last_text = ""
         self._menu = False  # the pill's menu is open
         self._rehearsing = False
+        self._begun: Session | None = None  # the beginning of its text is being typed already
         self._parts: list[str] = []  # what is left of a long text being pasted in pieces
         self.cards = None  # what agents are waiting for: cards.py
         self.asked = None  # called with what is said after the key for asking: asking.py
@@ -538,7 +590,9 @@ class Engine(QObject):
 
     def _new_session(self, target: dict | None, editing: bool = False) -> Session:
         learned = (self.store.habits(), self.store.earlier()) if self.config["overnight"] else ()
-        return Session(self.client, target, self.store.personal(), self.store.snippets(), self._done.emit, editing, *learned)
+        session = Session(self.client, target, self.store.personal(), self.store.snippets(), self._done.emit, editing, *learned)
+        session.may_begin = bool((target or {}).get("terminal")) and not editing
+        return session
 
     def _start(self, free: bool, editing: bool = False, answering: bool = False, prepare=lambda session: None) -> None:
         if self._typing:  # from the pill or a command
@@ -554,8 +608,8 @@ class Engine(QObject):
         (self._to_agent if answering else prepare)(session)
         if self.config["history"] and not self._editing:
             session.spool = self._untranscribed() / f"live-{time.time_ns()}.pcm"
-        rec = audio.Recorder(audio.Later(lambda: audio.open_source(self.config["mic"], self.config["mic_command"])), session.feed,
-                             lambda bands: self._level.emit(session, bands), lambda why: self._micError.emit(session, why), spool=session.spool)
+        rec = audio.Recorder(audio.Later(lambda: audio.open_source(self.config["mic"], self.config["mic_command"])), lambda pcm: session.feed(pcm, rec.said_all),
+                             lambda bands: self._level.emit(session, bands), lambda why: self._micError.emit(session, why), spool=session.spool, on_look=session.look if self.client.peeks else None, soon=self.client.short_pieces)
         self.recorder, self.session, self.last = rec, session, None
         rec.start()
         session.start()
@@ -607,6 +661,7 @@ class Engine(QObject):
         self._look_at_clipboard()
         if session.editing:
             self._read_selection(session)
+        self._begin(session)
 
         def finish():
             tail = rec.stop()
@@ -614,8 +669,8 @@ class Engine(QObject):
                 session.abandon()
                 self._done.emit(session, {"error": "Your microphone is muted" if rec.total else "The microphone wasn't ready yet", "final": True, "mic": rec.total > 0})
             else:
-                session.finish(tail, released)
-        QTimer.singleShot(TAIL_MS, lambda: threading.Thread(target=finish, daemon=True).start())
+                session.finish(tail, released, rec.said_all)
+        QTimer.singleShot(0 if rec.said_all else TAIL_MS, lambda: threading.Thread(target=finish, daemon=True).start())
 
     @Slot()
     def cancel(self, silent: bool = False) -> None:
@@ -651,7 +706,7 @@ class Engine(QObject):
             return self._dismiss()
         session = self._new_session(old.target, old.editing)
         session.selection = old.selection
-        session.kept = old.kept
+        session.kept, session.sent, session.sent_to, session.may_begin = old.kept, old.sent, old.sent_to, False
         session.selected.set()
         self.pending.append(session)
         session.start()
@@ -682,6 +737,44 @@ class Engine(QObject):
         self.offer(message, "Choose a microphone", self.chooseMicrophone.emit)
 
     # --- results ------------------------------------------------------------------------------------------
+    def _begin(self, session: Session) -> None:
+        """The key was let go after a long dictation: nearly all of it is ready, so it goes into the terminal at once, and the last sentence
+        follows. Only into the window it began in, and only if nothing else is going on."""
+        target, done = self.desktop.focused(), session.so_far()
+        if not done or self.pending != [session] or self.outbox or self._pasting or self._typing or self.recorder or self.card and self.card.active or session.reply \
+                or not target or not target.get("terminal") or target.get("window") != session.target.get("window"):
+            return
+        if self.desktop.clicked():
+            self._caret = None
+        session.sent, session.sent_to, self._begun = done, target.get("window"), session
+        self._paste(self._spaced(done, target), target)
+
+    def _not_begun(self) -> None:
+        """The beginning couldn't be typed after all, so the whole text is still to come."""
+        if self._begun:
+            self._begun.sent, self._begun = "", None
+
+    def _gap(self) -> int:
+        """How long to wait before the next part goes on the clipboard, counted from the last key press. Apps then get SETTLE_MS more to notice it."""
+        since = time.monotonic() - self._caret.at if self._caret else 1
+        return max(0, round(PART_MS - SETTLE_MS - since * 1000))
+
+    def _spaced(self, out: str, target: dict) -> str:
+        """Straight after our own text, a space is needed. Where the app can't be known (Wayland), only trust that for a moment."""
+        if self._caret and (self._caret.app, self._caret.target.get("window")) == (target["class"], target.get("window")) and time.monotonic() - self._caret.at < (120 if target["class"] else 12):
+            return " " + out
+        return out
+
+    def _follow_up(self, session: Session, out: str, target: dict) -> bool:
+        """The end of a text whose beginning is there already. False if that can't be."""
+        if not out.startswith(session.sent) or target.get("window") != session.sent_to:
+            self._leave(out, "The window changed, so the end is missing there. All of it is copied" if out.startswith(session.sent) else "The end is missing. All of it is copied")
+            return False
+        rest = out[len(session.sent):]
+        self._pasting = True
+        QTimer.singleShot(self._gap(), lambda: self._paste(rest, target))
+        return True
+
     def _on_done(self, session: Session, result: dict) -> None:
         if session not in self.pending:
             return
@@ -739,12 +832,14 @@ class Engine(QObject):
             return self._leave(out)
         if self.desktop.clicked():
             self._caret = None
-        # Straight after our own text, a space is needed. Where the app can't be known (Wayland), only trust that for a moment.
-        if not edit and self._caret and (self._caret.app, self._caret.target.get("window")) == (target["class"], target.get("window")) and time.monotonic() - self._caret.at < (120 if target["class"] else 12):
-            out = " " + out
+        if session.sent:
+            if not self._follow_up(session, out, target):
+                return
+        else:
+            out = out if edit else self._spaced(out, target)
+            self._paste(out, target)
         self._last_text = out
         self._enter_after = result.get("enter", False)
-        self._paste(out, target)
         if session.remark:
             show("notice", session.remark)
         elif self._ours:  # otherwise it's still to come
@@ -972,6 +1067,7 @@ class Engine(QObject):
             self._pasting, self._ours, self._saved = False, None, None
             self._leave(out + "".join(self._parts), f"A key was held down. Copied, so press {PASTE}")
             self._parts = []
+            self._not_begun()
             return self._flush()
         self._keep_clipboard(lambda: self._put(out, target))
 
@@ -991,12 +1087,13 @@ class Engine(QObject):
         # believe it is empty, and Ghostty then passes Ctrl+Shift+V to the program instead of pasting.
         # So let those questions come in and be answered before pressing the keys.
         now = time.monotonic()
-        if now - max(since, mine.asked) < 0.05 and now - since < 0.25:
+        if now - max(since, mine.asked) < SETTLE_MS / 1000 and now - since < 0.25:
             QTimer.singleShot(10, lambda: self._send_keys(mine, target, since))
             return
         self.keys.ignore_for(0.25)
         if self.desktop.paste({**target, "text": mine.text()}) is False:  # not allowed to press keys: leave it ready to paste by hand
             self._pasting, self._ours, self._saved, self._parts = False, None, None, []
+            self._not_begun()
             QGuiApplication.clipboard().setMimeData(plain(self._last_text or mine.text()))
             if getattr(self.desktop, "may_ask", False):
                 self.offer(f"Copied. Press {PASTE} to paste it", "Paste for me", lambda: self.desktop.ask_soon(self._allowed.emit))
@@ -1016,8 +1113,8 @@ class Engine(QObject):
             now = time.monotonic()
             if self._pasting and (mine.served > since or now - since > 0.4):
                 if self._parts:  # the rest of a long text
-                    return QTimer.singleShot(120, lambda: self._paste(self._parts.pop(0), target))
-                self._pasting = False
+                    return QTimer.singleShot(self._gap(), lambda: self._paste(self._parts.pop(0), target))
+                self._pasting, self._begun = False, None
                 if self._enter_after:
                     self._enter_after = False
                     self._caret = None  # most likely sent

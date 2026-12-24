@@ -1,6 +1,7 @@
 """Speech-to-text on this computer's processor: Cohere Transcribe or NVIDIA Parakeet."""
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -11,6 +12,7 @@ import sys
 import tarfile
 import threading
 from collections.abc import Callable
+from contextlib import suppress
 from importlib.util import find_spec
 from multiprocessing import AuthenticationError
 from multiprocessing.connection import Client, Listener
@@ -199,6 +201,9 @@ class SpeechError(Exception):
     """The speech process failed. Message is shown to the user."""
 
 
+_STOP = b"stop"
+
+
 class Recognizer:
     """Runs a model in a helper process, started when first needed and ended after a while without use.
 
@@ -207,9 +212,12 @@ class Recognizer:
 
     def __init__(self):
         self._lock = threading.Lock()
+        self._sending, self._peeking = threading.Lock(), False
         self._proc: subprocess.Popen | None = None
         self._pipe = None
         self._idle: threading.Timer | None = None
+        self._said = "", ""    # the piece that is being spoken, and the words in it so far
+        self._marker = "", ""  # where the engine is, and how it wants a sound marked in a question
         self._big = None  # llama.cpp's server, for the models it runs
         self._closed = False
         self._door = None  # where the helper knocks while it's starting
@@ -280,24 +288,47 @@ class Recognizer:
             raise SpeechError("The speech model couldn't start")
         return self._big
 
-    def _listen(self, name: str, pcm: bytes, language: str) -> str:
+    def _listen(self, name: str, pcm: bytes, language: str, talk: str = "") -> str:
+        """With `talk`, the model goes on from the words it heard in an earlier part of the same piece, all but the last few."""
         out = []
-        for piece in audio.short(pcm):
+        pieces = audio.short(pcm)
+        for piece in pieces:
+            known = self._said[1] if talk and self._said[0] == talk and len(pieces) == 1 else ""
             for attempt in (1, 2):
                 s = self._server(name)
                 try:
-                    r = httpx.post(f"{s.url}/audio/transcriptions", headers={"Authorization": f"Bearer {s.key}"}, files={"file": ("speech.wav", audio.wav_bytes(piece), "audio/wav")},
-                                   data={"model": name, "response_format": "json", "temperature": "0", **({"language": language} if language else {})}, timeout=httpx.Timeout(120, connect=5), trust_env=False)
-                    r.raise_for_status()
-                    out.append(str(r.json()["text"]).strip())
+                    out.append(self._go_on(s, piece, language, known) if known else self._transcribe(s, name, piece, language))
                     break
                 except (httpx.HTTPError, ValueError, KeyError):
                     s.stop()
                     if attempt == 2 or self._closed:
                         raise SpeechError("The speech model stopped working") from None
-        return " ".join(filter(None, out))
+        heard = " ".join(filter(None, out))
+        if talk:
+            self._said = talk, " ".join(heard.split()[:-3])  # the end may still change with what comes after it
+        return heard
 
-    def _ask(self, request: dict, pcm: bytes):
+    @staticmethod
+    def _transcribe(s, name: str, pcm: bytes, language: str) -> str:
+        r = httpx.post(f"{s.url}/audio/transcriptions", headers={"Authorization": f"Bearer {s.key}"}, files={"file": ("speech.wav", audio.wav_bytes(pcm), "audio/wav")},
+                       data={"model": name, "response_format": "json", "temperature": "0", **({"language": language} if language else {})}, timeout=httpx.Timeout(120, connect=5), trust_env=False)
+        r.raise_for_status()
+        return str(r.json()["text"]).strip()
+
+    def _go_on(self, s, pcm: bytes, language: str, known: str) -> str:
+        """The same question as the engine asks for a transcription, with the beginning of the answer."""
+        root_, headers = s.url.removesuffix("/v1"), {"Authorization": f"Bearer {s.key}"}
+        if self._marker[0] != s.url:  # another one each time the engine starts
+            r = httpx.get(f"{root_}/props", headers=headers, timeout=5, trust_env=False)
+            r.raise_for_status()
+            self._marker = s.url, str(r.json()["media_marker"])
+        prompt = f"{self._marker[1]}<|startofcontext|><|startoftranscript|><|pnc|><|verbatim|><|{language or 'unklang'}|> {known}"
+        r = httpx.post(f"{root_}/completion", headers=headers, timeout=httpx.Timeout(120, connect=5), trust_env=False,
+                       json={"prompt": {"prompt_string": prompt, "multimodal_data": [base64.b64encode(audio.wav_bytes(pcm)).decode()]}, "temperature": 0, "n_predict": 60 + len(pcm) // 2 // audio.RATE * 12})
+        r.raise_for_status()
+        return f"{known}{r.json()['content']}".strip()
+
+    def _ask(self, request: dict, pcm: bytes, wanted: Callable[[], bool] = lambda: True):
         with self._lock:
             if self._idle:
                 self._idle.cancel()
@@ -307,11 +338,19 @@ class Recognizer:
                         if not self._proc or self._proc.poll() is not None:
                             self._end()
                             self._start()
-                        self._pipe.send_bytes(json.dumps(request).encode())
-                        self._pipe.send_bytes(pcm or b"-")
-                        if not self._pipe.poll(120):
-                            raise EOFError
-                        answer = json.loads(self._pipe.recv_bytes())
+                        with self._sending:  # so that `hurry` comes either before this question or after it
+                            if not wanted():
+                                return None
+                            self._pipe.send_bytes(json.dumps(request).encode())
+                            self._pipe.send_bytes(pcm or b"-")
+                            self._peeking = bool(request.get("peek"))
+                        try:
+                            if not self._pipe.poll(120):
+                                raise EOFError
+                            answer = json.loads(self._pipe.recv_bytes())
+                        finally:
+                            with self._sending:
+                                self._peeking = False
                         break
                     except (OSError, EOFError):
                         self._end()
@@ -331,10 +370,24 @@ class Recognizer:
         else:
             self._ask({"model": name}, b"")
 
-    def transcribe(self, name: str, pcm: bytes, language: str = "", clean: bool = False) -> str:
+    def transcribe(self, name: str, pcm: bytes, language: str = "", clean: bool = False, talk: str = "") -> str:
+        """`talk`: the name of a piece that `peek` has heard the beginning of."""
         if _llama(name):
-            return self._listen(name, pcm, language)
-        return self._ask({"model": name, "language": language, "clean": clean}, pcm)
+            return self._listen(name, pcm, language, talk)
+        return self._ask({"model": name, "language": language, "clean": clean, "talk": talk}, pcm)
+
+    def peek(self, name: str, pcm: bytes, language: str, clean: bool, talk: str, wanted: Callable[[], bool]) -> str | None:
+        """What has been said so far, while somebody is still speaking. None if it was stopped by `hurry`, or not `wanted` any more."""
+        if _llama(name):  # can't be stopped halfway, but is done within a second, and what comes next can go on from it
+            return self._listen(name, pcm, language, talk) if wanted() else None
+        return self._ask({"model": name, "language": language, "clean": clean, "talk": talk, "peek": True}, pcm, wanted)
+
+    def hurry(self) -> None:
+        """Something more important is waiting: a peek that is running ends at once."""
+        with self._sending, suppress(OSError, AttributeError):
+            if self._peeking:
+                self._peeking = False
+                self._pipe.send_bytes(_STOP)
 
     def tell(self, pcm: bytes, memory: str, last: int, pauses: bool = False) -> list:
         """Who speaks when in the next piece of a recording, and the memory to hand in with the piece after it. See speakers.py."""
@@ -344,10 +397,10 @@ class Recognizer:
 # --- inside the helper process --------------------------------------------------------------------------
 
 def _open(name: str) -> Callable:
-    d, threads = folder(name), max(2, min(8, (os.cpu_count() or 4) // 2))
+    d, threads = folder(name), max(2, min(6, (os.cpu_count() or 4) // 2))  # more than six get in each other's way while the computer does other things
     if name == "cohere":
         from .cohere import Cohere
-        return Cohere(d, threads).transcribe
+        return _drafting(Cohere(d, threads))
     if name in SPEAKERS:
         from .speakers import Speakers
         return Speakers(d, threads).tell
@@ -358,12 +411,47 @@ def _open(name: str) -> Callable:
     rec = sherpa_onnx.OfflineRecognizer.from_transducer(encoder=find("encoder"), decoder=find("decoder"), joiner=find("joiner"),
                                                         tokens=str(d / "tokens.txt"), model_type="nemo_transducer", num_threads=threads)
 
-    def run(samples: np.ndarray, _language: str, _clean: bool) -> str:
+    def run(samples: np.ndarray, _language: str, _clean: bool, _talk: str = "", _halt=None) -> str:
         s = rec.create_stream()
         s.accept_waveform(16000, samples)
         rec.decode_stream(s)
         return s.result.text.strip()
     return run
+
+
+def _drafting(model) -> Callable:
+    """Keeps what was heard so far in a piece that is still being spoken. The next time, only what is new has to be written."""
+    said: dict[str, list[int]] = {}
+
+    def run(samples: np.ndarray, language: str, clean: bool, talk: str = "", halt=None) -> str:
+        draft = said.get(talk, []) if talk else []
+        try:
+            return model.transcribe(samples, language, clean, draft, halt)
+        finally:
+            if talk:
+                said.clear()
+                said[talk] = max(model.tokens, draft, key=len) if halt and halt.over else model.tokens
+    return run
+
+
+class _Watch:
+    """Listens for "stop" while the model works on something that only might be needed."""
+
+    def __init__(self, pipe):
+        from .cohere import Halt
+        self.halt, self._done = Halt(), threading.Event()
+        self._thread = threading.Thread(target=self._look, args=(pipe,), daemon=True)
+        self._thread.start()
+
+    def _look(self, pipe) -> None:
+        with suppress(OSError):
+            while not self._done.wait(0.005):
+                if pipe.poll(0):
+                    return self.halt.now()
+
+    def end(self) -> None:
+        self._done.set()
+        self._thread.join()
 
 
 def worker() -> int:
@@ -373,21 +461,27 @@ def worker() -> int:
     current, model = "", None
     while True:
         try:
-            request, pcm = json.loads(pipe.recv_bytes()), pipe.recv_bytes()
+            if (first := pipe.recv_bytes()) == _STOP:  # it was finished already
+                continue
+            request, pcm = json.loads(first), pipe.recv_bytes()
         except (EOFError, OSError):  # the app is gone
             return 0
+        watch = None
         try:
             if request["model"] != current:
                 model = None  # free the old one first
                 model, current = _open(request["model"]), request["model"]
             text, samples = "", np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768 if len(pcm) > 1 else None
             if "language" in request:
-                text = model(samples, request["language"], request["clean"])
+                watch = _Watch(pipe) if request.get("peek") and current == "cohere" else None
+                text = model(samples, request["language"], request["clean"], request.get("talk", ""), watch and watch.halt)
             elif "memory" in request:
                 text = model(samples, request["memory"], request["last"], request["pauses"])
             answer = {"text": text}
         except StopIteration:
             answer = {"error": "The speech model is incomplete. Delete it and download it again"}
         except Exception as e:
-            answer = {"error": f"The speech model failed: {type(e).__name__}"}
+            answer = {"text": None} if watch and watch.halt.over else {"error": f"The speech model failed: {type(e).__name__}"}
+        if watch:
+            watch.end()
         pipe.send_bytes(json.dumps(answer).encode())

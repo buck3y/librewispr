@@ -126,3 +126,90 @@ def test_no_space_after_press_enter(desk):
     desk.say("On my way.", enter=True)
     assert desk.wait(lambda: desk.desk.enters == 1, 2)
     assert desk.say("See you there.") == "See you there."
+
+
+# --- a long dictation into a terminal: what is finished goes in at once, the last sentence follows -------------------------------------
+
+LONG = "This is what I said first, and it goes on for quite a while, because there's a lot to explain about it. " * 9
+
+
+@pytest.fixture
+def terminal(desk):
+    desk.desk.front = {"class": "ghostty", "title": "", "terminal": True, "window": 7, "pid": 0}
+
+    def talk(*blocks):
+        s = desk.engine._new_session(desk.desk.front)
+        desk.engine.pending.append(s)
+        s._blocks += [(b, b, False, b) for b in blocks]
+        s.client = type("Client", (), {"hurry": lambda self: None})()
+        desk.engine._begin(s)
+        s.finish(b"", 0.0)
+        return s
+    desk.talk = talk
+    return desk
+
+
+def end(s, *blocks, **more):
+    words = engine.text.join([b[1] for b in s._blocks[:-1]] + list(blocks))
+    return {"raw": words, "text": words, "polished": False, **more}
+
+
+def test_the_finished_part_of_a_long_dictation_does_not_wait_for_the_end(terminal):
+    w = terminal
+    s = w.talk(LONG.strip(), "The block before the last.")
+    assert w.wait(lambda: len(w.desk.pasted) >= 1, 1), "nobody has heard the last sentence yet"
+    w.engine._on_done(s, end(s, "The block before the last.", "And the end.", enter=True))
+    assert w.wait(lambda: "".join(w.desk.pasted).endswith("And the end."), 3)
+    assert "".join(w.desk.pasted) == LONG.strip() + " The block before the last. And the end." and all(len(p) <= 700 for p in w.desk.pasted)
+    assert w.wait(lambda: w.desk.enters == 1, 1), "enter only after everything"
+    assert w.engine._last_text.startswith(LONG[:50]) and w.engine._last_text.endswith("And the end."), "paste it again: all of it"
+    w.engine._on_done(s := w.talk("Short.", "Next."), end(s, "Next."))
+    assert w.wait(lambda: w.desk.pasted[-1].endswith("Short. Next."), 2) and s.sent == "", "a short one goes in as a whole"
+
+
+def test_scratch_that_at_the_end_still_works(terminal):
+    w = terminal
+    s = w.talk(LONG.strip(), "Send it on Monday.")
+    w.engine._on_done(s, end(s, "Send it on Tuesday."))
+    assert w.wait(lambda: "".join(w.desk.pasted).endswith("Tuesday."), 3) and "Monday" not in "".join(w.desk.pasted)
+
+
+def test_the_end_never_goes_into_another_window(terminal):
+    w = terminal
+    s = w.talk(LONG.strip(), "Before the last.")
+    w.wait(lambda: not w.engine._pasting and w.desk.pasted, 3)
+    w.desk.front, n = {**w.desk.front, "window": 8}, len(w.desk.pasted)
+    w.engine._on_done(s, end(s, "Before the last.", "The end."))
+    w.wait(seconds=0.5)
+    assert len(w.desk.pasted) == n and w.board.text().startswith(LONG[:50]) and w.board.text().endswith("The end."), "all of it is on the clipboard"
+    assert "copied" in w.engine._notice and not w.engine._pasting
+    s = w.talk(LONG.strip(), "One more.")
+    w.desk.front = {**w.desk.front, "window": 9}  # changed in the same moment
+    s2 = w.engine._new_session(None)
+    assert s.sent and not s2.may_begin
+
+
+def test_a_key_that_is_still_held_loses_nothing(terminal):
+    w = terminal
+    w.desk.modifiers_down = lambda: True
+    s = w.talk(LONG.strip(), "Before the last.")
+    w.wait(seconds=1.9)
+    assert w.desk.pasted == [] and s.sent == "", "nothing could be typed"
+    w.desk.modifiers_down = lambda: False
+    w.engine._on_done(s, end(s, "Before the last.", "The end."))
+    assert w.wait(lambda: "".join(w.desk.pasted).endswith("The end."), 4) and "".join(w.desk.pasted).startswith(LONG[:50])
+
+
+def test_trying_again_does_not_type_the_beginning_twice(terminal):
+    w = terminal
+    s = w.talk(LONG.strip(), "Before the last.")
+    w.wait(lambda: not w.engine._pasting and w.desk.pasted, 3)
+    w.engine._on_done(s, {"error": "The speech model stopped working"})
+    assert w.engine._action == "Try again"
+    w.engine.last.pcm = []
+    w.monkey = w.engine._new_session
+    w.engine.act()
+    again = w.engine.pending[-1]
+    assert again.sent == s.sent and not again.may_begin
+    w.engine._on_done(again, end(s, "Before the last.", "The end."))
+    assert w.wait(lambda: "".join(w.desk.pasted).endswith("The end."), 3) and "".join(w.desk.pasted).count("Before the last.") == 1

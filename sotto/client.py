@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from collections.abc import Callable
 from urllib.parse import urlsplit
 
 import httpx
@@ -162,7 +163,8 @@ class Client:
         return sorted(str(m["id"]).removeprefix("models/") for m in r.json()["data"])
 
     # --- speech ------------------------------------------------------------------------------------------
-    def transcribe(self, pcm: bytes) -> str:
+    def transcribe(self, pcm: bytes, talk: str = "") -> str:
+        """`talk`: the name of a piece that `peek` has heard the beginning of."""
         if len(pcm) < audio.RATE * 2 * 0.2:
             return ""
         pieces = audio.split(pcm)
@@ -172,7 +174,7 @@ class Client:
         if c["stt_source"] == "builtin":
             if not localstt.installed(c["stt_local"]):
                 raise ServerError("Download a speech model first")
-            return self._tidy(self._local(c["stt_local"], pcm))
+            return self._tidy(self._local(c["stt_local"], pcm, talk))
         backup = next((m for m in localstt.MODELS if localstt.installed(m)), "")
         try:
             if self.away and (backup or c["offline_command"]):
@@ -185,12 +187,34 @@ class Client:
                 return self._tidy(self._run_command(pcm))
             raise
 
-    def _local(self, model: str, pcm: bytes) -> str:
+    def _local(self, model: str, pcm: bytes, talk: str = "") -> str:
         try:
             # Cohere can leave out ums by itself. With a clean-up model on hand, let that decide instead.
-            return self.local.transcribe(model, pcm, self.config["language"], clean=self.config["cleanup"] and not self.polisher)
+            return self.local.transcribe(model, pcm, self.config["language"], clean=self.config["cleanup"] and not self.polisher, talk=talk)
         except localstt.SpeechError as e:
             raise ServerError(str(e)) from None
+
+    @property
+    def peeks(self) -> bool:
+        """Whether a dictation is listened to while it is still being spoken: only on this computer, where it costs nobody anything."""
+        c = self.config
+        return c["stt_source"] == "builtin" and localstt.installed(c["stt_local"])
+
+    @property
+    def short_pieces(self) -> bool:
+        """Whether the speech model takes much longer over long pieces, and hears shorter ones just as well."""
+        return self.peeks and localstt._llama(self.config["stt_local"])
+
+    def hurry(self) -> None:
+        self.local.hurry()
+
+    def peek(self, pcm: bytes, talk: str, wanted: Callable[[], bool]) -> str | None:
+        """The words so far. None if something more important came in between, or if it's no longer `wanted` once it's its turn."""
+        try:
+            heard = self.local.peek(self.config["stt_local"], pcm, self.config["language"], self.config["cleanup"] and not self.polisher, talk, wanted)
+        except localstt.SpeechError:
+            return None  # the real thing will say so
+        return None if heard is None else self._tidy(heard)
 
     @staticmethod
     def _tidy(t: str) -> str:
