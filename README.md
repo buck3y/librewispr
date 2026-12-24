@@ -42,7 +42,7 @@ Everything is on the **[latest release](https://github.com/buck3y/sotto/releases
 | Mac with Apple silicon, macOS 14 or later | `Sotto-…-apple-silicon.dmg` |
 | Mac with an Intel processor, macOS 14 or later | `Sotto-…-intel.dmg` |
 | Ubuntu, Debian, Linux Mint, Pop!_OS | `sotto_…_amd64.deb` |
-| Any other Linux, in an X11 session | `Sotto-…-x86_64.AppImage` |
+| Any other Linux | `Sotto-…-x86_64.AppImage` |
 
 **Windows and macOS will show a warning** the first time, because the installers aren't signed with a paid certificate. The
 [install guide](docs/install.md) shows what to press, and how to check your download.
@@ -85,6 +85,19 @@ Full sentences in an email, relaxed in a chat, exact in a terminal. You choose t
   <img src="docs/images/style-light.webp" width="100%" alt="The Style page, showing the same message as Formal, Casual and very casual for personal chat apps.">
 </picture>
 
+### Works with your terminal and coding agents
+
+In a terminal, file and function names come out the way your project spells them: say "open engine dot py" and you get `engine.py`. And Claude Code, or any
+agent that speaks MCP, can ask you something out loud and hear your answer.
+
+```sh
+claude mcp add sotto -- sotto mcp   # your agent can ask you questions by voice
+claude "$(sotto listen)"            # talk instead of typing the prompt
+claude "$(sotto recap)"             # closed the wrong terminal? start again with everything you said in it
+```
+
+[Terminals and coding agents](docs/agents.md)
+
 ### Holds on to what you said
 
 If a dictation fails, the microphone drops out or the computer crashes, the sound is kept and you can try again. A small pill at the bottom of the screen
@@ -104,7 +117,8 @@ tells you what's going on.
   [Editing](docs/editing.md)
 - **Snippets.** Say "my calendar link" and get the link.
 - **Light and dark**, following your system.
-- **From the command line.** `sotto toggle`, `record`, `paste`, `cancel`, `show`, `quit` and `transcribe FILE.wav`, for your own shortcuts and scripts.
+- **From the command line.** `sotto toggle`, `record`, `paste`, `transcribe FILE.wav` and more, for your own shortcuts and scripts. `sotto help` lists them.
+- **Quiet sounds.** A soft note when it starts and stops listening: felt piano, water drop, wood, or none.
 
 ## Models
 
@@ -138,7 +152,8 @@ them. On the 240 ordinary recordings, that learning changed nothing it shouldn't
 | Without internet | Works, once the models are downloaded | Keeps the recording so you can retry later |
 | Account | None | Needed |
 | Source code | Open | Closed |
-| Computers | Windows, macOS, Linux with X11 | Windows, macOS, Linux with X11 **or Wayland** |
+| Computers | Windows, macOS, Linux (Wayland is new) | Windows, macOS, Linux |
+| Coding agents | Can ask you by voice, search what you've said, and pick up a closed session | Can read your meetings |
 | Phones | None | **iPhone and Android** |
 | Meetings | The text, without speaker names. Both sides of a call on Linux only | **Both sides, with speaker names and a summary** |
 | Teams | Nothing for them | **Shared words, single sign-on, admin controls** |
@@ -153,7 +168,7 @@ goes to that company, and to nobody else. Your history stays on your computer, a
 
 ## What it can't do yet
 
-- **Wayland.** Linux needs an X11 session.
+- **Wayland on every desktop.** Support is new. It's tested on Sway, and experimental on GNOME 48+ and KDE Plasma 6. [How to set it up](docs/install.md#wayland)
 - **The other side of a call** on Windows and macOS. There, long recordings hear only your microphone.
 - **Phones.** There are no apps for them.
 - **A long track record.** Every release is tested automatically on all three systems, but few people have used it every day on Windows and macOS. If something is off,
