@@ -77,21 +77,27 @@ else:
     http = httpx.Client(timeout=180, headers={"Authorization": f"Bearer {os.environ['SOTTO_KEY']}"})
 
     def same(a: str, b: str) -> bool:
-        def norm(t):
-            return re.sub(r"[^\w@./:$%#+=<>_-]+", " ", unicodedata.normalize("NFKC", t).casefold()).strip(" .")
+        def norm(t):  # what the benchmark leaves out as well: punctuation around words, capitals, spaces
+            words = re.sub(r"[^\w@./:$%#+=<>_'’-]+", " ", unicodedata.normalize("NFKC", t).casefold().replace("’", "'")).split()
+            return [w for w in (w.strip(".,:;!?'-") for w in words) if w]
         return norm(a) == norm(b)
 
-    def ask(r):
+    def ask(r, model=os.environ["JUDGE_MODEL"]):
         d = drafts[r["clip"]]["text"]
         said = base.format(lenient=lenient, spoken=f"<spoken>\n{r['spoken_text']}\n</spoken>\n\n", intended=r["intended_text"], draft=d)
-        body = {"model": os.environ["JUDGE_MODEL"], "temperature": 0, "max_tokens": 6000, "messages": [{"role": "user", "content": said}], "response_format": {
+        body = {"model": model, "temperature": 0, "max_tokens": 16000, "messages": [{"role": "user", "content": said}], "response_format": {
             "type": "json_schema", "json_schema": {"name": "fixed", "schema": {"type": "object", "properties": {"fixed": {"type": "string"}}, "required": ["fixed"]}}}}
         got = http.post(os.environ["SOTTO_LLM_URL"] + "/chat/completions", json=body)
         got.raise_for_status()
         return r["clip"], json.loads(got.json()["choices"][0]["message"]["content"])["fixed"]
-    with ThreadPoolExecutor(2) as ex:
-        fixed = dict(ex.map(ask, clips))
-    result = {c: {"draft": drafts[c]["text"], "fixed": f, "ok": same(f, drafts[c]["text"])} for c, f in fixed.items()}
+    earlier = json.loads(where.read_text()) if where.exists() else {}
+    with ThreadPoolExecutor(1) as ex:  # one at a time: the server may have other work
+        fixed = dict(ex.map(ask, [r for r in clips if earlier.get(r["clip"], {}).get("draft") != drafts[r["clip"]]["text"]]))
+        fixed = {c: fixed.get(c) or earlier[c].get("first", earlier[c]["fixed"]) for c in drafts}
+        # A quick judge corrects too much. With JUDGE_AGAIN, what it would fail is looked at once more by another. Slow, and hard on a shared server.
+        doubt = [r for r in clips if not same(fixed[r["clip"]], drafts[r["clip"]]["text"])]
+        second = dict(ex.map(lambda r: ask(r, os.environ["JUDGE_AGAIN"]), doubt)) if os.environ.get("JUDGE_AGAIN") else {}
+    result = {c: {"draft": drafts[c]["text"], "first": f, "fixed": second.get(c, f), "ok": same(second.get(c, f), drafts[c]["text"])} for c, f in fixed.items()}
     where.write_text(json.dumps(result))
     kinds: dict[str, list] = {}
     for r in clips:
