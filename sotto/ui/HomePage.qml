@@ -96,7 +96,7 @@ Page {
     Column {
         visible: hub.history.length === 0; Layout.fillWidth: true; Layout.topMargin: 34; spacing: 6
         Text { anchors.horizontalCenter: parent.horizontalCenter; text: "Nothing here yet"; font.family: Theme.serif; font.pixelSize: 25; color: Theme.ink }
-        Text { anchors.horizontalCenter: parent.horizontalCenter; text: hub.settings.history ? "Your dictations will show up here, on this computer only." : "History is off. You can turn it on in Settings."; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
+        Text { anchors.horizontalCenter: parent.horizontalCenter; text: hub.settings.history ? "Your dictations will show up here" + (devices.state.history ? "." : ", on this computer only.") : "History is off. You can turn it on in Settings."; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
     }
     Repeater {
         model: page.bySession ? [] : hub.history
@@ -112,10 +112,11 @@ Page {
                 font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.faint
             }
             Rectangle {
-                Layout.fillWidth: true; implicitHeight: Math.max(46, words.implicitHeight + 28); radius: 12
+                Layout.fillWidth: true; implicitHeight: Math.max(entry.modelData.from ? 60 : 46, words.implicitHeight + 28); radius: 12
                 color: over.hovered ? Theme.hover : "transparent"
                 HoverHandler { id: over }
                 Text { x: 14; y: 15; text: entry.modelData.time; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
+                Text { visible: text !== ""; x: 14; y: 33; width: 84; elide: Text.ElideRight; text: entry.modelData.from; font.family: Theme.sans; font.pixelSize: 11; color: Theme.faint }
                 TextEdit {
                     id: words
                     x: 104; y: 13; width: parent.width - 104 - 148; wrapMode: TextEdit.Wrap; textFormat: TextEdit.PlainText

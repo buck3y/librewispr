@@ -586,6 +586,10 @@ class Notes(QObject):
         self.forget_audio([note])
         self.dataChanged.emit()
 
+    def unfinished(self) -> set[int]:
+        """Recordings whose text or notes are still growing. Asked from another thread."""
+        return {*([self.current] if self._recorder else []), *list(self._ended), *(t.note for t in list(self._files)), *list(self._drafts)}
+
     def forget_audio(self, notes: list[int]) -> None:
         for n in notes:
             shutil.rmtree(self.folder / str(int(n)), ignore_errors=True)

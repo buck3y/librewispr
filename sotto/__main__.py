@@ -13,6 +13,7 @@ USAGE = """usage: sotto [command]
   cancel           throw away the current dictation
   listen           speak, press Enter, and print the text: claude "$(sotto listen)"
   recap [N]        print what you said in this project's last session: claude "$(sotto recap)"
+  sync             use the same words, snippets and history on all your devices: sotto sync help
   mcp              let coding agents use Sotto: claude mcp add sotto -- sotto mcp
   transcribe FILE  print the text of a 16 kHz mono WAV file, using the running app
   show             open the window
@@ -62,6 +63,9 @@ def main() -> int:
     if cmd == "record" and len(args) > 1:
         from . import agent
         return agent.record(args[1:])
+    if cmd == "sync":
+        from . import sync_cli
+        return sync_cli.command(args[1:])
     if cmd in ("listen", "recap", "mcp"):
         from . import agent
         if cmd == "recap":

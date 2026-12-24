@@ -42,5 +42,6 @@ Page {
         last: true; title: "Forget what you've learned"; detail: "Keeps only the dictionary words you added yourself."
         Btn { property bool sure: false; danger: true; text: sure ? "Really forget" : "Forget"; onClicked: { if (sure) hub.forgetLearned(); sure = !sure } }
     }
+    SyncSection {}
     Text { Layout.topMargin: 26; text: "Sotto " + hub.version + ", free software under the GNU GPL"; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
 }

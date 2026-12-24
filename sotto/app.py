@@ -23,6 +23,7 @@ from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, ask_permission
 from .desktop import permission as permission_needed
+from .devices import Devices
 from .engine import Engine
 from .learn import study
 from .notes import Notes
@@ -579,6 +580,7 @@ class App:
         self.notes.finished.connect(self._recorded)
         self.hub = Hub(self.config, self.store, self.client, self.engine, self.notes)
         self.hub.configChanged.connect(self.notes.changed)
+        self.devices = Devices(self.config, self.store, self.notes, self.hub)
         self.notes.written.connect(lambda note: self.engine.offer("Your notes are ready", "Open", lambda: self._open_recording(note)))
 
         self.qml = QQmlApplicationEngine()
@@ -586,6 +588,7 @@ class App:
         ctx.setContextProperty("engine", self.engine)
         ctx.setContextProperty("hub", self.hub)
         ctx.setContextProperty("notes", self.notes)
+        ctx.setContextProperty("devices", self.devices)
         self.qml.addImportPath(str(UI))
         for name in ("Pill.qml", "Hub.qml"):
             self.qml.load(QUrl.fromLocalFile(str(UI / name)))
@@ -773,12 +776,16 @@ class App:
                 reply({"text": ""})
             elif what == "search_dictations":
                 rows = self.store.history(str(q.get("query", "")), min(200, int(q.get("limit", 20))))
-                reply({"dictations": [{"when": f"{h['day']}, {h['time']}", "app": h["app"], "text": h["text"]} for h in rows if h["text"]]})
+                reply({"dictations": [{"when": f"{h['day']}, {h['time']}", "app": h["app"], "text": h["text"], **({"device": h["from"]} if h["from"] else {})} for h in rows if h["text"]]})
             elif what in ("recap", "recall_session"):
-                where = Path(str(q.get("folder", ""))).resolve()
-                found = self.store.sessions(str(project._top(where) or where))
-                back = max(1, int(q.get("back", 1)))
-                reply({"text": self.store.recap(found[back - 1])} if len(found) >= back else {"error": "Nothing has been dictated in this project yet"})
+                where, back = Path(str(q.get("folder", ""))).resolve(), max(1, int(q.get("back", 1)))
+
+                def recap():
+                    found = self.store.sessions(str(project._top(where) or where))
+                    reply({"text": self.store.recap(found[back - 1])} if len(found) >= back else {"error": "Nothing has been dictated in this project yet"})
+                self.devices.then(recap)  # the last session may have been on another device, a minute ago
+            elif what == "sync":
+                reply({"sync": self.devices.request(q)})
             elif what == "list_recordings":
                 reply({"recordings": [{"id": n["id"], "title": n["name"], "when": n["when"], "length": n["length"]} for n in self.store.notes()]})
             elif what == "read_recording":
@@ -810,6 +817,7 @@ class App:
 
     def run(self) -> int:
         code = self.qt.exec()
+        self.devices.shutdown()
         self.notes.shutdown()
         self.engine.shutdown()
         self.client.local.stop()
