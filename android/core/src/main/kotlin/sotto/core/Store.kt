@@ -283,6 +283,8 @@ open class Store(private val db: Db, private val sounds: File) {
                     write("UPDATE confusions SET n=n-1 WHERE heard=? AND typed=?", typed.lowercase(), mine[heard])
                     continue
                 }
+                fun bare(s: String) = s.lowercase().filter(Char::isLetterOrDigit)
+                if (typed.any(Char::isDigit) && (typed.none(Char::isLetter) || bare(typed) == bare(heard))) continue // "14 30", or "1GB" written "1 GB": an amount, not a word of theirs
                 fun title(w: String) = w.lowercase().replaceFirstChar(Char::uppercaseChar)
                 if (parts.all { ordinary(it) && (it == it.lowercase() || it == title(it)) } && !(parts.size > 1 && parts.all { it == title(it) })) continue // there/their: nothing personal
                 write("INSERT OR IGNORE INTO confusions VALUES(?,?,0)", heard, typed)

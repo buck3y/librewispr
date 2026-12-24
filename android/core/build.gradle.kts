@@ -46,6 +46,7 @@ dependencies {
     "sodium"("jedisct1:libsodium:${libs.versions.sodium.get()}@tar.gz")
     testImplementation(libs.junit)
     testImplementation(libs.sqlite.jdbc)
+    testImplementation(libs.icu4j)
 }
 
 tasks.test {

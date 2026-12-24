@@ -206,7 +206,8 @@ class Personal(val terms: List<Term> = emptyList(), private val confusions: Map<
                 known[key]?.forEach { (t, c) -> options[t] = c }
                 val snd = sound(withoutS(key))
                 if (snd.isNotEmpty()) {
-                    byStart[start(snd)]?.forEach { t -> if (kotlin.math.abs(t.sound.length - snd.length) <= 2 + snd.length / 4) options.putIfAbsent(t, 0) }
+                    val digits = key.filter(Char::isDigit) // they have no sound here: "8 GB" isn't "1 GB"
+                    byStart[start(snd)]?.forEach { t -> if (kotlin.math.abs(t.sound.length - snd.length) <= 2 + snd.length / 4 && digits == t.word.filter(Char::isDigit)) options.putIfAbsent(t, 0) }
                 }
                 val best = options.map { (t, c) -> score(heard, t, around, c) to t }.sortedByDescending { it.first }
                 if (best.isNotEmpty() && best[0].first >= MAYBE) {

@@ -233,15 +233,17 @@ class DevicesTest {
         laptop("remove", "name" to app.devices.ownName)
         openDevices()
         press("Sync now")
-        shown("This phone was removed from your devices: what came from them is gone, and what you said or added here stays\\.")
+        shown("The server says that this phone was removed from your devices")
         picture("light-devices-removed")
+        assertEquals("nothing is deleted on the server's word alone", 4, app.store.words().size)
+        press("Take away")
+        until("it's out") { !app.devices.state.on && !busy() }
         assertFalse(app.devices.state.on || File(app.noBackupFilesDir, "devices").exists())
         assertEquals(setOf("Phoneword", "Zanzibar"), app.store.words().map { it.word }.toSet())
         assertEquals(listOf(here), app.store.history().map { it.text })
         assertTrue(app.getSystemService(android.app.job.JobScheduler::class.java).allPendingJobs.isEmpty())
 
         // --- back in with a code, and leaving
-        noticed()
         join(typed = true)
         press("Yes, the same")
         laptop("yes")

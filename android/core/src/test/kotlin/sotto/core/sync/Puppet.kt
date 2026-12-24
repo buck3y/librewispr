@@ -1,6 +1,7 @@
 package sotto.core.sync
 
 import sotto.core.Store
+import sotto.core.useNames
 import java.io.File
 
 /**
@@ -8,6 +9,7 @@ import java.io.File
  * the real server. Each line is {"do": …, …}, and so is each answer: {"ok": …}, {"trouble": …, "why": …} or {"broken": …}.
  */
 fun main(args: Array<String>) {
+    useNames()
     val folder = File(args[0]).apply { mkdirs() }
     val out = System.out
     System.setOut(System.err) // nothing else may end up between the answers
@@ -107,7 +109,7 @@ private class Phone(private val folder: File, private val name: String) {
                 store.reread()
             }
             "forget" -> {
-                sync.forget()
+                sync.forget(clear = q["keep"] != true)
                 store.reread()
             }
             "on" -> sync.on

@@ -48,7 +48,7 @@ fun DevicesPage(activity: MainActivity, onBack: () -> Unit) = Page("Devices") {
     val s = app.devices.state
     val name = activity.appName
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        for (text in s.notices) Banner(text, "OK") { app.devices.noticed() }
+        Notices(activity)
         if (s.error.isNotEmpty()) Note(s.error, size = 15, color = look.bad)
         if (s.blocked) AllowHome(activity)
         when {
@@ -65,6 +65,22 @@ fun DevicesPage(activity: MainActivity, onBack: () -> Unit) = Page("Devices") {
         }
     }
     Btn("Back", Modifier.padding(top = 24.dp), onClick = onBack)
+}
+
+/** What the user should know about their devices, here and on the Home page. */
+@Composable
+fun Notices(activity: MainActivity) {
+    val devices = activity.app.devices
+    val s = devices.state
+    for (text in s.notices) Banner(text, "OK") { devices.noticed() }
+    if (s.removed) Card {
+        Text("The server says that this phone was removed from your devices", size = 17, weight = FontWeight.SemiBold)
+        Note("Take away what came from the others? What you said or added here stays either way. If nobody removed this phone, keep everything, and ask whoever runs the server.")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Btn("Take away", primary = true, enabled = !s.busy) { devices.afterRemoval(takeAway = true) }
+            Btn("Keep everything", enabled = !s.busy) { devices.afterRemoval(takeAway = false) }
+        }
+    }
 }
 
 /** Since Android 17, an app has to ask before it talks to anything in the house. */

@@ -56,7 +56,8 @@ The phone can join the devices that your desktop Sotto [syncs](../docs/sync.md) 
 
 The phone looks for news when you open Sotto or its keyboard, once a minute while the app is open, and at most once an hour in the background, on Wi-Fi only unless you allow more. Nothing keeps it awake.
 
-When the phone leaves, or is removed on another device, its keys and everything that came from the others go from it. What you said, added or changed on the phone stays.
+When the phone leaves, its keys and everything that came from the others go from it. What you said, added or changed on the phone stays. If the phone was removed on another device, it hears that from the server, and only has its word
+for it. So it asks before it takes anything away.
 
 **This is new, and nobody outside the project has audited it.** Everything is locked on the phone, with [libsodium](https://doc.libsodium.org), and the server never gets the key.
 [How it works, and what it doesn't protect](../docs/sync-protocol.md)

@@ -7,6 +7,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sotto.core.useNames
 
 /** The formats of sync against the examples in docs/sync-vectors.json, and what must never be accepted. After tests/test_sealed.py. */
 class VectorsTest {
@@ -145,21 +146,21 @@ class VectorsTest {
         refused("a public key that would make the secret zero") { Joining.of(unb64(j["there_secret"]), j.text("room"), there, ByteArray(32), ByteArray(0)) }
     }
 
-    /** Examples for what the document left open. The merges among them are in MergeTest. */
-    @Test fun moreExamples() {
-        val more = asObject(Json.read(VectorsTest::class.java.getResourceAsStream("/sotto/sync-more-vectors.json")!!.bufferedReader().readText()))
-        for (e in rows("envelopes", more)) {
-            val key = keys.getValue(e.whole("epoch"))
-            assertEquals(e.whole("json").toInt(), Json.bytes(e["item"]).size)
-            assertEquals(e.whole("padded").toInt(), paddedSize(e.whole("json").toInt() + 1))
-            assertEquals(e["envelope"], b64(seal(key, account, unb64(e["id"]), e.whole("version"), e.whole("epoch"), e.obj("item"), unb64(e["nonce"]))!!))
-            assertEquals(e["item"], unseal(key, account, unb64(e["id"]), e.whole("version"), e.whole("epoch"), unb64(e["envelope"])))
+    @Test fun addressesAndCodes() {
+        useNames()
+        for ((typed, address) in v.obj("addresses").obj("good")) {
+            assertEquals(address, checkAddress(typed))
+            assertEquals(address, checkAddress(address as String))
         }
-        for (n in rows("numbers", more)) assertEquals(n["number"], Joining(unb64(n["secret"])).number)
-        for ((typed, address) in more.obj("addresses").obj("good")) assertEquals(address, checkAddress(typed))
-        for (wrong in more.obj("addresses").list("wrong")) assertThrows("$wrong", Trouble::class.java) { checkAddress(wrong as String) }
-        for (h in rows("login_hosts", more)) assertEquals(h["host"], hostOf(checkAddress(h.text("address"))))
-        for (r in rows("rooms", more)) assertEquals(r["room"], roomOf(r.text("typed")))
+        for (wrong in v.obj("addresses").list("wrong")) assertThrows("$wrong", Trouble::class.java) { checkAddress(wrong as String) }
+        for (h in rows("login_hosts")) assertEquals(h["host"], hostOf(checkAddress(h.text("address"))))
+        // As browsers do it, and not as java.net.IDN does: that would make "strasse" of it, which may be somebody else's.
+        for ((name, host) in listOf("stra\u00dfe.example" to "xn--strae-oqa.example", "\u03b2\u03cc\u03bb\u03bf\u03c2.example" to "xn--nxasmm1c.example", "STRA\u1e9eE.example" to "xn--strae-oqa.example", "b\u00fccher.example" to "xn--bcher-kva.example")) {
+            assertEquals("https://$host", checkAddress(name))
+        }
+        for (wrong in listOf("\u2615.example\u200d", "a\u0301\u0301..example", "\u202eabc.example")) assertThrows(wrong, Trouble::class.java) { checkAddress(wrong) }
+        for (r in rows("rooms")) assertEquals(r["room"], roomOf(r.text("typed")))
+        for (n in rows("numbers")) assertEquals(n["number"], Joining(unb64(n["secret"])).number)
     }
 
     @Test fun onlyOneWayToWriteBytes() {

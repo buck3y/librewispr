@@ -173,6 +173,12 @@ class StoreTest {
         assertEquals(1, store.words().size)
     }
 
+    @Test fun amountsAreNotLearnedAsWords() {
+        store.add("x", "It eats 1GB at 1430", 1.0, 1, keep = true)
+        assertEquals(emptyList<String>(), store.fix(store.history().single().id, "It eats 1 GB at 14:30", learn = true))
+        assertEquals("It eats 8GB at 1630", store.personal().fix("It eats 8GB at 1630").first)
+    }
+
     @Test fun ordinaryChangesTeachNothing() {
         store.add("x", "Put it over their", 1.0, 1, keep = true)
         assertEquals(emptyList<String>(), store.fix(store.history().single().id, "Put it over there", learn = true))

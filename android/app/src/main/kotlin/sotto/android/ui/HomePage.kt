@@ -101,7 +101,7 @@ private fun Dictations(activity: MainActivity, recordings: Boolean, onRecordings
         item {
             Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().statusBarsPadding().padding(top = 26.dp), Arrangement.spacedBy(16.dp)) {
                 Title(when (LocalTime.now().hour) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; else -> "Good evening" })
-                for (text in app.devices.state.notices) Banner(text, "OK") { app.devices.noticed() }
+                Notices(activity)
                 when {
                     !ready.microphone -> Banner("$name may not use the microphone yet.", "Allow") { activity.allowMicrophone() }
                     !ready.enabled -> Banner("The $name keyboard is off.", "Turn on") { activity.enableKeyboard() }

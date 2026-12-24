@@ -101,7 +101,11 @@ class Recorder(
             val from = Microphone.open()
             source = from
             try {
-                copy = spool?.let(::FileOutputStream)
+                copy = try {
+                    spool?.let(::FileOutputStream)
+                } catch (e: IOException) { // not even room for that
+                    null
+                }
                 while (!stopping) {
                     val chunk = from.read() ?: break
                     listener.feed(chunk)

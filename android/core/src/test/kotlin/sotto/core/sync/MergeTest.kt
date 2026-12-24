@@ -4,9 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
-/** What happens to two changes of the same thing, and to items that make no sense: core/src/sharedTest/resources/sotto/sync-more-vectors.json. */
+/** What happens to two changes of the same thing, and to items that make no sense: core/src/sharedTest/resources/sotto/sync-vectors.json. */
 class MergeTest {
-    private val v = asObject(Json.read(MergeTest::class.java.getResource("/sotto/sync-more-vectors.json")!!.readText()))
+    private val v = asObject(Json.read(MergeTest::class.java.getResource("/sotto/sync-vectors.json")!!.readText()))
     private fun rows(key: String) = v.list(key).map(::asObject)
 
     @Test fun twoChanges() {

@@ -11,6 +11,7 @@ compose-foundation = { module = "androidx.compose.foundation:foundation" }
 activity-compose = { module = "androidx.activity:activity-compose", version = "1.13.1" }
 sherpa-onnx = { module = "k2-fsa:sherpa-onnx-static-link-onnxruntime", version.ref = "sherpa" }
 zxing = { module = "com.google.zxing:core", version = "3.5.3" }
+icu4j = { module = "com.ibm.icu:icu4j", version = "79.1" }
 sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version = "3.55.0.0" }
 junit = { module = "junit:junit", version = "4.13.2" }
 test-runner = { module = "androidx.test:runner", version = "1.7.0" }

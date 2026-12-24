@@ -72,6 +72,12 @@ class LearnTest {
         assertEquals("a Lama swap meet", person(mapOf("lama swap" to "llama-swap" to -2)).fix("a Lama swap meet").first)
     }
 
+    @Test fun anAmountNeverBecomesAnotherOne() {
+        val p = Personal(listOf(Term("1 GB", uses = 5), Term("Q3", uses = 5), Term("p95", uses = 3)))
+        for (said in listOf("It needs 8GB of memory", "It needs 3 GB", "in Q4 and Q1", "the p99 latency")) assertEquals(said to emptyList<Any>(), p.fix(said))
+        assertEquals("in Q3, the p95", p.fix("in q3, the P95").first)
+    }
+
     @Test fun aChangeOfMindIsNotAMishearing() {
         assertEquals(emptyList<Any>(), corrections("See you on Tuesday then", "See you on Friday then"))
         assertEquals(emptyList<Any>(), corrections("It was good", "It was absolutely wonderful"))

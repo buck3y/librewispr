@@ -43,6 +43,8 @@ class Devices(private val app: App) {
         val devices: List<Device> = emptyList(), val history: Boolean = false, val recordings: Boolean = false, val last: Long = 0, val number: String = "", val agreed: Boolean = false,
         /** Android doesn't let us reach the server, because it's in the home network. */
         val blocked: Boolean = false,
+        /** The server says that this phone was removed. That is only its word, so the user decides what happens to what came from the others. */
+        val removed: Boolean = false,
     )
 
     private val vault = KeyVault(File(app.noBackupFilesDir, "devices"))
@@ -69,6 +71,7 @@ class Devices(private val app: App) {
     /** Something is so wrong that only the user can go on. */
     private var halted = false
     private var blocked = false
+    private var removed = false
 
     init {
         if (state.on) schedule()
@@ -156,6 +159,13 @@ class Devices(private val app: App) {
         }
     }
 
+    /** This phone was removed, and the user has decided. What was said or added here stays in any case. */
+    fun afterRemoval(takeAway: Boolean) = ask {
+        if (!removed) return@ask // the server has changed its mind
+        sync().forget(takeAway)
+        gone()
+    }
+
     /** The app or the keyboard is on the screen: what was said on the laptop should be here. Not again if that was looked at in the last [freshMs]. */
     fun open(freshMs: Long) {
         if (!state.on) return
@@ -208,10 +218,12 @@ class Devices(private val app: App) {
             job()
         } catch (e: Trouble) {
             wait = (wait * 2).coerceIn(EVERY_MS, AT_MOST_MS)
-            if (e.why == "removed" && sync?.on == true) {
+            if (e.why == "signed out") { // one of the user's own devices has said so, and signed it
                 sync?.forget()
                 gone()
-                notices = notices + "This phone was removed from your devices: what came from them is gone, and what you said or added here stays."
+                notices = notices + "This phone was removed from your devices by another one: what came from them is gone, and what you said or added here stays."
+            } else if (e.why == "removed") {
+                removed = true
             } else {
                 error = e.message.orEmpty()
                 halted = e.why == "forged"
@@ -240,6 +252,7 @@ class Devices(private val app: App) {
             last = System.currentTimeMillis() / 1000
             wait = 0
             error = ""
+            removed = false
         } finally {
             for (c in s.clashes()) if (c !in notices) notices = (notices + c).takeLast(5)
             if (s.touched().isNotEmpty()) app.store.reread()
@@ -250,6 +263,7 @@ class Devices(private val app: App) {
         last = 0
         wait = 0
         halted = false
+        removed = false
         app.store.reread()
         main.post { app.getSystemService(JobScheduler::class.java).cancel(JOB) }
     }
@@ -287,7 +301,7 @@ class Devices(private val app: App) {
             ComeIn.Stage.CHECK -> Stage.CHECK
             ComeIn.Stage.FINISHING -> Stage.FINISHING
         }
-        val new = State(stage = stage, error = error, notices = notices, number = if (stage == Stage.CHECK) m!!.number.chunked(3).joinToString(" ") else "", agreed = m?.agreed == true, last = last, blocked = blocked)
+        val new = State(stage = stage, error = error, notices = notices, number = if (stage == Stage.CHECK) m!!.number.chunked(3).joinToString(" ") else "", agreed = m?.agreed == true, last = last, blocked = blocked, removed = removed)
         val more = if (s == null) new.copy(on = vault.used) else if (s.on) new.copy(on = true, server = s.address, name = s.name, devices = s.devices(), history = s.has("history"), recordings = s.has("recordings")) else new
         main.post {
             if (done) asked--

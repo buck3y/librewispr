@@ -3,7 +3,6 @@ package sotto.core.sync
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
-import java.net.IDN
 import java.net.InetAddress
 import java.net.URI
 import java.net.URLDecoder
@@ -17,7 +16,7 @@ class Trouble(message: String, val why: String = "") : Exception(message)
 
 /** What the server's refusals mean. */
 private val SAYS = mapOf(
-    "removed" to "This phone was removed from your synced devices",
+    "removed" to "The server says that this phone was removed from your devices",
     "unknown" to "The server doesn't know this phone. If it was restored from a backup, let your other devices sync first. If that doesn't help, stop sync here and join again",
     "signature" to "The server didn't accept this phone's signature. If there's a proxy in front of it, it has to pass on the host name",
     "room" to "That code isn't valid any more. Start again on the other device",
@@ -25,21 +24,24 @@ private val SAYS = mapOf(
     "too big" to "The server refused something as too big", "server trouble" to "The server has a problem of its own. Its log may say more",
 )
 internal fun busy() = Trouble(SAYS.getValue("busy"), "busy")
-internal fun removed() = Trouble(SAYS.getValue("removed"), "removed")
+/** The server's word for it has nothing signed with it, so nobody may delete anything because of that. This is different: one of the user's devices has signed it. */
+internal fun signedOut() = Trouble("This phone was removed from your devices by another one", "signed out")
 
 private val ADDRESS = Regex("(https?)://(\\[[0-9a-f:.]+]|[^/:@?#\\s\\[\\]]+)(?::([0-9]{1,5}))?(/[^?#\\s]*)?", RegexOption.IGNORE_CASE)
+
+/**
+ * A server's name with other letters than a to z, as it goes over the network: its xn-- form, or null if it isn't a name. It has to be IDNA 2008, where "ß" isn't "ss": with
+ * the older way that Java has, the phone would talk to another server than the desktop. Android has ICU for that, so the app sets this when it starts.
+ */
+@Volatile var networkName: (String) -> String? = { null }
 
 /** https://host[:port][/path], or http:// for a server in this house or in a private network. */
 fun checkAddress(typed: String): String {
     val t = typed.trim()
     val m = ADDRESS.matchEntire(if ("://" in t) t else "https://$t")
     val port = m?.groupValues?.get(3).orEmpty()
-    val host = try {
-        // The name as it goes over the network, because that is what the server compares when somebody logs in.
-        m?.groupValues?.get(2)?.let { if (it.startsWith("[")) it else IDN.toASCII(it) }
-    } catch (e: IllegalArgumentException) {
-        null
-    }
+    // The name as it goes over the network, because that is what the server compares when somebody logs in.
+    val host = m?.groupValues?.get(2)?.let { if (it.all { c -> c.code < 128 }) it else networkName(it) }
     if (m == null || host.isNullOrEmpty() || port.isNotEmpty() && port.toInt() !in 1..65535) throw Trouble("That doesn't look like the address of a server")
     val scheme = m.groupValues[1].lowercase()
     if (scheme == "http" && !private(host.lowercase().removeSurrounding("[", "]"))) throw Trouble("Use an address that starts with https:// so that others on the network can't watch or interfere")

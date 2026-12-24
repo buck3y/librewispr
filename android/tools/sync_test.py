@@ -501,9 +501,44 @@ def test_being_removed(two):
     with pytest.raises(Trouble, match="removed") as e:
         phone.round()
     assert e.value.why == "removed" and "After" not in phone.words()
+    assert set(phone.words()) == {"Laptopword", "Phoneword", "Unsent"} and phone("on"), "that was only the server's word, so nothing is deleted yet"
     phone("forget")
     assert phone("keys") is None and set(phone.words()) == {"Phoneword", "Unsent"} and phone.said() == ["Said on the phone"]
     assert before  # it had some
+
+
+def test_being_removed_and_keeping_everything(two):
+    laptop, phone = two
+    mix(laptop, phone)
+    had = everything(phone)
+    laptop.sync.remove(phone("id"))
+    with pytest.raises(Trouble, match="removed"):
+        phone.round()
+    phone("forget", keep=True)
+    assert everything(phone) == had and phone("keys") is None and phone("tables") == [] and not phone("on")
+    join(laptop, phone)
+    for g in ("history", "recordings"):
+        phone("switch", group=g, on=True)
+    settle(phone, laptop)
+    assert everything(phone) == everything(laptop) and laptop.said() == ["Said on the phone", "Said on the laptop"], "and nothing is there twice when it comes back"
+
+
+def test_removed_by_one_of_ones_own_devices(meddled):
+    """The phone hears of it from a page that the laptop has signed, and not only from the server."""
+    laptop, phone, m = meddled
+    s = laptop.sync
+    keys = {**s.keys, max(s.keys) + 1: bytes(range(32))}
+    page = sealed.write_page(s.me, s.page, s.account, keys, {s.me.sign: s.me.box}, {w: (v["kind"], v["box"]) for w, v in s.page.ways.items()}, 0, b"")
+
+    def add(who, method, path, answer):
+        if path == "/v1/pages":
+            answer["pages"] = [page.wire()]
+        if path == "/v1/items" and method == "GET":
+            answer["page"] = page.n
+    m.meddle = add
+    with pytest.raises(Trouble) as e:
+        phone.round()
+    assert e.value.why == "signed out"
 
 
 def test_the_phone_removes_another(two, make):

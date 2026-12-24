@@ -125,11 +125,11 @@ class Sync(db: Db, private val vault: Vault, private val pace: Pace = Pace(), pr
         }
     }
 
-    /** The keys go, and with them everything that came from other devices. What was said, added or changed here stays. */
-    fun forget() {
+    /** The keys go. [clear]: and with them everything that came from other devices. What was said, added or changed here stays in any case. */
+    fun forget(clear: Boolean = true) {
         state = null
         try {
-            items.stop(clear = true) // first, because if the app is killed right now, the keys are what brings it back here
+            items.stop(clear) // first, because if the app is killed right now, the keys are what brings it back here
         } finally {
             vault.delete()
         }
@@ -165,7 +165,7 @@ class Sync(db: Db, private val vault: Vault, private val pace: Pace = Pace(), pr
         for (wire in got.orEmpty()) {
             val next = Page.read(wire)
             check(next, page)
-            if (id !in next.devices) throw removed()
+            if (id !in next.devices) throw signedOut()
             val before = page
             save(now.but(pages = now.pages + next, keys = now.keys + next.contentKeys(now.me)))
             tellChanges(before)
@@ -207,7 +207,7 @@ class Sync(db: Db, private val vault: Vault, private val pace: Pace = Pace(), pr
             }
             trusted += theirs[i].everyone - theirs[i - 1].everyone
         }
-        if (id !in new.devices) throw removed()
+        if (id !in new.devices) throw signedOut()
         val root = now.pages[shared - 1]
         val here = now.pages.drop(shared)
         val gone = root.everyone - old.everyone
@@ -252,7 +252,7 @@ class Sync(db: Db, private val vault: Vault, private val pace: Pace = Pace(), pr
     }
 
     private fun tellChanges(before: Page) {
-        if ((page.devices.keys - before.devices.keys).isNotEmpty()) notice("Another device was let in. If that wasn't you, remove it here, and make a new recovery phrase")
+        if ((page.devices.keys - before.devices.keys).isNotEmpty()) notice("Another device was let in. If that wasn't you, remove it here, and make a new recovery phrase on a computer")
         if (page.ways.keys != before.ways.keys && page.ways.isNotEmpty()) notice("The recovery phrase was changed on another device. The old one doesn't work any more")
     }
 
