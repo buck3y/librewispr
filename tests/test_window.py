@@ -282,3 +282,22 @@ def test_empty_pages_say_something_kind(window):
     w.page(0).press(Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
     w.type("plywood")
     assert w.wait(lambda: w.find("You haven't said 'plywood' yet."), 1) and w.complaints == []
+
+
+def test_finished_notes_are_a_page(window, tmp_path):
+    from PySide6.QtGui import QImage
+    w = window()
+    n = w.store.new_note("meeting")
+    w.store.add_part(n, 0, 0.0, "x", "Launch is on the 10th.", "call")
+    w.store.add_part(n, 1, 9.0, "x", "I'll tell them.", "you")
+    w.store.set_note(n, title="Launch date", written="It moves by a week.\n\n**Decided**\n\n- Launch is on March 10\n\n**To do**\n\n- [ ] You: tell the newsletter people <today>\n\n### The date (0:00)\n\n- The bank is **slow**")
+    QImage(320, 180, QImage.Format.Format_RGB32).save(str(tmp_path / "s.png"))
+    w.store.set_slide(n, 1, 4.0, str(tmp_path / "s.png"), "# Dates")
+    w.hub.dataChanged.emit()
+    w.win.setProperty("recording", n)
+    w.page(1)
+    w.wait(seconds=0.4)
+    names = [str(i.property("text")) for i in w.items() if i.property("text")]
+    assert all(any(t in x for x in names) for t in ("It moves by a week.", "Decided", "Launch is on March 10", "You: tell the newsletter people <today>", "The date")), names
+    shot = next(i for i in w.items() if i.property("modelData") and "picture" in str(i.property("modelData").toVariant() if hasattr(i.property("modelData"), "toVariant") else i.property("modelData")) and i.width() == 196)
+    assert shot.height() > 100 and w.complaints == []

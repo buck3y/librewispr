@@ -465,7 +465,8 @@ class Capture(QObject):
     def _escape(self) -> None:
         """Escape leaves pick mode. In the first seconds of a capture, it's as if it had never been started."""
         if self.picker.is_open:
-            return None if self.picker.has_keys else self.picker.leave()  # it has seen the key itself, and waits for it to come up
+            QTimer.singleShot(40, self.picker.escape)
+            return
         if not self.note or not self._undo.isActive():
             return
         note, info = self.note, self.notes.store.note(self.note)

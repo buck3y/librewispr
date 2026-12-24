@@ -150,6 +150,11 @@ class Hub(QObject):
             cursor.mergeBlockFormat(form)
             doc.setUndoRedoEnabled(True)
 
+    @Slot(QQuickTextDocument)
+    def narrowLists(self, document: QQuickTextDocument) -> None:
+        """Bullets nearly at the edge, instead of 40 pixels in."""
+        document.textDocument().setIndentWidth(18)
+
     @Slot(str, str, result="QVariant")
     def dropped(self, heard: str, wrote: str):
         spots = text.dropped(heard, wrote)

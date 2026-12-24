@@ -129,7 +129,6 @@ class Picker(QObject):
         self.words = ""
         self._from: QPointF | None = None
         self._down = 0        # the key that will end this once it's let go
-        self.has_keys = False  # every key comes here and nowhere else
         self._slide = QVariantAnimation(self, duration=MOVE_MS, easingCurve=QEasingCurve.Type.OutCubic)
         self._slide.valueChanged.connect(self._move)
         self._grab = QTimer(self, interval=40)
@@ -142,7 +141,7 @@ class Picker(QObject):
 
     def open(self, windows: list[dict], mode: str = "window") -> None:
         self.windows, self.mode, self.hot, self.at, self.words, self._from = windows, mode, {}, None, "", None
-        self._down, self.has_keys = 0, False
+        self._down = 0
         self.covers = [_Cover(self, s) for s in QGuiApplication.screens()]
         see_through = self.desktop.composited()
         for c in self.covers:
@@ -167,8 +166,7 @@ class Picker(QObject):
     def _take_keyboard(self) -> None:
         """These windows are outside the window manager's reach on X11, so the keys have to be asked for. Not before the letter that opened this is let go."""
         self._tries += 1
-        self.has_keys = bool(self.covers) and self._here().setKeyboardGrabEnabled(True)
-        if not self.covers or self.has_keys or self._tries > 100:
+        if not self.covers or self._here().setKeyboardGrabEnabled(True) or self._tries > 100:
             self._grab.stop()
 
     # --- what is under the pointer --------------------------------------------------------------------------
@@ -201,6 +199,11 @@ class Picker(QObject):
             self.choose()
         elif self.mode == "selection":
             self._go({}, jump=True)
+
+    def escape(self) -> None:
+        """Escape was pressed, as the watcher of the dictation key sees it. If it came here too, it counts when it comes up."""
+        if self._down != Qt.Key.Key_Escape:
+            self.leave()
 
     def key_up(self, key: int) -> None:
         """Like a click, these keys count when they come up: some apps look which keys are down when they get the keyboard back."""

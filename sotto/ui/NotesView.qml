@@ -71,7 +71,7 @@ ColumnLayout {
             }
             RowLayout {
                 Layout.fillWidth: true; spacing: 22
-                Body { text: hub.laidOut(topic.modelData.body, Theme.line); textFormat: TextEdit.RichText; Layout.alignment: Qt.AlignTop }
+                Body { text: hub.laidOut(topic.modelData.body, Theme.line); textFormat: TextEdit.RichText; Layout.alignment: Qt.AlignTop; Component.onCompleted: hub.narrowLists(textDocument) }
                 Column {
                     visible: topic.modelData.slides.length > 0; spacing: 10; Layout.alignment: Qt.AlignTop; Layout.preferredWidth: 196; Layout.topMargin: 4
                     Repeater {
@@ -82,7 +82,7 @@ ColumnLayout {
                             width: 196; height: small.height + 2
                             Accessible.name: "Slide at " + modelData.at + ", show larger"
                             onClicked: { large.at = modelData.at; large.picture = modelData.picture; large.open() }
-                            background: Rectangle { radius: 9; color: Theme.hover; border.width: shot.visualFocus ? 2 : 1; border.color: shot.visualFocus || shot.hovered ? Theme.ink : Theme.line }
+                            background: Rectangle { radius: 3; color: Theme.hover; border.width: shot.visualFocus ? 2 : 1; border.color: shot.visualFocus || shot.hovered ? Theme.ink : Theme.line }
                             contentItem: Item {
                                 Image {
                                     id: small
