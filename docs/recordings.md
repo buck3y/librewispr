@@ -25,8 +25,10 @@ A lecture video, a Zoom call, a webinar: one move turns it into a transcript and
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/capture-dark.webp">
-  <img src="images/capture-light.webp" width="100%" alt="A lecture video in a browser window, with a thin gold outline around the window. A label at its top edge says: LibreWispr is taking notes, 0:12, Change.">
+  <img src="images/capture-light.webp" width="100%" alt="A call in Jitsi Meet in which a slide is shared, with a thin gold outline around the window. A label at its top edge says that LibreWispr is taking notes, and for how long. Next to it is a button: Change.">
 </picture>
+
+<sub>A real call in Jitsi Meet, staged for this picture. [How it was made, and credits](https://librewispr.org/credits.html)</sub>
 
 **Hold the dictation key and press N** (Right Ctrl + N, or Right Option + N on a Mac). LibreWispr starts at once with the window in front: what it plays, the slides it shows, and in calls your
 own voice too. The same again, or the pill's stop button, ends it. A minute or two later the notes are there: a summary, what was decided and what there is to do, or the key terms and what
@@ -34,7 +36,7 @@ will be on the exam, and then the topics with their times and the slides beside 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/notes-dark.webp">
-  <img src="images/notes-light.webp" width="100%" alt="The finished notes of a lecture: a summary, what there is to do, what will be on the exam, key terms, and the first topic with its slide beside it.">
+  <img src="images/notes-light.webp" width="100%" alt="The finished notes of that call: a title, a summary, what was decided, what there is to do, and what is still open.">
 </picture>
 
 **To choose what to capture,** press Shift as well, or use the small button that appears when the mouse is on the pill, the tray icon, or **Take notes of a window** on the Recordings page.
