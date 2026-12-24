@@ -66,6 +66,9 @@ def main() -> int:
         return agent.record(args[1:])
     if cmd in ("listen", "recap", "mcp", "hook"):
         from . import agent
+        if cmd == "hook":
+            from . import hooks
+            return hooks.run(args[1:])
         return getattr(agent, cmd)(args[1:])
     if cmd in ("connect", "disconnect"):
         from . import connect

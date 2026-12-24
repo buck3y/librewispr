@@ -21,6 +21,8 @@ _BITS = {"Alt_R": 0x40, "Super_R": 0x10, "Fn": 0x800000, "Control_R": 0x2000, "S
 _MASKS = {"Alt_R": Q.kCGEventFlagMaskAlternate, "Super_R": Q.kCGEventFlagMaskCommand, "Fn": Q.kCGEventFlagMaskSecondaryFn,
           "Control_R": Q.kCGEventFlagMaskControl, "Shift_R": Q.kCGEventFlagMaskShift}
 _ESC, _SPACE, _V = 53, 49, 9
+_WITH_REPLY = {36: "enter", 76: "enter", **{code: str(n) for row in ((18, 19, 20, 21, 23, 22, 26, 28, 25), (83, 84, 85, 86, 87, 88, 89, 91, 92)) for n, code in enumerate(row, 1)}}
+_COMMANDS = {55: 0x8, 54: 0x10}  # the left and the right one, and their bits
 _OURS = 0x50770
 _MODS = Q.kCGEventFlagMaskCommand | Q.kCGEventFlagMaskControl | Q.kCGEventFlagMaskAlternate | Q.kCGEventFlagMaskShift
 
@@ -35,10 +37,12 @@ def ask_permission() -> None:
 
 
 class KeyWatcher(threading.Thread):
+    REPLY = "Command"
+
     def __init__(self, hotkey: str, on_key: Callable[[str, float], None]):
         super().__init__(name="sotto-keys", daemon=True)
         self.on_key = on_key
-        self._escape = self._down = False
+        self._escape = self._down = self._reply = False
         self._swallowed: set[int] = set()
         self._running = True
         self._loop = self._tap = None
@@ -60,10 +64,11 @@ class KeyWatcher(threading.Thread):
         if self._loop:
             Q.CFRunLoopStop(self._loop)
 
-    def _set_down(self, down: bool) -> None:
+    def _set_down(self, down: bool, flags: int) -> None:
         if down != self._down:
             self._down = down
-            self.on_key("down" if down else "up", time.monotonic())
+            self._reply = down and any(flags & bit for code, bit in _COMMANDS.items() if code != self.code)
+            self.on_key("reply" if self._reply else "down" if down else "up", time.monotonic())
 
     def _handle(self, kind: int, event) -> bool:
         """True to swallow the event."""
@@ -78,13 +83,16 @@ class KeyWatcher(threading.Thread):
         code = Q.CGEventGetIntegerValueField(event, Q.kCGKeyboardEventKeycode)
         if kind == Q.kCGEventFlagsChanged:
             if code == self.code and self.name in _BITS:
-                self._set_down(bool(Q.CGEventGetFlags(event) & _BITS[self.name]))
+                self._set_down(bool(Q.CGEventGetFlags(event) & _BITS[self.name]), Q.CGEventGetFlags(event))
+            elif self._down and Q.CGEventGetFlags(event) & _COMMANDS.get(code, 0):
+                self._reply = True
+                self.on_key("reply", time.monotonic())
             elif Q.CGEventGetFlags(event) & _MODS and code != self.code:
                 self.on_key("shift" if code in (56, 60) else "other", time.monotonic())
             return False
         down = kind == Q.kCGEventKeyDown
         if code == self.code:
-            self._set_down(down)
+            self._set_down(down, Q.CGEventGetFlags(event))
             return False
         if not down:
             swallow = code in self._swallowed
@@ -92,9 +100,9 @@ class KeyWatcher(threading.Thread):
             return swallow
         if code in self._swallowed:
             return True
-        if code == _ESC and self._escape or code == _SPACE and self._down:
+        if code == _ESC and self._escape or code == _SPACE and self._down and not self._reply or code in _WITH_REPLY and self._reply:
             self._swallowed.add(code)
-            self.on_key("escape" if code == _ESC else "space", time.monotonic())
+            self.on_key({_ESC: "escape", _SPACE: "space", **_WITH_REPLY}[code], time.monotonic())
             return True
         self.on_key("other", time.monotonic())
         return False

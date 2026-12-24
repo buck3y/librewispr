@@ -12,8 +12,8 @@ from . import Agent, Change, Me, pretty, server, skill, status_line, template
 
 MODS = (2, 1, 287)  # older ones get the mark through the status line setting
 
-# Event: (which tools, whether Claude Code waits for the answer)
-EVENTS = {"SessionStart": ("", False), "UserPromptSubmit": ("", False), "PreToolUse": ("AskUserQuestion", True), "PermissionRequest": ("", True), "Stop": ("", False), "SessionEnd": ("", False)}
+# Event: (which tools, seconds that Claude Code waits for the answer; 0: it doesn't). With PreToolUse it would hide its own question while Sotto shows a card.
+EVENTS = {"SessionStart": ("", 0), "UserPromptSubmit": ("", 0), "PermissionRequest": ("", 4 * 3600), "PostToolUse": ("AskUserQuestion", 0), "Stop": ("", 0), "SessionEnd": ("", 0)}
 
 
 class Claude(Agent):
@@ -41,14 +41,14 @@ class Claude(Agent):
         own, mods = home / "skills/sotto", version >= MODS
         hooks = {}
         for event, (tool, waits) in EVENTS.items():
-            run = {"type": "command", "command": str(me.launcher), "args": ["hook", self.key], "timeout": 5, **({} if waits else {"async": True})}
+            run = {"type": "command", "command": str(me.launcher), "args": ["hook", self.key], "timeout": waits or 10, **({} if waits else {"async": True})}
             hooks[event] = [{**({"matcher": tool} if tool else {}), "hooks": [run]}]
         return [
             Change(own / ".claude-plugin/plugin.json", "Sotto as a plugin", pretty({
                 "name": "sotto", "version": __version__, "description": "Sotto: talk instead of typing. Written by `sotto connect`, taken away by `sotto disconnect`.",
                 "author": {"name": "Sotto contributors"}, "homepage": "https://github.com/buck3y/sotto", "license": "GPL-3.0-or-later"})),
             Change(own / ".mcp.json", "its tools", pretty({"mcpServers": {"sotto": server(me)}})),
-            Change(own / "hooks/hooks.json", "tells Sotto which project a session is in", pretty({**({"modules": ["./mark.js"]} if mods else {}), "hooks": hooks})),
+            Change(own / "hooks/hooks.json", "tells Sotto which project a session is in, and when it needs you", pretty({**({"modules": ["./mark.js"]} if mods else {}), "hooks": hooks})),
             *([Change(own / "hooks/mark.js", "the mark", template("claude-mark.js"))] if mods else []),
             Change(own / "skills/recap/SKILL.md", "/sotto:recap", skill(me)),
             status_line(home / "settings.json", me, {"refreshInterval": 1}, wanted=not mods)]

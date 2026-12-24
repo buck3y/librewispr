@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import getpass
+import itertools
 import json
 import os
 import signal
@@ -19,6 +20,7 @@ from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
 from . import __version__, audio, connect, locallm, localstt, presence, project, providers, sounds, text
+from .cards import Cards
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, ask_permission
@@ -570,6 +572,7 @@ class App:
         self.engine = Engine(self.config, self.store, self.client)
         self.notes = Notes(self.config, self.store, self.client)
         self.engine.longRecording.connect(self.notes.toggle)
+        self.cards = Cards(self.engine)
         self.notes.desktop = self.engine.desktop
         self.notes.failed.connect(self.engine.tell)
         self.notes.stopped.connect(lambda: self.engine.busy(True))
@@ -586,12 +589,13 @@ class App:
         ctx.setContextProperty("engine", self.engine)
         ctx.setContextProperty("hub", self.hub)
         ctx.setContextProperty("notes", self.notes)
+        ctx.setContextProperty("cards", self.cards)
         self.qml.addImportPath(str(UI))
-        for name in ("Pill.qml", "Hub.qml"):
+        for name in ("Cards.qml", "Pill.qml", "Hub.qml"):
             self.qml.load(QUrl.fromLocalFile(str(UI / name)))
-        if len(self.qml.rootObjects()) != 2:
+        if len(self.qml.rootObjects()) != 3:
             raise SystemExit("The interface failed to load")
-        self.pill, self.window = self.qml.rootObjects()
+        self.card, self.pill, self.window = self.qml.rootObjects()
         self.pill.regionChanged.connect(self._region)
         self.engine.raisePill.connect(self._place)
         self.qt.primaryScreenChanged.connect(self._place)
@@ -599,16 +603,19 @@ class App:
             s.availableGeometryChanged.connect(self._place)
         self._place()
         self.pill.show()
-        self.engine.desktop.overlay(int(self.pill.winId()))
+        for w in (self.pill, self.card):
+            self.engine.desktop.overlay(int(w.winId()))
         self._clickable = False
         self._region()
         if not LINUX:  # no click-through regions there: let the mouse in only while it is over the pill
+            self.engine.desktop.click_through(int(self.card.winId()), False)
             self._mouse = QTimer(interval=40)
             self._mouse.timeout.connect(self._follow_mouse)
             self._mouse.start()
 
         self._tray()
         self._asking: dict[int, QLocalSocket] = {}
+        self._serial = itertools.count(1)
         self._released = 0.0
         self.hub.answered.connect(self._answer)
         self._listen()
@@ -637,6 +644,9 @@ class App:
         w, h = self.pill.width(), self.pill.height()
         self.pill.setGeometry(QRect(a.x() + (a.width() - w) // 2, a.y() + a.height() - h, w, h))
         self.pill.raise_()
+        self.card.setProperty("centre", a.x() + a.width() // 2)
+        self.card.setProperty("base", a.y() + a.height() - 64)
+        self.card.raise_()  # without a compositor, the see-through part of the pill's window is black and would cover it
 
     def _follow_mouse(self) -> None:
         r, at = self.pill.property("hot"), QCursor.pos() - self.pill.position()
@@ -681,7 +691,10 @@ class App:
     def _command(self) -> None:
         c = self.sock.nextPendingConnection()
         c.waitForReadyRead(300)
-        cmd = bytes(c.readAll().data()).decode().strip()
+        cmd = bytes(c.readAll().data())
+        while cmd.startswith(b"json") and not cmd.endswith(b"\n") and c.waitForReadyRead(300):
+            cmd += bytes(c.readAll().data())
+        cmd = cmd.decode().strip()
         if cmd.startswith("json\t"):
             return self._request(c, cmd[5:])
         if cmd.startswith(("press", "release")):
@@ -708,7 +721,7 @@ class App:
 
     def _transcribe(self, c: QLocalSocket, path: str) -> None:
         """`sotto transcribe file.wav`: the same models, dictionary and clean-up for other programs."""
-        key, personal = id(c), self.store.personal()
+        key, personal = next(self._serial), self.store.personal()
         self._asking[key] = c
         c.disconnected.connect(lambda: self._asking.pop(key, None))
 
@@ -745,9 +758,14 @@ class App:
         self.show()
         self.hub.openRecording.emit(note)
 
+    @staticmethod
+    def _session(q: dict) -> None:
+        """An agent says which folder it works in."""
+        project.tell(str(q["id"]), str(q["folder"]), str(q.get("terminal", "")), q.get("names"), bool(q.get("ended")))
+
     def _request(self, c: QLocalSocket, body: str) -> None:
         """What `sotto listen` and agents ask for. Only programs run by the same user can reach this socket."""
-        key = id(c)
+        key = next(self._serial)  # never used again, so a late answer can't reach somebody else
         self._asking[key] = c
         c.disconnected.connect(lambda: self._asking.pop(key, None))
 
@@ -756,10 +774,28 @@ class App:
         try:
             q = json.loads(body)
             what, engine = q.get("do"), self.engine
-            if what in ("listen", "ask_by_voice"):
-                question = str(q.get("question", ""))[:300]
-                if not engine.listen("prompts", str(q.get("folder", "")), reply, question):
+            if what == "listen":
+                if not engine.listen(str(q.get("folder", "")), reply):
                     reply({"error": "The microphone is already in use"})
+            elif what == "hook":
+                if w := q.pop("where", None):
+                    self._session(w)
+                def answer(got: dict) -> None:  # set aside, the hook stays connected for as long as the agent's own prompt is open
+                    if "later" not in got or q.get("hides"):
+                        return reply(got)
+                    c.write(b'{"later": true}\n')
+                    c.flush()
+                if card := self.cards.news(q, answer):
+                    c.disconnected.connect(lambda: self.cards.drop(card))
+                    c.write(b'{"card": true}\n')  # so that the agent knows it's worth waiting
+                    c.flush()
+                else:
+                    reply({})
+            elif what == "ask_by_voice":
+                aside = {"error": "The user set this question aside. Ask it in the conversation instead."}
+                card = self.cards.news({**q, "event": "asks", "questions": [{"text": q["question"]}]},
+                                       lambda got: reply({"text": got["answers"][0]} if "answers" in got else aside))
+                c.disconnected.connect(lambda: self.cards.drop(card))
             elif what == "record":
                 notes, to = self.notes, str(q.get("to", ""))
                 if q.get("stop"):
@@ -788,7 +824,7 @@ class App:
                 back = max(1, int(q.get("back", 1)))
                 reply({"text": self.store.recap(found[back - 1])} if len(found) >= back else {"error": "Nothing has been dictated in this project yet"})
             elif what == "session":  # an agent says which folder it works in, see `sotto hook`
-                project.tell(str(q["id"]), str(q["folder"]), str(q.get("terminal", "")), q.get("names"), bool(q.get("ended")))
+                self._session(q)
                 reply({"text": ""})
             elif what == "list_recordings":
                 reply({"recordings": [{"id": n["id"], "title": n["name"], "when": n["when"], "length": n["length"]} for n in self.store.notes()]})

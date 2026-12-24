@@ -11,7 +11,7 @@ from ..footer import cant_draw
 from . import Agent, Change, Me, js, ours, skill
 
 FOOTER = (0, 178)  # from here on, an MCP server may draw it without switching on an experiment
-EVENTS = {"SessionStart": False, "UserPromptSubmit": False, "PermissionRequest": True, "Stop": False}  # does Codex wait for the answer?
+EVENTS = {"SessionStart": 0, "UserPromptSubmit": 0, "PermissionRequest": 120, "Stop": 0}  # seconds that Codex waits for the answer; 0: it doesn't
 PROVIDER = 'status_line_provider = { server = "sotto", tool = "statusline" }  # sotto connect'
 
 
@@ -32,7 +32,7 @@ class Codex(Agent):
         return [
             Change(config, "its tools" + (", the mark" if version >= FOOTER else "") + (", and which project a session is in" if inline else ""), take=self._take,
                    put=lambda t: self._put(t, me, version, inline)),
-            Change(home / "hooks.json", "tells Sotto which project a session is in", take=self._take_hooks, put=None if inline else lambda t: self._put_hooks(t, me)),
+            Change(home / "hooks.json", "tells Sotto which project a session is in, and when it needs you", take=self._take_hooks, put=None if inline else lambda t: self._put_hooks(t, me)),
             Change(home / "skills/sotto-recap/SKILL.md", "$sotto-recap", skill(me, "sotto-recap"))]
 
     @staticmethod
@@ -45,8 +45,8 @@ class Codex(Agent):
         return any(isinstance(v, list) for v in hooks.values())
 
     @staticmethod
-    def _run(me: Me, waits: bool) -> dict:
-        return {"type": "command", "command": me.shell("hook", "codex"), "timeout": 5, **({} if waits else {"async": True})}
+    def _run(me: Me, waits: int) -> dict:
+        return {"type": "command", "command": me.shell("hook", "codex"), "timeout": waits or 10, **({} if waits else {"async": True})}
 
     # config.toml
     @staticmethod
