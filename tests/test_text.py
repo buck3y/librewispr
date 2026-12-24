@@ -87,3 +87,7 @@ def test_long_transcripts_are_cleaned_in_parts():
     parts = text.blocks(long)
     assert " ".join(parts) == long and len(parts) > 3 and all(len(p.split()) <= 260 for p in parts)
     assert " ".join(text.blocks("word " * 900)).split() == ["word"] * 900
+
+
+def test_numbers_said_twice_are_not_stutters():
+    assert text.quick_clean("You should call nine one one right now.") == "You should call nine one one right now."

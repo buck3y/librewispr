@@ -178,7 +178,8 @@ class LocalServer:
             port = s.getsockname()[1]
         self.key, self.url, self.name = secrets.token_urlsafe(24), f"http://127.0.0.1:{port}/v1", name
         cmd = [str(engine), "--model", str(_file(name)), "--host", "127.0.0.1", "--port", str(port), "--parallel", "1", "--sleep-idle-seconds", str(int(self._idle_s)),
-               "--jinja", "--threads", str(max(2, min(8, (os.cpu_count() or 4) // 2)))]
+               "--jinja", "--threads", str(max(2, min(8, (os.cpu_count() or 4) // 2))),
+               "--cache-ram", "256"]  # MB. By itself the engine keeps earlier prompts, up to 8 GB of them: 5 GB after 150 dictations
         big = name in NOTES_MODELS
         if big:
             cmd += ["--ctx-size", "16384", "--mmproj", str(_eyes(name))]

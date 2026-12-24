@@ -1,34 +1,24 @@
-Lectures and meetings that write their own notes, on your own computer.
+One important fix. If you use Sotto's built-in clean-up, please update.
 
 ## Which file?
 
 | Your computer | File |
 | --- | --- |
-| Windows 10 or 11 | `Sotto-0.6.0-setup.exe` |
-| Mac, Apple silicon, macOS 14+ | `Sotto-0.6.0-apple-silicon.dmg` |
-| Mac, Intel, macOS 14+ | `Sotto-0.6.0-intel.dmg` |
-| Ubuntu, Debian, Mint | `sotto_0.6.0_amd64.deb` |
-| Other Linux | `Sotto-0.6.0-x86_64.AppImage` |
+| Windows 10 or 11 | `Sotto-0.6.1-setup.exe` |
+| Mac, Apple silicon, macOS 14+ | `Sotto-0.6.1-apple-silicon.dmg` |
+| Mac, Intel, macOS 14+ | `Sotto-0.6.1-intel.dmg` |
+| Ubuntu, Debian, Mint | `sotto_0.6.1_amd64.deb` |
+| Other Linux | `Sotto-0.6.1-x86_64.AppImage` |
 
 **These files aren't signed with a paid certificate**, so Windows and macOS will ask you to confirm. The
 [install guide](https://github.com/buck3y/sotto/blob/main/docs/install.md) shows how.
 
-## New
-
-- **Written notes.** Record a lecture, a meeting or a long thought, and get a summary, a to-do list with the deadlines, and the topics with their key terms. A 3.4 GB model does it on your own computer, without internet, or you can use your own server.
-- **Into a file, live.** Choose a folder, or run `sotto record --to notes.md`, and a Markdown file fills up while people talk. Type your own remarks in it meanwhile: they stay, and the notes follow them.
-- **Slides.** Choose the window they're shown in, and each new slide is kept with its time, picture and text. Nothing else on your screen is looked at.
-- **Long recordings are typed where you started them.** Stop, and the text is in your chat or terminal, like any dictation. If you've moved to another window, Sotto asks first.
-- **Edit by voice without a server**, using the same new model.
-
-[How it all works](https://github.com/buck3y/sotto/blob/main/docs/recordings.md)
-
 ## Fixed
 
-- After a crash, the clean-up model could stay behind and keep using memory
-- In a terminal, long recordings now spell your project's names right, as dictation already did
+- **Sotto could slowly fill the computer's memory.** The engine behind the built-in clean-up kept the prompts of earlier dictations, up to 8 GB of them: about 5 GB after 150 dictations. Now it's 256 MB at most
+- Without a clean-up model, "nine one one" and other numbers said twice in a row lost one
 
-New to Sotto? [Here's everything it does](https://github.com/buck3y/sotto#readme).
+Everything new in 0.6 is described [here](https://github.com/buck3y/sotto/releases/tag/v0.6.0). New to Sotto? [Here's everything it does](https://github.com/buck3y/sotto#readme).
 
 ## Known limits
 

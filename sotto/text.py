@@ -187,7 +187,7 @@ def split_enter(raw: str) -> tuple[str, bool]:
 
 _FILLER = re.compile(r"(?:(?<=^)|(?<=[\s,.?!]))(?:u+m+|u+h+|e+r+m*|h+m+|mhm)\b[,.]?\s*", re.I)
 _REPEAT = re.compile(r"\b(\w+)(?:,?\s+\1\b)+", re.I)
-_KEEP_DOUBLE = {"that", "had", "very", "really", "no", "so", "bye", "ha", "yeah", "knock", "go", "wait", "ok", "okay", "is", "many", "far"}
+_KEEP_DOUBLE = set("zero one two three four five six seven eight nine ten oh hundred thousand million".split()) | {"that", "had", "very", "really", "no", "so", "bye", "ha", "yeah", "knock", "go", "wait", "ok", "okay", "is", "many", "far"}
 
 
 def _english(raw: str) -> bool:
