@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import memory
 from .kept import Kept, Styles
-from .sealed import Broken, H, b64, dumps
+from .sealed import Broken, H, b64, dumps, u64
 
 # What can be switched on by itself -> the kinds of items in it. The first is always on.
 GROUPS = {"words": ("device", "word", "heard", "ignored", "snippet", "style"), "history": ("history",), "recordings": ("note", "speakers")}
@@ -205,7 +205,9 @@ class Items:
 
     def _take(self, id_: bytes, version: int, mark: bytes, item: dict) -> None:
         try:
-            kind, gone, data, seen = str(item["kind"]), item.get("gone") is True, item.get("data"), {str(d): int(n) for d, n in item["seen"].items()}
+            kind, gone, data, seen = str(item["kind"]), item.get("gone") is True, item.get("data"), dict(item["seen"].items())
+            for n in seen.values():
+                u64(n)
             row = self._one("SELECT * FROM sync_items WHERE id=?", id_)
             local, base, had = (row["local"], json.loads(row["base"]), json.loads(row["seen"])) if row else (None, {}, {})
             missed = lacks(seen, had)  # whoever sent this didn't know all that is in ours, whatever its version says: a backup was restored, or something was damaged or held back

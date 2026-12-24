@@ -496,7 +496,7 @@ class Notes(QObject):
                 if alone and self.store.speakers(note):  # a second voice: now the lines before it need a name as well
                     self._refile(note, [({**p, "said": p["text"]}, p) for p in self.store.parts(note) if p["who"]])
                 self._append(note)
-                if out and self.config["learn"]:
+                if out and self.config["learn"] and not (self.store.note(note) or {"private": 1})["private"]:
                     self.store.learn_use(out)
                     self._personal = self.store.personal()
             if not self.config["keep_audio"]:

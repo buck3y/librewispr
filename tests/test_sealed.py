@@ -1,12 +1,15 @@
 """The formats of sync against docs/sync-vectors.json, and what must never be accepted."""
+import importlib.util
 import json
 from pathlib import Path
 
 import pytest
 
-from sotto import sealed
-from sotto.items import lacks
+from sotto import sealed, sync
+from sotto.config import Config
+from sotto.items import Items, Styles, agreed, lacks, merge
 from sotto.sealed import Broken, H, Keys, b64, unb64
+from sotto.store import Store
 
 V = json.loads((Path(__file__).parents[1] / "docs/sync-vectors.json").read_text(encoding="utf-8"))
 ACCOUNT, KEYS = unb64(V["account"]), {int(e): unb64(k) for e, k in V["content_keys"].items()}
@@ -54,6 +57,37 @@ def test_envelopes():
 def test_whose_changes_are_in_it():
     for s in V["seen"]:
         assert {(False, False): "the same", (True, False): "newer", (False, True): "older", (True, True): "both"}[lacks(s["here"], s["there"]), lacks(s["there"], s["here"])] == s["is"]
+
+
+@pytest.fixture
+def items(tmp_path):
+    Store(tmp_path / "sotto.db")
+    i = Items(tmp_path / "sotto.db", Styles(Config(tmp_path / "config.json")))
+    i.start(V["devices"]["laptop"]["sign"], "Laptop", ["words"])
+    yield i
+    i.db.close()
+
+
+def test_items_that_open_and_are_damaged_all_the_same(items):
+    for n, x in enumerate(V["items_refused"]):
+        with pytest.raises(Broken), items:
+            items.take(bytes([n] * 16), 1, bytes(32), x["item"])
+    with items:
+        items.take(bytes(16), 1, bytes(32), {**x["item"], "data": {"trigger": "a", "text": "b"}})
+
+
+def test_the_next_version(items):
+    items.kept.write("snippet", None, {"trigger": "a", "text": "b"})
+    (id_, *_), = [x for batch in items.outgoing({}) for x in batch]
+    for x in V["next_version"]:
+        items.db.execute("UPDATE sync_items SET version=?, dirty=2 WHERE id=?", (x["newest_seen"], id_))
+        there = {id_: x["on_the_server"]} if x["on_the_server"] != x["newest_seen"] else {}
+        assert [(got, version, over) for batch in items.outgoing(there) for got, version, over, _ in batch] == [(id_, x["version"], x["over"])]
+
+
+def test_two_devices_changed_the_same_thing():
+    for m in V["merges"]:
+        assert merge(m["kind"], agreed(m["base"] or {}), m["here"], m["there"]) == (m["becomes"], m["beside"]), m["what"]
 
 
 def test_short_things_all_have_the_same_size_and_never_the_same_bytes():
@@ -107,6 +141,16 @@ def test_receipts_and_logging_in():
     assert b64(sealed.login_proof(WHO[got["device"]], unb64(got["challenge"]), got["host"])) == got["sig"]
 
 
+def test_addresses():
+    for typed, address in V["addresses"]["good"].items():
+        assert sync.check_address(typed) == sync.check_address(address) == address
+    for wrong in V["addresses"]["wrong"]:
+        with pytest.raises(sync.Trouble):
+            sync.check_address(wrong)
+    for x in V["login_hosts"]:
+        assert sync._host(x["address"]) == sync._host(sync.check_address(x["address"])) == x["host"]
+
+
 def test_joining():
     j = V["joining"]
     there, new = unb64(j["there"]), unb64(j["new"])
@@ -120,6 +164,17 @@ def test_joining():
             got.unlock(False, unb64(w["from_new"]))  # a message sent back to where it came from
     with pytest.raises(Broken):
         sealed.joining(unb64(j["there_secret"]), j["room"], there, bytes(32))  # a public key that would make the secret zero
+
+
+def test_codes_and_numbers():
+    assert [sync.room_code(r["typed"]) for r in V["rooms"]] == [r["room"] for r in V["rooms"]]
+    assert [sealed.Joining(unb64(n["secret"])).number for n in V["numbers"]] == [n["number"] for n in V["numbers"]]
+
+
+def test_the_file_is_what_this_version_makes():
+    spec = importlib.util.spec_from_file_location("vectors", Path(__file__).parent / "tools/vectors.py")
+    spec.loader.exec_module(tool := importlib.util.module_from_spec(spec))
+    assert tool.make() == V, "the format changed: is that meant? Then run tests/tools/vectors.py, and change the document too"
 
 
 def test_only_one_way_to_write_bytes():

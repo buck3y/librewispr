@@ -3,7 +3,8 @@ import time
 
 import pytest
 
-from sotto import sync
+from sotto import sealed, sync
+from sotto.sealed import b64
 from sotto.sync import Trouble
 from syncing import Device, directly, let_in, settle
 
@@ -216,7 +217,7 @@ def test_two_devices_that_each_changed_the_list_end_up_with_one(forked, tmp_path
 
 def test_a_new_phrase_that_got_lost_with_the_register(forked):
     laptop, desktop, _ = forked
-    desktop.sync.new_phrase()
+    desktop.new_phrase()
     settle(laptop, desktop)
     assert len(laptop.sync.page.ways) == 1 and laptop.sync.page.ways.keys() == desktop.sync.page.ways.keys(), "the newer one counts"
     assert any("phrase was changed" in n for n in laptop.notices) and see(desktop) == CHANGED
@@ -225,14 +226,82 @@ def test_a_new_phrase_that_got_lost_with_the_register(forked):
 def test_the_only_phrase_was_replaced(three, server, tmp_path):
     laptop, desktop, phone = three
     server.store.backup(tmp_path / "backup.db")
-    laptop.sync.new_phrase()
+    laptop.new_phrase()
     restore(server, tmp_path / "backup.db")
     desktop.sync.remove(phone.sync.id)
     settle(laptop, desktop)
     assert not laptop.sync.page.ways and any("no recovery phrase any more" in n for n in laptop.notices), "the old one stays invalid, and the new one can't be put back without its words"
-    laptop.sync.new_phrase()
+    laptop.new_phrase()
     settle(desktop, laptop)
     assert len(desktop.sync.page.ways) == 1
+
+
+def test_the_first_words_were_never_written_down(tmp_path, server):
+    laptop, desktop = Device(tmp_path, "Laptop"), Device(tmp_path, "Desktop")
+    words = laptop.sync.set_up("http://localhost", server.store.invite(1), "Laptop")
+    laptop.again()  # Sotto was closed while they were on the screen
+    let_in(laptop, desktop)
+    settle(laptop, desktop)
+    kept = (tmp_path / "Laptop/sync.json").read_text()
+    assert laptop.sync.unwritten and not desktop.sync.unwritten and words not in kept and b64(sealed.entropy_of(words)) not in kept
+    desktop.new_phrase()  # on any device
+    settle(laptop, desktop)
+    assert not laptop.sync.unwritten
+
+
+def test_the_first_words_are_on_paper(tmp_path, server):
+    laptop = Device(tmp_path, "Laptop")
+    laptop.sync.set_up("http://localhost", server.store.invite(1), "Laptop")
+    laptop.sync.written()
+    laptop.again()
+    assert not laptop.sync.unwritten
+
+
+@pytest.mark.parametrize("arrived", [True, False])
+@pytest.mark.parametrize("killed", [True, False])
+def test_the_connection_breaks_while_the_phrase_is_changed(tmp_path, server, monkeypatch, arrived, killed):
+    laptop, call = Device(tmp_path, "Laptop"), sync.Server.call
+    old, new = laptop.sync.set_up("http://localhost", server.store.invite(1), "Laptop"), sealed.phrase_of(bytes(16))
+    laptop.store.add_word("Qwen")
+
+    def broken(self, method, path, body=None, **query):
+        if (method, path) != ("POST", "/v1/pages"):
+            return call(self, method, path, body, **query)
+        if arrived:
+            call(self, method, path, body, **query)
+        if killed:
+            raise KeyboardInterrupt
+        raise Trouble("Can't reach the server", "offline")
+    monkeypatch.setattr(sync.Server, "call", broken)
+    with pytest.raises(KeyboardInterrupt if killed else Trouble, match=None if killed else "Keep both"):
+        laptop.sync.new_phrase(new)
+    monkeypatch.setattr(sync.Server, "call", call)
+    laptop.again()
+    laptop.round()
+    assert laptop.notices == ["Your new recovery phrase works now, and the old one doesn't any more" if arrived else "Your new recovery phrase didn't reach the server and doesn't work. Keep the old one"]
+    laptop.round()
+    assert len(laptop.notices) == 1, "said once"
+    rescued = Device(tmp_path, "Rescued")
+    with pytest.raises(Trouble, match="No account"):
+        rescued.sync.recover("http://localhost", old if arrived else new, "Rescued")
+    rescued.sync.recover("http://localhost", new if arrived else old, "Rescued")
+    rescued.round()
+    assert set(rescued.words()) == {"Qwen"}
+
+
+def test_asking_again_after_the_answer_got_lost(tmp_path, server, monkeypatch):
+    """The words are still on the screen, and the user presses the button once more."""
+    laptop, desktop = Device(tmp_path, "Laptop"), Device(tmp_path, "Desktop")
+    laptop.sync.set_up("http://localhost", server.store.invite(1), "Laptop")
+    let_in(laptop, desktop)
+    new, once = sealed.phrase_of(bytes(16)), [True]
+    monkeypatch.setattr(sync.Server.call, "lose", lambda: "phrase" in laptop.sync.data and once and once.pop())
+    with pytest.raises(Trouble, match="Keep both"):
+        laptop.sync.new_phrase(new)
+    laptop.sync.new_phrase(new)
+    settle(laptop, desktop)
+    laptop.sync.new_phrase(new)
+    assert not laptop.notices[1:] and laptop.sync.page.ways.keys() == {sealed.phrase_keys(bytes(16)).sign} and laptop.sync.page.hash == desktop.sync.page.hash
 
 
 def test_a_removed_device_cannot_write_its_way_back(forked, tmp_path):

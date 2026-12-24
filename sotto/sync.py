@@ -53,18 +53,23 @@ SAYS = {  # what the server's refusals mean
 
 
 def check_address(typed: str) -> str:
-    """https://host[:port][/path], or http:// for a server on this computer, in this house or in a private network."""
+    """https://host[:port][/path], or http:// for a server on this computer, in this house or in a private network. A name with an umlaut becomes its xn-- form."""
     typed = typed.strip()
-    u = urlsplit(typed if "://" in typed else f"https://{typed}")
     try:
-        host, _ = u.hostname, u.port
-    except ValueError:
-        host = None
+        u = urlsplit(typed if "://" in typed else f"https://{typed}")
+        host, _, sent = _host(u.geturl()), u.port, httpx.URL(u.geturl()).netloc.decode()
+    except (ValueError, httpx.InvalidURL):
+        host = ""
     if not host or u.scheme not in ("http", "https") or u.username or u.query or " " in typed:
         raise Trouble("That doesn't look like the address of a server")
     if u.scheme == "http" and not _private(host):
         raise Trouble("Use an address that starts with https:// so that others on the network can't watch or interfere")
-    return f"{u.scheme}://{u.netloc}{u.path.rstrip('/')}"
+    return f"{u.scheme}://{sent}{u.path.rstrip('/')}"
+
+
+def _host(address: str) -> str:
+    """The name of the server as it goes into the Host header, without the port."""
+    return httpx.URL(address).raw_host.decode().lower()
 
 
 def _private(host: str) -> bool:
@@ -86,6 +91,11 @@ def read_link(link: str) -> dict:
     if not q.get("server") or not q.get("invite" if u.path == "setup" else "room"):
         raise Trouble("Part of the link is missing. Copy all of it")
     return {"do": u.path, **q, "server": check_address(q["server"])}
+
+
+def room_code(typed: str) -> str:
+    """As the server made it, however somebody typed it."""
+    return typed.upper().replace("-", "").replace(" ", "").replace("O", "0").replace("I", "1").replace("L", "1")
 
 
 class Server:
@@ -145,7 +155,7 @@ class Server:
     def log_in(self, me: Keys) -> bytes:
         self.token = ""
         challenge = unb64(self.call("POST", "/v1/challenge", {}).get("challenge"), 32)
-        got = self.call("POST", "/v1/login", {"device": b64(me.sign), "challenge": b64(challenge), "sig": b64(sealed.login_proof(me, challenge, urlsplit(self.address).hostname))})
+        got = self.call("POST", "/v1/login", {"device": b64(me.sign), "challenge": b64(challenge), "sig": b64(sealed.login_proof(me, challenge, _host(self.address)))})
         self.token = str(got.get("token"))
         return unb64(got.get("account"), 16)
 
@@ -198,11 +208,11 @@ class Sync:
             os.fsync(f.fileno())
         tmp.replace(self.file)
 
-    def _begin(self, server: str, name: str, me: Keys, account: bytes, pages: list, keys: dict[int, bytes]) -> None:
+    def _begin(self, server: str, name: str, me: Keys, account: bytes, pages: list, keys: dict[int, bytes], **more) -> None:
         """This device now belongs to an account."""
         self.items.stop()  # whatever an earlier attempt left
         self._open({"v": 1, "server": server, "name": name, "sign": b64(me.sign_seed), "box": b64(me.box_secret), "account": b64(account),
-                    "on": {"history": False, "recordings": False}, "pages": [p.wire() for p in pages], "keys": {str(e): b64(k) for e, k in keys.items()}})
+                    "on": {"history": False, "recordings": False}, "pages": [p.wire() for p in pages], "keys": {str(e): b64(k) for e, k in keys.items()}, **more})
         self._save()
 
     @property
@@ -235,9 +245,18 @@ class Sync:
         phrase = sealed.phrase_keys(entropy)
         page = sealed.write_page(me, None, account, {1: key}, {me.sign: me.box}, {phrase.sign: ("phrase", phrase.box)}, 0, b"", (phrase,))
         server.call("POST", "/v1/accounts", {"invitation": invitation.strip(), "page": page.wire()})
-        self._begin(server.address, name, me, account, [page], {1: key})
+        self._begin(server.address, name, me, account, [page], {1: key}, unwritten=True)
         self._name(self.id, name)
         return sealed.phrase_of(entropy)
+
+    @property
+    def unwritten(self) -> bool:
+        """Does the account still depend on the words from its set-up, and nobody has said that they are on paper?"""
+        return bool(self.data.get("unwritten") and self.pages[0].ways.keys() & self.page.ways.keys())
+
+    def written(self) -> None:
+        if self.data.pop("unwritten", None):
+            self._save()
 
     @_sensible
     def recover(self, address: str, words: str, name: str) -> None:
@@ -425,7 +444,7 @@ class Sync:
     def _tell_changes(self, before: sealed.Page) -> None:
         if self.page.devices.keys() - before.devices.keys():
             self.notice("Another device was let in. If that wasn't you, remove it here, and make a new recovery phrase")
-        if self.page.ways.keys() != before.ways.keys() and self.page.ways:
+        if self.page.ways.keys() != before.ways.keys() and self.page.ways and self.data.get("phrase") not in map(b64, self.page.ways):
             self.notice("The recovery phrase was changed on another device. The old one doesn't work any more")
 
     def _add_page(self, page: sealed.Page, keys: dict[int, bytes]) -> None:
@@ -478,17 +497,33 @@ class Sync:
         self._write_page(lambda devices, ways: devices.pop(unb64(device, 32), None), rotate=True)
 
     @_sensible
-    def new_phrase(self) -> str:
-        """A new recovery phrase. The old one stops working, so the key changes too."""
-        entropy = secrets.token_bytes(16)
-        phrase = sealed.phrase_keys(entropy)
+    def new_phrase(self, words: str) -> None:
+        """Makes this the recovery phrase. The old one stops working, so the key changes too. Only for words that the user has on paper already: if the server's answer gets lost,
+        nobody knows which of the two works, and a phrase that nobody has seen would leave them without any."""
+        phrase = sealed.phrase_keys(sealed.entropy_of(words))
+        if phrase.sign in self.page.ways:
+            return
 
         def change(devices, ways):
+            self.data["phrase"] = b64(phrase.sign)  # on its way, see _settle_phrase
+            self._save()
             for w in [w for w, (kind, _) in ways.items() if kind == "phrase"]:
                 del ways[w]
             ways[phrase.sign] = ("phrase", phrase.box)
-        self._write_page(change, rotate=True, new_ways=(phrase,))
-        return sealed.phrase_of(entropy)
+        try:
+            self._write_page(change, rotate=True, new_ways=(phrase,))
+        except Trouble as e:
+            if e.why != "offline" or "phrase" not in self.data:
+                raise
+            raise Trouble("The server didn't answer. Keep both recovery phrases, the old one and the new one, until Sotto tells you which of them works", e.why) from None
+        del self.data["phrase"]
+        self._save()
+
+    def _settle_phrase(self) -> None:
+        """A new recovery phrase was on its way when the connection broke, or Sotto was closed. Did it arrive?"""
+        if sign := self.data.pop("phrase", ""):
+            self._save()
+            self.notice("Your new recovery phrase works now, and the old one doesn't any more" if unb64(sign) in self.page.ways else "Your new recovery phrase didn't reach the server and doesn't work. Keep the old one")
 
     # --- one round ------------------------------------------------------------------------------------------------
     @_sensible
@@ -496,6 +531,7 @@ class Sync:
         """Fetch what others changed, send what changed here, and leave a receipt."""
         self._pull()
         self._push()
+        self._settle_phrase()
         if self.items.get("unlisted"):  # see _put_pages_back
             self._write_page(lambda devices, ways: None, rotate=False)
         self._sign_receipt()
@@ -808,8 +844,7 @@ class ComeIn(Meeting):
     """The side of the new device."""
 
     def __init__(self, sync: Sync, address: str, room: str, name: str, key: str = ""):
-        room = room.upper().replace("-", "").replace(" ", "").replace("O", "0").replace("I", "1").replace("L", "1")
-        super().__init__(Server(check_address(address)), room, unb64(key, 32) if key else b"")
+        super().__init__(Server(check_address(address)), room_code(room), unb64(key, 32) if key else b"")
         self.sync, self.name, self.me = sync, name, sealed.new_keys()
         self._say("commit", sealed.commitment(self.public))
 
