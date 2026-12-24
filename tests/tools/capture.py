@@ -14,6 +14,7 @@ import time
 import wave
 from pathlib import Path
 
+assert os.environ.get("SOTTO_QUIET"), "only inside quiet.sh: it makes a microphone, which has no business in the real sound system"
 here = Path(__file__).resolve().parent
 sys.path[:0] = [str(here), str(here.parent), str(here.parents[1])]
 import stand_in  # noqa: E402  (starts Qt, off the screen)
