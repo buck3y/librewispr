@@ -4,7 +4,7 @@ Sotto has heard everything you dictated, every meeting you recorded and every or
 
 ## Out loud, from any window
 
-Hold the dictation key and tap **?** (Right Ctrl and ?, or Right Option and ? on a Mac). Ask, and let go. A card comes up above the pill:
+Hold the dictation key for a moment and tap **?** (Right Ctrl and ?, or Right Option and ? on a Mac). Ask, and let go. A card comes up above the pill:
 
 > You first said $9 a month, but on September 1 you settled on $12.
 >
@@ -14,7 +14,8 @@ Hold the dictation key and tap **?** (Right Ctrl and ?, or Right Option and ? on
 - **Click a source** and Sotto opens the recording at that moment, or the dictation on its day.
 - **Ask on.** "And who was going to do that?" works for ten minutes after the last question.
 - **Copy** the answer, or press **Type it here** to have it typed into the app you're in.
-- **Hands busy?** Tap both keys instead of holding them. It listens until you pause.
+- **Hands busy?** Let go of both keys right after the **?**. It listens until you pause.
+- **Your editor keeps its shortcut.** Pressed quickly, Right Ctrl and / still comment out a line, or whatever they do in the app you're in. Sotto takes the key only when you've held yours for a quarter of a second.
 
 You can choose another key, or none, under **Settings > Memory**. There you can also have answers read aloud, if your system has a voice.
 

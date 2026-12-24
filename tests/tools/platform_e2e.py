@@ -347,7 +347,7 @@ for order in (("shift", "hot"), ("hot", "shift")):
     expect(pump(9, lambda: QGuiApplication.clipboard().text() == "ORIGINAL"), "the clipboard is put back")
 edit(False, "shift", "hot")
 expect(pump(10, lambda: "WRITTEN" in box.toPlainText()) and box.toPlainText() == "keep this. change thisWRITTEN", f"with nothing selected it writes at the cursor: {box.toPlainText()!r}")
-from PySide6.QtCore import QObject  # noqa: E402
+from PySide6.QtCore import QEvent, QObject, Qt  # noqa: E402
 
 from sotto import agent, consent  # noqa: E402
 
@@ -397,15 +397,45 @@ key("hot", False)
 key("reply", False)
 expect(got == [{"answers": ["That"]}] and box.toPlainText() == before, f"a digit with the reply key picks an answer: {got}")
 
+
+
+class Heard(QObject):
+    """The keys that reach the app in front."""
+    def __init__(self):
+        super().__init__()
+        self.keys = []
+
+    def eventFilter(self, _, e):
+        if e.type() == QEvent.Type.KeyPress:
+            self.keys.append(e.key())
+        return False
+
+
+heard = Heard()
+box.installEventFilter(heard)
+SLASH = {Qt.Key.Key_Slash, Qt.Key.Key_Question, Qt.Key.Key_division}
+for wait, name in ((0.05, "pressed quickly, the two keys are the app's own shortcut"), (0.12, "and a little slower too")):
+    key("hot", True)
+    pump(wait)
+    tap("ask")
+    pump(0.4)  # and from then on it stays that, however long they are held
+    tap("ask")
+    key("hot", False)
+    pump(0.6)
+    expect(len(SLASH & set(heard.keys)) == 1 and sum(k in SLASH for k in heard.keys) == 2 and a.asking.card["stage"] == "" and a.engine.state == "idle", f"{name}: {[hex(k) for k in heard.keys]}, {a.engine.state}")
+    heard.keys.clear()
+box.setPlainText(before)  # on a Mac, Option and / write a sign
 kept = len(a.store.history(limit=999))
 key("hot", True)
-pump(0.3)
+pump(0.35)
 tap("ask")
 expect(pump(1, lambda: a.asking.card["stage"] == "listening") and a.answer_card.isVisible(), "the key plus ? asks about what was said")
 pump(5.2)
 key("hot", False)
 expect(pump(30, lambda: a.asking.card["stage"] == "done") and "report" in a.asking.card["question"], f"and a card has the answer: {a.asking.card['note'] or a.asking.card['text']!r}")
 expect(box.toPlainText() == before and len(a.store.history(limit=999)) == kept, "nothing is typed, and the question isn't kept")
+expect(not SLASH & set(heard.keys), "and the app in front didn't get the key")
+box.removeEventFilter(heard)
 a.asking.close()
 code = a.card.findChild(QObject, "command")
 for text in ("x" * consent.ACROSS * consent.LINES, ("y" * 30 + " ") * consent.LINES):

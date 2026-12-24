@@ -1,6 +1,7 @@
 """macOS: a session event tap (needs Accessibility access) and synthetic Cmd+V."""
 from __future__ import annotations
 
+import math
 import subprocess
 import threading
 import time
@@ -10,6 +11,8 @@ import AppKit
 import ApplicationServices as AX
 import objc
 import Quartz as Q
+
+from . import ASK_S
 
 HOTKEYS = {"Alt_R": "Right Option", "Super_R": "Right Command", "Fn": "Fn", "Control_R": "Right Control", "Shift_R": "Right Shift",
            **{f"F{n}": f"F{n}" for n in range(1, 21)}}
@@ -52,6 +55,7 @@ class KeyWatcher(threading.Thread):
         self._running = True
         self._loop = self._tap = None
         self._ask: int | None = None
+        self._since = math.inf  # when the dictation key went down, if no other key was pressed after it
         self._letter: int | None = None
         self.set_hotkey(hotkey)
 
@@ -83,7 +87,7 @@ class KeyWatcher(threading.Thread):
 
     def _set_down(self, down: bool, flags: int) -> None:
         if down != self._down:
-            self._down = down
+            self._down, self._since = down, time.monotonic()
             self._reply = down and any(flags & bit for code, bit in _COMMANDS.items() if code != self.code)
             self.on_key("reply" if self._reply else "down" if down else "up", time.monotonic())
 
@@ -105,7 +109,9 @@ class KeyWatcher(threading.Thread):
                 self._reply = True
                 self.on_key("reply", time.monotonic())
             elif Q.CGEventGetFlags(event) & _MODS and code != self.code:
-                self.on_key("shift" if code in (56, 60) else "other", time.monotonic())
+                shift = code in (56, 60)
+                self._since = self._since if shift else math.inf
+                self.on_key("shift" if shift else "other", time.monotonic())
             return False
         down = kind == Q.kCGEventKeyDown
         if code == self.code:
@@ -117,7 +123,8 @@ class KeyWatcher(threading.Thread):
             return swallow
         if code in self._swallowed:
             return True
-        if code == _ESC and self._escape or code in (_SPACE, self._ask, self._letter) and self._down and not self._reply or code in _WITH_REPLY and self._reply:
+        ours = (_SPACE, self._letter, *([self._ask] if time.monotonic() - self._since >= ASK_S else []))
+        if code == _ESC and self._escape or code in ours and self._down and not self._reply or code in _WITH_REPLY and self._reply:
             self._swallowed.add(code)
             note = "choose" if Q.CGEventGetFlags(event) & Q.kCGEventFlagMaskShift else "notes"
             self.on_key("ask" if code == self._ask and not self._reply else {_ESC: "escape", _SPACE: "space", **_WITH_REPLY}.get(code, note), time.monotonic())
@@ -126,6 +133,7 @@ class KeyWatcher(threading.Thread):
             self._swallowed.add(code)
             self.on_key("last", time.monotonic())
             return True
+        self._since = math.inf
         self.on_key("other", time.monotonic())
         return False
 

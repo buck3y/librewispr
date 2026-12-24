@@ -77,7 +77,7 @@ def ask_aloud(clip):
     pcm = (here.parent / f"data/{clip}.wav").read_bytes()[44:]
     (tmp / "now.pcm").write_bytes(pcm)
     key("Control_R", True)
-    pump(0.25)
+    pump(0.35)
     key("question", True)
     pump(0.06)
     key("question", False)

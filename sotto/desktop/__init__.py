@@ -6,7 +6,8 @@ Every backend provides the same names:
   KeyWatcher(hotkey, on_key)    a thread calling on_key(what, time) with
         "down" / "up"           the dictation key
         "space"                 Space while the dictation key is held (swallowed, so apps don't see it)
-        "ask"                   the key that set_ask() names ("?" or a letter) while the dictation key is held (swallowed too): the user asks about what was said
+        "ask"                   the key that set_ask() names ("?" or a letter), once the dictation key has been held for ASK_S without another key (swallowed too): the user asks
+                                about what was said. Pressed faster, the two are a shortcut of the app in front, such as Ctrl+/, and stay its own
         "notes"                 the letter for taking notes of a window, while the dictation key is held (swallowed too). set_letter() says which
         "choose"                the same with Shift: choose a window first
         "shift"                 Shift: with the dictation key it means "edit" rather than "type"
@@ -23,6 +24,8 @@ Every backend provides the same names:
 """
 import os
 import sys
+
+ASK_S = 0.25  # above the imports, which need it
 
 if sys.platform == "darwin":
     from .macos import HOTKEYS, Desktop, KeyWatcher, ask_permission, permission

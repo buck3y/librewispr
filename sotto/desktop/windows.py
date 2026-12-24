@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 import ctypes
+import math
 import threading
 import time
 from collections.abc import Callable
 from ctypes import wintypes as w
 from pathlib import PureWindowsPath
+
+from . import ASK_S
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -100,6 +103,7 @@ class KeyWatcher(threading.Thread):
         self._thread_id = 0
         self._ready = threading.Event()
         self._ask = 0
+        self._since = math.inf  # when the dictation key went down, if no other key was pressed after it
         self._letter = 0
         self.set_hotkey(hotkey)
 
@@ -135,7 +139,7 @@ class KeyWatcher(threading.Thread):
         now = time.monotonic()
         if k.vk == self.code:
             if down != self._down:  # holding a key repeats it
-                self._down = down
+                self._down, self._since = down, now
                 self._reply = down and any(user32.GetAsyncKeyState(vk) & 0x8000 for vk in _ALTS if vk != self.code)
                 self.on_key("reply" if self._reply else "down" if down else "up", now)
             return False
@@ -145,7 +149,8 @@ class KeyWatcher(threading.Thread):
             return swallow
         if k.vk in self._swallowed:
             return True
-        if k.vk == _ESC and self._escape or k.vk in (_SPACE, self._ask, self._letter) and self._down and not self._reply or k.vk in _WITH_REPLY and self._reply:
+        ours = (_SPACE, self._letter, *([self._ask] if now - self._since >= ASK_S else []))
+        if k.vk == _ESC and self._escape or k.vk in ours and self._down and not self._reply or k.vk in _WITH_REPLY and self._reply:
             self._swallowed.add(k.vk)
             note = "choose" if user32.GetAsyncKeyState(0x10) & 0x8000 else "notes"
             self.on_key("ask" if k.vk == self._ask and not self._reply else {_ESC: "escape", _SPACE: "space", **_WITH_REPLY}.get(k.vk, note), now)
@@ -159,7 +164,10 @@ class KeyWatcher(threading.Thread):
             self._reply = True
             self.on_key("reply", now)
             return False
-        self.on_key("shift" if k.vk in (0x10, 0xA0, 0xA1) else "other", now)
+        shift = k.vk in (0x10, 0xA0, 0xA1)
+        if not shift:
+            self._since = math.inf
+        self.on_key("shift" if shift else "other", now)
         return False
 
     def run(self) -> None:

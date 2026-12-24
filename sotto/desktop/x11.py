@@ -17,6 +17,8 @@ from Xlib import XK, X, display, error
 from Xlib.ext import shape, xinput, xtest
 from Xlib.protocol import event
 
+from . import ASK_S
+
 HOTKEYS = {  # keysym name -> label
     "Control_R": "Right Ctrl", "Alt_R": "Right Alt", "Shift_R": "Right Shift", "Super_R": "Right Super",
     "Menu": "Menu", "Pause": "Pause", "Insert": "Insert", "Scroll_Lock": "Scroll Lock",
@@ -72,7 +74,7 @@ class KeyWatcher(threading.Thread):
         self._has_escape = False
         self._want_last = self._has_last = False
         self._holding = False  # the reply key is down, and the keyboard is ours
-        self._ask = ""
+        self._ask = ""  # and that key is only ours once the dictation key has been held for a moment
         self._wake_r, self._wake_w = os.pipe()
         self._running = True
         self.letter = ""
@@ -164,9 +166,15 @@ class KeyWatcher(threading.Thread):
         shifts = {self.d.keysym_to_keycode(k) for k in (XK.XK_Shift_L, XK.XK_Shift_R)}
         controls = {self.d.keysym_to_keycode(k) for k in (XK.XK_Control_L, XK.XK_Control_R)}
         z, z_down = self.d.keysym_to_keycode(XK.XK_z), False
+        due = None  # when the key for asking becomes ours. Another key before that, and it stays the app's
         while self._running:
             if not self.d.pending_events():
-                ready, _, _ = select.select([self.d.fileno(), self._wake_r], [], [], 0.3 if self._holding else None)
+                if due and time.monotonic() >= due:
+                    due = None
+                    self._grab([ask], True)
+                    with_it[self.d.keysym_to_keycode(ask)] = "ask"
+                    continue
+                ready, _, _ = select.select([self.d.fileno(), self._wake_r], [], [], max(0, due - time.monotonic()) if due else 0.3 if self._holding else None)
                 if not ready and not self._pressed({self.code}):
                     self._hold(False)  # should its release ever get lost, the keyboard must not stay ours
                 if self._wake_r in ready:
@@ -199,6 +207,7 @@ class KeyWatcher(threading.Thread):
                 down = kind == _RAW_PRESS
                 if down != self._down:  # raw events can repeat while held
                     self._down = down
+                    due = None
                     if down and self._pressed(alts - {code}):
                         if self._hold(True):
                             self.on_key("reply", now)
@@ -207,8 +216,9 @@ class KeyWatcher(threading.Thread):
                     if down:
                         note = XK.string_to_keysym(self.letter) if self.letter else 0
                         ask = XK.string_to_keysym(self._ask) if self._ask else 0  # wherever ? is on this keyboard
-                        with_it = {self.d.keysym_to_keycode(k): what for k, what in ((XK.XK_space, "space"), (note, "notes"), (ask, "ask")) if k and self.d.keysym_to_keycode(k)}
-                    self._grab([XK.XK_space, *(k for k in (note, ask) if k and self.d.keysym_to_keycode(k))], down)  # only while the hotkey is held
+                        with_it = {self.d.keysym_to_keycode(k): what for k, what in ((XK.XK_space, "space"), (note, "notes")) if k and self.d.keysym_to_keycode(k)}
+                        due = now + ASK_S if ask and self.d.keysym_to_keycode(ask) else None
+                    self._grab([XK.XK_space, *(k for k in (note, 0 if down else ask) if k and self.d.keysym_to_keycode(k))], down)  # only while the hotkey is held
                     self.on_key("down" if down else "up", now)
             elif kind == _RAW_PRESS and self._down and code in alts:
                 self.on_key("reply" if self._hold(True) else "other", now)
@@ -218,6 +228,7 @@ class KeyWatcher(threading.Thread):
                 self.on_key("escape", now)
             elif kind == _RAW_PRESS and now >= self._muted_until:
                 what = with_it.get(code) if self._down and not self._holding else None
+                due = due if code in shifts else None
                 self.on_key("choose" if what == "notes" and shifted else what if what
                             else "shift" if code in shifts else "other", now)
 
