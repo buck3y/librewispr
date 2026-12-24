@@ -380,22 +380,27 @@ class Client:
             url, headers = self._url("llm", "/chat/completions"), self._headers("llm")
         out: list[str] = []
         deadline = time.monotonic() + first + 2 + limit / pace
-        try:
-            with self.http.stream("POST", url, headers=headers, json=body,
-                                  timeout=httpx.Timeout(first, connect=2)) as r:
-                if not r.is_success:
-                    return r.status_code, None
-                for line in r.iter_lines():
-                    if time.monotonic() > deadline:
-                        return 0, None
-                    if not line.startswith("data:") or line.endswith("[DONE]"):
-                        continue
-                    choice = (json.loads(line[5:]).get("choices") or [{}])[0]
-                    out.append((choice.get("delta") or {}).get("content") or "")
-                    if choice.get("finish_reason") == "length" and not cut:
-                        return 0, None
-        except (httpx.HTTPError, httpx.InvalidURL, ValueError):
-            return 0, None
+        for attempt in (1, 2):
+            try:
+                with self.http.stream("POST", url, headers=headers, json=body,
+                                      timeout=httpx.Timeout(first, connect=2)) as r:
+                    if not r.is_success:
+                        return r.status_code, None
+                    for line in r.iter_lines():
+                        if time.monotonic() > deadline:
+                            return 0, None
+                        if not line.startswith("data:") or line.endswith("[DONE]"):
+                            continue
+                        choice = (json.loads(line[5:]).get("choices") or [{}])[0]
+                        out.append((choice.get("delta") or {}).get("content") or "")
+                        if choice.get("finish_reason") == "length" and not cut:
+                            return 0, None
+                break
+            except httpx.RemoteProtocolError:  # llama.cpp closes a kept-alive connection now and then, just as it's used again
+                if attempt == 2 or out:
+                    return 0, None
+            except (httpx.HTTPError, httpx.InvalidURL, ValueError):
+                return 0, None
         return 200, re.sub(r"(?s)^\s*<think>.*?</think>", "", "".join(out))
 
     def clean(self, raw: str, category: str, style: str, personal: Personal, before: str = "", project=None) -> tuple[str, bool]:
