@@ -165,6 +165,10 @@ last()
 expect(pump(3, lambda: box.toPlainText().count(CLEAN) == 2), f"{a.engine.lastLabel} pastes it again: {box.toPlainText()!r}")
 pump(0.5)
 expect(box.toPlainText().replace(CLEAN, "").strip() == "" and a.engine.recorder is None and box.isActiveWindow(), "and does nothing else")
+a.hub.copy("COPIED")  # in Sotto's own window, before the clipboard has been put back
+pump(2.5)
+expect(QGuiApplication.clipboard().text() == "COPIED", f"what is copied soon after a paste stays on the clipboard: {QGuiApplication.clipboard().text()!r}")
+QGuiApplication.clipboard().setText("ORIGINAL")
 box.setPlainText("")
 sound = tmp / "failed.wav"
 sound.write_bytes((here.parent / "data/speech.wav").read_bytes())
