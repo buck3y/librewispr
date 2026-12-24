@@ -33,5 +33,8 @@ stored, logged or sent. The code is in [`sotto/desktop`](../sotto/desktop).
 **Sound.** While you talk, a copy of the sound is kept next to the database, and deleted the moment it has become text. If a dictation fails, or the computer
 stops halfway, that copy stays so you can try again from the history, until you do or delete it. With history off, dictations are never written to disk. Long recordings are saved piece by piece and each piece is deleted once it's text, unless you choose to keep them.
 
+**Voices.** To [tell speakers apart](recordings.md#who-said-what) in a recording, Sotto compares the voices in it with each other, on this computer. What it needs for that stays in memory while the recording runs, and is gone afterwards.
+It never stores a voice print and never recognises anyone from one recording to the next: that would be biometric data about people who didn't ask for it. What is kept is only the text, "Speaker 1", and the names you type in. They belong to that recording and are deleted with it.
+
 **The clipboard.** Sotto pastes your text through the clipboard, then puts back what you had there. The entry is marked so that clipboard
 managers skip it.
