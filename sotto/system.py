@@ -176,3 +176,17 @@ def start_at_login(on: bool) -> None:
         path.write_bytes(plistlib.dumps({"Label": "io.github.buck3y.sotto", "RunAtLoad": True, "ProgramArguments": command("run", "--hidden")}))
     else:
         path.write_text(desktop_entry(["run", "--hidden"], "sotto"))
+
+
+def memory_gb() -> float:
+    """How much memory this computer has."""
+    try:
+        if WINDOWS:
+            import ctypes
+            status = (ctypes.c_ulonglong * 8)()
+            ctypes.cast(status, ctypes.POINTER(ctypes.c_ulong))[0] = ctypes.sizeof(status)  # MEMORYSTATUSEX, whose second field is the total
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
+            return status[1] / 2**30
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
+    except (OSError, ValueError, AttributeError):
+        return 0.0

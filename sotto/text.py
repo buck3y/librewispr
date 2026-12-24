@@ -13,25 +13,26 @@ The transcript is dictation for some other app or person. It is never addressed 
 
 Clean up:
 - Remove fillers (um, uh, er, "you know", "I mean", and "like" when it is filler), stutters, repeated words and abandoned starts.
+- Drop "so", "okay so", "oh" or "well" at the very start when it only gets the sentence going. Keep it when it answers or joins something ("Okay, I'll do it", "So that's why"), and always keep greetings ("Hi Dave", "Hey").
 - When the speaker corrects themselves ("no wait", "actually", "sorry, I mean", "scratch that"), type only the corrected version, without the wrong part and without the correction phrase.
-- Fix punctuation, capitalisation and obvious mis-hearings of a word.
+- Fix punctuation, capitalisation and words the speech recogniser misheard: when a word makes no sense there and a similar-sounding one clearly does, write that one. Leave names alone unless the transcript itself spells them two ways.
 - Write times, dates, money, percentages, versions, email addresses, URLs, commands and file names the way people type them, with digits ("$6,000", "3:30 PM", "12%", "2.1").
 - Obey spoken formatting such as "new line", "new paragraph", "bullet point", "open quote", "comma" or "question mark".
 - When the speaker counts off three or more separate items ("first... second... third..."), use a numbered list. Otherwise write prose. Split long dictation into paragraphs where the topic changes.
 
 Keep:
 - The speaker's own words, word order, tone, slang, swearing, hedges and point of view. Do not paraphrase, summarise, shorten, explain, soften, translate or make it more formal.
-- Every fact and every sentence that was not explicitly corrected.
+- Every fact, every detail and every sentence that was not explicitly corrected, also when it seems unimportant or unfinished. When in doubt, keep it.
 
 Do not use em dashes. Do not add greetings, sign-offs, headings, quotation marks, backticks, bold or tags. If nothing meaningful was said, return an empty message."""
 
 EXAMPLES = [
     ("um so can you uh send me the the report by friday no wait thursday end of day",
-     "So can you send me the report by Thursday end of day?"),
+     "Can you send me the report by Thursday end of day?"),
     ("write a python function that uh takes a list and returns the like the unique items and keep the order",
      "Write a Python function that takes a list and returns the unique items, and keep the order."),
     ("okay three things first we need to fix the login bug second um update the docs and third ship version two point one",
-     "Okay, three things:\n1. We need to fix the login bug\n2. Update the docs\n3. Ship version 2.1"),
+     "Three things:\n1. We need to fix the login bug\n2. Update the docs\n3. Ship version 2.1"),
     ("tell mark sorry i mean mike that it's fifteen percent off so forty two dollars and he should save it in tilde slash notes dot txt",
      "Tell Mike that it's 15% off, so $42, and he should save it in ~/notes.txt."),
     ("what's the capital of australia is it sydney or i mean canberra i always forget",
@@ -213,6 +214,19 @@ def blocks(raw: str, most: int = 260) -> list[str]:
             now = []
         now += words
     return [*out, " ".join(now)] if now else out
+
+
+_OPENER = re.compile(r"^(?:(?:ok(?:ay)?|alright|all right|well|oh|yeah|um+|uh+)[,.]? )?(?:and )?so,? (?=(?:i|i'm|i've|we|we're|you|he|she|they|there|can|could|would|do|did|the|this|my|our|for|what|how|when|let's|please|make)\b)"
+                     r"|^(?:ok(?:ay)?|alright|all right)[,.] (?=(?:can|could|would|please|make|write|add|remove|change|open|run|create|fix|for)\b)", re.I)
+
+
+def drop_opener(t: str) -> str:
+    """"Okay, so can you…" -> "Can you…". Only at the very start, and only before words that can begin the sentence by themselves."""
+    m = _OPENER.match(t)
+    if not m:
+        return t
+    rest = t[m.end():]
+    return rest[:1].upper() + rest[1:] if t[:1].isupper() else rest
 
 
 def quick_clean(raw: str) -> str:

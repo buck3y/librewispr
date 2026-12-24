@@ -384,4 +384,6 @@ class Client:
             else:
                 done = fixed
         out = done if done is not None else text.quick_clean(fixed)
+        if not before:
+            out = text.drop_opener(out)
         return personal.fix(out)[0], done is not None
