@@ -22,6 +22,7 @@ HOTKEYS = {  # keysym name -> label
     **{f"F{n}": f"F{n}" for n in range(1, 21)},
 }
 XK.load_keysym_group("xf86")
+XK.load_keysym_group("xkb")  # AltGr is in there
 XK_PRIMARY = 1  # the predefined atom
 _RAW_PRESS, _RAW_RELEASE, _RAW_BUTTON = 13, 14, 15
 _TERMINALS = ("ghostty", "terminal", "kitty", "alacritty", "konsole", "wezterm", "tilix", "terminator", "foot", "guake", "tabby", "hyper")
@@ -247,15 +248,17 @@ def type_out(words: str, stopped=lambda: False) -> bool:
     try:
         first = d.display.info.min_keycode
         table = d.get_keyboard_mapping(first, d.display.info.max_keycode - first + 1)
-        width = len(table[0])
+        width, state = len(table[0]), d.screen().root.query_pointer().mask
+        layout = 2 * (state >> 13 & 1)  # the second of two keyboard layouts may be the one in use
         where: dict[int, tuple[int, int]] = {}
-        for level in (0, 1, 4, 5):  # plain, Shift, AltGr, both: how a core mapping lists the first layout
-            for i, syms in enumerate(table):
-                if level < width and syms[level]:
-                    where.setdefault(syms[level], (first + i, level))
+        for extra in (False, True):  # keys that every keyboard has come first. The brackets of a number pad, say, mean nothing to a remote computer
+            for level in (0, 1, 4, 5):  # plain, Shift, AltGr, both: how a core mapping lists a layout
+                for i, syms in enumerate(table):
+                    if level + layout < width and syms[level + layout] and (first + i >= 94) == extra:
+                        where.setdefault(syms[level + layout], (first + i, level))
         shift, alt = d.keysym_to_keycode(XK.XK_Shift_L), d.keysym_to_keycode(XK.string_to_keysym("ISO_Level3_Shift"))
         spare = next((first + i for i, syms in reversed(list(enumerate(table))) if not any(syms)), 0)
-        caps = d.screen().root.query_pointer().mask & X.LockMask
+        caps = state & X.LockMask
 
         def press(code: int, *held: int) -> None:
             for c, kind in [*((h, X.KeyPress) for h in held), (code, X.KeyPress), (code, X.KeyRelease), *((h, X.KeyRelease) for h in reversed(held))]:

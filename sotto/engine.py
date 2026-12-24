@@ -355,6 +355,8 @@ class Engine(QObject):
         log("key", what, "recording" if active else "")
         if self._menu:
             self.pressed.emit(what)
+        if self._typing and what in ("down", "edit", "reply", "record", "space"):  # held, that key would turn the letters into shortcuts
+            return self._stop_typing.set()
         if what == "reply" and active and (self._free or self._tap.isActive()):
             what = "down"
         if what == "reply":
@@ -451,6 +453,8 @@ class Engine(QObject):
         return Session(self.client, target, self.store.personal(), self.store.snippets(), self._done.emit, editing)
 
     def _start(self, free: bool, editing: bool = False, answering: bool = False, prepare=lambda session: None) -> None:
+        if self._typing:
+            return self._stop_typing.set()
         self._free = free
         self._started = time.monotonic()
         self._editing = editing or not free and not answering and self.config["hotkey"] != "Shift_R" and self.desktop.shift_down()
@@ -604,7 +608,7 @@ class Engine(QObject):
         # Don't paste into the middle of the next dictation while its key is held down.
         if self.recorder and not self._free:
             return
-        while self.outbox and not self._pasting:  # one paste at a time: they share the clipboard
+        while self.outbox and not self._pasting and not self._typing:  # one paste at a time: they share the clipboard
             self._deliver(*self.outbox.pop(0))
 
     def _deliver(self, session: Session, result: dict) -> None:
@@ -694,7 +698,7 @@ class Engine(QObject):
     @Slot()
     def pasteLast(self) -> None:
         """Type the last dictation again, for when it landed in the wrong place."""
-        if self._pasting:  # the text before this is still on its way in
+        if self._pasting or self._typing:  # the text before this is still on its way in
             return QTimer.singleShot(50, self.pasteLast)
         last = self._last_text or next((h["text"] for h in self.store.history(limit=20) if h["text"]), "")
         target = self.desktop.focused()
@@ -708,32 +712,45 @@ class Engine(QObject):
     @Slot()
     def typeLast(self) -> None:
         """The last dictation again, but as if somebody typed it: some windows take no paste. Escape stops it."""
-        if self._pasting:
+        if self._pasting or self.pending or self.outbox:
             return QTimer.singleShot(50, self.typeLast)
         if self._typing or self.recorder:
             return None
         last = self._last_text or next((h["text"] for h in self.store.history(limit=20) if h["text"]), "")
         if not last:
             return self.tell("There's nothing to type yet")
-        if self.desktop.focused() is None:
+        self._typing = True
+        self._stop_typing.clear()
+        self._set("processing")
+        return QTimer.singleShot(250, lambda: self._type(last.strip(), time.monotonic()))  # after whatever was clicked or pressed to get here
+
+    def _type(self, words: str, since: float) -> None:
+        target = self.desktop.focused()
+        if target is None:
+            self._typing = False
             return self.tell("Click where the text should go first")
-        self._typing, stop = True, self._stop_typing
-        stop.clear()
-        words = last.strip()
+        if self.desktop.modifiers_down():  # with Ctrl held, every letter would be a shortcut
+            if time.monotonic() - since > 5:
+                self._typing = False
+                return self.tell("A key is held down, so nothing was typed")
+            return QTimer.singleShot(30, lambda: self._type(words, since))
+        stop = self._stop_typing
         self.keys.ignore_for(len(words) * 0.05 + 2)  # ours, not the user's
         self.keys.capture_escape(True)
-        self._set("processing")
+        threading.Thread(target=lambda: self._typed.emit(self.desktop.type_out(words, stop.is_set)), daemon=True).start()
 
-        def work():
-            time.sleep(0.25)  # whatever was clicked or pressed to get here
-            self._typed.emit(self.desktop.type_out(words, stop.is_set))
-        return threading.Thread(target=work, daemon=True).start()
+        def look():  # the rest of it isn't meant for another window
+            if self._typing and not stop.is_set():
+                now = self.desktop.focused() or {}
+                stop.set() if now.get("window") != target.get("window") else QTimer.singleShot(120, look)
+        return QTimer.singleShot(120, look)
 
     def _on_typed(self, ok: bool) -> None:
         self._typing = False
         self.keys.ignore_for(0.2)
-        self.keys.capture_escape(False)
+        self.keys.capture_escape(bool(self.cards and self.cards.sending))
         self._set("idle") if ok else self._set("notice", "This window takes no typing either")
+        self._flush()  # what came in meanwhile
 
     def _drop_failed(self, session: Session) -> None:
         if session.kept and (row := self.store.entry(session.kept)):
@@ -917,7 +934,7 @@ class Engine(QObject):
             self._offer = do
 
     def paste_text(self, words: str) -> None:
-        if self._pasting or self.recorder and not self._free:  # not into the middle of the next dictation
+        if self._pasting or self._typing or self.recorder and not self._free:  # not into the middle of the next dictation
             return QTimer.singleShot(50, lambda: self.paste_text(words))
         target = self.desktop.focused()
         if target is None:
