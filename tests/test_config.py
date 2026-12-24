@@ -1,4 +1,5 @@
 import json
+import subprocess
 import os
 import sys
 
@@ -83,3 +84,14 @@ def test_only_a_chosen_dark_mode_is_carried_over(tmp_path):
         p = tmp_path / f"{old}.json"
         p.write_text(json.dumps({"appearance": old}))
         assert Config(p)["theme"] == new
+
+
+def test_a_key_command_that_hangs_doesnt_stop_a_dictation(tmp_path, monkeypatch):
+    def hang(*a, timeout, **k):
+        raise subprocess.TimeoutExpired("x", timeout)
+    c = Config(tmp_path / "config.json")
+    c.data["llm_key"] = "!pass show key"
+    monkeypatch.setattr(subprocess, "run", hang)
+    assert c.secret("llm_key") == ""
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout="abc\n"))
+    assert c.secret("llm_key") == "abc"  # it asks again next time

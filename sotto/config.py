@@ -42,6 +42,7 @@ DEFAULTS: dict = {
     "history": True,
     "project_names": True,  # in terminals: spell file and function names the way the open project does
     "learn": True,         # pick up the user's words from their dictations and corrections
+    "dictionary_seen": -1,  # the newest word when the Dictionary page was last open; -1 = never
     "keep_days": 0,        # delete history and recordings after this many days; 0 = keep forever
     "computer_sound": False,  # long recordings also hear what the computer plays (Linux)
     "keep_audio": False,   # keep the sound of long recordings, not just their text
@@ -113,7 +114,10 @@ class Config:
         if name not in self._keys:
             raw = str(self.data[name]).strip()
             if raw.startswith("!"):
-                raw = subprocess.run(raw[1:], shell=True, capture_output=True, text=True, timeout=10).stdout.strip()
+                try:
+                    raw = subprocess.run(raw[1:], shell=True, capture_output=True, text=True, timeout=10).stdout.strip()
+                except subprocess.TimeoutExpired:  # such as a password manager waiting to be unlocked: go on without, and ask again next time
+                    return ""
             elif raw.startswith("$"):
                 raw = os.environ.get(raw[1:], "")
             self._keys[name] = raw

@@ -3,7 +3,7 @@
 Sotto uses two. A **speech** model turns your voice into text, and an optional **clean-up** model turns that text into what you meant to
 type. Set both on the **Models** page. Each can run on your computer, on a server you own, or through an API key.
 
-If you just want it to work: on the **Models** page, press **Download** on the suggested speech model, then on the suggested clean-up model. That's all.
+If you just want it to work: press **Download** when you first open Sotto. It picks a speech model and a clean-up model that suit your computer. That's all.
 
 ## Speech
 

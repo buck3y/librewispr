@@ -9,7 +9,7 @@ Window {
     property int base   // the lowest line it may use
     property var v: ({ id: 0, who: "", verb: "", next: "", text: "", exact: false, choices: [], keys: [], enter: false, hint: "", sending: 0, talk: false, later: false })
     readonly property bool up: v.id !== 0
-    readonly property bool still: Theme.still === true  // less movement, once Theme knows about it
+    readonly property bool still: Theme.still  // less movement
     function look() {
         if (JSON.stringify(cards.view) === JSON.stringify(v)) return
         const other = cards.view.id !== v.id

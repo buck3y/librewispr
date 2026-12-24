@@ -8,6 +8,12 @@ Page {
     objectName: "recordingsPage"
     readonly property int openId: Window.window ? Window.window.recording : 0  // kept by the window, so it survives changing pages
     function show(id) { Window.window.recording = id; contentY = 0; tab = "notes" }
+    function back() {
+        if (name.activeFocus && open && name.text !== open.name) { name.text = Qt.binding(() => page.open ? page.open.name : ""); forceActiveFocus() }
+        else if (open) show(0)
+        else return false
+        return true
+    }
     property string tab: "notes"
     property bool options: hub.recordings.length === 0
     readonly property bool reading: open !== null && open.written !== "" && tab === "notes"  // the written notes are showing, not the transcript
@@ -21,20 +27,26 @@ Page {
     ColumnLayout {
         visible: page.open !== null; Layout.fillWidth: true; spacing: 0
         Btn { text: "All recordings"; onClicked: page.show(0) }
-        TextInput {
+        TextEdit {
             id: name
-            Layout.fillWidth: true; Layout.topMargin: 18; text: page.open ? page.open.name : ""; font.family: Theme.serif; font.pixelSize: 36; color: Theme.ink; clip: true
+            Layout.fillWidth: true; Layout.topMargin: 18; text: page.open ? page.open.name : ""; font.family: Theme.serif; font.pixelSize: 40; color: Theme.ink; wrapMode: TextEdit.Wrap; textFormat: TextEdit.PlainText
+            Keys.onReturnPressed: page.forceActiveFocus()
             selectByMouse: true; selectionColor: Theme.lavender; selectedTextColor: Theme.lavenderInk; Accessible.name: "Title"
-            onEditingFinished: if (page.open && text !== page.open.name) hub.renameRecording(page.open.id, text)
+            onActiveFocusChanged: if (!activeFocus && page.open && text !== page.open.name) hub.renameRecording(page.open.id, text)
             HoverHandler { cursorShape: Qt.IBeamCursor }
         }
-        RowLayout {
-            Layout.fillWidth: true; Layout.topMargin: 8; Layout.bottomMargin: 22; spacing: 8
-            Text { Layout.fillWidth: true; text: page.open ? page.open.when + ", " + (notes.active && notes.currentId === page.openId ? "recording now" : page.open.length) : ""; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
-            Btn { visible: page.open !== null && page.open.file !== ""; text: "Open file"; onClicked: hub.openFile(page.openId) }
-            Btn { text: page.reading ? "Copy notes" : "Copy text"; onClicked: page.reading ? hub.copy(page.open.written) : hub.copyRecording(page.openId) }
-            Btn { text: "Export"; onClicked: hub.exportRecording(page.openId) }
-            Btn { property bool sure: false; danger: true; text: sure ? "Really delete" : "Delete"; onClicked: { if (sure) { const id = page.openId; page.show(0); notes.delete(id) } sure = !sure } }
+        GridLayout {
+            Layout.fillWidth: true; Layout.topMargin: 8; Layout.bottomMargin: 22; columnSpacing: 8; rowSpacing: 10
+            columns: when.implicitWidth + doing.implicitWidth + 8 > width ? 1 : 2
+            Text { id: when; Layout.fillWidth: true; text: page.open ? page.open.when + ", " + (notes.active && notes.currentId === page.openId ? "recording now" : page.open.length) : ""; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
+            Row {
+                id: doing
+                spacing: 8
+                Btn { visible: page.open !== null && page.open.file !== ""; text: "Open file"; onClicked: hub.openFile(page.openId) }
+                Btn { text: page.reading ? "Copy notes" : "Copy text"; onClicked: page.reading ? hub.copy(page.open.written) : hub.copyRecording(page.openId) }
+                Btn { text: "Export"; onClicked: hub.exportRecording(page.openId) }
+                Btn { property bool sure: false; danger: true; text: sure ? "Really delete" : "Delete"; onClicked: { if (sure) { const id = page.openId; page.show(0); notes.delete(id) } sure = !sure } }
+            }
         }
         RowLayout {
             visible: page.open !== null && page.open.parts > 0; Layout.fillWidth: true; Layout.bottomMargin: 20; spacing: 12
@@ -57,7 +69,7 @@ Page {
                 id: part
                 required property var modelData
                 Layout.fillWidth: true; Layout.bottomMargin: 16; spacing: 18
-                Text { text: part.modelData.at; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint; Layout.alignment: Qt.AlignTop; Layout.topMargin: 3; Layout.preferredWidth: 58 }
+                Text { text: part.modelData.at; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint; Layout.alignment: Qt.AlignTop; Layout.topMargin: 7; Layout.preferredWidth: 58 }
                 Rectangle {
                     visible: part.modelData.picture !== ""; Layout.fillWidth: true; implicitHeight: shot.height + 2; radius: 12; color: Theme.hover; border.color: Theme.line; clip: true
                     Image {
@@ -66,11 +78,7 @@ Page {
                         source: part.modelData.picture; sourceSize.width: 1200; asynchronous: true; cache: false; fillMode: Image.PreserveAspectFit
                     }
                 }
-                TextEdit {
-                    visible: part.modelData.picture === ""
-                    readOnly: true; selectByMouse: true; textFormat: TextEdit.PlainText; text: part.modelData.text; wrapMode: TextEdit.Wrap; Layout.fillWidth: true
-                    font.family: Theme.sans; font.pixelSize: 16; color: Theme.ink; selectionColor: Theme.lavender; selectedTextColor: Theme.lavenderInk
-                }
+                Said { visible: part.modelData.picture === ""; size: 16; text: part.modelData.text; Layout.fillWidth: true }
             }
         }
         Text { visible: page.open !== null && page.open.parts === 0; text: notes.waiting > 0 || notes.active ? "The text will appear here a few seconds after you say it." : "No speech was found in this recording."; font.family: Theme.sans; font.pixelSize: 15; color: Theme.soft }
@@ -78,32 +86,35 @@ Page {
 
     // --- the list
     Rectangle {
-        visible: page.open === null; Layout.fillWidth: true; Layout.bottomMargin: 24; implicitHeight: 112; radius: 20; color: Theme.green
+        visible: page.open === null; Layout.fillWidth: true; Layout.bottomMargin: 24; implicitHeight: Math.max(112, panel.implicitHeight + 40); radius: 20; color: Theme.green
         RowLayout {
-            anchors { fill: parent; leftMargin: 30; rightMargin: 26 } spacing: 14
-            Rectangle {
-                visible: notes.active; width: 12; height: 12; radius: 6; color: "#FF7A5C"
-                SequentialAnimation on opacity { running: notes.active && !notes.paused; loops: Animation.Infinite; NumberAnimation { to: 0.3; duration: 800 } NumberAnimation { to: 1; duration: 800 } }
-            }
+            id: panel
+            anchors { left: parent.left; right: parent.right; margins: 32; verticalCenter: parent.verticalCenter } spacing: 18
+            Bars { visible: notes.active; count: 9; maxHeight: 40; bands: notes.bands; live: !notes.paused; color: "#E6CFFB" }
             ColumnLayout {
                 spacing: 4
-                Text { text: notes.active ? (notes.paused ? "Paused at " : "") + notes.elapsed : "Start a long recording"; font.family: Theme.serif; font.pixelSize: 31; color: "#FDFCF0" }
+                Text { text: notes.active ? (notes.paused ? "Paused at " : "") + notes.elapsed : "Start a long recording"; font.family: Theme.serif; font.pixelSize: 34; color: "#FDFCF0" }
                 Text {
-                    Layout.fillWidth: true; elide: Text.ElideRight; font.family: Theme.sans; font.pixelSize: 14; color: "#C9DDD6"
-                    text: notes.trouble ? notes.trouble + ". Your audio is safe and will be transcribed when it's back" : notes.active ? "You can close this window and keep working" : "Or press " + engine.hotkeyLabel + " + Space anywhere. Same again to stop"
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.35; font.family: Theme.sans; font.pixelSize: 15; color: "#C9DDD6"
+                    text: notes.trouble ? notes.trouble + ". Your audio is safe, and becomes text when it's back." : notes.active ? "You can close this window and keep working." : "Or press " + engine.hotkeyLabel + " + Space. Press it again to stop."
                 }
             }
             Btn { visible: notes.active; text: notes.paused ? "Resume" : "Pause"; onClicked: notes.pause() }
             Btn { primary: true; text: notes.active ? "Stop" : "Record"; enabled: notes.active || hub.server.ok; onClicked: notes.toggle() }
         }
     }
-    RowLayout {
-        visible: page.open === null; Layout.fillWidth: true; Layout.bottomMargin: 8; spacing: 14
-        Segments { value: page.s.notes_kind; options: [{ value: "lecture", label: "Lecture" }, { value: "meeting", label: "Meeting" }, { value: "talk", label: "Voice memo" }]; onPicked: v => hub.set("notes_kind", v) }
-        Item { Layout.fillWidth: true }
-        Btn { text: page.options ? "Hide options" : "Options"; onClicked: page.options = !page.options }
-        Btn { text: "Transcribe a file"; enabled: hub.server.ok; onClicked: { const id = hub.importRecording(); if (id) page.show(id) } }
+    GridLayout {
+        visible: page.open === null; Layout.fillWidth: true; Layout.bottomMargin: 8; columnSpacing: 14; rowSpacing: 10
+        columns: kinds.implicitWidth + more.implicitWidth + 28 > width ? 1 : 2
+        Segments { id: kinds; value: page.s.notes_kind; options: [{ value: "lecture", label: "Lecture" }, { value: "meeting", label: "Meeting" }, { value: "talk", label: "Voice memo" }]; onPicked: v => hub.set("notes_kind", v) }
+        Row {
+            id: more
+            Layout.fillWidth: true; layoutDirection: parent.columns === 1 ? Qt.LeftToRight : Qt.RightToLeft; spacing: 8
+            Btn { text: "Transcribe a file"; enabled: hub.server.ok; onClicked: { const id = hub.importRecording(); if (id) page.show(id) } }
+            Btn { text: page.options ? "Hide options" : "Options"; onClicked: page.options = !page.options }
+        }
     }
+    Empty { visible: page.open === null && hub.recordings.length === 0; Layout.topMargin: 16; Layout.bottomMargin: 20; text: "Quiet so far. Press Record before the next lecture." }
     SettingRow {
         visible: page.open === null && notes.active && notes.canWatch; Layout.bottomMargin: 14; last: true
         title: "Keep the slides"; detail: notes.watching ? "Watching only this window. Each new slide is kept with its text." : "Choose the window they're shown in. Nothing else on your screen is looked at."
@@ -139,21 +150,19 @@ Page {
     Text { visible: page.open === null && notes.waiting > 0 && !notes.active; text: "Still transcribing. " + notes.waiting + (notes.waiting === 1 ? " piece" : " pieces") + " to go"; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft; Layout.bottomMargin: 12 }
     Repeater {
         model: page.open === null ? hub.recordings : []
-        Rectangle {
+        RowBtn {
             id: row
             required property var modelData
-            Layout.fillWidth: true; implicitHeight: col.implicitHeight + 28; radius: 14; color: over.hovered ? Theme.hover : "transparent"
-            HoverHandler { id: over; cursorShape: Qt.PointingHandCursor }
-            TapHandler { onTapped: page.show(row.modelData.id) }
-            ColumnLayout {
-                id: col
-                anchors { left: parent.left; right: parent.right; margins: 14; verticalCenter: parent.verticalCenter } spacing: 3
+            onClicked: page.show(modelData.id)
+            Accessible.name: modelData.name + ", " + modelData.when + ", " + modelData.length
+            contentItem: ColumnLayout {
+                spacing: 3
                 RowLayout {
                     Text { text: row.modelData.name; Layout.fillWidth: true; elide: Text.ElideRight; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
-                    Text { text: notes.active && notes.currentId === row.modelData.id ? "Recording" : row.modelData.length; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
+                    Text { text: notes.active && notes.currentId === row.modelData.id ? "Recording" : row.modelData.length; font.family: Theme.sans; font.pixelSize: 13; color: Theme.dim(row.hovered) }
                 }
-                Text { text: row.modelData.when; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
-                Text { visible: text !== ""; text: row.modelData.preview; Layout.fillWidth: true; elide: Text.ElideRight; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
+                Text { text: row.modelData.when; font.family: Theme.sans; font.pixelSize: 13; color: Theme.dim(row.hovered) }
+                SaidShort { visible: text !== ""; size: 14; text: row.modelData.preview; Layout.fillWidth: true; maximumLineCount: 1 }
             }
         }
     }

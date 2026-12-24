@@ -1,6 +1,7 @@
 """Spoken code names: right when meant, silent otherwise."""
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -58,3 +59,9 @@ def test_the_folder_of_a_terminal(tmp_path):
     os.kill(pid, 9)
     os.waitpid(pid, 0)
     assert found == tmp_path
+
+
+def test_a_file_full_of_blank_lines_is_read_quickly():
+    begun = time.monotonic()
+    assert project._DEFINED.findall("x = 1\n" + "\n" * 20000 + "y = 2\n") == []
+    assert time.monotonic() - begun < 0.5

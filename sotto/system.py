@@ -4,6 +4,7 @@ from __future__ import annotations
 import getpass
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -43,25 +44,58 @@ def first_name() -> str:
     return name[:1].upper() + name[1:]
 
 
+def memory_gb() -> float:
+    """How much memory this computer has."""
+    if not WINDOWS:
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
+    import ctypes
+    kb = ctypes.c_ulonglong()
+    return kb.value / 2**20 if ctypes.windll.kernel32.GetPhysicallyInstalledSystemMemory(ctypes.byref(kb)) else 16
+
+
+def _ask(*cmd: str) -> str:
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=1).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def _look() -> str:
+    """Where this Linux desktop keeps how it looks."""
+    return "org.cinnamon.desktop.interface" if "cinnamon" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower() else "org.gnome.desktop.interface"
+
+
+def prefers_still() -> bool:
+    """Has this computer been asked for less movement?"""
+    if WINDOWS:
+        import ctypes
+        on = ctypes.c_int(1)
+        ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(on), 0)  # SPI_GETCLIENTAREAANIMATION
+        return not on.value
+    if MAC:
+        import AppKit
+        return bool(AppKit.NSWorkspace.sharedWorkspace().accessibilityDisplayShouldReduceMotion())
+    if "kde" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower():
+        try:
+            chosen = re.search(r"^AnimationDurationFactor\s*=\s*([\d.]+)", (folder("CONFIG").parent / "kdeglobals").read_text(encoding="utf-8"), re.M)
+        except OSError:
+            return False
+        return bool(chosen) and float(chosen[1]) == 0
+    return _ask("gsettings", "get", _look(), "enable-animations").strip() == "false"
+
+
 def prefers_dark() -> bool:
     """Is this computer set to dark?"""
     if not LINUX:
         from PySide6.QtCore import Qt
         from PySide6.QtGui import QGuiApplication
         return QGuiApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark
-
-    def ask(*cmd: str) -> str:
-        try:
-            return subprocess.run(cmd, capture_output=True, text=True, timeout=1).stdout
-        except (OSError, subprocess.TimeoutExpired):
-            return ""
-    said = ask("gdbus", "call", "--session", "--dest", "org.freedesktop.portal.Desktop", "--object-path", "/org/freedesktop/portal/desktop",
+    said = _ask("gdbus", "call", "--session", "--dest", "org.freedesktop.portal.Desktop", "--object-path", "/org/freedesktop/portal/desktop",
                "--method", "org.freedesktop.portal.Settings.ReadOne", "org.freedesktop.appearance", "color-scheme")
     if "uint32 1" in said or "uint32 2" in said:
         return "uint32 1" in said
     # No preference stated: go by the name of the desktop's theme.
-    desktop = "org.cinnamon.desktop.interface" if "cinnamon" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower() else "org.gnome.desktop.interface"
-    return "dark" in ask("gsettings", "get", desktop, "gtk-theme").lower()
+    return "dark" in _ask("gsettings", "get", _look(), "gtk-theme").lower()
 
 
 def play(path: Path) -> None:

@@ -4,17 +4,25 @@ import QtQuick.Layouts
 import Sotto
 
 Page {
+    id: page
+    // What was learned since the last visit is marked as new, once.
+    property int seen: -1
+    Component.onCompleted: {
+        const newest = hub.words.reduce((most, w) => Math.max(most, w.id), 0)
+        seen = hub.settings.dictionary_seen < 0 ? newest : hub.settings.dictionary_seen
+        if (newest !== hub.settings.dictionary_seen) hub.set("dictionary_seen", newest)
+    }
     title: "Dictionary"
     subtitle: "Your names and terms. Sotto fixes anything that sounds like one of them, and picks up new ones as you talk."
     RowLayout {
         Layout.fillWidth: true; Layout.bottomMargin: 18; spacing: 10
         function add() { if (word.text.trim()) { hub.addWord(word.text, sounds.text); word.clear(); sounds.clear(); word.forceActiveFocus() } }
         id: form
-        Field { id: word; Layout.fillWidth: true; placeholderText: "Word or name"; onAccepted: form.add() }
-        Field { id: sounds; Layout.fillWidth: true; placeholderText: "Misheard as (optional, comma separated)"; onAccepted: form.add() }
+        Field { id: word; Layout.fillWidth: true; Layout.preferredWidth: 2; placeholderText: "Word or name"; onAccepted: form.add() }
+        Field { id: sounds; Layout.fillWidth: true; Layout.preferredWidth: 3; placeholderText: width > 300 ? "Misheard as (optional, comma separated)" : "Misheard as (optional)"; onAccepted: form.add() }
         Btn { text: "Add word"; primary: true; enabled: word.text.trim() !== ""; onClicked: form.add() }
     }
-    Text { visible: hub.words.length === 0; Layout.topMargin: 30; Layout.alignment: Qt.AlignHCenter; text: "Add your first word above"; font.family: Theme.serif; font.pixelSize: 23; color: Theme.soft }
+    Empty { visible: hub.words.length === 0; Layout.topMargin: 16; Layout.bottomMargin: 24; text: "Add your first word above" }
     component Words: ColumnLayout {
         id: group
         property string heading
@@ -26,14 +34,21 @@ Page {
             Rectangle {
                 id: row
                 required property var modelData
-                Layout.fillWidth: true; implicitHeight: 44; radius: 12; color: over.hovered ? Theme.hover : "transparent"
+                Layout.fillWidth: true; Layout.leftMargin: -14; Layout.rightMargin: -14; implicitHeight: 44; radius: 12; color: over.hovered ? Theme.hover : "transparent"
                 HoverHandler { id: over }
                 RowLayout {
-                    anchors { fill: parent; leftMargin: 14; rightMargin: 8 } spacing: 12
-                    Text { text: row.modelData.word; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.Medium; color: Theme.ink }
-                    Text { text: row.modelData.sounds; font.family: Theme.sans; font.pixelSize: 14; color: Theme.faint; elide: Text.ElideRight; Layout.fillWidth: true }
-                    Text { visible: row.modelData.uses > 0 && row.modelData.source !== "notes"; text: "said " + row.modelData.uses + (row.modelData.uses === 1 ? " time" : " times"); font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
-                    IconBtn { opacity: over.hovered || visualFocus ? 1 : 0; glyph: "trash"; text: row.modelData.source === "you" ? "Delete" : "Delete, and don't learn it again"; onClicked: hub.deleteWord(row.modelData.id) }
+                    anchors { fill: parent; leftMargin: 14; rightMargin: 14 } spacing: 12
+                    Text { text: row.modelData.word; elide: Text.ElideRight; Layout.maximumWidth: row.width * 0.55; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.Medium; color: Theme.ink }
+                    Rectangle {
+                        visible: row.modelData.source !== "you" && row.modelData.id > page.seen; implicitWidth: fresh.implicitWidth + 14; implicitHeight: 20; radius: 10; color: Theme.lavender
+                        Text { id: fresh; anchors.centerIn: parent; text: "new"; font.family: Theme.sans; font.pixelSize: 12; font.weight: Font.DemiBold; color: Theme.lavenderInk }
+                    }
+                    Text { text: row.modelData.sounds ? "also heard as " + row.modelData.sounds : ""; font.family: Theme.sans; font.pixelSize: 14; color: Theme.dim(over.hovered); elide: Text.ElideRight; Layout.fillWidth: true }
+                    Item {  // how often it was said, and in the same place the bin
+                        implicitWidth: Math.max(count.implicitWidth, 24); implicitHeight: 32
+                        Text { id: count; visible: !bin.opacity && row.modelData.uses > 0 && row.modelData.source !== "notes"; anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: "said " + row.modelData.uses + (row.modelData.uses === 1 ? " time" : " times"); font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
+                        IconBtn { id: bin; anchors { right: parent.right; rightMargin: -8 } opacity: over.hovered || visualFocus ? 1 : 0; glyph: "trash"; text: row.modelData.source === "you" ? "Delete" : "Delete, and don't learn it again"; onClicked: hub.deleteWord(row.modelData.id) }
+                    }
                 }
             }
         }
@@ -47,9 +62,9 @@ Page {
         RowLayout {
             spacing: 14
             ColumnLayout {
-                spacing: 3
+                spacing: 5
                 Text { text: "Learn from your notes"; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
-                Text { Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft; text: hub.jobs.study && hub.jobs.study.error ? hub.jobs.study.error : "Choose a folder of your own writing and Sotto picks out the names and jargon you use. It's read on this computer, and only the words are kept." }
+                Detail { text: hub.jobs.study && hub.jobs.study.error ? hub.jobs.study.error : "Choose a folder of your own writing and Sotto picks out the names and jargon you use. It's read on this computer, and only the words are kept." }
             }
             Btn { text: hub.jobs.study && !hub.jobs.study.error ? "Reading" : "Choose folder"; enabled: text !== "Reading"; onClicked: hub.studyFolder() }
         }

@@ -47,7 +47,7 @@ Everything is on the **[latest release](https://github.com/buck3y/sotto/releases
 **Windows and macOS will show a warning** the first time, because the installers aren't signed with a paid certificate. The
 [install guide](docs/install.md) shows what to press, and how to check your download.
 
-Then open Sotto, download the two models it suggests, and hold **Right Ctrl** (**Right Option** on a Mac).
+Then open Sotto, press **Download**, and try it in the box: hold **Right Ctrl** (**Right Option** on a Mac).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp">
@@ -112,7 +112,7 @@ sotto record --to notes.md --lecture --slides Zoom
 ### Holds on to what you said
 
 If a dictation fails, the microphone drops out or the computer crashes, the sound is kept and you can try again. A small pill at the bottom of the screen
-tells you what's going on.
+tells you what's going on. Right-click it to paste the last dictation again, change the microphone, or hide it for an hour.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/pill-dark.webp">

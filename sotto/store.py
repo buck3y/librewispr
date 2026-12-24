@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import time
 from collections import Counter
@@ -43,6 +44,17 @@ def day_name(day: date, today: date) -> str:
 def clock(seconds: float) -> str:
     s = int(seconds)
     return f"{s // 3600}:{s // 60 % 60:02}:{s % 60:02}" if s >= 3600 else f"{s // 60}:{s % 60:02}"
+
+
+def opening(text: str) -> tuple[str, str]:
+    """A name for something nobody has named: its first sentence, or its first seven words and "…". And the text after that."""
+    words = [m.end() for m in re.finditer(r"\S+", text)]
+    for n, end in enumerate(words[:7], 1):
+        if n > 1 and re.search(r"[.!?\u3002\uff01\uff1f][\"')\u201d]*$", text[:end]):
+            return text[:end].strip().rstrip(".\u3002"), text[end:].strip()
+    if len(words) <= 7:
+        return text.strip(), ""
+    return text[:words[6]].strip().rstrip(",;:") + "\u2026", text[words[6]:].strip()
 
 
 SESSION_GAP_S = 90 * 60
@@ -94,8 +106,9 @@ class Store:
                     "INSERT INTO history(ts,raw,text,app,words,speech_s,latency_ms,polished,folder) VALUES(?,?,?,?,?,?,?,?,?)",
                     (time.time(), raw, text, app, words, speech_s, latency_ms, int(polished), folder))
 
-    def sessions(self, folder: str = "", limit: int = 40) -> list[dict]:
-        """What was dictated into one project without a long break, newest first: the prompts of a working session."""
+    def sessions(self, folder: str = "", limit: int = 40, query: str = "") -> list[dict]:
+        """What was dictated into one project without a long break, newest first: the prompts of a working session.
+        With a query, only those that mention it, starting with where they do."""
         rows = self._all("SELECT ts, text, folder FROM history WHERE folder<>'' AND text<>'' AND (?='' OR folder=?) ORDER BY ts", folder, folder)
         out: list[dict] = []
         latest: dict[str, dict] = {}
@@ -106,11 +119,16 @@ class Store:
                 out.append(s)
             s["until"] = r["ts"]
             s["said"].append({"time": datetime.fromtimestamp(r["ts"]).strftime("%I:%M %p").lstrip("0"), "text": r["text"]})
-        today = date.today()
+        today, wanted = date.today(), query.strip().lower()
+        out = [s for s in out if wanted in s["name"].lower() or any(wanted in x["text"].lower() for x in s["said"])]
         for s in out:
             s["when"] = f"{day_name(datetime.fromtimestamp(s['since']).date(), today)}, {s['said'][0]['time']}" + (f" to {s['said'][-1]['time']}" if len(s["said"]) > 1 else "")
-            s["count"], s["preview"] = len(s["said"]), s["said"][0]["text"][:160]
+            first = next((x for x in s["said"] if wanted in x["text"].lower()), s["said"][0])
+            s["count"], s["preview"] = len(s["said"]), first["text"][:160]
         return sorted(out, key=lambda s: -s["until"])[:limit]
+
+    def has_sessions(self) -> bool:
+        return bool(self.db.execute("SELECT 1 FROM history WHERE folder<>'' AND text<>'' LIMIT 1").fetchone())
 
     def recap(self, session: dict) -> str:
         """A session's dictations as a prompt for a new one."""
@@ -154,17 +172,8 @@ class Store:
             else:
                 self.db.execute("DELETE FROM history WHERE id=?", (id_,))
 
-    def stats(self) -> dict:
-        r = self._all("SELECT COALESCE(SUM(words),0) w, COALESCE(SUM(speech_s),0) s FROM daily")[0]
-        days = {x["day"] for x in self._all("SELECT day FROM daily")}
-        d = date.today()
-        if d.isoformat() not in days:
-            d -= timedelta(days=1)  # today isn't over: yesterday's streak still stands
-        streak = 0
-        while d.isoformat() in days:
-            streak += 1
-            d -= timedelta(days=1)
-        return {"words": r["w"], "wpm": round(r["w"] / (r["s"] / 60)) if r["s"] > 5 else 0, "streak": streak}
+    def words_said(self) -> int:
+        return self._all("SELECT COALESCE(SUM(words),0) w FROM daily")[0]["w"]
 
     # long recordings ------------------------------------------------------------
     def new_note(self, kind: str = "lecture") -> int:
@@ -193,8 +202,11 @@ class Store:
             d = datetime.fromtimestamp(r["started"])
             r["when"] = f"{day_name(d.date(), today)}, " + d.strftime("%I:%M %p").lstrip("0")
             r["length"] = clock(r["seconds"])
-            r["preview"] = (r["preview"] or "")[:200]
-            r["name"] = r["title"] or " ".join(r["preview"].split()[:7]).rstrip(".,;:?!") or "Recording"
+            topic = re.search(r"^#+ (.+?)(?: \([\d:]+\))?$", r["written"], re.M)  # the notes' first heading, without its time
+            begins = (r["preview"] or "")[:400]
+            name, rest = opening(begins)
+            r["name"] = r["title"] or topic and topic[1] or name or "Recording"
+            r["preview"] = (rest if r["name"] == name else begins)[:200]
         return rows
 
     def parts(self, note: int) -> list[dict]:
