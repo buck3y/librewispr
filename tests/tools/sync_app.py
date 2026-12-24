@@ -11,7 +11,7 @@ HERE = Path(__file__).parents[1]
 sys.path.insert(0, str(HERE))
 out = Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)
-tmp = Path(tempfile.mkdtemp(prefix="sotto-sync-app-", dir=out))
+tmp = Path(tempfile.mkdtemp(prefix="sotto-sync-app-"))
 for v in ("CONFIG", "DATA", "CACHE"):
     os.environ[f"XDG_{v}_HOME"] = str(tmp / v.lower())
 

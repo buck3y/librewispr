@@ -30,6 +30,8 @@ claude "$(sotto recap)"
 That starts a new session with everything you said in the last one, in order, and asks the agent to check what's been done already. `sotto recap 2` goes one session further back. A session ends after an hour and a half
 without dictating. You can also open **Home > By project** and press **Copy for a new session**, or just tell an agent that has Sotto to pick up where you left off.
 
+If you [sync your history](sync.md), it also finds the last session that you had on another computer, in a folder with the same name.
+
 It covers what you dictated, not what you typed or what the agent answered. Like project names, it works on Linux with X11 for now, and needs history to be on.
 
 ## Let agents use Sotto

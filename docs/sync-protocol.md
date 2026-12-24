@@ -64,6 +64,19 @@ mark     = H(envelope)
 The server gets `id`, `version`, `epoch` and the envelope. An envelope under another id, version, epoch or account doesn't open. The kind is inside, so it's bound too, and the server doesn't learn it. Ids are random. Two devices that add the same word at the same moment
 make two items, and the devices tidy that up: the lower id stays. (Ids worked out from the word would avoid this, but would let a removed device and the server test guesses together.)
 
+| Kind | `data` | The same thing if |
+| --- | --- | --- |
+| `word` | `word`, `sounds` (what it gets misheard as, with commas), `source` (`you`, `fixed`, `notes` or `used`), `uses`, `near` (`{word: count}`) | `word` |
+| `heard` | `heard`, `typed`, `n`: this was heard, that was meant, so often. Below zero: the correction was undone | `heard` and `typed` |
+| `ignored` | `word`, in lower case: deleted by the user, so don't learn it again | `word` |
+| `snippet` | `trigger`, `text` | `trigger` |
+| `style` | `category` (`chat`, `work`, `email`, `prompts`, `other`, or `notes` for written notes), `style` (`formal`, `casual`…), `note` (the user's own wishes). No item means that nothing was changed from the default | `category` |
+| `history` | `ts` (seconds since 1970), `raw` (as heard), `text`, `app`, `words`, `speech_s`, `latency_ms`, `polished` (0 or 1), `folder` (of the project, or empty), `device` (where it was said) | `ts` and `raw` |
+| `note` | A recording: `started`, `title`, `seconds`, `kind` (`lecture`, `meeting`, `talk`), `written` (Markdown), `parts` (`[number, second, raw, text]`), `slides` (`[number, second, text]`), `device` | `started` |
+| `device` | `id` (its public signing key), `name` | `id` |
+
+An app leaves kinds alone that it doesn't know. It would lose fields that it doesn't know as soon as it changes the item, so something new needs a new kind.
+
 A change has a higher version and names the version it replaces. The server refuses it if that isn't the current one, and the device then fetches the other change and [merges](#when-two-devices-change-the-same-thing). The epoch has to be the current one.
 
 ## The register
@@ -101,6 +114,8 @@ Each device remembers the highest version and the mark of every item, also of de
 - **Different things for different devices**: after syncing, a device leaves a receipt, `{"v": 1, "account", "device", "page", "page_hash", "seq", "inventory", "at"}`, signed with "sotto receipt 1". A device that is at the same point compares. If the inventories differ, it fetches everything again. If they still differ, or the page hashes do, it says so.
   A receipt that mentions something newer than what the server says it has gives the server away too.
 
+- **A new device or a new phrase**, signed by one of yours but not by you: every other device tells you when it hears of it.
+
 **What can't be noticed:**
 
 - That the server *holds back* news. To your phone, a laptop whose changes are hidden looks like a laptop that is switched off. "Last synced" next to each device comes from its signed receipt, so an old time there is the sign to look for.
@@ -132,6 +147,29 @@ choose the weaker one.
 ## Logging in
 
 The server sends 32 random bytes. The device signs `"sotto login 1" ‖ those bytes ‖ the server's host name`, and gets a token that works for a day. The host name stops one server from using your login at another. The server checks that the device is on the newest page.
+
+## Requests
+
+JSON in both directions. Everything except the first three needs `Authorization: Bearer <token>`. A refusal has another status than 200 and `{"error": …}`.
+
+| | Send | Get |
+| --- | --- | --- |
+| `POST /v1/accounts` | `invitation`, `page` (the first) | |
+| `POST /v1/challenge` | | `challenge` |
+| `POST /v1/login` | `device`, `challenge`, `sig` | `token`, `account` |
+| `GET /v1/items?after=N` | | `items` (`id`, `version`, `epoch`, `seq`, `envelope`) in order of `seq`, `more`, and how things stand: `seq`, `page`, `receipts` |
+| `POST /v1/items` | `items` (`id`, `version`, `over`, `epoch`, `envelope`). `over` is the version it replaces, 0 for none | `done` (`id`, `seq`), `behind` (`id`, `version`: what the server has instead), `seq` |
+| `GET /v1/pages?after=N` | | `pages`, `page` |
+| `POST /v1/pages` | `page`, `list` (the inventory), `seq` (the newest one you've seen) | |
+| `GET /v1/inventory` | | `page`, `list`: of the newest page |
+| `POST /v1/receipt` | `body`, `sig` | |
+| `POST /v1/rooms` | | `room` |
+| `GET /v1/room?room=…`, `POST /v1/room` | `room`, `name`, `note`. Names: `commit`, `there` (A's key), `new` (B's key), `hello`, `welcome`, `no` (stop). Needs no token | `notes` |
+| `DELETE /v1/account` | | |
+
+`error` is one of: `log in` (get a new token), `unknown` or `removed` (this device), `signature`, `invitation`, `changed` (someone else wrote a page, so look again), `page` (the epoch isn't the current one), `full`, `too big`, `room`, `taken`, `slow down`, `busy`, `not understood`, `server trouble`.
+
+One round: ask for items after the last `seq` you have. If `page` is higher than yours, read the pages first, and the inventory. Open and apply the items, send your own, and sign a receipt if something changed. Links look like `sotto:setup?server=…&invite=…` and `sotto:join?server=…&room=…&key=…`.
 
 ## When two devices change the same thing
 

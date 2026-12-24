@@ -37,8 +37,9 @@ ColumnLayout {
         model: root.s.notices
         Rectangle {
             required property string modelData
-            Layout.fillWidth: true; Layout.topMargin: 6; Layout.bottomMargin: 8; implicitHeight: note.implicitHeight + 28; radius: 14; color: Theme.lavender
-            Text { id: note; anchors { left: parent.left; right: parent.right; margins: 16; verticalCenter: parent.verticalCenter } text: parent.modelData; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.lavenderInk }
+            Layout.fillWidth: true; Layout.topMargin: 6; Layout.bottomMargin: 8; implicitHeight: Math.max(note.implicitHeight, 32) + 28; radius: 14; color: Theme.lavender
+            Btn { id: ok; anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } text: "OK"; implicitHeight: 32; onClicked: devices.noticed() }
+            Text { id: note; anchors { left: parent.left; right: ok.left; margins: 16; verticalCenter: parent.verticalCenter } text: parent.modelData; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.lavenderInk }
         }
     }
     Text { visible: root.s.error !== ""; text: root.s.error; Layout.fillWidth: true; Layout.topMargin: 2; Layout.bottomMargin: 10; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.bad; Accessible.role: Accessible.AlertMessage }

@@ -274,7 +274,7 @@ class Sync:
         listed, marks, after = self._get_list(server, page), {}, 0
         while True:
             got = server.call("GET", "/v1/items", after=after)
-            for id_, version, epoch, seq, envelope in self._read(got):
+            for id_, version, epoch, seq, envelope in self._read(got, after):
                 with suppress(Broken):
                     self._unseal(id_, version, epoch, envelope, page, keys, listed)
                     marks[id_] = (version, H(envelope))
@@ -345,6 +345,10 @@ class Sync:
             self._check(page, self.page)
             if self.me.sign not in page.devices:
                 raise Trouble(SAYS["removed"], "removed")
+            if page.devices.keys() - self.page.devices.keys():
+                self.notice("Another device was let in. If that wasn't you, remove it here, and make a new recovery phrase")
+            if page.ways.keys() != self.page.ways.keys():
+                self.notice("The recovery phrase was changed on another device. The old one doesn't work any more")
             self._add_page(page, sealed.content_keys(page, self.me))
         self._fetch_list()
 
@@ -414,7 +418,8 @@ class Sync:
         self._sign_receipt()
 
     @staticmethod
-    def _read(got: dict) -> list[tuple[bytes, int, int, int, bytes]]:
+    def _read(got: dict, after: int) -> list[tuple[bytes, int, int, int, bytes]]:
+        """The rows of an answer, checked: complete, and in order, so that a server can't keep us going round in circles."""
         try:
             sealed.u64(got["seq"])
             sealed.u64(got["page"])
@@ -422,8 +427,9 @@ class Sync:
             for _, version, epoch, seq, _ in rows:
                 for n in (version, epoch, seq):
                     sealed.u64(n)
-                if not version or not 0 < seq <= got["seq"]:
+                if not version or not after < seq <= got["seq"]:
                     raise Broken("numbers that don't fit")
+                after = seq
             if got["more"] and not rows:
                 raise Broken("more, but nothing")
             return rows
@@ -445,7 +451,7 @@ class Sync:
         older = damaged = 0
         while True:
             got = self._in(lambda: self.server.call("GET", "/v1/items", after=cursor))
-            rows = self._read(got)
+            rows = self._read(got, cursor)
             if got["page"] > self.page.n:
                 self._turn_pages()
             elif got["page"] < self.page.n:
@@ -456,25 +462,24 @@ class Sync:
                 return self._pull(everything=True)
             listed = sealed.read_inventory(i.get("listed", b""))
             for at in range(0, len(rows), 100):  # in small steps, so that the app never waits long for the database
+                opened, styles = [], []
+                for id_, version, epoch, seq, envelope in rows[at:at + 100]:
+                    try:
+                        item = self._unseal(id_, version, epoch, envelope, self.page, self.keys, listed)
+                    except Broken:
+                        item = None
+                    # Styles are in the settings, which belong to the interface's thread. Never hold on to the database while waiting for it.
+                    (styles if item and item.get("kind") == "style" else opened).append((id_, version, H(envelope), item))
+                    found.add(id_)
                 with i:
-                    for id_, version, epoch, seq, envelope in rows[at:at + 100]:
-                        found.add(id_)
-                        known, mark = i.known(id_), H(envelope)
-                        have = known["version"] if known else 0
-                        if known and known["sent"] == mark:  # our own: it did arrive, only the answer got lost
-                            i.arrived(id_, version, mark)
-                        elif version < have:
-                            older += self._send_again(id_, version)
-                        elif version > have or mark != known["mark"] or known["state"] == "skipped" and known["kind"] in i.kinds:
-                            try:
-                                i.db.execute("SAVEPOINT one")
-                                i.take(id_, version, mark, self._unseal(id_, version, epoch, envelope, self.page, self.keys, listed), unknown_base=version == have and mark != known["mark"])
-                            except Broken:
-                                i.db.execute("ROLLBACK TO one")
-                                damaged += 1
-                                self._send_again(id_, version)
-                            i.db.execute("RELEASE one")
-                        cursor = max(cursor, seq)
+                    for row in opened:
+                        was_older, was_damaged = self._take(*row)
+                        older, damaged = older + was_older, damaged + was_damaged
+                for row in styles:
+                    was_older, was_damaged = self._take(*row)
+                    older, damaged = older + was_older, damaged + was_damaged
+                cursor = rows[at:at + 100][-1][3]
+                with i:
                     i.set("cursor", cursor)
             if not got["more"]:
                 break
@@ -488,6 +493,24 @@ class Sync:
         if damaged:
             self.notice(f"{damaged} thing{'s' * (damaged != 1)} on the server {'were' if damaged != 1 else 'was'} damaged, or not from your devices, and {'were' if damaged != 1 else 'was'} ignored")
         self._compare(got, whole=not start)
+
+    def _take(self, id_: bytes, version: int, mark: bytes, item: dict | None) -> tuple[int, int]:
+        """One envelope from the server. item: what was in it, None if it didn't open. Returns whether it was older than ours, and whether it was damaged."""
+        i, known = self.items, self.items.known(id_)
+        have = known["version"] if known else 0
+        if known and known["sent"] == mark:  # our own: it did arrive, only the answer got lost
+            i.arrived(id_, version, mark)
+        elif version < have:
+            return self._send_again(id_, version), 0
+        elif version > have or mark != known["mark"] or known["state"] == "skipped" and known["kind"] in i.kinds:
+            try:
+                if item is None:
+                    raise Broken("doesn't open")
+                i.take(id_, version, mark, item, unknown_base=version == have and mark != known["mark"])
+            except Broken:
+                self._send_again(id_, version)
+                return 0, 1
+        return 0, 0
 
     def _send_again(self, id_: bytes, there: int) -> int:
         """The server has an older or a damaged version of something. there: which one, 0 for none."""

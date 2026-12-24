@@ -406,3 +406,27 @@ def test_a_backup_from_before_a_device_was_removed(two, server, tmp_path):
         phone.round()
     settle(desktop, laptop)
     assert everything(laptop) == everything(desktop) and "After" in laptop.words() and laptop.snippets() == {}
+
+
+def test_a_server_that_never_finishes(two, between):
+    """The same things again and again, always with more to come."""
+    laptop, phone = two
+    laptop.store.add_word("Priyanka")
+    laptop.round()
+    items(between, lambda a: a.update(more=True))
+    begun = time.monotonic()
+    with pytest.raises(Trouble, match="don't make sense"):
+        phone.round()
+    assert time.monotonic() - begun < 5
+    first = []
+
+    def again(answer):
+        first.append(copy.deepcopy(answer))
+        answer.update(first[0], more=True)
+    items(between, again)
+    phone.sync.items.set("cursor", 0)
+    with pytest.raises(Trouble, match="don't make sense"):
+        phone.round()
+    between.meddle = None
+    phone.round()
+    assert "Priyanka" in phone.words()

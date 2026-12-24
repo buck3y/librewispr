@@ -18,6 +18,7 @@ GROUPS = {"words": ("device", "word", "heard", "ignored", "snippet", "style"), "
 COUNTS = ("uses", "n")          # numbers that go up on several devices at once
 QUIET = {"uses", "near"}        # changes with every dictation. Sending it every time would tell the server how many of your words you just used
 QUIET_S = 3600
+MANY = 20                       # when more than this has vanished, and more than what's left, it's taken for an accident
 TRUST = ("used", "notes", "fixed", "you")
 SCHEMA = """
 -- state: here (row `local` stands for it), gone (deleted everywhere), hidden (too old for this device only), skipped (a kind that is off here).
@@ -124,7 +125,14 @@ class Items:
                             self.db.execute("UPDATE sync_items SET dirty=1 WHERE id=?", (row["id"],))
             with self:
                 gone = {r["local"] for r in self.db.execute("SELECT local FROM sync_items WHERE kind=? AND state='here'", (kind,))} - set(here)
-                for local in gone - set(self.kept.all(kind)) if gone else ():
+                gone -= set(self.kept.all(kind)) if gone else set()
+                if len(gone) > MANY and len(gone) > len(here):
+                    # Nobody deletes that much one by one, so it's rather a disk that isn't there or a folder that was moved. Don't delete it everywhere: get it back.
+                    self.db.executemany("DELETE FROM sync_items WHERE kind=? AND local=?", [(kind, g) for g in gone])
+                    self.set("cursor", 0)
+                    self.clashes.append(f"{len(gone)} things were suddenly missing on this device. Sotto is getting them back from the server. To delete them everywhere, delete them in Sotto")
+                    continue
+                for local in gone:
                     self.db.execute("DELETE FROM sync_items WHERE kind=? AND local=? AND version=0 AND sent IS NULL", (kind, local))
                     self.db.execute("UPDATE sync_items SET state='gone', local=NULL, dirty=1 WHERE kind=? AND local=?", (kind, local))
 
@@ -162,7 +170,19 @@ class Items:
                         (id_, kind, local, state, version, mark, json.dumps(base), int(dirty)))
 
     def take(self, id_: bytes, version: int, mark: bytes, item: dict, unknown_base: bool = False) -> None:
-        """An envelope was opened, and it's newer than what we have. Goes into one transaction together with moving the cursor."""
+        """An envelope was opened, and it's newer than what we have. All of it happens, or nothing."""
+        if not self.db.in_transaction:  # a style: see Sync._pull
+            return self._take(id_, version, mark, item, unknown_base)
+        self.db.execute("SAVEPOINT one")
+        try:
+            self._take(id_, version, mark, item, unknown_base)
+        except BaseException:
+            self.db.execute("ROLLBACK TO one")
+            raise
+        finally:
+            self.db.execute("RELEASE one")
+
+    def _take(self, id_: bytes, version: int, mark: bytes, item: dict, unknown_base: bool) -> None:
         try:
             kind, gone, data = str(item["kind"]), item.get("gone") is True, item.get("data")
             row = self._one("SELECT * FROM sync_items WHERE id=?", id_)

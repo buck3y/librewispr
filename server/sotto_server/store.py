@@ -123,6 +123,14 @@ def check_backup(path: Path) -> str:
         return "That isn't a backup of a Sotto sync server"
 
 
+def count(path: Path) -> tuple[int, int]:
+    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        return db.execute("SELECT (SELECT COUNT(*) FROM accounts), (SELECT COUNT(*) FROM items)").fetchone()
+    finally:
+        db.close()
+
+
 def only_one(folder: Path):
     """Held by the running server, so that nobody restores a backup underneath it. None if someone else has it."""
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)

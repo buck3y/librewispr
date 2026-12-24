@@ -193,9 +193,12 @@ class Devices(QObject):
 
     @Slot()
     def syncNow(self) -> None:
+        self._ask(lambda: self._round())
+
+    @Slot()
+    def noticed(self) -> None:
         def job():
-            self._notices.clear()
-            self._round()
+            self._notices = []
         self._ask(job)
 
     @Slot(str)
@@ -209,7 +212,7 @@ class Devices(QObject):
     def stop(self, delete: bool) -> None:
         def job():
             self._meeting, self._words, self._stage, self._last = None, "", "", 0
-            self._notices.clear()
+            self._notices = []
             self.sync.stop(delete)
         self._ask(job)
 
@@ -223,7 +226,7 @@ class Devices(QObject):
             return {**self._state, "refused": "Sync isn't set up on this device"}
         {"setup": lambda: self.setUp(text["address"], text["code"], text["name"]), "join": lambda: self.join(text["address"], text["code"], text["name"]),
          "recover": lambda: self.recover(text["address"], text["words"], text["name"]), "connect": lambda: self.connectDevice(not q.get("typed")), "yes": lambda: self.answer(True),
-         "no": lambda: self.answer(False), "written": self.wordsWritten, "remove": lambda: self.remove(text["device"]), "phrase": self.newPhrase, "now": self.syncNow,
+         "no": lambda: self.answer(False), "written": self.wordsWritten, "remove": lambda: self.remove(text["device"]), "phrase": self.newPhrase, "now": self.syncNow, "noticed": self.noticed,
          "history": lambda: self.switch("history", bool(q.get("on"))), "recordings": lambda: self.switch("recordings", bool(q.get("on"))),
          "address": lambda: self.move(text["address"]), "stop": lambda: self.stop(bool(q.get("delete")))}.get(act, lambda: None)()
         return self._state

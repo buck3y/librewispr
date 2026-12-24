@@ -98,6 +98,8 @@ def _status(s: dict) -> None:
         print(f"  {d['name']}" + (" (this one)" if d["here"] else f", last synced {d['seen']}" if d["seen"] else ", hasn't synced yet"))
     for n in s["notices"]:
         print(f"\nNote: {n}")
+    if s["notices"] and sys.stdout.isatty():
+        _do("noticed")
     if s["error"]:
         print(f"\n{s['error']}", file=sys.stderr)
 

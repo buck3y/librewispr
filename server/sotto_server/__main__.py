@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""sotto-server [serve | invite | accounts | remove | backup | restore | health]"""
+"""sotto-server [serve | invite | accounts | remove | backup | check | restore | health]"""
 from __future__ import annotations
 
 import json
@@ -23,6 +23,7 @@ USAGE = """usage: sotto-server [command]
   accounts             list the accounts: their number, devices, items and size. That's all the server knows
   remove NUMBER        delete an account and everything in it
   backup FILE          write a complete copy, also while the server runs. "-" writes it to standard output
+  check FILE           is this backup complete, and what's in it? Changes nothing. "-" reads it from standard input
   restore FILE         replace everything with a backup, while the server is stopped. "-" reads it from standard input
   health               does the running server answer?
 
@@ -87,9 +88,9 @@ def backup(folder: Path, to: str) -> int:
     return 0
 
 
-def restore(folder: Path, source: str) -> int:
-    lock, new = store.only_one(folder), folder / "restore.part"
-    if not lock:
+def restore(folder: Path, source: str, only_check: bool = False) -> int:
+    lock, new = None if only_check else store.only_one(folder), folder / ("check.part" if only_check else "restore.part")
+    if not lock and not only_check:
         print("Stop the server first", file=sys.stderr)
         return 1
     try:
@@ -98,12 +99,14 @@ def restore(folder: Path, source: str) -> int:
         if fault := store.check_backup(new):
             print(f"{fault}. Nothing was changed", file=sys.stderr)
             return 1
-        store.restore(folder, new)
+        accounts, items = store.count(new)
+        if not only_check:
+            store.restore(folder, new)
     finally:
         new.unlink(missing_ok=True)
-        lock.close()
-    rows = store.Store(folder).accounts()
-    print(f"Restored: {len(rows)} account{'s' * (len(rows) != 1)}, {sum(r['items'] for r in rows)} items. What was here before is in sync.db.old", file=sys.stderr)
+        if lock:
+            lock.close()
+    print(f"{'The backup is complete' if only_check else 'Restored'}: {accounts} account{'s' * (accounts != 1)}, {items} items" + ("" if only_check else ". What was here before is in sync.db.old"), file=sys.stderr)
     return 0
 
 
@@ -128,8 +131,8 @@ def main(args: list[str]) -> int:
         return int(not gone)
     if cmd == "backup" and len(args) == 2:
         return backup(folder, args[1])
-    if cmd == "restore" and len(args) == 2:
-        return restore(folder, args[1])
+    if cmd in ("restore", "check") and len(args) == 2:
+        return restore(folder, args[1], only_check=cmd == "check")
     if cmd == "health":
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{os.environ.get('SOTTO_PORT') or 8000}/health", timeout=4) as r:

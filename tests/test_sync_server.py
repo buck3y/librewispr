@@ -187,6 +187,7 @@ def test_backup_while_it_runs_and_restore(server, tmp_path):
     new.stop()
     assert b"isn't a backup" in new.run("restore", "-", input=b"rubbish", check=False).stderr
     assert b"Nothing was changed" in new.run("restore", "-", input=raw[:len(raw) // 2], check=False).stderr, "half a backup"
+    assert b"complete: 1 account, 1 items" in new.run("check", "-", input=raw).stderr and new.run("accounts").stdout.strip() == b"0 accounts", "looking changes nothing"
     assert new.run("restore", "-", input=raw).returncode == 0
     new.start()
     c.server = new

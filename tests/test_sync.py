@@ -42,7 +42,7 @@ def test_words_snippets_styles_and_what_was_learned_go_everywhere(three):
     assert phone.words() == {"Qwen": "quen", "Claude Code": ""} and phone.snippets() == {"my calendar link": "https://cal.example.com/sam"}
     assert laptop.config["styles"]["email"] == "casual" and desktop.config["style_notes"] == {"email": "Never say kind regards"} and desktop.config["notes_style"] == "Short sentences"
     assert phone.store.personal().fix("tell cloud code that quen is slow")[0] == "tell Claude Code that Qwen is slow", "it corrects on the phone what was learned on the laptop"
-    assert not any(d.notices for d in (laptop, desktop, phone))
+    assert not phone.notices + desktop.notices and laptop.notices == ["Another device was let in. If that wasn't you, remove it here, and make a new recovery phrase"]
     assert laptop.config["mic"] == "" and "stt_key" not in str(laptop.sync.items.db.execute("SELECT group_concat(base) FROM sync_items").fetchone()[0])
 
 
@@ -416,3 +416,60 @@ def test_changes_by_another_program_are_found_by_comparing(three):
     settle(laptop, desktop, phone)
     assert same(laptop, desktop, phone) and phone.words()["Qwen"] == "kwen" and phone.snippets() == {"sig": "Best", "new": "Hello"}
     assert not phone.config["style_notes"].get("chat")
+
+
+def test_a_folder_that_went_missing_is_not_deleted_everywhere(three):
+    laptop, desktop, phone, _ = three
+    for n in range(30):
+        laptop.store.add_snippet(f"snippet {n}", f"text {n}")
+    settle(laptop, desktop, phone)
+    laptop.sync.items.kept.watch("snippet", False)  # as when files disappear, and no program deleted them
+    laptop.store.db.execute("DELETE FROM snippets")
+    laptop.store.db.commit()
+    laptop.again()
+    settle(laptop, desktop, phone)
+    assert same(laptop, desktop, phone) and len(laptop.snippets()) == 30
+    assert any("suddenly missing" in c for c in laptop.sync.items.clashes)
+
+
+def test_dictating_while_a_lot_comes_in(three):
+    """The app and sync write to the same database at the same moment. Neither may fail or wait long."""
+    import threading
+    import time
+    laptop, _, phone, _ = three
+    for d in (laptop, phone):
+        d.sync.switch("history", True)
+    with laptop.store.db as db:
+        db.executemany("INSERT INTO history(ts,raw,text,words,speech_s,latency_ms) VALUES(?,?,?,3,2,500)", [(1e9 + n, f"raw {n}", f"Said {n}") for n in range(3000)])
+    laptop.round()
+    failed = []
+
+    def fetch():
+        try:
+            phone.sync.round()
+        except Exception as e:
+            failed.append(e)
+    phone.sync.items.db.close()
+    from sotto.items import Items, Styles
+    t = threading.Thread(target=lambda: (setattr(phone.sync, "items", Items(phone.folder / "sotto.db", Styles(phone.config))), phone.sync.items.start(phone.sync.id, "Phone", ["words", "history"]), fetch(), phone.sync.items.db.close()))
+    t.start()
+    slowest, n = 0.0, 0
+    while t.is_alive():
+        begun = time.monotonic()
+        phone.store.add(f"mine {n}", f"Mine {n}", "ghostty", 2, 400, True, True)
+        phone.store.learn_use("Qwen and Priyanka")
+        phone.store.history(limit=20)
+        slowest, n = max(slowest, time.monotonic() - begun), n + 1
+    assert not failed and n > 5 and slowest < 0.5, (failed, n, slowest)
+    phone.again()
+    settle(phone, laptop)
+    assert len(laptop.said()) == len(phone.said()) == 300 and laptop.store.db.execute("SELECT COUNT(*) FROM history").fetchone()[0] == 3000 + n
+
+
+def test_other_devices_hear_about_a_new_one(three, tmp_path):
+    laptop, desktop, phone, _ = three
+    phone.notices.clear()
+    let_in(laptop, Device(tmp_path, "Tablet"))
+    laptop.sync.new_phrase()
+    settle(phone)
+    assert any("let in" in n for n in phone.notices) and any("phrase was changed" in n for n in phone.notices)

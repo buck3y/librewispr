@@ -1,0 +1,25 @@
+# The sync server without Caddy, for when you have a reverse proxy already, or use Tailscale. The guide is docs/self-hosting.md
+#
+#   echo "SOTTO_DOMAIN=sync.example.com" > .env
+#   docker compose -f compose.local.yaml up -d
+name: sotto-sync
+
+services:
+  sync:
+    build: https://github.com/buck3y/sotto.git#main:server
+    restart: unless-stopped
+    ports: ["127.0.0.1:8000:8000"]  # only programs on this computer can reach it
+    environment:
+      SOTTO_URL: https://${SOTTO_DOMAIN:?Put SOTTO_DOMAIN=your.domain in a file called .env}
+      SOTTO_BEHIND_PROXY: 1
+      SOTTO_ACCOUNT_MB: ${SOTTO_ACCOUNT_MB:-500}
+    volumes:
+      - data:/data
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+
+volumes:
+  data:

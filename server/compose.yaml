@@ -12,6 +12,7 @@ services:
     environment:
       SOTTO_URL: https://${SOTTO_DOMAIN:?Put SOTTO_DOMAIN=your.domain in a file called .env}
       SOTTO_BEHIND_PROXY: 1
+      SOTTO_ACCOUNT_MB: ${SOTTO_ACCOUNT_MB:-500}
     volumes:
       - data:/data
     # It needs no rights at all, and may write to /data only.

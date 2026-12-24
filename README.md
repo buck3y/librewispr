@@ -210,6 +210,8 @@ Sotto stands on other people's work. It doesn't belong to, or work with, any of 
   [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT)
 - **Words, letters and shapes:** [wordfreq](https://github.com/rspeer/wordfreq) (CC BY-SA 4.0), Figtree and EB Garamond (SIL OFL), icons after
   [Lucide](https://lucide.dev) (ISC)
+- **Sync:** [libsodium](https://doc.libsodium.org) (ISC) through [PyNaCl](https://pynacl.readthedocs.io) (Apache-2.0), [Segno](https://segno.readthedocs.io) (BSD) for QR codes, and the word list of
+  [BIP 39](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki) (MIT)
 - **Interface:** Qt for Python (LGPL)
 
 ## Licence
