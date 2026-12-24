@@ -57,7 +57,7 @@ Page {
     Card {
         Layout.topMargin: 10
         ColumnLayout {
-            id: bringing
+            id: bringing; objectName: "bringing"
             property bool open: false
             property string found: ""
             spacing: 12
