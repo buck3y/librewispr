@@ -1,38 +1,32 @@
-Dictation that knows your project, and agents you can talk to. Clean-up is now one click, too.
+Lectures and meetings that write their own notes, on your own computer.
 
 ## Which file?
 
 | Your computer | File |
 | --- | --- |
-| Windows 10 or 11 | `Sotto-0.5.0-setup.exe` |
-| Mac, Apple silicon, macOS 14+ | `Sotto-0.5.0-apple-silicon.dmg` |
-| Mac, Intel, macOS 14+ | `Sotto-0.5.0-intel.dmg` |
-| Ubuntu, Debian, Mint | `sotto_0.5.0_amd64.deb` |
-| Other Linux | `Sotto-0.5.0-x86_64.AppImage` |
+| Windows 10 or 11 | `Sotto-0.6.0-setup.exe` |
+| Mac, Apple silicon, macOS 14+ | `Sotto-0.6.0-apple-silicon.dmg` |
+| Mac, Intel, macOS 14+ | `Sotto-0.6.0-intel.dmg` |
+| Ubuntu, Debian, Mint | `sotto_0.6.0_amd64.deb` |
+| Other Linux | `Sotto-0.6.0-x86_64.AppImage` |
 
 **These files aren't signed with a paid certificate**, so Windows and macOS will ask you to confirm. The
 [install guide](https://github.com/buck3y/sotto/blob/main/docs/install.md) shows how.
 
 ## New
 
-- **Made for terminals and coding agents.** In a terminal, "engine dot py" comes out as `engine.py` and "the read selection function" as `read_selection`, because Sotto knows the open project's names. Agents such as Claude Code can
-  ask you a question that you answer out loud, and `claude "$(sotto listen)"` turns speech into any command's input. [How it works](https://github.com/buck3y/sotto/blob/main/docs/agents.md)
-- **Pick up where you left off.** If a terminal closes or crashes, `claude "$(sotto recap)"` starts a new session with everything you said in the old one.
-- **One-click clean-up.** A small model tidies your dictation on your own computer in under a second: no Ollama, server, API key or graphics card. By [OpenWhispr](https://github.com/OpenWhispr/openwhispr).
-- **Softer sounds**, made to be heard hundreds of times a day, with three to choose from.
-- **Dark mode** that follows your system, with a switch at the top of the window.
-- **A better pill for long recordings**, with the sound level, time, pause and stop. When you stop, it can paste all of the text.
-- **Wayland**, tested on Sway and experimental on GNOME and KDE.
-- **Ribbon 1**, a more accurate speech model for 25 European languages.
-- **A stand-in for your server.** If it's away, this computer cleans up until it's back.
+- **Written notes.** Record a lecture, a meeting or a long thought, and get a summary, a to-do list with the deadlines, and the topics with their key terms. A 3.4 GB model does it on your own computer, without internet, or you can use your own server.
+- **Into a file, live.** Choose a folder, or run `sotto record --to notes.md`, and a Markdown file fills up while people talk. Type your own remarks in it meanwhile: they stay, and the notes follow them.
+- **Slides.** Choose the window they're shown in, and each new slide is kept with its time, picture and text. Nothing else on your screen is looked at.
+- **Long recordings are typed where you started them.** Stop, and the text is in your chat or terminal, like any dictation. If you've moved to another window, Sotto asks first.
+- **Edit by voice without a server**, using the same new model.
+
+[How it all works](https://github.com/buck3y/sotto/blob/main/docs/recordings.md)
 
 ## Fixed
 
-- Trying a failed dictation again, or undoing a cancel, could lose most of it if it was several minutes long
-- Basic clean-up removed real words in languages other than English
-- On Windows, choosing a microphone could fail
-- Text you had clicked on kept a faint coloured shadow, and changing a setting could jump back to the Home page
-- Faint text is easier to read, in light and dark
+- After a crash, the clean-up model could stay behind and keep using memory
+- In a terminal, long recordings now spell your project's names right, as dictation already did
 
 New to Sotto? [Here's everything it does](https://github.com/buck3y/sotto#readme).
 

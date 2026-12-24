@@ -4,10 +4,12 @@ Both are downloaded when the user asks for them, checked against the checksums b
 models. The server listens on this computer only, behind a random key, and ends after a while without use."""
 from __future__ import annotations
 
+import json
 import os
 import platform
 import secrets
 import shutil
+import signal
 import socket
 import subprocess
 import tarfile
@@ -33,6 +35,16 @@ MODELS = {
         "url": _HF + "openwhispr-text-edit-0.8b-GGUF/resolve/10d3c105d746f24f3ea7e18b151fef77ef62a39b/openwhispr-text-edit-0.8b-v1-Q4_K_M.gguf",
         "sha256": "ff8c0e370a6be9cc4e0cc7937fe2cc14a3257a657d73e72c688e6de5248733a2"},
 }
+# A general model that follows instructions and can look at pictures. Too slow for dictation, right for writing up a recording.
+NOTES = "qwen3.5-4b"
+_QWEN = "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/"
+NOTES_MODELS = {
+    NOTES: {
+        "label": "Qwen 3.5 4B", "detail": "Writes notes, edits by voice and reads slides. Needs 8 GB of memory, better 16.", "mb": 3413,
+        "url": _QWEN + "Qwen3.5-4B-Q4_K_M.gguf", "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+        "eyes": (_QWEN + "mmproj-F16.gguf", "Qwen3.5-4B-mmproj-F16.gguf", "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864")},
+}
+_ALL = {**MODELS, **NOTES_MODELS}
 _BUILD = "b12110"
 _RUNTIMES = {  # each can use the graphics chip and falls back to the processor
     "linux-x86_64": ("ubuntu-vulkan-x64.tar.gz", "a5d741940956ec62e8783aee7e5a4c7c761af867d6f027c3277a51e1a3ac59b0", 35),
@@ -58,19 +70,25 @@ def _engine() -> Path | None:
 
 
 def _file(name: str) -> Path:
-    return root() / MODELS[name]["url"].rsplit("/", 1)[1]
+    return root() / _ALL[name]["url"].rsplit("/", 1)[1]
+
+
+def _eyes(name: str) -> Path | None:
+    """The second file of a model that can see."""
+    return root() / _ALL[name]["eyes"][1] if "eyes" in _ALL[name] else None
 
 
 def installed(name: str) -> bool:
-    return name in MODELS and _file(name).exists() and _engine() is not None
+    return name in _ALL and _file(name).exists() and (not _eyes(name) or _eyes(name).exists()) and _engine() is not None
 
 
 def remove(name: str) -> None:
-    _file(name).unlink(missing_ok=True)
+    for f in filter(None, (_file(name), _eyes(name))):
+        f.unlink(missing_ok=True)
 
 
 def download(name: str, progress: Callable[[float, str], None], stopped: Callable[[], bool] = lambda: False) -> None:
-    m, runtime = MODELS[name], _runtime()
+    m, runtime = _ALL[name], _runtime()
     if not runtime:
         raise DownloadError("There's no version for this kind of computer yet")
     asset, sha, mb = runtime
@@ -101,15 +119,49 @@ def download(name: str, progress: Callable[[float, str], None], stopped: Callabl
             packed.unlink()
         if not _file(name).exists():
             _fetch(m["url"], _file(name), m["sha256"], step, stopped)
+        if _eyes(name) and not _eyes(name).exists():
+            _fetch(m["eyes"][0], _eyes(name), m["eyes"][2], step, stopped)
     except _Stopped:
         return
     progress(1.0, "Ready")
 
 
+def _alive(pid: int, name: str = "") -> bool:
+    """Is this process running, and is it called that?"""
+    try:
+        if WINDOWS:
+            out = subprocess.run(["tasklist", "/fi", f"PID eq {pid}", "/fo", "csv", "/nh"], capture_output=True, text=True, timeout=5, creationflags=0x08000000).stdout
+        else:
+            out = subprocess.run(["ps", "-p", str(pid), "-o", "args="], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return bool(out.strip()) and (f'"{pid}"' in out if WINDOWS else True) and name in out
+
+
+def _started(pid: int = 0) -> None:
+    """Keep a list of our servers with the Sotto that started them. A crash leaves its server behind, holding gigabytes: end those."""
+    path = root() / "running.json"
+    try:
+        known = [(int(a), int(b)) for a, b in json.loads(path.read_text())]
+    except (OSError, ValueError, TypeError):
+        known = []
+    keep = []
+    for server, owner in known:
+        if owner == os.getpid() or _alive(owner):
+            keep.append((server, owner))
+        elif _alive(server, "llama-server"):
+            os.kill(server, signal.SIGTERM)
+    try:
+        path.write_text(json.dumps([*keep, *([(pid, os.getpid())] if pid else [])][-20:]))
+    except OSError:
+        pass
+
+
 class LocalServer:
     """llama-server, started when it's needed. Safe to call from several threads."""
 
-    def __init__(self):
+    def __init__(self, idle: float = IDLE_S):
+        self._idle_s = idle
         self._lock = threading.Lock()
         self._proc: subprocess.Popen | None = None
         self._idle: threading.Timer | None = None
@@ -125,15 +177,22 @@ class LocalServer:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
         self.key, self.url, self.name = secrets.token_urlsafe(24), f"http://127.0.0.1:{port}/v1", name
-        cmd = [str(engine), "--model", str(_file(name)), "--host", "127.0.0.1", "--port", str(port), "--ctx-size", "8192", "--parallel", "1",
-               "--jinja", "--threads", str(max(2, min(8, (os.cpu_count() or 4) // 2))),
-               "--spec-type", "ngram-cache", "--spec-draft-n-max", "32"]  # clean-up mostly copies, so guess ahead from the input
+        cmd = [str(engine), "--model", str(_file(name)), "--host", "127.0.0.1", "--port", str(port), "--parallel", "1", "--sleep-idle-seconds", str(int(self._idle_s)),
+               "--jinja", "--threads", str(max(2, min(8, (os.cpu_count() or 4) // 2)))]
+        big = name in NOTES_MODELS
+        if big:
+            cmd += ["--ctx-size", "16384", "--mmproj", str(_eyes(name))]
+        else:
+            cmd += ["--ctx-size", "8192", "--spec-type", "ngram-cache", "--spec-draft-n-max", "32"]  # clean-up mostly copies, so guess ahead from the input
         cmd += ["--device", "none"] if self._cpu_only else ["--n-gpu-layers", "99"]
         env = {**os.environ, "LLAMA_API_KEY": self.key}
         if LINUX:
             env["LD_LIBRARY_PATH"] = str(engine.parent)
-        quiet = {"creationflags": 0x08000000} if WINDOWS else {}
+        quiet = {"creationflags": 0x08000000 | (0x4000 if big else 0)} if WINDOWS else {}  # no window; and below normal priority
+        if big and not WINDOWS:
+            cmd = ["nice", "-n", "10", *cmd]  # it may be writing while the lecture is still being transcribed
         self._proc = subprocess.Popen(cmd, env=env, cwd=engine.parent, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **quiet)
+        _started(self._proc.pid)
         end = time.monotonic() + 60
         while time.monotonic() < end and self._proc.poll() is None:
             try:
@@ -165,7 +224,7 @@ class LocalServer:
         with self._lock:
             if self._idle:
                 self._idle.cancel()
-            self._idle = threading.Timer(IDLE_S, self.stop)
+            self._idle = threading.Timer(self._idle_s, self.stop)
             self._idle.daemon = True
             self._idle.start()
             if self._proc and self._proc.poll() is None and self.name == name:

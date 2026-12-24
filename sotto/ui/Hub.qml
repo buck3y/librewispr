@@ -17,7 +17,7 @@ Window {
     property int recording: 0
     readonly property var pages: [["home", "Home", "HomePage"], ["wave", "Recordings", "RecordingsPage"], ["book", "Dictionary", "DictionaryPage"], ["zap", "Snippets", "SnippetsPage"], ["type", "Style", "StylePage"], ["cpu", "Models", "ModelsPage"], ["sliders", "Settings", "SettingsPage"]]
     readonly property int pageCount: pages.length
-    Connections { target: hub; function onOpenPage(name) { win.page = win.pages.findIndex(p => p[0] === name) } }
+    Connections { target: hub; function onOpenPage(name) { win.page = win.pages.findIndex(p => p[0] === name) } function onOpenRecording(id) { win.recording = id; win.page = win.pages.findIndex(p => p[0] === "recordings") } }
     readonly property bool maxed: visibility === Window.Maximized
     Binding { target: Theme; property: "dark"; value: hub.dark }
     onPageChanged: stack.currentItemFade()
