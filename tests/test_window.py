@@ -282,3 +282,31 @@ def test_empty_pages_say_something_kind(window):
     w.page(0).press(Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
     w.type("plywood")
     assert w.wait(lambda: w.find("You haven't said 'plywood' yet."), 1) and w.complaints == []
+
+
+def test_speakers_are_named_where_they_start_and_with_one_click(window):
+    w = window()
+    one, two = w.store.new_note("lecture"), w.store.new_note("meeting")
+    for i in range(3):
+        w.store.add_part(one, i, i * 20.0, "x", "All of this was said by one and the same person.", who="s1")
+    for i, (who, words) in enumerate((("s1", "Priya, could you send the budget by Thursday?"), ("s1", "And the plan for the new shop as well."), ("s2", "Yes, I will do that first thing in the morning."))):
+        w.store.add_part(two, i, i * 20.0, words, words, who=who)
+    w.store.set_note(two, maybe='{"s2": "Priya"}')
+    w.page(1).win.setProperty("recording", one)
+    w.wait()
+    assert w.find("All of this was said by one and the same person.") and not any("Speaker" in str(c.property("text")) for c in w.items())
+    w.win.setProperty("recording", two)
+    w.wait()
+    shown = [c.property("text") for c in w.items() if c.property("text") in ("Speaker 1", "Speaker 2")]
+    assert shown.count("Speaker 1") == 3 and shown.count("Speaker 2") == 3, "on the button, its label, and once in the text"
+    w.find("It's Priya").click()
+    w.wait()
+    assert w.store.speakers(two) == {"s1": "Speaker 1", "s2": "Priya"} and w.find("Priya") and not w.find("Speaker 2") and not w.find("It's Priya")
+    w.find("Speaker 1").click()
+    w.wait()
+    w.type("Ann")
+    w.notes.dataChanged.emit()  # another piece of text arrives meanwhile
+    w.type("a")
+    from PySide6.QtCore import Qt
+    w.press(Qt.Key.Key_Return)
+    assert w.store.speakers(two) == {"s1": "Anna", "s2": "Priya"} and w.find("Anna") and not w.complaints

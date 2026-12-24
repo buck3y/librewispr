@@ -59,6 +59,7 @@ Page {
             Text { visible: page.busy; text: notes.active && notes.currentId === page.openId ? "Notes are being written as you go" : "Writing notes. This can take a few minutes"; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
             Item { Layout.fillWidth: true }
         }
+        SpeakerNames { note: page.openId; speakers: page.open ? (hub.recordings, hub.speakers(page.openId)) : []; Layout.fillWidth: true; Layout.bottomMargin: 22 }
         TextEdit {
             visible: page.reading; readOnly: true; selectByMouse: true; textFormat: TextEdit.RichText; text: page.reading ? hub.laidOut(page.open.written, Theme.line) : ""; wrapMode: TextEdit.Wrap; Layout.fillWidth: true
             font.family: Theme.sans; font.pixelSize: 16; color: Theme.ink; selectionColor: Theme.lavender; selectedTextColor: Theme.lavenderInk
@@ -78,7 +79,11 @@ Page {
                         source: part.modelData.picture; sourceSize.width: 1200; asynchronous: true; cache: false; fillMode: Image.PreserveAspectFit
                     }
                 }
-                Said { visible: part.modelData.picture === ""; size: 16; text: part.modelData.text; Layout.fillWidth: true }
+                ColumnLayout {
+                    visible: part.modelData.picture === ""; spacing: 3
+                    Text { visible: text !== ""; text: part.modelData.speaks; Layout.fillWidth: true; elide: Text.ElideRight; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.ink; Layout.topMargin: 4 }
+                    Said { size: 16; text: part.modelData.text; Layout.fillWidth: true }
+                }
             }
         }
         Text { visible: page.open !== null && page.open.parts === 0; text: notes.waiting > 0 || notes.active ? "The text will appear here a few seconds after you say it." : "No speech was found in this recording."; font.family: Theme.sans; font.pixelSize: 15; color: Theme.soft }
@@ -132,6 +137,17 @@ Page {
             detail: notes.canWrite ? "Topics, key terms and what there is to do, ready soon after you stop." : "Topics, key terms and what there is to do. Needs a larger model, which you can add on the Models page."
             Toggle { visible: notes.canWrite; checked: page.s.notes_write; onClicked: hub.set("notes_write", checked) }
             Btn { visible: !notes.canWrite; text: "Add a model"; onClicked: hub.openPage("models") }
+        }
+        SettingRow {
+            id: apart
+            readonly property var model: hub.speakerModels[0] ?? null
+            readonly property var job: model && hub.jobs[model.id] || null
+            readonly property bool busy: job !== null && !job.error
+            visible: model !== null; title: "Tell speakers apart"
+            detail: job && job.error ? job.error : busy ? job.stage + (job.stage === "Downloading" ? " " + Math.round(job.progress * 100) + "%" : "")
+                : "Shows who said what when several people talk, on this computer." + (model && !model.installed ? " A download of " + model.mb + "\u00a0MB." : "")
+            Toggle { visible: apart.model !== null && apart.model.installed; checked: page.s.notes_speakers; onClicked: hub.set("notes_speakers", checked) }
+            Btn { visible: apart.model !== null && !apart.model.installed; text: apart.busy ? "Cancel" : "Download"; onClicked: apart.busy ? hub.cancelDownload(apart.model.id) : hub.downloadModel(apart.model.id) }
         }
         SettingRow {
             title: "Write to a folder while you talk"
