@@ -2,6 +2,7 @@ import re
 import time
 from pathlib import Path
 
+import pytest
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QAccessible
 
@@ -304,6 +305,12 @@ def test_finished_notes_are_a_page(window, tmp_path):
     assert all(any(t in x for x in names) for t in ("It moves by a week.", "Decided", "Launch is on March 10", "You: tell the newsletter people <today>", "The date")), names
     shot = next(i for i in w.items() if i.property("modelData") and "picture" in str(i.property("modelData").toVariant() if hasattr(i.property("modelData"), "toVariant") else i.property("modelData")) and i.width() == 196)
     assert shot.height() > 100 and w.complaints == []
+
+
+@pytest.mark.parametrize("tag", ["<br>", "List<int>", "a <div> for boxes", "<b>"])
+def test_a_tag_in_the_notes_hides_nothing(window, tag):
+    page = window().hub.laidOut(f"- one {tag} two\n\nthree\n\n| a |\n|---|\n| four {tag} |\n\nfive", "#000000")
+    assert all(w in page for w in ("one", "two", "three", "four", "five")) and tag.replace("<", "&lt;").replace(">", "&gt;") in page
 
 
 def test_what_others_said_or_wrote_cannot_make_the_window_ask_the_network(window):

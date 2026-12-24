@@ -431,7 +431,7 @@ class Hub(QObject):
         plain.setPixelSize(16)
         serif.setPixelSize(27)
         doc.setDefaultFont(plain)
-        doc.setMarkdown(markdown)
+        doc.setMarkdown(markdown, QTextDocument.MarkdownFeature.MarkdownDialectGitHub | QTextDocument.MarkdownFeature.MarkdownNoHTML)  # after a "List<int>" or a "<br>", Qt would leave out all the rest
         for piece in reversed([i.fragment() for b in _blocks(doc) for i in b]):
             if piece.charFormat().isImageFormat():  # the slides are shown beside the text. Any other picture would be fetched from wherever the text says
                 cursor = QTextCursor(doc)
