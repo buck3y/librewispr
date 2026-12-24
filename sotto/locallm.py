@@ -4,10 +4,12 @@ Both are downloaded when the user asks for them, checked against the checksums b
 models. The server listens on this computer only, behind a random key, and ends after a while without use."""
 from __future__ import annotations
 
+import json
 import os
 import platform
 import secrets
 import shutil
+import signal
 import socket
 import subprocess
 import tarfile
@@ -124,6 +126,37 @@ def download(name: str, progress: Callable[[float, str], None], stopped: Callabl
     progress(1.0, "Ready")
 
 
+def _alive(pid: int, name: str = "") -> bool:
+    """Is this process running, and is it called that?"""
+    try:
+        if WINDOWS:
+            out = subprocess.run(["tasklist", "/fi", f"PID eq {pid}", "/fo", "csv", "/nh"], capture_output=True, text=True, timeout=5, creationflags=0x08000000).stdout
+        else:
+            out = subprocess.run(["ps", "-p", str(pid), "-o", "args="], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return bool(out.strip()) and (f'"{pid}"' in out if WINDOWS else True) and name in out
+
+
+def _started(pid: int = 0) -> None:
+    """Keep a list of our servers with the Sotto that started them. A crash leaves its server behind, holding gigabytes: end those."""
+    path = root() / "running.json"
+    try:
+        known = [(int(a), int(b)) for a, b in json.loads(path.read_text())]
+    except (OSError, ValueError, TypeError):
+        known = []
+    keep = []
+    for server, owner in known:
+        if owner == os.getpid() or _alive(owner):
+            keep.append((server, owner))
+        elif _alive(server, "llama-server"):
+            os.kill(server, signal.SIGTERM)
+    try:
+        path.write_text(json.dumps([*keep, *([(pid, os.getpid())] if pid else [])][-20:]))
+    except OSError:
+        pass
+
+
 class LocalServer:
     """llama-server, started when it's needed. Safe to call from several threads."""
 
@@ -144,7 +177,7 @@ class LocalServer:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
         self.key, self.url, self.name = secrets.token_urlsafe(24), f"http://127.0.0.1:{port}/v1", name
-        cmd = [str(engine), "--model", str(_file(name)), "--host", "127.0.0.1", "--port", str(port), "--parallel", "1",
+        cmd = [str(engine), "--model", str(_file(name)), "--host", "127.0.0.1", "--port", str(port), "--parallel", "1", "--sleep-idle-seconds", str(int(self._idle_s)),
                "--jinja", "--threads", str(max(2, min(8, (os.cpu_count() or 4) // 2)))]
         big = name in NOTES_MODELS
         if big:
@@ -159,6 +192,7 @@ class LocalServer:
         if big and not WINDOWS:
             cmd = ["nice", "-n", "10", *cmd]  # it may be writing while the lecture is still being transcribed
         self._proc = subprocess.Popen(cmd, env=env, cwd=engine.parent, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **quiet)
+        _started(self._proc.pid)
         end = time.monotonic() + 60
         while time.monotonic() < end and self._proc.poll() is None:
             try:

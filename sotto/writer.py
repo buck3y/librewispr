@@ -18,9 +18,10 @@ STRETCH = 1500  # words
 _RULES = """You turn the transcript of {kind}.
 
 You get one stretch of the transcript at a time, with the time at the start of each paragraph, and then a task.
+Text between "<screen>" tags was on the screen at that moment, such as a slide. Trust its spelling, numbers and code over the transcript, and include what matters from it.
 
 Rules for every task:
-- Write only what was said. Never add facts, examples or advice of your own, however well you know the subject, and never work anything out yourself: no results, averages or conclusions that weren't spoken.
+- Write only what was said or shown. Never add facts, examples or advice of your own, however well you know the subject, and never work anything out yourself: no results, averages or conclusions that weren't spoken.
 - Keep names, numbers, dates and times exactly as they were said, and don't add a weekday or a year to a date. When the speaker corrects something, write only the corrected version.
 - A computer made the transcript. Correct words it clearly misheard, going by the subject. Where a passage makes no sense, write *(unclear)*.
 - Leave out greetings, small talk, jokes, and trouble with the microphone or the slides.
@@ -75,11 +76,13 @@ class Draft:
         self.decided: list[str] = []
         self.dropped = False
 
-    def messages(self, stretch: list[dict], own: str = "") -> tuple[list[dict], list[dict]]:
+    def messages(self, stretch: list[dict], own: str = "", shown: list[dict] = ()) -> tuple[list[dict], list[dict]]:
         """What to ask for one stretch: the notes, and what there is to do. Both begin alike, so the transcript is only read once."""
         style = f"\n\nThe reader also asked for this. Follow it where it doesn't break the rules above:\n{self.style[:2000]}" if self.style else ""
         system = _RULES.format(kind=KINDS[self.kind][1], style=style)
-        said = "\n\n".join(f"[{p['at']}] {p['text']}" for p in stretch)
+        both = sorted([(p["start"], 1, f"[{p['at']}] {p['text']}") for p in stretch] + [(s["start"], 0, f"<screen>\n{s['text'][:3000]}\n</screen>") for s in shown]) \
+            if shown else [(0, 1, f"[{p['at']}] {p['text']}") for p in stretch]
+        said = "\n\n".join(b[2] for b in both)
         ask = f"<transcript>\n{said}\n</transcript>"
         if own.strip():
             ask = f"The reader typed this while listening. Cover what it points at with more care:\n<typed>\n{own.strip()[:3000]}\n</typed>\n\n{ask}"

@@ -102,12 +102,14 @@ def record(args: list[str]) -> int:
         if a == "--to" and rest:
             to = os.path.expanduser(rest.pop(0))
             request["to"] = os.path.abspath(to) + ("/" if to.endswith(("/", os.sep)) else "")
+        elif a == "--slides" and rest:
+            request["slides"] = rest.pop(0)
         elif a in kinds:
             request["kind"] = kinds[a]
         elif a == "--stop":
             request["stop"] = True
         else:
-            print("usage: sotto record [--to FILE_OR_FOLDER] [--lecture | --meeting | --memo] [--stop]", file=sys.stderr)
+            print("usage: sotto record [--to FILE_OR_FOLDER] [--slides WINDOW] [--lecture | --meeting | --memo] [--stop]", file=sys.stderr)
             return 2
     try:
         got = ask(request)

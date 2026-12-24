@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS snippets(id INTEGER PRIMARY KEY, trigger TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, started REAL NOT NULL, title TEXT NOT NULL DEFAULT '', seconds REAL NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS parts(note INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, n INTEGER NOT NULL, start REAL NOT NULL,
   raw TEXT NOT NULL, text TEXT NOT NULL, PRIMARY KEY(note, n));
+CREATE TABLE IF NOT EXISTS slides(note INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, n INTEGER NOT NULL, start REAL NOT NULL,
+  picture TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', PRIMARY KEY(note, n));
 -- Totals survive deleting history, and work when history is switched off.
 CREATE TABLE IF NOT EXISTS daily(day TEXT PRIMARY KEY, words INTEGER NOT NULL, speech_s REAL NOT NULL, count INTEGER NOT NULL);
 """
@@ -199,6 +201,18 @@ class Store:
         for r in rows:
             r["at"] = clock(r["start"])
         return rows
+
+    def set_slide(self, note: int, n: int, start: float, picture: str, text: str = "") -> None:
+        with self.db:
+            if self.has_note(note):
+                self.db.execute("INSERT OR REPLACE INTO slides VALUES(?,?,?,?,?)", (note, n, start, picture, text))
+
+    def drop_slide(self, note: int, n: int) -> None:
+        with self.db:
+            self.db.execute("DELETE FROM slides WHERE note=? AND n=?", (note, n))
+
+    def slides(self, note: int) -> list[dict]:
+        return [{**r, "at": clock(r["start"])} for r in self._all("SELECT n, start, picture, text FROM slides WHERE note=? ORDER BY start", note)]
 
     def has_note(self, note: int) -> bool:
         return bool(self.db.execute("SELECT 1 FROM notes WHERE id=?", (note,)).fetchone())

@@ -1,6 +1,7 @@
 """Speech-to-text (built in, or a server) and transcript clean-up (any OpenAI-compatible chat API)."""
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -35,6 +36,7 @@ class Client:
         self._warmed = 0.0
         self.away = False  # the speech server couldn't be reached at the last check
         self._plain: set[tuple[str, str]] = set()  # models that reject our optional settings
+        self._blind: set[tuple[str, str]] = set()  # models that can't take pictures
 
     def _headers(self, which: str) -> dict:
         return providers.headers(self.config[f"{which}_url"], self.config.secret(f"{which}_key"))
@@ -311,6 +313,22 @@ class Client:
         if not out or not out.strip():
             raise ServerError("The model didn't answer")
         return out
+
+    def look(self, jpeg: bytes, prompt: str) -> str | None:
+        """What a picture shows, or None if no model here can see."""
+        msgs = [{"role": "user", "content": [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(jpeg).decode()}}, {"type": "text", "text": prompt}]}]
+        url, model = self.config["llm_url"], self.config["llm_model"]
+        if self.writer == "server" and (url, model) not in self._blind and self._editor_up():
+            for plain in dict.fromkeys(((url, model) in self._plain or urlsplit(url).hostname == "api.anthropic.com", True)):
+                status, out = self._stream(self._body(msgs, 1200, plain, url, model), 1200, first=60, pace=8)
+                if out is not None:
+                    return out
+            if 400 <= status < 500:
+                self._blind.add((url, model))
+        try:
+            return self._ask_big(msgs, 1200) if locallm.installed(locallm.NOTES) else None
+        except ServerError:
+            return None
 
     def _ask_big(self, messages: list[dict], limit: int) -> str:
         if not self.local_big.ensure(locallm.NOTES):

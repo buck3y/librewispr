@@ -57,7 +57,16 @@ Page {
                 required property var modelData
                 Layout.fillWidth: true; Layout.bottomMargin: 16; spacing: 18
                 Text { text: part.modelData.at; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint; Layout.alignment: Qt.AlignTop; Layout.topMargin: 3; Layout.preferredWidth: 58 }
+                Rectangle {
+                    visible: part.modelData.picture !== ""; Layout.fillWidth: true; implicitHeight: shot.height + 2; radius: 12; color: Theme.hover; border.color: Theme.line; clip: true
+                    Image {
+                        id: shot
+                        x: 1; y: 1; width: parent.width - 2; height: status === Image.Ready ? width * implicitHeight / Math.max(1, implicitWidth) : 120
+                        source: part.modelData.picture; sourceSize.width: 1200; asynchronous: true; cache: false; fillMode: Image.PreserveAspectFit
+                    }
+                }
                 TextEdit {
+                    visible: part.modelData.picture === ""
                     readOnly: true; selectByMouse: true; textFormat: TextEdit.PlainText; text: part.modelData.text; wrapMode: TextEdit.Wrap; Layout.fillWidth: true
                     font.family: Theme.sans; font.pixelSize: 16; color: Theme.ink; selectionColor: Theme.lavender; selectedTextColor: Theme.lavenderInk
                 }
@@ -93,6 +102,16 @@ Page {
         Item { Layout.fillWidth: true }
         Btn { text: page.options ? "Hide options" : "Options"; onClicked: page.options = !page.options }
         Btn { text: "Transcribe a file"; enabled: hub.server.ok; onClicked: { const id = hub.importRecording(); if (id) page.show(id) } }
+    }
+    SettingRow {
+        visible: page.open === null && notes.active && notes.canWatch; Layout.bottomMargin: 14; last: true
+        title: "Keep the slides"; detail: notes.watching ? "Watching only this window. Each new slide is kept with its text." : "Choose the window they're shown in. Nothing else on your screen is looked at."
+        Dropdown {
+            implicitWidth: 300; value: 0; model: [{ value: 0, label: "Off" }]
+            Component.onCompleted: model = [{ value: 0, label: "Off" }].concat(notes.windows())
+            popup.onAboutToShow: { const now = currentValue; model = [{ value: 0, label: "Off" }].concat(notes.windows()); value = now; sync() }
+            onPicked: v => { value = v; notes.watchWindow(v) }
+        }
     }
     ColumnLayout {
         visible: page.open === null && page.options; Layout.fillWidth: true; Layout.bottomMargin: 26; spacing: 0

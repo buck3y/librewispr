@@ -45,8 +45,10 @@ def sotto(*a):
 app = subprocess.Popen([bin_ / "sotto", "run", "--hidden"], env=env, stderr=open(tmp / "log", "a"))
 time.sleep(3)
 file = tmp / "week 3.md"
-print(sotto("record", "--to", "week 3.md", "--lecture"))
 seconds = speech.stat().st_size / 32000 / speed
+show = subprocess.Popen([sys.executable, here / "slideshow.py", str(seconds / 4)])
+time.sleep(1)
+print(sotto("record", "--to", "week 3.md", "--lecture", "--slides", "zoom"))
 expect(wait(lambda: file.exists() and file.read_text().count("**") >= 4, 40), "the text arrives in the file while it's being said")
 body = file.read_text()
 file.write_text(body.replace("## Transcript", "ask about the convoy effect\n\n## Transcript", 1) + "MY OWN LINE\n\n")
@@ -59,6 +61,10 @@ stopped = time.monotonic()
 expect(wait(lambda: "## Notes" in file.read_text() or "No notes this time" in (tmp / "log").read_text(), 500), f"the notes are added after it stops ({time.monotonic() - stopped:.0f} s)")
 body = file.read_text()
 expect("MY OWN LINE" in body and "ask about the convoy effect" in body, "and what was typed meanwhile is still there")
+pictures = sorted(p.name for p in (tmp / "week 3 slides").glob("*.jpg"))
+expect(len(pictures) == 4 and body.count("![Slide](week%203%20slides/") == 4, f"each of the four slides is there once: {pictures}")
+expect(all(w in body for w in ("T_arrival", "becomes FIFO", "sched_setscheduler", "chrt -r 10")), "with everything that was on them")
+show.kill()
 notes = body.split("## Notes")[-1].split("## Transcript")[0]
 print(body[:9000])
 missing = [c[0] if c[0] != "not" else "not " + c[1] for c in CHECKS["lecture"] if bool(re.search(c[-1], notes)) == (c[0] == "not")]

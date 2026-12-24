@@ -14,10 +14,11 @@ import wave
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote as urlquote
 
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
-from . import audio, sounds, text, writer
+from . import audio, slides, sounds, text, writer
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .store import Store, clock
@@ -48,6 +49,7 @@ class Notes(QObject):
     written = Signal(int)        # its notes are ready
     _wrote = Signal(object, str, str, str)  # draft, title, notes, trouble
     _writing_changed = Signal()
+    _seen = Signal(int, int, object)  # recording, slide, what is on it (None: nobody could look)
     _level = Signal(list)
     _part = Signal(int, int, float, str, str, str)
     _micError = Signal(str)
@@ -84,6 +86,16 @@ class Notes(QObject):
         self._pages: queue.Queue = queue.Queue()
         self._wrote.connect(self._set_written)
         self._writing_changed.connect(self.dataChanged)
+        self.desktop = None          # set by the app: finds windows and takes their picture
+        self._window: dict = {}      # the window whose slides are being kept
+        self._watcher = slides.Watcher()
+        self._slide = 0              # the last slide's number
+        self._newest: dict[tuple[int, int], int] = {}  # how often each slide was replaced by a fuller version
+        self._unshown: dict[int, float] = {}  # slides not in the file yet, and since when: more bullets may still be coming
+        self._shown: dict[int, dict[int, dict]] = {}  # what was on the screen, for the writer; only its thread uses this
+        self._seen.connect(self._set_seen)
+        self._look = QTimer(self, interval=int(slides.EVERY_S * 1000))
+        self._look.timeout.connect(self._watch)
         threading.Thread(target=self._write_work, name="sotto-writer", daemon=True).start()
         threading.Thread(target=self._work, name="sotto-notes", daemon=True).start()
         self._recover()
@@ -119,6 +131,7 @@ class Notes(QObject):
         self.current = self.store.new_note(kind if kind in writer.KINDS else self.config["notes_kind"])
         if to or self.config["notes_folder"]:
             self.save_to(self.current, to or self.config["notes_folder"])
+        self._watcher, self._slide, self._unshown = slides.Watcher(), 0, {}
         self._take = take = Take(self.current)
         self._paused = False
         self._personal = self.store.personal()
@@ -178,6 +191,9 @@ class Notes(QObject):
         if len(tail) > audio.RATE // 2:
             self._segment(self._take, tail)
         self._awake.release()
+        self._look.stop()
+        self._window = {}
+        self._show_slides()
         self.store.set_note(self.current, seconds=rec.seconds)
         self._ended[self.current] = True
         self._maybe_finished(self.current)
@@ -292,6 +308,98 @@ class Notes(QObject):
             if self.config["notes_write"] and self.client.writer:
                 self._feed(note, last=True)
 
+    # --- slides --------------------------------------------------------------------------------------------
+    watching = Property(str, lambda s: s._window.get("title", ""), notify=changed)
+    canWatch = Property(bool, lambda s: hasattr(s.desktop, "picture") and bool(s.client.writer), notify=changed)
+
+    @Slot(result=list)
+    def windows(self) -> list:
+        """The windows to choose from: the one whose slides should be kept."""
+        found = self.desktop.windows() if hasattr(self.desktop, "windows") else []
+        return [{"value": w["id"], "label": w["title"][:70] or w["app"]} for w in found]
+
+    @Slot(float)
+    def watchWindow(self, window: float) -> None:
+        """Keep the slides shown in this window until the recording ends. 0 stops."""
+        self._window = next((w for w in self.desktop.windows() if w["id"] == int(window)), {}) if window else {}
+        self._watcher = slides.Watcher()
+        self._look.start() if self._window else self._look.stop()
+        self.changed.emit()
+
+    def watch_named(self, name: str) -> str:
+        """The same, by a part of the window's title or app. Returns its title."""
+        name = name.lower()
+        found = next((w for w in (self.desktop.windows() if hasattr(self.desktop, "windows") else []) if name in f"{w['title']} {w['app']}".lower()), None)
+        if found:
+            self.watchWindow(found["id"])
+        return self.watching if found else ""
+
+    def _watch(self) -> None:
+        if not self._recorder or self._paused:
+            return
+        picture = self.desktop.picture(self._window["id"])
+        if picture is None:  # closed, or a call that went full screen in a window of its own
+            here = self.desktop.windows()
+            if not any(w["id"] == self._window["id"] for w in here):
+                self._window = next((w for w in here if w["app"] == self._window["app"]), self._window)
+            return
+        what = self._watcher.look(slides.small(picture))
+        self._show_slides(later=True)
+        if not what:
+            return
+        note = self.current
+        if what == "more" and self._slide in self._unshown:  # the same slide with another bullet
+            n, start = self._slide, next((s["start"] for s in self.store.slides(note) if s["n"] == self._slide), self._recorder.seconds)
+        else:
+            self._slide += 1
+            n, start = self._slide, max(0.0, self._recorder.seconds - slides.SETTLED * slides.EVERY_S)
+        folder = self.folder / str(note) / "slides"
+        folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        path = folder / f"{n:04}.jpg"
+        path.write_bytes(slides.jpeg(picture))
+        self.store.set_slide(note, n, start, str(path))
+        self._unshown[n] = time.monotonic()
+        self._newest[note, n] = version = self._newest.get((note, n), 0) + 1
+        self._pages.put(("slide", note, (n, start, version), path.read_bytes()))
+        self.dataChanged.emit()
+
+    def _set_seen(self, note: int, n: int, words: str | None) -> None:
+        slide = next((s for s in self.store.slides(note) if s["n"] == n), None)
+        if not slide:
+            return
+        if words == "":  # only faces, or an app's own window
+            self.store.drop_slide(note, n)
+            Path(slide["picture"]).unlink(missing_ok=True)
+            self._unshown.pop(n, None)
+        elif words:
+            self.store.set_slide(note, n, slide["start"], slide["picture"], words)
+        self._show_slides(later=bool(self._recorder))
+        self.dataChanged.emit()
+
+    def _show_slides(self, later: bool = False) -> None:
+        """Add slides to the file once they've been described. With `later`, leave out one that may still get more bullets."""
+        info = self.store.note(self.current)
+        for s in self.store.slides(self.current) if self._unshown and info else []:
+            if s["n"] not in self._unshown or later and (s["n"] == self._slide and time.monotonic() - self._unshown[s["n"]] < 20) or not s["text"] and self._describing(s["n"]):
+                continue
+            del self._unshown[s["n"]]
+            if not info["file"]:
+                continue
+            path = Path(info["file"])
+            try:
+                folder = path.with_name(f"{path.stem} slides")
+                folder.mkdir(exist_ok=True)
+                name = f"{s['at'].replace(':', '.')}.jpg"
+                shutil.copyfile(s["picture"], folder / name)
+                quote = "".join(f"> {line}\n" if line.strip() else ">\n" for line in s["text"].splitlines())
+                with open(path, "a", encoding="utf-8", newline="\n") as f:
+                    f.write(f"**{s['at']}** ![Slide]({urlquote(folder.name)}/{name})\n\n" + (quote + "\n" if quote else ""))
+            except OSError:
+                pass  # it is kept in Sotto, and the text's own warning has been given
+
+    def _describing(self, n: int) -> bool:
+        return self.client.writer != "" and time.monotonic() - self._unshown.get(n, 0) < 180
+
     # --- the Markdown file ---------------------------------------------------------------------------------
     def save_to(self, note: int, to: str) -> str:
         """Write a recording to a Markdown file from here on, starting with what there is. Returns the file."""
@@ -387,7 +495,7 @@ class Notes(QObject):
         info = self.store.note(note)
         draft = self._drafts.setdefault(note, writer.Draft(note, info["kind"], self.config["notes_style"]))
         self._asked[note] = len(ready)
-        self._pages.put((draft, ready, self._own(note), last))
+        self._pages.put((draft, ready, (self._own(note), [s for s in self.store.slides(note) if s["text"]]), last))
         self._writing_changed.emit()
 
     def _write_work(self) -> None:
@@ -395,12 +503,26 @@ class Notes(QObject):
             draft, ready, own, last = self._pages.get()
             if draft is None:
                 return
+            if draft == "slide":
+                note, (n, start, version) = ready, own
+                if version < self._newest.get((note, n), 0):
+                    continue  # a fuller version of it is already waiting
+                words = self.client.look(last, slides.PROMPT)
+                words = words if words is None else "" if re.fullmatch(r"\W*nothing\W*", words, re.I) else words.strip()
+                if words:
+                    self._shown.setdefault(note, {})[n] = {"start": start, "text": words}
+                self._seen.emit(note, n, words)
+                continue
+            shown = {**{s["n"]: s for s in own[1]}, **self._shown.get(draft.note, {})}.values()
+            own = own[0]
             try:
-                for stretch in ready[draft.done:]:
+                for i, stretch in list(enumerate(ready))[draft.done:]:
                     if draft.dropped or self._closing.is_set():
                         break
-                    notes, tasks = draft.messages(stretch, own)
-                    draft.add(self.client.ask(notes, 2500), self.client.ask(tasks, 600), " ".join(p["text"] for p in stretch))
+                    end = ready[i + 1][0]["start"] if i + 1 < len(ready) else 1e9
+                    here = [s for s in shown if (stretch[0]["start"] if i else 0) <= s["start"] < end]
+                    notes, tasks = draft.messages(stretch, own, here)
+                    draft.add(self.client.ask(notes, 2500), self.client.ask(tasks, 600), " ".join(p["text"] for p in [*stretch, *here]))
                 else:
                     if last and not draft.dropped:
                         title, body = draft.finish(self.client.ask(draft.top_messages(), 400)) if draft.sections else ("", "")
@@ -445,6 +567,9 @@ class Notes(QObject):
     def as_text(self, note: int, markdown: bool = False) -> str:
         info = next((n for n in self.store.notes() if n["id"] == note), None)
         parts = self.store.parts(note)
+        if markdown:
+            shown = [{**s, "text": "Slide:\n\n" + "\n".join(f"> {line}" for line in s["text"].splitlines())} for s in self.store.slides(note) if s["text"]]
+            parts = sorted([*shown, *parts], key=lambda p: p["start"])
         if not markdown or not info:
             return text.join(p["text"] for p in parts)
         body = "\n\n".join(f"**{p['at']}** {p['text']}" for p in parts)

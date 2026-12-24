@@ -267,7 +267,8 @@ class Hub(QObject):
     # --- recordings ---------------------------------------------------------------------------------------
     @Slot(int, result=list)
     def parts(self, note: int) -> list:
-        return self.store.parts(note)
+        shown = [{**s, "picture": QUrl.fromLocalFile(s["picture"]).toString()} for s in self.store.slides(note)]
+        return sorted([*shown, *({**p, "picture": ""} for p in self.store.parts(note))], key=lambda p: p["start"])
 
     @Slot(str, str, result=str)
     def laidOut(self, markdown: str, line: str) -> str:
@@ -569,6 +570,7 @@ class App:
         self.engine = Engine(self.config, self.store, self.client)
         self.notes = Notes(self.config, self.store, self.client)
         self.engine.longRecording.connect(self.notes.toggle)
+        self.notes.desktop = self.engine.desktop
         self.notes.failed.connect(self.engine.tell)
         self.notes.finished.connect(lambda note, length: self.engine.offer(
             f"Saved to Recordings, {length}", "Paste it", lambda: self.engine.paste_text(self.notes.as_text(note))))
@@ -742,12 +744,14 @@ class App:
                     was = notes.active
                     notes.stop()
                     return reply({"text": "Stopped"} if was else {"error": "Nothing is being recorded"})
-                if notes.active and to:
-                    notes.save_to(notes.current, to)
+                if notes.active and (to or q.get("slides")):
+                    to and notes.save_to(notes.current, to)
                 elif notes.active:
                     return reply({"error": "Already recording. Add --to to give it a file, or --stop to end it"})
                 else:
                     notes.start(to, str(q.get("kind", "")))
+                if q.get("slides") and notes.active and not notes.watch_named(str(q["slides"])):
+                    return reply({"error": f"Recording, but there's no window called \"{q['slides']}\" to read slides from"})
                 info = self.store.note(notes.current) if notes.active else None
                 reply({"text": f"Recording to {info['file']}" if info["file"] else "Recording"} if info else {"error": "Can't open the microphone"})
             elif what in ("stop", "cancel"):
