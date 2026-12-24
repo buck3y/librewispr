@@ -96,8 +96,9 @@ def test_keeping_audio_does_not_transcribe_it_twice(qt, tmp_path):
     n = make(tmp_path, client, store, keep_audio=True)
     n.start()
     assert spin(qt, lambda: len(store.parts(n.current)) >= 3)
-    n.shutdown()
+    n.stop()
     assert spin(qt, lambda: n.waiting == 0)
+    n.shutdown()
     kept = len(list((tmp_path / "recordings").rglob("*.wav")))
     again = make(tmp_path, client, store, keep_audio=True)
     assert kept >= 3 and again.waiting == 0
