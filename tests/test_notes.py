@@ -586,3 +586,24 @@ def test_your_voice_and_a_lecture():
     assert s.parts(note)[0]["said"] == "Today we look at how rivers move stones and sand."
     s.add_part(note, 1000, 9, "x", "Really?", who="you")
     assert [p["said"] for p in s.parts(note)] == ["Today we look at how rivers move stones and sand.", "You: Really?"]
+
+
+def test_one_piece_that_breaks_something_doesnt_stop_the_rest(qt, tmp_path, monkeypatch, capsys):
+    """An error nobody thought of, in one piece: its sound stays for the next start, and everything after it still becomes text."""
+    store, client = Store(":memory:"), FakeClient()
+    n, hear = make(tmp_path, client, store), client.transcribe
+    calls = []
+
+    def once(pcm):
+        calls.append(1)
+        if len(calls) == 2:
+            raise ValueError("nobody thought of this")
+        return hear(pcm)
+    monkeypatch.setattr(client, "transcribe", once)
+    n.start()
+    assert spin(qt, lambda: len(store.parts(n.current)) >= 2)
+    n.stop()
+    assert spin(qt, lambda: n.waiting == 0)
+    assert len(calls) >= 3 and len(list((tmp_path / "recordings").rglob("*.wav"))) == 1
+    assert "nobody thought of this" in capsys.readouterr().err
+    n.shutdown()
