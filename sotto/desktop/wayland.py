@@ -34,6 +34,8 @@ class KeyWatcher:
         self.reader = evdev.Reader(hotkey, on_key) if evdev.readable() else None
         self.shortcuts: portal.Shortcuts | None = None
         self.state = "ready" if self.reader else "asking"
+        self._held: dict[str, float] = {}  # shortcuts that are down, and when last heard of
+        self._repeats: set[str] = set()
         _now["keys"] = self
 
     def start(self) -> None:
@@ -55,11 +57,30 @@ class KeyWatcher:
 
     def _pressed(self, which: str, down: bool) -> None:
         now = time.monotonic()
+        # GNOME says "pressed" again every 30 ms while a key is held, and says nothing when a modifier is let go first.
+        # So ignore the repeats, but take them as a sign of life: when they stop, the key is up.
+        if down and which in self._held:
+            self._held[which] = now
+            if which not in self._repeats:
+                self._repeats.add(which)
+                threading.Thread(target=self._listen_for_end, args=(which,), daemon=True).start()
+            return
+        if down:
+            self._held[which] = now
+        elif self._held.pop(which, None) is None:
+            return  # already taken as released
+        self._repeats.discard(which)
         if which == "record":
             if down:
                 self.on_key("record", now)
         else:
             self.on_key(("edit" if which == "edit" else "down") if down else "up", now)
+
+    def _listen_for_end(self, which: str) -> None:
+        while which in self._held and which in self._repeats:
+            if time.monotonic() - self._held[which] > 0.25:
+                return self._pressed(which, False)
+            time.sleep(0.05)
 
     @property
     def label(self) -> str:

@@ -144,6 +144,9 @@ class Client:
     def transcribe(self, pcm: bytes) -> str:
         if len(pcm) < audio.RATE * 2 * 0.2:
             return ""
+        pieces = audio.split(pcm)
+        if len(pieces) > 1:
+            return " ".join(filter(None, map(self.transcribe, pieces)))
         c = self.config
         if c["stt_source"] == "builtin":
             if not localstt.installed(c["stt_local"]):
@@ -304,6 +307,12 @@ class Client:
 
     def clean(self, raw: str, category: str, style: str, personal: Personal, before: str = "", project=None) -> tuple[str, bool]:
         """The open project's names and personal vocabulary, then the model or basic rules. Returns the text and whether the model did it."""
+        blocks = text.blocks(raw)
+        if len(blocks) > 1:
+            done = []
+            for b in blocks:
+                done.append(self.clean(b, category, style, personal, " ".join(d[0] for d in done)[-300:], project))
+            return text.join(d[0] for d in done), all(d[1] for d in done)
         fixed, hints = personal.fix(project.fix(raw) if project else raw)
         done = None
         if self.polisher:

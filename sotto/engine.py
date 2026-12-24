@@ -285,6 +285,7 @@ class Engine(QObject):
             self.stop()
         elif not self._free and not self._tap.isActive() and not self.desktop.key_down(self.config["hotkey"]):
             self.stop()  # the release was missed
+            self.keys.set_hotkey(self.config["hotkey"])  # and the watcher must not think it's still held
 
     # --- recording --------------------------------------------------------------------------------------
     def listen(self, category: str, folder: str, reply, question: str = "") -> bool:
@@ -560,7 +561,8 @@ class Engine(QObject):
         primary = None
         if LINUX:
             primary = board.text(board.Mode.Selection) if self.desktop.owns_primary() else ""
-        if target is None or LINUX and target["terminal"]:
+        # On Wayland the app in front is unknown, and Ctrl+C in a terminal stops what is running there.
+        if target is None or LINUX and (target["terminal"] or hasattr(self.desktop, "prepare")):
             return finish(primary or "")
         self._keep_clipboard()
         self._ours = mark = ClipboardText("sotto")
@@ -596,9 +598,14 @@ class Engine(QObject):
         self._pasting = True
         if target.get("terminal") and not self._parts:
             out, *self._parts = text.in_parts(out) or [out]
-        if self.desktop.modifiers_down() and waited < 800:
-            QTimer.singleShot(15, lambda: self._paste(out, target, waited + 15))
-            return
+        if self.desktop.modifiers_down():  # held keys would turn the paste into some other shortcut
+            if waited < 1500:
+                QTimer.singleShot(15, lambda: self._paste(out, target, waited + 15))
+                return
+            self._pasting, self._ours, self._saved = False, None, None
+            QGuiApplication.clipboard().setText(out + "".join(self._parts))
+            self._parts = []
+            return self._set("notice", "A key was held down. Copied instead")
         log("paste: start", "terminal" if target.get("terminal") else "")
         board = QGuiApplication.clipboard()
         self._keep_clipboard()

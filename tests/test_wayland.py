@@ -48,3 +48,20 @@ def test_the_menu_entry_names_this_copy(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
     path = app.install_menu_entry()
     assert path == tmp_path / "applications/sotto.desktop" and "Exec=" in path.read_text() and "Name=Sotto" in path.read_text()
+
+
+def test_gnome_repeats_are_one_press_and_their_end_is_the_release(monkeypatch):
+    from sotto.desktop import wayland
+    monkeypatch.setattr(evdev, "readable", lambda: False)
+    got = []
+    k = wayland.KeyWatcher("Control_R", lambda what, at: got.append(what))
+    k._pressed("dictate", True)
+    for _ in range(12):
+        time.sleep(0.03)
+        k._pressed("dictate", True)
+    assert got == ["down"]
+    assert spin(lambda: got == ["down", "up"], 1)
+    k._pressed("dictate", False)  # a late release changes nothing
+    k._pressed("dictate", True)
+    k._pressed("dictate", False)
+    assert got == ["down", "up", "down", "up"]

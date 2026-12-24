@@ -134,3 +134,14 @@ def test_a_file_becomes_a_recording(qt, tmp_path):
     (tmp_path / "letter.txt").write_text("no sound here")
     assert n.importFile(str(tmp_path / "letter.txt")) == 0 and told
     n.shutdown()
+
+
+def test_long_sound_is_cut_without_losing_any():
+    import numpy as np
+
+    from sotto import audio
+    rng = np.random.default_rng(1)
+    pcm = b"".join((rng.normal(0, 4000, 16000 * 9).astype("<i2").tobytes() + bytes(16000 * 2 * 2 // 3)) for _ in range(14)) + b"\1\2\3\4"
+    parts = audio.split(pcm)
+    assert b"".join(parts) == pcm and len(parts) >= 3 and max(map(len, parts)) <= 61 * 32000
+    assert audio.split(pcm[:32000]) == [pcm[:32000]]
