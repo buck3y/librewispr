@@ -156,6 +156,56 @@ def _strips(a: np.ndarray, deep: int = 0) -> list[tuple[int, int, np.ndarray]]:
     return out[:60]
 
 
+def in_blur(a: np.ndarray) -> Box | None:
+    """The shared screen in a call that fills the space around it with a blurred copy, as Jitsi Meet does. There is no background of one colour to cut
+    along, but its four edges are the only long straight ones, and above and below it nothing is sharp."""
+    h, w = a.shape[:2]
+
+    def edges(lines: np.ndarray) -> np.ndarray:  # [i] is where line i differs from the one before it, or one of those next to it does
+        sharp = np.zeros(lines.shape[:2], bool)
+        sharp[1:] = np.abs(np.diff(lines, axis=0)).max(2) > 10
+        near = sharp.copy()
+        near[1:] |= sharp[:-1]
+        near[:-1] |= sharp[1:]
+        return near
+    level, upright = edges(a), edges(a.swapaxes(0, 1))
+
+    def lines(sharp: np.ndarray, least: float) -> list[int]:
+        much = sharp.mean(1)
+        groups = [range(i, j) for i, j in _runs(much > least)]
+        return sorted({0, len(sharp), *(i for g in sorted(groups, key=lambda g: -max(much[list(g)]))[:9] for i in (g[0], max(g, key=lambda i: much[i]), g[-1]))})
+    rows, cols = lines(level, 0.4), lines(upright, 0.35)
+
+    def drawn(sharp: np.ndarray, at: int, a: int, b: int) -> float:  # how much of this side is an edge. At the window's own edge it can't be seen
+        return 0.9 if at in (0, len(sharp)) else float(sharp[at, a:b].mean())
+
+    def soft(t: int, b: int, l: int, r: int) -> bool:
+        """Nothing sharp here, apart from a logo or a few buttons, and not simply one colour."""
+        part = a[t:b, l:r]
+        return (np.abs(np.diff(part, axis=1)).max(2) > 10).mean() < 0.08 and (np.abs(part - np.median(part, (0, 1))).max(2) > 6).mean() > 0.2
+    best, most = None, 0.0
+    for t in rows:
+        for b in rows:
+            if b - t < 0.4 * h or t < 0.02 * h or abs(t - (h - b)) > 0.08 * h:  # it stands in the middle
+                continue
+            for l in cols:
+                for r in cols:
+                    if not (r - l > 0.4 * w and 1.1 < (r - l) / (b - t) < 2.6):
+                        continue
+                    sides = drawn(level, t, l, r), drawn(level, b, l, r), drawn(upright, l, t, b), drawn(upright, r, t, b)
+                    good = sum(sides) + 0.5 * (r - l) * (b - t) / (h * w)
+                    if min(sides) > 0.85 and good > most and soft(0, t - 1, l, r) and soft(b + 2, h, l, r):
+                        best, most = (l, t, r, b), good
+    if not best:
+        return None
+    l, t, r, b = best
+
+    def plain(part: np.ndarray) -> bool:
+        """One colour: that is still the slide, with a bar at its side."""
+        return part.size > 0 and bool((np.abs(part - np.median(part, (0, 1))).max(2) <= 6).mean() > 0.95)
+    return 0 if l < 0.1 * w and plain(a[t:b, :max(l - 3, 0)]) else l, t, w if r > 0.9 * w and plain(a[t:b, r + 3:]) else r, b
+
+
 def _area(boxes: list[Box]) -> int:
     return sum((b[2] - b[0]) * (b[3] - b[1]) for b in boxes)
 
@@ -200,6 +250,7 @@ class Watcher:
     """Give it the window every few seconds. It answers "new", "more" or "" like slides.Watcher, and the part of the picture that is the slide."""
 
     def __init__(self):
+        self.blurred = False               # it's an app that surrounds the shared screen with a blurred copy of it
         self._kept: list[tuple[np.ndarray, np.ndarray]] = []  # every slide so far, very small, and where it was visible: going back to one isn't a new slide
         self._again = False                # the slide now on the screen is one from before
         self.start_over()
@@ -212,6 +263,7 @@ class Watcher:
         self._where: Box | None = None
         self._found: Box | None = None  # the same, or None while there are only faces
         self._news = 9
+        self._missed = 0                   # for how many looks a slide that was there can't be found, because something lies across its edge
 
     def look(self, image: QImage) -> tuple[str, QImage]:
         now, before = slides.small(image), self._last
@@ -225,7 +277,14 @@ class Watcher:
         self._news = 9 if (moved & ~usual).mean() > 0.01 or (usual & ~moved).mean() > 0.05 else self._news - 1
         if self._news > 0 or self._news % (3 if self._found is None else 12) == 0:
             a = pixels(image, step)
-            self._found, self._size = shared_screen(*panes(a, step), self._moving > _OFTEN, a.shape[:2]), a.shape
+            boxes, written = panes(a, step)
+            if self.blurred and _area(boxes) < 0.2 * a.shape[0] * a.shape[1]:
+                box = in_blur(a)
+                self._missed = 0 if box else self._missed + 1
+                boxes, written = [box] if box else [], False
+            self._found, self._size = shared_screen(boxes, written, self._moving > _OFTEN, a.shape[:2]), a.shape
+            if self.blurred and not boxes and self._where and self._where != (0, 0, a.shape[1], a.shape[0]) and self._missed < 6:
+                self._found = None  # the app's buttons are over it for a moment
         where, size = self._found, self._size
         if where is None:
             return "", image

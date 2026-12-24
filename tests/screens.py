@@ -111,6 +111,41 @@ def side_by_side(t: int, n: int, bullets: int = 3, with_chat: bool = False, pape
     return im, r
 
 
+def in_blur(t: int, n: int, buttons: bool = False, bar: bool = False) -> tuple[QImage, QRect]:
+    """A shared slide as Jitsi Meet shows it: from the left edge, faces at the right, and around all of it a blurred copy that is darker at the edges."""
+    im, p = _start()
+    r = QRect(0, 86, 1090, 614)
+
+    def shown(p, r):
+        slide(p, r, n)
+        if bar:
+            p.fillRect(QRect(r.x(), r.y(), r.width() // 32, r.height()), QColor("#1F5F8B"))
+    p.end()
+    q = QPainter(im)
+    shown(q, QRect(-40, 0, W + 80, H))
+    q.end()
+    small = im.scaled(8, 5, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+    im = small.scaled(W, H, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation).convertToFormat(QImage.Format.Format_RGB32)
+    p = QPainter(im)
+    p.fillRect(im.rect(), QColor(0, 0, 0, 30))
+    for i in range(60):
+        p.setPen(QColor(0, 0, 0, 150 - i * 150 // 60))
+        p.drawRect(i, i, W - 1 - 2 * i, H - 1 - 2 * i)
+    shown(p, r)
+    for i in range(4):
+        face(p, QRect(1106, 100 + i * 152, 150, 142), i, t)
+    p.setPen(QColor("white"))
+    f = QFont("Figtree")
+    f.setPixelSize(34)
+    p.setFont(f)
+    p.drawText(QRect(40, 20, 200, 50), "jitsi")
+    if buttons:
+        p.fillRect(QRect(300, 660, 640, 72), QColor("#141414"))
+        controls(p, W, H - 20)
+    p.end()
+    return im, r
+
+
 def video_page(t: int, n: int, ground: str = "#FFFFFF") -> tuple[QImage, QRect]:
     """A lecture on a video site: the player, the title below it and other videos at the side."""
     im, p = _start(1280, 800, ground)

@@ -118,6 +118,24 @@ def test_a_picture_on_a_slide_is_not_the_slide():
     assert [g[0] for g in got] == ["new"] * 3 and all(g[1].width() == 960 for g in got), "the title is part of it"
 
 
+def test_a_slide_with_a_blurred_copy_around_it():
+    """Jitsi Meet has no plain background to cut along. The slide is found all the same, also while the app's buttons are over its edge."""
+    for n in range(3):
+        for bar in (False, True):
+            image, r = screens.in_blur(0, n, bar=bar)
+            step = shared._step(image)
+            assert near([v * step for v in shared.in_blur(shared.pixels(image, step)) or ()], r), (n, bar)
+    w, t, kept = shared.Watcher(), 0, []
+    w.blurred = True
+    for n, looks, buttons in ((0, 8, False), (0, 3, True), (0, 8, False), (1, 8, False), (1, 3, True), (0, 8, False)):
+        kept.append([(what, picture.width(), picture.height()) for what, picture in watch(w, [screens.in_blur(t + i, n, buttons)[0] for i in range(looks)])])
+        t += looks
+    assert [[g[0] for g in k] for k in kept] == [["new"], [], [], ["new"], [], []], kept
+    assert all(abs(g[1] - r.width()) <= 8 and abs(g[2] - r.height()) <= 8 for k in kept for g in k), kept
+    for other in (screens.with_picture(0), screens.full(0, 0), screens.gallery(0), screens.video_page(0, 0)[0], screens.side_by_side(0, 0)[0]):
+        assert shared.in_blur(shared.pixels(other, shared._step(other))) is None
+
+
 def test_words_on_slides_help_the_spelling():
     seen = {w: 1 for w in shared.names("# The Dijkstra algorithm\n\n- sched_setscheduler(2) sets the policy\n- Priority inversion, see Lampson 1980")}
     assert "Dijkstra" in seen and "sched_setscheduler" in seen and "Lampson" in seen and "Priority" not in seen

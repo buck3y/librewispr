@@ -583,6 +583,7 @@ class Notes(QObject):
         """The same for a window as in desktop.windows(), or a part of the screen: {"area": …, "rect": (left, top, width, height)}."""
         self._window = what
         self._watcher.start_over()
+        self._watcher.blurred = "jitsi meet" in what.get("title", "").lower()
         self._look.start() if self._window else self._look.stop()
         self.changed.emit()
 

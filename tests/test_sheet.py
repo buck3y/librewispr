@@ -54,6 +54,16 @@ def test_a_slide_shown_just_before_its_topic():
     assert [[s["n"] for s in t["slides"]] for t in p["topics"]] == [[1], [2, 3]], "it was up for most of the second one"
 
 
+def test_a_slide_goes_where_its_words_are():
+    """From a real call of one minute: the times are only known by the passage, so by them alone both slides came one topic too late."""
+    written = ("### German translation (0:00)\n\n- Translation at **82%**.\n- Translators need **one more week**.\n\n### Windows installer testing (0:00)\n\n- Installer currently **being tested**.\n\n"
+               "### Printing crash fix (0:00)\n\n- Fix is **done**.\n- Needs **review**.\n\n### Release schedule (0:17)\n\n- Testing runs **January 4th to January 8th**.\n- Release on **January 14th**.\n\n"
+               "### Announcement draft (0:34)\n\n- Draft sent by **January 12th**.\n\n### Windows 10 support (0:34)\n\n- Decision pending **mailing list**.")
+    left = {**slide(1, 7), "text": "# What is left\n\n- German translation: 82% done\n- Installer for Windows: being tested\n- Crash when printing: fixed, needs a review"}
+    plan = {**slide(2, 28), "text": "# Schedule\n\nJan 4 to Jan 14\n\n- Testing\n- German translation\n- Announcement\n- Release"}
+    assert [[s["n"] for s in t["slides"]] for t in sheet.page(written, [left, plan])["topics"]] == [[1], [], [], [2], [], []]
+
+
 def test_topics_by_the_time_of_day():
     began = datetime(2026, 12, 23, 13, 58, 20).timestamp()
     p = sheet.page("### One (1:58 PM)\n\n- a\n\n### Two (2:05 PM)\n\n- b", [slide(1, 30), slide(2, 500)], began)

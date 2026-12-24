@@ -8,6 +8,8 @@ from urllib.parse import quote
 
 from .store import clock
 
+_EVERYDAY = set("about after also because been before both does done each every from have here into just more most need needs only other over said same some such than that their them then "
+                "there these they this those very what when where which while will with would your".split())
 _TIME = re.compile(r"\s*[(\[]((?:\d+:)?\d{1,2}:\d{2}(?: ?[AP]M)?)[)\]]\s*$", re.I)
 
 
@@ -45,15 +47,33 @@ def _topics(written: str, started: float) -> tuple[str, list[dict]]:
     return "\n".join(head).strip(), topics
 
 
+def _content(text: str) -> set[str]:
+    """The words that say what a text is about, and its numbers. 14th is 14."""
+    words = re.findall(r"\w+", re.sub(r"(\d)(st|nd|rd|th)\b", r"\1", text.lower()))
+    return {w for w in words if w.isdigit() or len(w) > 3} - _EVERYDAY
+
+
 def by_topic(topics: list[dict], slides: list[dict]) -> list[list[dict]]:
-    """The slides for each topic: the one that was being talked about for most of the time the slide was up."""
+    """The slides for each topic: of those that were being talked about while the slide was up, the one that has the most words from it.
+    If the words don't tell, the one that was talked about for most of that time."""
     out: list[list[dict]] = [[] for _ in topics]
     starts = [t["start"] if t["start"] is not None else 0 for t in topics]
+    about = [_content(f"{t['title']} {t['body']}") for t in topics]
     slides = sorted(slides, key=lambda s: s["start"])
     for i, s in enumerate(slides):
         end = slides[i + 1]["start"] if i + 1 < len(slides) else s["start"] + 600
-        shared = [min(end, starts[n + 1] if n + 1 < len(starts) else 1e9) - max(s["start"], start) for n, start in enumerate(starts)]
-        if shared:
+        nexts = [starts[n + 1] if n + 1 < len(starts) else 1e9 for n in range(len(starts))]
+        shared = [min(end, after) - max(s["start"], start) for after, start in zip(nexts, starts)]
+        if not shared:
+            continue
+        # Several topics can begin at the same time, as times are only known by the passage. They share what comes until the next one.
+        up = [min(end, next((x for x in starts[n + 1:] if x > start), 1e9)) - max(s["start"], start) for n, start in enumerate(starts)]
+        words = _content(s.get("text") or "")
+        common = [len(words & a) if t >= 3 else 0 for a, t in zip(about, up)]
+        if max(common) >= 3:
+            best = common.index(max(common))
+            out[next(n for n in range(len(topics)) if starts[n] == starts[best] and common[n] >= 0.6 * common[best])].append(s)
+        else:
             out[max(range(len(shared)), key=lambda n: (shared[n], -n))].append(s)
     return out
 
