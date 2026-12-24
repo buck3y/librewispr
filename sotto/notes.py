@@ -565,7 +565,11 @@ class Notes(QObject):
     def _watch(self) -> None:
         if not self._recorder or self._paused:
             return
-        picture = self.desktop.area(*self._window["rect"]) if self._window.get("area") else self.desktop.picture(self._window["id"])
+        self.changed.emit()  # first the outline goes to where the window is now, or away
+        area = self._window.get("area")
+        if not self._window or not area and not (self.desktop.place(self._window["id"]) or {}).get("shown"):  # some systems also hand out pictures of windows that nobody can see
+            return
+        picture = self.desktop.area(*self._window["rect"]) if area else self.desktop.picture(self._window["id"])
         if picture is None:  # minimised, or closed: capture.py deals with that
             return
         what, picture = self._watcher.look(self.trim(picture))

@@ -384,6 +384,9 @@ class Screen:
     def windows(self):
         return [{"id": 5, "app": "zoom", "title": "Lecture 7 - Zoom Meeting"}]
 
+    def place(self, window):
+        return {"rect": (0, 0, 640, 400), "shown": True}
+
     def picture(self, window):
         return self.now
 

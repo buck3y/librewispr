@@ -297,6 +297,26 @@ def test_the_outline_is_there_exactly_while_a_window_is_looked_at(made):
     notes.stop()
 
 
+def test_no_picture_without_the_outline(made):
+    """Minimised, or on another desktop: systems that keep such windows alive also hand out pictures of them."""
+    c, engine, notes, config, tmp = made
+    d, taken, where = engine.desktop, [], {"rect": (100, 100, 640, 400), "shown": True}
+    d.place = lambda i: where
+    d.picture = lambda i: taken.append((c.outline.visible, c.outline.frame.x()))
+    c.toggle()
+    notes._watch()
+    where = {**where, "rect": (500, 100, 640, 400)}
+    notes._watch()
+    assert taken == [(True, 97), (True, 497)], "the outline is there first, and in the right place"
+    where = {**where, "shown": False}
+    notes._watch()
+    assert len(taken) == 2 and not c.outline.visible and notes.active, "only the sound goes on"
+    where = {**where, "shown": True}
+    notes._watch()
+    assert taken[2:] == [(True, 497)]
+    c.toggle()
+
+
 def test_it_ends_with_the_window(made, monkeypatch):
     c, engine, notes, config, tmp = made
     engine.desktop.one = 2
