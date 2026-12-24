@@ -8,6 +8,11 @@ from urllib.parse import quote
 _TIME = re.compile(r"\s*[(\[]((?:\d+:)?\d{1,2}:\d{2})[)\]]\s*$")
 
 
+def _bare(text: str) -> str:
+    """Without the marks for bold and code, for text that is shown as it is."""
+    return re.sub(r"\*\*|`", "", text)
+
+
 def seconds(at: str) -> int:
     n = 0
     for part in at.split(":"):
@@ -59,9 +64,9 @@ def page(written: str, slides: list[dict] = ()) -> dict:
                 item = re.sub(r"^\s*[-*+]\s+(\[.?\]\s*)?", "", line).strip()
                 term = re.match(r"\*\*(.+?)\*\*:?\s*(.*)", item) if lists[-1]["title"] == "Key terms" else None
                 if item:
-                    lists[-1]["items"].append({"text": term[2] if term else item.replace("**", ""), "term": term[1] if term else ""})
+                    lists[-1]["items"].append({"text": _bare(term[2] if term else item), "term": _bare(term[1]) if term else ""})
         else:
-            summary.append(block.strip())
+            summary.append(_bare(block.strip()))
     beside = by_topic(topics, list(slides))
     return {"summary": "\n\n".join(summary), "lists": [x for x in lists if x["items"]],
             "topics": [{"title": t["title"], "at": t["at"], "body": t["body"], "slides": s} for t, s in zip(topics, beside)]}

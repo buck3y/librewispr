@@ -41,6 +41,7 @@ def test_a_page():
     assert p["lists"][0]["items"][0]["text"] == "Read chapter 7 before Thursday" and p["lists"][2]["items"][0] == {"text": "completion minus arrival", "term": "Turnaround time"}
     assert [(t["title"], t["at"], [s["n"] for s in t["slides"]]) for t in p["topics"]] == [("Metrics", "0:10", [1, 2]), ("FIFO", "2:00", [3]), ("Round robin", "1:05:30", [4])]
     assert "### not a heading" in p["topics"][1]["body"]
+    assert sheet.page("With **bold** and `nice`.")["summary"] == "With bold and nice."
     assert sheet.page("", []) == {"summary": "", "lists": [], "topics": []}
 
 
