@@ -58,3 +58,12 @@ def test_the_memory_stays_small_and_keeps_everybody():
         assert len(m.cache) <= CACHE and len(m.fifo) <= FIFO and len(m.heard) == len(m.cache)
     assert (m.heard[:, 1] > 0.5).sum() >= speakers._BUDGET * 0.75 and (m.cache == -1).all(1).sum() >= VOICES
     assert (np.diff(m.heard.argmax(1)[m.heard.max(1) > 0.5]) >= 0).all(), "by speaker, in the order they arrived"
+
+
+def test_a_second_of_silence_makes_room_for_the_other_side():
+    p = talk(([], 2), ([0], 3), ([], 0.5), ([0], 1), ([], 4), ([0], 2), ([1], 2), ([], 3))
+    x = np.zeros(len(p) * 160, np.float32)
+    got = speakers.paused(cut(x, p), p.max(1) > 0.3, 160)
+    assert [who for *_, who in got] == [0, 0, 1] and got[-1][1] == len(x) and json.dumps(got)
+    assert [round(a / 16000, 1) for a, *_ in got[:2]] == [1.7, 10.2], "half a second isn't a pause, and each begins just before the first word"
+    assert speakers.paused([(0, 16000, 5)], np.zeros(100, bool), 160) == [(0, 16000, 5)]

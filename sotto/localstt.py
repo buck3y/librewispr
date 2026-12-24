@@ -336,9 +336,9 @@ class Recognizer:
             return self._listen(name, pcm, language)
         return self._ask({"model": name, "language": language, "clean": clean}, pcm)
 
-    def tell(self, pcm: bytes, memory: str, last: int) -> list:
+    def tell(self, pcm: bytes, memory: str, last: int, pauses: bool = False) -> list:
         """Who speaks when in the next piece of a recording, and the memory to hand in with the piece after it. See speakers.py."""
-        return self._ask({"model": "speakers", "memory": memory, "last": last}, pcm)
+        return self._ask({"model": "speakers", "memory": memory, "last": last, "pauses": pauses}, pcm)
 
 
 # --- inside the helper process --------------------------------------------------------------------------
@@ -384,7 +384,7 @@ def worker() -> int:
             if "language" in request:
                 text = model(samples, request["language"], request["clean"])
             elif "memory" in request:
-                text = model(samples, request["memory"], request["last"])
+                text = model(samples, request["memory"], request["last"], request["pauses"])
             answer = {"text": text}
         except StopIteration:
             answer = {"error": "The speech model is incomplete. Delete it and download it again"}

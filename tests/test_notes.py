@@ -418,7 +418,7 @@ class Ear:
     def __init__(self):
         self.heard, self.stopped = [], 0
 
-    def tell(self, pcm, memory, last):
+    def tell(self, pcm, memory, last, pauses=False):
         self.heard.append((memory, last))
         middle = len(pcm) // 4
         return [[[0, middle, 0], [middle, len(pcm) // 2, 3]], memory + "x"]
@@ -453,7 +453,7 @@ def test_nothing_is_lost_when_speakers_cannot_be_told_apart(qt, tmp_path, monkey
     told = []
     n.failed.connect(told.append)
 
-    def broken(pcm, memory, last):
+    def broken(pcm, memory, last, pauses):
         client.ear.heard.append(memory)
         raise notes_module.localstt.SpeechError("The speech model failed")
     client.ear.tell = broken
@@ -495,8 +495,9 @@ def test_your_own_microphone_needs_no_telling_apart():
     v, rng = Voices(ear), np.random.default_rng(1)
     talk, hush = rng.normal(0, 3000, 16000).astype("<i2").tobytes(), rng.normal(0, 9, 32000).astype("<i2").tobytes()
     said = v.split(hush + talk + hush + talk + talk + hush, "you")
-    assert [(round(a / 32000, 1), round(b / 32000, 1), who) for a, b, who in said] == [(1.7, 3.3, "you"), (4.7, 7.3, "you")] and not ear.heard, "what was said, without the silence"
-    assert v.split(hush, "you") == [(0, len(hush), "you")], "nothing is thrown away because it's quiet"
+    assert [(round(a / 32000, 1), round(b / 32000, 1), who) for a, b, who in said] == [(1.7, 4.7, "you"), (4.7, 9, "you")] and not ear.heard, "each begins when it was said"
+    assert v.split(hush, "you") == [(0, len(hush), "you")] and v.split(talk, "you") == [(0, len(talk), "you")], "nothing is thrown away because it's quiet, or loud all the time"
+    assert [w for *_, w in Voices().split(talk + hush + talk, "call")] == ["call", "call"], "without the model"
     assert [who for *_, who in v.split(bytes(64), "call")] == ["s1", "s2"]
     assert [who for *_, who in v.split(bytes(64), "call")] == ["s1", "s2"] and ear.heard == [("", 0), ("x", 3)]
 

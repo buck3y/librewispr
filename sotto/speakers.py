@@ -98,10 +98,12 @@ class Speakers:
             at += n
         return np.concatenate(out) if out else np.zeros((0, VOICES), np.float32)
 
-    def tell(self, samples: np.ndarray, memory: str = "", last: int = 0) -> list:
-        """What the helper process answers: [(from, to, voice) in samples, the memory for the next piece]."""
+    def tell(self, samples: np.ndarray, memory: str = "", last: int = 0, pauses: bool = False) -> list:
+        """What the helper process answers: [(from, to, voice) in samples, the memory for the next piece]. `pauses`: see paused()."""
         m = Memory(memory)
-        return [cut(samples, self.hear(samples, m), last), m.pack()]
+        probs = self.hear(samples, m)
+        found = cut(samples, probs, last)
+        return [paused(found, probs.max(1) > 0.3, 160) if pauses else found, m.pack()]
 
 
 def turns(probs: np.ndarray, last: int = 0) -> list[tuple[int, int, int]]:
@@ -142,33 +144,38 @@ def cut(samples: np.ndarray, probs: np.ndarray, last: int = 0) -> list[tuple[int
     return [(a, b, who) for a, b, (_, _, who) in zip(edges, [*edges[1:], len(samples)], out)]
 
 
-def talking(pcm: bytes) -> list[tuple[int, int]]:
-    """Where somebody talks, in bytes. For the microphone in a call, which is silent while the others talk."""
-    frame = 320
-    x = np.frombuffer(pcm[:len(pcm) // (frame * 2) * frame * 2], "<i2").astype(np.float32).reshape(-1, frame)
-    db = 20 * np.log10(np.sqrt((x * x).mean(1)) / 32768 + 1e-9) if len(x) else np.zeros(1)
-    floor = float(np.percentile(db, 10))
-    loud = np.flatnonzero(db > max(-60.0, floor + 9))
-    parts = [p for p in np.split(loud, np.flatnonzero(np.diff(loud) > 50) + 1) if len(p) >= 5]  # a second of silence ends one, and a click isn't a word
-    if floor > -35 or not parts:
-        return [(0, len(pcm))]
-    return [(max(0, int(p[0]) - 15) * frame * 2, min(len(pcm), (int(p[-1]) + 16) * frame * 2)) for p in parts]
+def paused(turns: list[tuple[int, int, int]], on: np.ndarray, step: int) -> list[tuple[int, int, int]]:
+    """The same turns, with a new one after every second of silence. For calls where the microphone is a sound of its own: what one side says while the
+    other is quiet finds its place in between. `on`: is somebody talking, every `step` samples. Only silence at the very beginning is left out."""
+    second, starts = 16000 // step, []
+    on = on & (np.convolve(on, np.ones(second), "same") >= second / 10)  # a click isn't a word
+    for a, b, who in turns:
+        at = np.flatnonzero(on[a // step:b // step])
+        starts += [(max(a, a + (int(i) - second // 3) * step), who) for i in at[np.diff(at, prepend=-second - 1) > second]]
+    return [(a, b, who) for (a, who), (b, _) in zip(starts, [*starts[1:], (turns[-1][1], 0)])] or turns
+
+
+def loud(samples: np.ndarray) -> np.ndarray:
+    """Is there more than the noise of the room, every 20 ms?"""
+    x = samples[:len(samples) // 320 * 320].reshape(-1, 320)
+    db = 20 * np.log10(np.sqrt((x * x).mean(1)) + 1e-9)
+    return db > max(-60.0, min(-35.0, float(np.percentile(db, 10))) + 9) if len(x) else np.zeros(0, bool)
 
 
 class Voices:
     """Tells the voices of one recording apart, piece by piece as it comes in."""
 
-    def __init__(self, ear):
-        self._ear = ear  # a localstt.Recognizer
+    def __init__(self, ear=None):
+        self._ear = ear  # a localstt.Recognizer. Without one, only the streams are told apart
         self._memory, self._last = "", 0  # who spoke last
         self._numbers: dict[int, str] = {}
 
     def split(self, pcm: bytes, stream: str = "") -> list[tuple[int, int, str]]:
-        """The next piece of a recording, cut into stretches of one voice: (from, to, who) in bytes. Where the microphone is a stream of its own
-        it is "you": that needs no telling apart, only what was said without the silence around it. Everything else can have several people
-        in it, who become s1, s2 and so on."""
-        if stream == "you":
-            return [(a, b, "you") for a, b in talking(pcm)]
-        found, self._memory = self._ear.tell(pcm, self._memory, self._last)
+        """The next piece of a recording, cut into stretches of one voice: (from, to, who) in bytes. In a call, the microphone is a stream of its own called
+        "you" and needs no telling apart. Everything else, such as the stream called "call", can have several people in it, who become s1, s2 and so on."""
+        if stream == "you" or not self._ear:
+            x = np.frombuffer(pcm, "<i2").astype(np.float32) / 32768
+            return [(a * 2, b * 2, stream) for a, b, _ in paused([(0, len(x), 0)], loud(x), 320)]
+        found, self._memory = self._ear.tell(pcm, self._memory, self._last, stream == "call")
         self._last = found[-1][2]
         return [(a * 2, b * 2, self._numbers.setdefault(voice, f"s{len(self._numbers) + 1}")) for a, b, voice in found]

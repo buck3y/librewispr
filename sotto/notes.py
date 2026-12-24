@@ -327,9 +327,10 @@ class Notes(QObject):
             note, n, start, path = job
             jobs, who = [job], _who(path)
             try:
-                if whole and (who == "you" or self.config["notes_speakers"] and localstt.installed("speakers")):
+                tells = self.config["notes_speakers"] and localstt.installed("speakers")
+                if whole and (who or tells):
                     if note not in self._voices:
-                        self._voices[note] = Voices(self.client.ear)
+                        self._voices[note] = Voices(self.client.ear if tells else None)
                     if voices := self._voices[note]:
                         with wave.open(str(path)) as f:
                             pcm = f.readframes(f.getnframes())
