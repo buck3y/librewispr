@@ -765,8 +765,8 @@ class App:
         self.asking = Asking(self.engine, recall.Recall(self.client, self.memory))
         self.asking.opened.connect(lambda *where: (self.hub.showMoment(*where), self.show()))
         self.hub.configChanged.connect(self.asking.apply_config)
-        for signal in (self.hub.deleted, self.notes.deleted):
-            signal.connect(lambda: (self.asking.forget(), self._askers.clear()))
+        for gone in (self.hub.deleted, self.notes.deleted):
+            gone.connect(lambda: (self.asking.forget(), self._askers.clear()))
         self.asking.apply_config()  # in the background: read what is new since the last time
         self.notes.written.connect(lambda note: self.engine.offer("Your notes are ready", "Open", lambda: self._open_recording(note)))
 

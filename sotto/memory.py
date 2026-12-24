@@ -48,6 +48,7 @@ CREATE TRIGGER IF NOT EXISTS notes_gone AFTER DELETE ON notes BEGIN
   DELETE FROM moments WHERE source IN ('parts', 'slides', 'notes') AND ref=old.id; DELETE FROM unread WHERE source IN ('parts', 'slides', 'notes') AND ref=old.id; END;
 """
 MANY = 2000  # matches
+LITTLE = 0.25  # what a word counts that is mostly about the asking
 MORE = 0.3   # what a word counts that wasn't in the question
 OVERWRITES = sqlite3.sqlite_version_info >= (3, 42)  # can it take single words out of the file for good?
 FORMAT = 1  # raise it when what goes into the index changes
@@ -405,9 +406,11 @@ class Memory:
             q.ideas += [[(" ".join(p), 1.0)] for p in dict.fromkeys(keep or pairs)]
         rest = [w for w in re.sub(rf"[{_CJK}\0]", " ", words).split() if w not in small]
         rest = list(dict.fromkeys(rest))
+        # In "what was yesterday's lecture about?" the lecture is where to look, in "when is the lecture?" it's what to look for.
+        where = _KINDS if q.ideas or q.span and q.span.sure or any(w not in FAINT and w not in _KINDS for w in rest) else {}
         for i, w in enumerate(rest):
-            if w in FAINT:
-                q.ideas.append([(w, 0.25)])
+            if w in FAINT or w in where:
+                q.ideas.append([(w, LITTLE)])
                 continue
             idea = [(w, 1.0)]
             if i + 1 < len(rest) and self._matches(quoted(joined := w + rest[i + 1])) and joined not in rest:  # "clean up", "cleanup"
@@ -469,11 +472,16 @@ class Memory:
                 for weight in dict.fromkeys(w for _, w in idea):
                     for id_, s in self.db.execute("SELECT rowid, bm25(said, 1.0, 0.7) FROM said WHERE said MATCH ?", (" OR ".join(quoted(p) for p, w in idea if w == weight),)):
                         got[id_] = max(got.get(id_, 0.0), min(-s * weight, 2 * worth))
-            if asked and got:
+            if asked and got and idea[0][1] > LITTLE:
                 champions.append(max(got, key=lambda i: (got[i], i)))
             for id_, s in got.items():
                 scores[id_] = scores.get(id_, 0.0) + s
                 strong[id_] = strong.get(id_, 0.0) + (worth if asked else worth / 2)
+        if not champions:
+            if any(idea[0][1] > LITTLE for idea in q.ideas):
+                return []  # "who is going to the opera?" Nothing about an opera, and "going" alone is no reason
+            if q.span or q.kinds or q.place:
+                scores.clear()  # "what was yesterday's lecture about?" has nothing to look for but a time and a kind
         rows = self._rows(q, scores, now, champions)
         out = []
         for r in rows:
@@ -503,7 +511,6 @@ class Memory:
             return self.db.execute("SELECT * FROM moments WHERE ts<=? AND id IN (SELECT value FROM json_each(?))", (now, json.dumps(best))).fetchall()
         if not (q.span or q.kinds or q.place):
             return []
-        # "What was yesterday's lecture about?" has nothing to look for but a time and a kind.
         a, b = (q.span.start, q.span.end) if q.span else (0, now)
         return self.db.execute("SELECT * FROM moments WHERE ts>=? AND ts<? AND ts<=? AND (?='' OR place=?) AND (?='[]' OR kind IN (SELECT value FROM json_each(?))) ORDER BY source<>'notes', ts DESC LIMIT 400",
                                (a, b, now, q.place, q.place, k := json.dumps(sorted(q.kinds)), k)).fetchall()

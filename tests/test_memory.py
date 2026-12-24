@@ -183,6 +183,12 @@ def test_no_time(question):
     assert when.find(question, NOW) is None
 
 
+def test_little_words_alone_find_nothing(kept):
+    s, m = kept
+    say(s, "I'm going to get the bread")
+    assert not found(m, s, "Who is going to the opera?") and found(m, s, "What did I say about the bread?")
+
+
 def test_plain():
     assert plain("Fröhliche Straße, $1,450!") == "frohliche strasse dollar 1 450" and plain("read_selection readSelection") == "read selection readselection read selection" and plain("价格12元") == "价 格 12 元"
 

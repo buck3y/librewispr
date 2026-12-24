@@ -101,7 +101,7 @@ Window {
                     text: root.listening ? (engine.free ? "Listening. Press stop when you're done" : "Listening. Let go to ask") : root.v.sources.length ? "Reading\u2026" : ""
                 }
                 Row {
-                    visible: root.v.stage === "done" && (root.v.text !== "" || root.v.sources.length > 0); anchors.right: parent.right; spacing: 8
+                    visible: root.v.stage === "done" && (root.v.text !== "" || root.v.more); anchors.right: parent.right; spacing: 8
                     Do { text: "Copy"; onClicked: asking.copy(true) }
                     Do { objectName: "typeIt"; text: "Type it here"; strong: true; onClicked: asking.typeIt() }
                 }

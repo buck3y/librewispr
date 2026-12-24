@@ -96,7 +96,7 @@ class Asking(QObject):
 
     # --- what the card and Home show -----------------------------------------------------------------------------
     def _view(self, asked: Asked | None) -> dict:
-        """stage ("" for nothing), question, text (the answer), note (instead of one, or above the passages), sources [{label, words}], by, more (a model could do better)"""
+        """stage ("" for nothing), question, text (the answer), note (instead of one, or above the passages), sources [{label, words}], by, more (the passages are the answer, because there's no model to write one)"""
         view = {"stage": "", "question": "", "text": "", "note": "", "sources": [], "by": "", "more": False}
         if not asked:
             return view
