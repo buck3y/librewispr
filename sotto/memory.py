@@ -246,7 +246,7 @@ COMMON = {  # words that say nothing about what a question is about, and give it
 }
 COMMON = {lang: frozenset(plain(words).split()) for lang, words in COMMON.items()}
 # Mostly about the asking, but now and then about the matter: "the talk in Copenhagen". They count, a little.
-FAINT = frozenset("ask asked say said says tell told talk talked mention mentioned discuss discussed think thing things much many still let lets get got getting make made making do doing go going want wanted need needed give giving take happen happened use used using long big fast often gesagt gesprochen parle dit dijo hablamos detto parlato".split())
+FAINT = frozenset("ask asked say said says tell told talk talked mention mentioned discuss discussed think thing things much many still let lets get got getting make made making do doing go going want wanted need needed give giving take happen happens happened being see saw seen spend spent send sent old use used using long big fast often gesagt gesprochen parle dit dijo hablamos detto parlato".split())
 _SMALL_SIGNS = set("的了是在我你他她它们們这那個个有和就不也都很到说說要去会會着看好自己什么甚麼怎哪谁誰吗嗎呢吧啊几幾")
 _KANA = re.compile(r"^[\u3040-\u309f]+$")
 _KOREAN_SMALL = {"무엇", "뭐라", "라고", "했지", "했나", "언제", "어디", "누가", "우리", "하고", "에서", "으로", "하는", "말했", "에게", "대해", "했어"}
@@ -272,6 +272,12 @@ _ALSO = {w: [x for x in g if x != w] for g in _SAME for w in g}
 _ENDINGS = set("e n en er es ies ied em s t st te ten ter et a o os as i y ie ia ed d in ing ung u um ow ami ach om ego ej ym ich nen ne ge gen al ale ly".split()) | set("οσ ου ο οι α ασ εσ η ησ ων ησε ι".split()) | {"", "ات", "ون", "ين", "ة", "ه"}
 
 
+def _kin(a: str, b: str) -> bool:
+    """Are these the same word with different endings?"""
+    same = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    return same >= max(3, math.ceil(len(b) * 0.6)) and a[same:] in _ENDINGS and b[same:] in _ENDINGS and (same > 3 or {a[same:], b[same:]} <= {"", "s", "es", "y", "ies", "ing"})
+
+
 @dataclass
 class Query:
     """A question, taken apart."""
@@ -284,17 +290,23 @@ class Query:
     there: bool = False  # the question says that it was said there, rather than only naming it
     lang: str = ""
     worth: dict[int, float] = field(default_factory=dict)  # how much each idea says: the rarer, the more
-    names: set[int] = field(default_factory=set)   # which ideas are names
+    never: set[int] = field(default_factory=set)   # which ideas nobody ever mentioned
+    names: set[int] = field(default_factory=set)   # which are names
     topic: set[int] = field(default_factory=set)   # and which come after "about"
 
-    def holds(self, text: str, others: Iterable[str]) -> bool:
-        """Can an answer to this question come from this text? Not if next to nothing of the question is in there, nor what it's about, nor the names. A name may also be
+    def holds(self, text: str, others: Iterable[str], answer: str = "") -> bool:
+        """Can this answer to the question come from this text? Not if it only copies a rare word from the question, which the text doesn't have: "the cookie banner". Not if next to nothing of the question is in there, nor what it's about, nor the names. A name may also be
         missing if it's said together with something else of the question in one of the others: "Lena is getting married", and later only "the wedding is in Porto"."""
         words = plain(text)
         if self.lang and (lang := language(words)) and lang != self.lang or not self.worth:
             return True  # who can tell
         have, more = self._in(f" {words} "), 0.15 * sum(f" {p} " in f" {words} " for p in self.more)
         if sum(self.worth[i] for i in have) / sum(self.worth.values()) + more < SHARE or self.topic and not self.topic & have and more < SHARE:
+            return False
+        said = plain(answer).split()
+        most = max((w for i, w in self.worth.items() if i not in self.never), default=0.0)
+        rare = {i for i, w in self.worth.items() if i in self.never or w >= most}
+        if any(_kin(w, self.ideas[i][0][0]) for i in rare - have for w in said if not when.is_date(w)):
             return False
         matter = set(self.worth) - self.names
         return all(any(n in (there := self._in(f" {plain(o)} ")) and there & matter for o in others) for n in self.names & set(self.worth) - have)
@@ -317,7 +329,7 @@ _KINDS_ASIAN = {"讲座": "lecture", "講座": "lecture", "講義": "lecture", "
 
 
 _PROJECT = set("project projekt proyecto projet progetto repo agent".split())
-_ABOUT = re.compile(r"\b(?:about|regarding|uber|wegen|over|sur|sobre|su)\b")
+_ABOUT = {"en": "about|regarding", "de": "uber|wegen", "nl": "over", "fr": "sur", "es": "sobre", "pt": "sobre", "it": "su|sul|sulla"}
 
 
 def quoted(phrase: str) -> str:
@@ -400,8 +412,7 @@ class Memory:
         near = [r[0] for r in self.db.execute("SELECT term FROM vocabulary WHERE term>=? AND term<? LIMIT 300", (start, start + "\U0010ffff"))]
         out = []
         for w in near:
-            same = next((i for i, (a, b) in enumerate(zip(w, word)) if a != b), min(len(w), len(word)))
-            if w != word and same >= len(start) and w[same:] in _ENDINGS and word[same:] in _ENDINGS and (same > 3 or {w[same:], word[same:]} <= {"", "s", "es", "y", "ies", "ing"}):
+            if w != word and _kin(w, word):
                 out.append(w)
         return out
 
@@ -458,7 +469,7 @@ class Memory:
                 idea += [(x, 0.8) for x in (self._sounds_like(w) if q.lang in ("", "en") else [])] or [(f"{w[:k]} {w[k:]}", 0.9) for k in range(3, len(w) - 2) if self._matches(quoted(f"{w[:k]} {w[k:]}"))][:2]
             idea += [(x, 0.5) for x in _ALSO.get(w, [])]
             q.ideas.append(idea)
-        about = f" {(re.split(_ABOUT, folded, maxsplit=1)[1:] or [''])[-1]} "
+        about = (re.split(rf"\b(?:{_ABOUT.get(q.lang, _ABOUT['en'])})\b", folded, maxsplit=1)[1:] or [""])[-1]
         named = {plain(w) for w in re.findall(r"(?<=[\w,'’] )[A-Z][\w-]+", question)} if q.lang in ("en", "") else set()  # in German every noun has a capital
         for i, idea in enumerate(q.ideas):
             word = idea[0][0]
@@ -519,6 +530,8 @@ class Memory:
             worth, asked = math.log(1 + total / max(size, 0.5)) * max(w for _, w in idea), i < len(q.ideas)
             if asked and idea[0][1] > LITTLE and idea[0][0] not in _SAME[0]:  # "decided" is how one asks. People say "let's go with twelve"
                 q.worth[i] = worth
+                if not size:
+                    q.never.add(i)
             if not size:
                 continue
             weights += worth if asked else 0

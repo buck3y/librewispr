@@ -231,6 +231,17 @@ def test_what_an_answer_can_come_from(kept, question, text, holds):
     assert m.find(question, s.personal(), now=NOW).query.holds(text, others) == holds
 
 
+@pytest.mark.parametrize("question, answer, holds", [
+    ("What did we decide about the cookie banner?", "You took the cookie banner down", False), ("What did we decide about the banner?", "You took the banner down", True),
+    ("When does the shop open in the morning?", "The shop opens in the morning on October 20", False), ("When does the shop open?", "It opens on October 20", True)])
+def test_a_word_that_is_only_copied_from_the_question(kept, question, answer, holds):
+    s, m = kept
+    text = "Take the banner down, the shop will open on October 20"
+    for x in (text, "Mornings are best for the plumber", *(f"Something else, number {i}" for i in range(30))):
+        say(s, x)
+    assert m.find(question, s.personal(), now=NOW).query.holds(text, [], answer) == holds
+
+
 def test_a_rare_name_counts_more_than_what_is_said_of_everything(kept):
     s, m = kept
     for i in range(60):
