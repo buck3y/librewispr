@@ -25,6 +25,7 @@ class Asked:
     stage: str  # listening | looking (nothing yet, or only the passages) | done
     question: str = ""
     answer: Answer | None = None
+    again: bool = False  # asked once more by itself, because something in it was corrected
 
 
 class Asking(QObject):
@@ -81,14 +82,15 @@ class Asking(QObject):
             return
         self._ask(asked, words)
 
-    def _ask(self, asked: Asked, question: str) -> None:
+    def _ask(self, asked: Asked, question: str, whole: str = "") -> None:
+        """`whole`: the question as it was understood before, when it leaned on another one."""
         asked.stage, asked.question, asked.answer = "looking", question, None
         personal = self.engine.store.personal()
 
         def work() -> None:
             with self.turn():
                 if asked in (self._card, self._home):  # not closed, and no newer question
-                    self._done.emit(asked, self.recall.ask(question, personal, first=lambda a: self._first.emit(asked, a)))
+                    self._done.emit(asked, self.recall.ask(whole or question, personal, first=lambda a: self._first.emit(asked, a)))
         threading.Thread(target=work, name="sotto-recall", daemon=True).start()
         self.changed.emit()
 
@@ -101,9 +103,22 @@ class Asking(QObject):
         asked.stage, asked.answer = "done", answer
         if asked is self._card:
             self._leave.start()
-            if self.config["read_aloud"] and not (self._notes and self._notes.active):
+            if self.config["read_aloud"] and not asked.again and not (self._notes and self._notes.active):
                 aloud.say(answer.text if answer.found else answer.trouble or recall.NOT_FOUND)
         self.changed.emit()
+
+    def standing(self) -> tuple[Asked, str] | None:
+        """The question on the card, and how far it is."""
+        return (self._card, self._card.stage) if self._card else None
+
+    def corrected(self, id_: int) -> None:
+        """A dictation says something else now. An answer that comes from it, or is just being written, is worked out again from the words as they are."""
+        for place in ("_card", "_home"):
+            asked = getattr(self, place)
+            if asked and (asked.stage == "looking" or asked.stage == "done" and asked.answer and any((m.source, m.ref) == ("history", id_) for m in asked.answer.sources)):
+                once_more = Asked("looking", again=True)
+                setattr(self, place, once_more)
+                self._ask(once_more, asked.question, asked.answer.question if asked.answer else "")
 
     @contextmanager
     def turn(self, for_agent: bool = False):

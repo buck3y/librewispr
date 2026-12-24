@@ -35,6 +35,11 @@ s._learn_word("Anoushka", "used", 5)
 s._learn_word("Tailscale", "notes", 12)
 s._personal = None
 s.db.commit()
+from sotto.habits import Habit  # noqa: E402
+
+learned = [Habit("pull request", "PR", ("work", "prompts"), 7), Habit("blood pressure <1> over <2>", "BP <1>/<2>", ("other",), 4), Habit("number <1>", "#<1>", ("email", "other"), 3), Habit("back and sides", "back & sides", ("email",), 2)]
+s.add_night(learned, [], [], 21, 34, 12, 0)
+a.config.data["overnight"] = True
 s.add_snippet("my calendar link", "https://cal.example.com/sam/30min")
 s.add_snippet("review prompt", "Review this diff for correctness bugs only. For each one, give the file, the line, and an input that triggers it.")
 n = s.new_note()
@@ -242,6 +247,22 @@ def capture_card(kind, title, app):
 
 for kind, title, app_ in (("lecture", "Lecture 7: CPU scheduling", "firefox"), ("meeting", "Zoom Meeting", "zoom")):
     steps += [capture_card(kind, title, app_), lambda: None, lambda: None, lambda k=kind: a.choices.grabWindow().save(str(out / f"capture-{k}.png")), a.capture.close]
+
+
+def fix_card(words, raw=""):
+    """The last text, ready to be put right."""
+    def go():
+        a.engine._last_id, a.engine._last_text, a.engine._last_raw = 0, words, raw
+        a.fix.open()
+    return go
+
+
+SAID = "Hi Anna, can you ask Kowalsky about the invoice? He said it's on its way, but nothing came."
+for name, words in (("short", SAID), ("long", "\n\n".join([SAID] * 5))):
+    steps += [fix_card(words), lambda: None, lambda: None, lambda n=name: a.right.grabWindow().save(str(out / f"fix-{n}.png")),
+              lambda: a.right.findChild(object, "edit").select(21, 29), lambda: None, lambda n=name: a.right.grabWindow().save(str(out / f"fix-{n}-tab.png")), a.fix.close]
+steps += [lambda: a.engine.tell("Got it. Sotto listens for Kowalski now."), lambda: None, lambda: a.pill.grabWindow().save(str(out / "pill-learned.png")),
+          lambda: a.engine.leave("x", "Got it. Sotto listens for Kowalski now.", {}), lambda: None, lambda: a.pill.grabWindow().save(str(out / "pill-learned-copied.png"))]
 
 
 def tick():

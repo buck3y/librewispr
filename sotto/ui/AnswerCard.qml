@@ -2,12 +2,11 @@ import QtQuick
 import QtQuick.Window
 import Sotto
 
-// The answer to a question asked by voice, above the pill and above what agents are waiting for: it never covers their cards. All of it is plain text.
+// The answer to a question asked by voice, above the pill. If an agent waits meanwhile, a line says so. All of it is plain text.
 Window {
     id: root
     property int centre
     property int base
-    property var under: null  // the agents' card
     readonly property var v: asking.card
     readonly property bool up: v.stage !== ""
     readonly property bool listening: v.stage === "listening"
@@ -15,8 +14,8 @@ Window {
     onUpChanged: if (up && !Theme.still) rise.restart()
 
     width: 440; height: card.height + 6
-    x: centre - width / 2; y: (under && under.up ? under.y - 8 : base) - card.height
-    visible: up
+    x: centre - width / 2; y: base - card.height
+    visible: up && deck.top === "answer"
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus | Qt.X11BypassWindowManagerHint | Qt.Tool
     title: "Sotto answer"
@@ -87,6 +86,12 @@ Window {
                 }
             }
             Words { visible: text !== ""; width: parent.width; text: root.v.by; font.pixelSize: 13; color: "#9C9A8B" }
+            Words {
+                objectName: "waiting"
+                visible: deck.waiting !== ""; width: parent.width; text: deck.waiting + " is waiting for you"; font.pixelSize: 13; font.underline: see.containsMouse; color: "#E6CFFB"; elide: Text.ElideRight; wrapMode: Text.NoWrap
+                Accessible.role: Accessible.Button; Accessible.name: text; Accessible.onPressAction: deck.showAgent()
+                MouseArea { id: see; anchors.fill: parent; anchors.margins: -5; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: deck.showAgent() }
+            }
             Item {
                 width: parent.width; height: 32
                 Row {

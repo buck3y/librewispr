@@ -71,6 +71,8 @@ make two items, and the devices tidy that up: the one with the lower id stays, w
 | `word` | `word`, `sounds` (what it gets misheard as, with commas), `source` (`you`, `fixed`, `notes` or `used`), `uses`, `near` (`{word: count}`) | `word` |
 | `heard` | `heard`, `typed`, `n`: this was heard, that was meant, so often. Below zero: the correction was undone | `heard` and `typed` |
 | `ignored` | `word`, in lower case: deleted by the user, so don't learn it again | `word` |
+| `habit` | What this person writes instead of what they say: `said` and `typed` (`<1>` stands for any number, the same one on both sides), `kinds` (of text it belongs to, as in `style`), `fixed` (in how many corrections it was seen) | `said` and `typed` |
+| `unwanted` | `said`, `typed`: a habit that the user deleted, so don't learn it again. `(earlier dictations)` and an empty `typed`: don't show earlier corrections to the clean-up model | `said` and `typed` |
 | `snippet` | `trigger`, `text` | `trigger` |
 | `style` | `category` (`chat`, `work`, `email`, `prompts`, `other`, or `notes` for written notes), `style` (`formal`, `casual`…), `note` (the user's own wishes). No item means that nothing was changed from the default | `category` |
 | `history` | `ts` (seconds since 1970), `raw` (as heard), `text`, `app`, `words`, `speech_s`, `latency_ms`, `polished` (0 or 1), `folder` (of the project, or empty), `device` (where it was said) | `ts` and `raw` |
@@ -231,6 +233,7 @@ If both changed a field, it depends. "The first" is the one that reached the ser
 | Words: how they get misheard | Both lists together, the first's in front |
 | Counts: `uses` of a word, `n` of a correction | Added up: what each side has added since they last agreed. If they never did, the one that is further from zero |
 | `near` | The larger count for each word, and of these only the 30 largest |
+| Habits: `kinds`, the kinds of text one belongs to, and `fixed`, how often it was seen | All the kinds together, and the higher number |
 | Where a word came from: `source` | The one that is worth more: `you`, then `fixed`, `notes`, `used` |
 | A snippet's text | The first keeps its place. The other is kept next to it, with the device's name behind its trigger: `sig (Laptop)` |
 | A corrected dictation | The first keeps its place. The other is kept as one of its own, with a `ts` that is 0.001 higher |
@@ -240,7 +243,7 @@ If both changed a field, it depends. "The first" is the one that reached the ser
 | `parts` and `slides` of a recording, `voices` of its speakers | Those of both, in the order of their numbers. If both have the same number, the first's |
 | The names of its speakers | Those of both. If both named the same speaker, the first's |
 | Formal or casual, and every other field | The first's |
-| Deleted here, changed there | A change made by a person stays, and a recording that stays keeps who said what. Changed counts (`uses`, `near`) don't bring a word back |
+| Deleted here, changed there | A change made by a person stays, and a recording that stays keeps who said what. Changed counts (`uses`, `near`) don't bring a word back, and nothing brings back a habit, because only Sotto itself changes those |
 
 ## Choices, and why
 

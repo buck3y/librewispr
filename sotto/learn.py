@@ -120,9 +120,10 @@ class Hint:
 class Personal:
     """A snapshot of everything learned, safe to use from any thread."""
 
-    def __init__(self, terms: list[Term] = (), confusions: dict[tuple[str, str], int] | None = None):
+    def __init__(self, terms: list[Term] = (), confusions: dict[tuple[str, str], int] | None = None, same: list[tuple[str, str]] = ()):
         self.terms = list(terms)
         self.confusions = confusions or {}
+        self.same = list(same)  # what this person says, and writes instead: "blood pressure" and "BP". For finding either with the other
         self._by_start: dict[str, list[Term]] = defaultdict(list)
         self._plain: dict[str, Term] = {}
         self._known: dict[str, list[tuple[Term, int]]] = defaultdict(list)

@@ -6,9 +6,11 @@ import itertools
 import json
 import os
 import signal
+import sqlite3
 import threading
 import time
 import wave
+from contextlib import suppress
 from datetime import datetime
 from importlib.util import find_spec
 from pathlib import Path
@@ -21,24 +23,28 @@ from PySide6.QtQuick import QQuickTextDocument
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
-from . import __version__, bring, connect, locallm, localstt, memory, playing, presence, project, providers, recall, route, sheet, sounds, text
+from . import __version__, bring, connect, locallm, localstt, memory, overnight, playing, presence, project, providers, recall, route, sheet, sounds, text
 from .asking import Asking
 from .capture import Capture
 from .cards import Cards
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
+from .deck import Deck
 from .desktop import HOTKEYS, ask_permission
 from .desktop import permission as permission_needed
 from .devices import Devices
 from .engine import Engine, plain
+from .fix import Fix
+from .habits import Habits
 from .learn import study
 from .notes import FULL, NO_MB, Notes
 from .outline import real
 from .rows import Rows
-from .store import Store, label
+from .store import NO_SHOWING, Store, label
 from .system import LINUX, MAC, desktop_entry, first_name, microphones, prefers_dark, prefers_still, start_at_login, starts_at_login, tidy
 
 UI = Path(__file__).parent / "ui"
+KINDS = {"chat": "personal chats", "work": "work chats", "email": "email", "prompts": "terminals and AI", "other": "documents"}
 PAGE = 40  # rows of history shown before scrolling further
 SOCKET = f"sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '')}"  # one instance per display
 
@@ -92,6 +98,7 @@ class Hub(QObject):
     openRecording = Signal(int)
     openMoment = Signal(str, int, int)
     deleted = Signal()  # something the user said: an answer on the screen may still have it
+    corrected = Signal(int)  # a dictation in the history says something else now
     windowWanted = Signal()
     micsChanged = Signal()
     _heard = Signal(list)
@@ -103,6 +110,7 @@ class Hub(QObject):
     _tried = Signal(dict)
     _studied = Signal(list)
     _retried = Signal(int, str, str, str)
+    _nightDone = Signal(object, float)
     answered = Signal(object, str)
     agentsChanged = Signal()
     _agents_found = Signal(list)
@@ -142,6 +150,12 @@ class Hub(QObject):
         engine.tryAgain.connect(self._try_and_paste)
         self.dataChanged.connect(self._show_history)
         self.dataChanged.connect(self.sessionsChanged)
+        self._nightDone.connect(self._set_night)
+        self._studying = False
+        self._looked = 0.0  # when the corrections were last gone over, whatever came of it
+        self._watch = QTimer(self, interval=120_000)
+        self._watch.timeout.connect(self.nightShift)
+        self._watch.start()
         engine.delivered.connect(self.dataChanged)
         notes.dataChanged.connect(self.dataChanged)
         self.poll = QTimer(self, interval=30000)
@@ -326,10 +340,98 @@ class Hub(QObject):
 
     @Slot(int, str)
     def editEntry(self, id_: int, value: str) -> None:
-        """The user corrected a transcript: keep the new text, and learn from the difference."""
-        learned = self.store.edit_history(id_, value.strip(), learn=self.config["learn"])
+        learned, problem = self.correct(id_, "", value)
+        self.toast.emit(problem or ("Learned " + ", ".join(learned) if learned else "Saved"))
+
+    def correct(self, id_: int, before: str, after: str) -> tuple[list[str], str]:
+        """The user put a dictation right, here or on the card above the pill: keep the new text, and learn from the difference. What was
+        learned, and what went wrong if anything did. Without a history there's still something to learn."""
+        after, learned, problem = after.strip(), [], ""
+        try:
+            if id_:
+                learned = self.store.edit_history(id_, after, learn=self.config["learn"])
+            elif before and self.config["learn"]:
+                learned = self.store.learn_correction(before, after)
+        except sqlite3.OperationalError:
+            problem = "The disk is full, so Sotto can't remember this"
+        self.engine.corrected(id_, before, after)
+        self.corrected.emit(id_)
         self.dataChanged.emit()
-        self.toast.emit("Learned " + ", ".join(learned) if learned else "Saved")
+        return learned, problem
+
+    # --- learning while nobody is here ------------------------------------------------------------------------
+    @Slot()
+    def nightShift(self, now: bool = False) -> None:
+        """Go over the corrections, if this is a good moment."""
+        if self._studying or not self.config["overnight"] or self.notes.active or self.engine.recorder:
+            return
+        if not now and not overnight.good_moment(self.engine.last_input, self._looked):
+            return
+        examples, seen, upto = self.store.examples()
+        habits, never, since, personal = self.store.habits().all, self.store.unwanted(), self.engine.last_input, self.store.personal()
+        shown = self.store.earlier() is not None
+        self._studying, self._looked = True, time.time()
+
+        def back() -> bool:
+            return self.engine.last_input != since and not now
+
+        def clean(e, earlier) -> str:
+            return self.client.clean(e.raw, e.kind, self.config["styles"].get(e.kind, "formal"), personal, earlier=earlier)[0]
+
+        def work():
+            night = None
+            try:
+                night = overnight.study(examples, seen, habits, never, back)
+                if night:
+                    night.shown = shown
+                    self.client.wake()
+                    if self.client.shows_earlier and NO_SHOWING not in never and (got := overnight.try_showing(examples, Habits(night.habits if night.better else habits), clean, back)):
+                        night.shown = got[2] < got[1]
+                        if night.shown and not shown:  # that's the news
+                            night.tested, night.before, night.after = got
+                if back():
+                    night, self._looked = None, 0.0  # another time
+            finally:
+                self._nightDone.emit(night, upto)
+        self._run(work)
+
+    def _set_night(self, night, upto: float) -> None:
+        self._studying = False
+        if night and self.config["overnight"] and (night.better or night.shown != (self.store.earlier() is not None)):
+            with suppress(sqlite3.OperationalError):  # the disk is full. The corrections are still there for the next night
+                self.store.add_night(*((night.new, night.changed, night.gone) if night.better else ([], [], [])), night.tested, night.before, night.after, upto, night.shown)
+        self.dataChanged.emit()
+
+    def _habit_rows(self, habits: list) -> list[dict]:
+        return [{"said": h.said, "typed": h.typed, "from": h.shown()[0], "to": h.shown()[1], "fixed": h.fixed, "where": ", ".join(KINDS.get(k, k) for k in h.kinds)} for h in habits]
+
+    def _last_night(self) -> dict:
+        night = self.store.last_night() if self.config["overnight"] else None
+        if not night or not (night["new"] or night["shown"]) or time.time() - night["ts"] > 3 * 86400 or night["ts"] <= self.config["night_seen"]:
+            return {}
+        n = len(night["new"]) + night["shown"]
+        return {"title": f"Sotto learned {n} thing{'s' if n > 1 else ''} last night", "rows": self._habit_rows(night["new"]),
+                "shown": "To tidy up like you do, the clean-up model now sees the three corrections you made in the most similar dictations." if night["shown"] else "",
+                "detail": f"Tried on {night['tested']} dictations you had corrected, without having seen them: {night['before']} words to fix before, {night['after']} now."}
+
+    lastNight = Property(dict, _last_night, notify=dataChanged)
+    habits = Property(list, lambda s: s._habit_rows(s.store.habits().all) if s.config["overnight"] else [], notify=dataChanged)
+
+    @Slot()
+    def nightRead(self) -> None:
+        self.configure({"night_seen": time.time()})
+        self.dataChanged.emit()
+
+    @Slot()
+    def undoNight(self) -> None:
+        self.store.undo_night()
+        self.dataChanged.emit()
+        self.toast.emit("Back to how it was the day before")
+
+    @Slot(str, str)
+    def deleteHabit(self, said: str, typed: str) -> None:
+        self.store.delete_habit(said, typed)
+        self.dataChanged.emit()
 
     @Slot()
     def forgetLearned(self) -> None:
@@ -884,16 +986,22 @@ class App:
         self.capture.picking_ended.connect(self._picked)
         self.capture.changed.connect(self._place_bar)
         self.capture.ours = self._ours
-        self.choices = self.bar = None  # the capture card, and what to choose from in pick mode. Loaded when they're first needed
+        self.choices = self.bar = self.right = None  # the capture card, what to choose from in pick mode, and the card that puts the last text right. Loaded when they're first needed
+        self.fix = Fix(self.hub)
+        self.fix.opened.connect(self._show_fix)
+        self.fix.closed.connect(lambda: self.right and self.right.hide())
+        self.engine.on_us = self._on_us
         self._askers: dict[str, recall.Recall] = {}  # agents and terminals that have asked something, each with its own last question
         self.memory = memory.Memory(DATA_DIR / "sotto.db", lambda: recall.kinds(self.config))
         self.asking = Asking(self.engine, recall.Recall(self.client, self.memory))
         self.asking.mind(self.notes)
         self.asking.opened.connect(lambda *where: (self.hub.showMoment(*where), self.show()))
         self.hub.configChanged.connect(self.asking.apply_config)
+        self.hub.corrected.connect(self.asking.corrected)
         for gone in (self.hub.deleted, self.notes.deleted):
             gone.connect(lambda: (self.asking.forget(), self._askers.clear()))
         self.asking.apply_config()  # in the background: read what is new since the last time
+        self.deck = Deck(self.cards, self.asking, self.fix, self.capture)
         self.notes.written.connect(lambda note: self.engine.offer("Your notes are ready", "Open", lambda: self._open_recording(note)))
 
         self.qml = interface()
@@ -905,12 +1013,13 @@ class App:
         ctx.setContextProperty("capture", self.capture)
         ctx.setContextProperty("cards", self.cards)
         ctx.setContextProperty("asking", self.asking)
+        ctx.setContextProperty("fix", self.fix)
+        ctx.setContextProperty("deck", self.deck)
         for name in ("Cards.qml", "AnswerCard.qml", "Pill.qml", "Hub.qml"):
             self.qml.load(QUrl.fromLocalFile(str(UI / name)))
         if len(self.qml.rootObjects()) != 4:
             raise SystemExit("The interface failed to load")
         self.card, self.answer_card, self.pill, self.window = self.qml.rootObjects()
-        self.answer_card.setProperty("under", self.card)
         self.pill.regionChanged.connect(self._region)
         self.engine.raisePill.connect(self._place)
         self.qt.primaryScreenChanged.connect(self._place)
@@ -973,10 +1082,11 @@ class App:
             w.raise_()  # without a compositor, the see-through part of the pill's window is black and would cover it
 
     def _stack(self) -> None:
-        """An agent's card stands on top of whatever the pill has to say, or of its menu."""
+        """A card stands on top of whatever the pill has to say, or of its menu. Which card that is: deck.py."""
         above = self.pill.property("hotAbove")
-        if self.choices and self.choices.isVisible():
-            self._place_card()
+        for card in (self.choices, self.right):
+            if card and card.isVisible():
+                self._place_card(card)
         for w in (self.card, self.answer_card):
             w.setProperty("base", self._bottom - max(64, round(self.pill.height() - above.y()) + 10 if above.height() > 0 else 0))
 
@@ -1003,6 +1113,7 @@ class App:
         for label, fn in (("Open Sotto", self.show), ("Start or stop dictating", self.engine.toggle),
                           ("Start or stop a long recording", self.notes.toggle), ("Take notes of a window", lambda: QTimer.singleShot(250, self.capture.choose)),
                           ("Ask what you've said", self.asking.talk),
+                          ("Fix my last dictation" + (f"\t{self.engine.fixLabel}" if self.engine.fixLabel else ""), lambda: QTimer.singleShot(300, self.fix.open)),
                           ("Paste my last dictation" + (f"\t{self.engine.lastLabel}" if self.engine.lastLabel and self.config["paste_key"] else ""), lambda: QTimer.singleShot(300, self.engine.pasteLast)), ("Type it out, key by key", lambda: QTimer.singleShot(300, self.engine.typeLast)), (None, None), ("Quit", self.qt.quit)):
             if label is None:
                 self.menu.addSeparator()
@@ -1036,7 +1147,7 @@ class App:
             return self._bound_key(*cmd.split(" "))
         if cmd.startswith("transcribe\t"):
             return self._transcribe(c, cmd.split("\t", 1)[1])
-        fn = {"show": self.show, "toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "type": self.engine.typeLast, "words": self._words_changed, "quit": self.qt.quit}.get(cmd)
+        fn = {"show": self.show, "toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "type": self.engine.typeLast, "fix": self.fix.open, "words": self._words_changed, "quit": self.qt.quit}.get(cmd)
         c.disconnectFromServer()
         if fn:
             fn()
@@ -1106,16 +1217,36 @@ class App:
 
     def _show_card(self) -> None:
         """The capture card, just above the pill. It takes the keyboard: Enter starts, Escape closes."""
+        self.fix.close()
         if not self.choices:
             self.qml.load(QUrl.fromLocalFile(str(UI / "CaptureCard.qml")))
             self.choices = self.qml.rootObjects()[-1]
-            self.choices.heightChanged.connect(self._place_card)
-        self._place_card()
-        self.choices.show()
-        self.choices.raise_()
-        self.choices.requestActivate()
+            self.choices.heightChanged.connect(lambda: self._place_card(self.choices))
+        self._open_card(self.choices)
+
+    def _show_fix(self) -> None:
+        """The last text, ready to be put right, in the same place."""
+        if self.capture.isOpen:
+            self.capture.close()
+        if not self.right:
+            self.qml.load(QUrl.fromLocalFile(str(UI / "FixCard.qml")))
+            self.right = self.qml.rootObjects()[-1]
+            self.right.heightChanged.connect(lambda: self._place_card(self.right))
+        self._open_card(self.right)
+
+    def _open_card(self, card) -> None:
+        self._place_card(card)
+        card.show()
+        card.raise_()
+        card.requestActivate()
         if hasattr(self.engine.desktop, "to_front"):
-            self.engine.desktop.to_front(int(self.choices.winId()))
+            self.engine.desktop.to_front(int(card.winId()))
+
+    def _on_us(self) -> bool:
+        """Is the mouse on the pill or on one of the cards? A click there changes nothing in the app being used."""
+        at, on = QCursor.pos(), self.pill.position()
+        parts = [r.toRect() for r in (self.pill.property("hot"), self.pill.property("hotAbove")) if r and r.width() > 1]
+        return any(p.contains(at - on) for p in parts) or any(c and c.isVisible() and c.geometry().contains(at) for c in (self.card, self.answer_card, self.choices, self.right))
 
     def _make_way(self) -> None:
         """Pick mode starts: our own window is most likely lying on top of the one that's wanted."""
@@ -1132,7 +1263,7 @@ class App:
     def _ours(self) -> list[QRect]:
         """Where the pill and the cards cover the screen."""
         parts = [r.toAlignedRect() for r in (self.pill.property("hot"), self.pill.property("hotAbove")) if r and r.width() > 1]
-        return [real(self.pill, p) for p in parts] + [real(w) for w in (self.card, self.choices) if w and w.isVisible()]
+        return [real(self.pill, p) for p in parts] + [real(w) for w in (self.card, self.answer_card, self.choices, self.right) if w and w.isVisible()]
 
     def _place_bar(self) -> None:
         """The three choices, at the bottom of the screen the pointer is on."""
@@ -1151,14 +1282,12 @@ class App:
                 self.engine.desktop.click_through(int(self.bar.winId()), False)
             self.bar.raise_()
 
-    def _place_card(self) -> None:
-        """On top of the pill, of what the pill has to say, and of an agent's card."""
+    def _place_card(self, card) -> None:
+        """On top of the pill, and of what the pill has to say."""
         pill, above, base = self.pill.geometry(), self.pill.property("hotAbove"), self._bottom - 64
         if above.height() > 0:
             base = min(base, pill.y() + round(above.y()) - 10)
-        if self.card.isVisible():
-            base = min(base, self.card.y() - 10)
-        self.choices.setPosition(pill.x() + (pill.width() - self.choices.width()) // 2, base - self.choices.height())
+        card.setPosition(pill.x() + (pill.width() - card.width()) // 2, base - card.height())
 
     def _open_recording(self, note: int) -> None:
         self.show()

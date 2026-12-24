@@ -158,8 +158,8 @@ def test_it_says_who_reads_the_passages(window, monkeypatch):
 
 def card(w):
     qml = QQmlApplicationEngine()
-    qml.rootContext().setContextProperty("asking", w.asking)
-    qml.rootContext().setContextProperty("engine", w.engine)
+    for name in ("asking", "engine", "deck"):
+        qml.rootContext().setContextProperty(name, getattr(w, name))
     qml.addImportPath(str(app.UI))
     said = []
     qml.warnings.connect(lambda found: said.extend(x.toString() for x in found))
@@ -305,7 +305,7 @@ def test_neither_a_passage_nor_an_answer_can_load_a_picture(life):
     w, img = life, '<img src="http://192.0.2.1/leak">'
     note = record(w.store, f"Zebra {img}", "meeting", "2026-09-02 15:00", (0, f"The zebra {img} costs ninety dollars"), written=f"### Zebra {img} (0:00)\n\n- The zebra {img} costs ninety")
     say(w.store, f"Ask about the zebra {img} again", "2026-09-03 09:00", f"App {img}")
-    w.store.add("zebra", "Yes, that zebra", "", 1, 1, True, True, "/code/zoo", f"Which zebra {img}?")
+    w.store.add("zebra", "Yes, that zebra", "", 1, 1, True, True, "/code/zoo", about=f"Which zebra {img}?")
     with w.store.db:
         w.store.db.execute("INSERT INTO devices VALUES('d', ?)", (f"Laptop {img}",))
         w.store.db.execute("UPDATE notes SET device='d'")
@@ -353,3 +353,49 @@ def test_a_person_does_not_wait_for_a_row_of_agents(life):
     assert w.wait(lambda: w.asking.home["stage"] == "done" and len(got) == 6, 20)
     questions = list(dict.fromkeys(order))
     assert questions.index("Who has the spare key?") == 1, questions
+
+
+# --- after a correction ----------------------------------------------------------------------------------------------
+
+def test_a_corrected_dictation_answers_with_the_right_words_at_once(life):
+    """The key plus J: the index, the answer on the screen and the pen on Home all come from the same place."""
+    w = life
+    wrong, right = "The roofer is Mr. Kowalsky", "The roofer is Mr. Kowalski"
+    say(w.store, wrong, "2026-09-02 10:00", "WhatsApp")
+    row = w.store.history(limit=1)[0]["id"]
+    w.engine._last_id, w.engine._last_text = row, wrong
+    w.client.ask = Model("Mr. Kowalsky is the roofer [1].", "Mr. Kowalski is the roofer [1].")
+    w.asking.listen()({"text": "Who is the roofer?"})
+    assert w.wait(lambda: w.asking.card["stage"] == "done", 5) and w.asking.card["text"] == "Mr. Kowalsky is the roofer."
+    first = w.asking._card
+    w.fix.open()
+    assert w.deck.top == "fix"
+    w.fix.save(right), w.fix.close()
+    assert w.wait(lambda: w.asking._card is not first and w.asking.card["stage"] == "done", 5)
+    assert w.asking.card["text"] == "Mr. Kowalski is the roofer." and w.asking.card["question"] == "Who is the roofer?" and w.deck.top == "answer"
+    assert [s["words"] for s in w.asking.card["sources"]] == [right] and right in str(w.client.ask.asked[-1]) and wrong not in str(w.client.ask.asked[-1])
+    found = w.asking.recall.memory.find("roofer", w.store.personal()).moments
+    assert [m.text for m in found] == [right], "and the old words aren't in the index any more"
+
+
+def test_an_answer_about_something_else_stays_as_it_is(life):
+    w = life
+    w.client.ask = Model("Mrs. Halloran has the spare key [1].")
+    w.asking.listen()({"text": "Who has the spare key?"})
+    assert w.wait(lambda: w.asking.card["stage"] == "done", 5)
+    was = w.asking._card
+    w.hub.editEntry(next(h["id"] for h in w.store.history() if "number 7" in h["text"]), "Nothing to see here, number seven")
+    w.wait()
+    assert w.asking._card is was and len(w.client.ask.asked) == 1
+
+
+def test_what_someone_writes_instead_is_found_either_way(life):
+    """A habit turns "blood pressure" into "BP". What was said before that has the long form."""
+    from sotto.habits import Habit
+    w = life
+    say(w.store, "BP was 140 over 90 in bed four", "2026-09-02 10:00", "Notes")
+    say(w.store, "Her blood pressure is fine again", "2026-08-02 10:00", "Notes")
+    find = lambda q: {m.text for m in w.asking.recall.memory.find(q, w.store.personal()).moments}  # noqa: E731
+    assert "BP was 140 over 90 in bed four" not in find("What was the blood pressure?")
+    w.store.add_night([Habit("blood pressure", "BP", ("other",), 3)], [], [], 5, 9, 4, 1.0)
+    assert {"BP was 140 over 90 in bed four", "Her blood pressure is fine again"} <= find("What was the blood pressure?") & find("How was the BP?")

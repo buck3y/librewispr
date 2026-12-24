@@ -66,6 +66,7 @@ class Cards(QObject):
         self._known: set[str] = set()       # panes whose hooks tell
         self._aside: list[Card] = []        # set aside, and still open in a terminal
         self._shown = True                  # is all of the card on the screen?
+        self.covered = lambda: False        # does another card stand in its place? deck.py
         self._stop = QTimer(self, interval=STOP_MS, singleShot=True)
         self._stop.timeout.connect(self._send)
         self._give_up = QTimer(self, interval=ASK_MS, singleShot=True)
@@ -353,6 +354,12 @@ class Cards(QObject):
 
     aside = Property(str, _waiting, notify=changed)  # for the resting pill
 
+    def standing(self) -> tuple[object, bool]:
+        """What there is to show, if anything, and whether the user is dealing with it right now."""
+        if self._outgoing and not self._talking or self._ask:
+            return self._outgoing or self._ask, True
+        return (self._held or self._mine, True) if self._talking else (self._front(), False)
+
     def _view(self) -> dict:
         """id (changes with the card), who, verb, next (what's to come), text, exact (as code), choices, keys (to hold), enter (and to press), hint (what for), sending (milliseconds), talk, later (buttons)"""
         talking = self._talking
@@ -374,7 +381,9 @@ class Cards(QObject):
             return {**view, "id": 3, "who": "Say a name, then what to do", "text": names or ("" if self._running is None else "No agent found in Herdr or tmux"), "hint": listening}
         if not card:
             return view
-        if not talking and not card.since:
+        if not talking and self.covered():
+            card.since = 0.0  # it isn't in view, so nobody can mean it with a key
+        elif not talking and not card.since:
             card.since = time.monotonic()
         others = [c.agent for c in self._cards if c is not card and not c.busy]
         view |= {"id": id(card), "who": card.agent, "next": f"{others[0]} and {len(others) - 1} more" if len(others) > 1 else f"{others[0]} next" if others else "", "keys": keys, "later": True}

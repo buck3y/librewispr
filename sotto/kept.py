@@ -12,6 +12,7 @@ from .store import NEXT_NOTE
 
 KINDS = {  # kind -> its table, and what tells its rows apart. Styles are in the settings, not in a table
     "device": ("devices", "{}.id"), "word": ("dictionary", "{}.id"), "heard": ("confusions", "{0}.heard || char(10) || {0}.typed"), "ignored": ("ignored", "{}.word"),
+    "habit": ("habits", "{}.id"), "unwanted": ("unwanted", "{0}.said || char(10) || {0}.typed"),
     "snippet": ("snippets", "{}.id"), "history": ("history", "{}.id"), "note": ("notes", "{}.id"), "speakers": ("speakers", "{}.id")}
 
 
@@ -92,6 +93,8 @@ class Kept:
             row = self._one("SELECT * FROM confusions WHERE heard=? AND typed=?", heard, typed)
         elif kind == "ignored":
             row = self._one("SELECT * FROM ignored WHERE word=?", local)
+        elif kind == "unwanted":
+            row = self._one("SELECT * FROM unwanted WHERE said=? AND typed=?", *local.split("\n", 1))
         else:
             row = self._one(f"SELECT * FROM {KINDS[kind][0]} WHERE id=?", local)
         if row is None:
@@ -99,6 +102,8 @@ class Kept:
         d = dict(row)
         if kind == "word":
             return {"word": d["word"], "sounds": d["sounds"], "source": d["source"], "uses": d["uses"], "near": json.loads(d["near"])}
+        if kind == "habit":
+            return {"said": d["said"], "typed": d["typed"], "kinds": sorted(json.loads(d["kinds"])), "fixed": d["fixed"]}
         if kind == "device":
             return {"id": d["id"], "name": d["name"]} if d["name"] else None
         if kind == "snippet":
@@ -133,6 +138,8 @@ class Kept:
             return data["category"] if data["category"] in self.all("style") else None
         if kind == "heard":
             row = self._one("SELECT heard || char(10) || typed AS id FROM confusions WHERE heard=? AND typed=?", data["heard"], data["typed"])
+        elif kind in ("habit", "unwanted"):
+            row = self._one(f"SELECT CAST({KINDS[kind][1].format(KINDS[kind][0])} AS TEXT) AS id FROM {KINDS[kind][0]} WHERE said=? AND typed=?", data["said"], data["typed"])
         else:
             q, *a = {"word": ("SELECT id FROM dictionary WHERE word=?", data.get("word")), "ignored": ("SELECT word AS id FROM ignored WHERE word=?", data.get("word")),
                      "snippet": ("SELECT id FROM snippets WHERE trigger=?", data.get("trigger")), "device": ("SELECT id FROM devices WHERE id=?", data.get("id")),
@@ -162,6 +169,11 @@ class Kept:
         if kind == "ignored":
             self.db.execute("INSERT INTO ignored(word) VALUES(?) ON CONFLICT DO NOTHING", (str(d["word"]),))
             return d["word"]
+        if kind == "unwanted":
+            self.db.execute("INSERT INTO unwanted(said, typed) VALUES(?,?) ON CONFLICT DO NOTHING", (str(d["said"]), str(d["typed"])))
+            return f"{d['said']}\n{d['typed']}"
+        if kind == "habit":
+            return self._set("habits", local, {"said": str(d["said"]), "typed": str(d["typed"]), "kinds": json.dumps(sorted({str(k) for k in d["kinds"]})), "fixed": int(d["fixed"])})
         if kind == "word":
             near = {str(w): int(n) for w, n in d["near"].items()}
             if local is not None and self._one("SELECT 1 FROM dictionary WHERE word=? AND id<>?", d["word"], local):
@@ -194,6 +206,8 @@ class Kept:
             self.db.execute("DELETE FROM confusions WHERE heard=? AND typed=?", local.split("\n", 1))
         elif kind == "ignored":
             self.db.execute("DELETE FROM ignored WHERE word=?", (local,))
+        elif kind == "unwanted":
+            self.db.execute("DELETE FROM unwanted WHERE said=? AND typed=?", local.split("\n", 1))
         else:
             self.said_gone |= kind in ("history", "note")
             if kind == "note":  # who speaks in it goes with it, by a trigger in store.py, and that counts for all devices

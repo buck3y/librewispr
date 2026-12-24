@@ -18,6 +18,7 @@ Bars 1.0 Bars.qml
 Answer 1.0 Answer.qml
 Segments 1.0 Segments.qml
 Card 1.0 Card.qml
+HabitList 1.0 HabitList.qml
 Progress 1.0 Progress.qml
 ModelField 1.0 ModelField.qml
 ProviderForm 1.0 ProviderForm.qml

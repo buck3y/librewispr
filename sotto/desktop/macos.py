@@ -56,7 +56,7 @@ class KeyWatcher(threading.Thread):
         self._loop = self._tap = None
         self._ask: int | None = None
         self._since = math.inf  # when the dictation key went down, if no other key was pressed after it
-        self._letter: int | None = None
+        self._letters: dict[int, str] = {}
         self.set_hotkey(hotkey)
 
     def set_hotkey(self, name: str) -> None:
@@ -67,9 +67,9 @@ class KeyWatcher(threading.Thread):
     def set_ask(self, sign: str) -> None:
         self._ask = _ASK.get(sign)
 
-    def set_letter(self, letter: str) -> None:
-        """The key that takes notes of a window, together with the dictation key."""
-        self._letter = _LETTERS.get(letter)
+    def set_letters(self, letters: dict[str, str]) -> None:
+        """{letter: what it does together with the dictation key}, "notes" or "fix"."""
+        self._letters = {_LETTERS[k]: what for k, what in letters.items() if k in _LETTERS}
 
     def ignore_for(self, seconds: float) -> None:
         pass  # our own keys carry a tag instead
@@ -123,11 +123,11 @@ class KeyWatcher(threading.Thread):
             return swallow
         if code in self._swallowed:
             return True
-        ours = (_SPACE, self._letter, *([self._ask] if time.monotonic() - self._since >= ASK_S else []))
+        ours = {**({self._ask: "ask"} if time.monotonic() - self._since >= ASK_S else {}), **self._letters, _SPACE: "space"}
         if code == _ESC and self._escape or code in ours and self._down and not self._reply or code in _WITH_REPLY and self._reply:
             self._swallowed.add(code)
-            note = "choose" if Q.CGEventGetFlags(event) & Q.kCGEventFlagMaskShift else "notes"
-            self.on_key("ask" if code == self._ask and not self._reply else {_ESC: "escape", _SPACE: "space", **_WITH_REPLY}.get(code, note), time.monotonic())
+            what = "escape" if code == _ESC else (_WITH_REPLY if self._reply else ours)[code]
+            self.on_key("choose" if what == "notes" and Q.CGEventGetFlags(event) & Q.kCGEventFlagMaskShift else what, time.monotonic())
             return True
         if code == _V and self._last and Q.CGEventGetFlags(event) & _MODS == Q.kCGEventFlagMaskCommand | Q.kCGEventFlagMaskControl:
             self._swallowed.add(code)

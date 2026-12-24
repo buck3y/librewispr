@@ -12,7 +12,9 @@ Page {
 
     Heading { text: "Dictation" }
     SettingRow { title: "Dictation key"; detail: "Hold to talk, double-tap for hands-free. With Space it starts a long recording, and with Shift it edits the text you've selected."; Dropdown { model: hub.hotkeys; value: page.s.hotkey; onPicked: v => hub.set("hotkey", v) } }
-    SettingRow { visible: capture.canSee; title: "Key for taking notes"; detail: "Hold the dictation key and press this one to take notes of the window in front, with Shift to choose one. The same again to stop."; Dropdown { width: 120; model: "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(l => ({ value: l.toLowerCase(), label: l })); value: page.s.notes_key; onPicked: v => hub.set("notes_key", v) } }
+    component Letter: Dropdown { property var taken; width: 120; model: "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(l => ({ value: l.toLowerCase(), label: l })).filter(l => !taken.includes(l.value)) }  // two things can't share a letter
+    SettingRow { visible: engine.lastLabel !== ""; title: "Key for fixing the last one"; detail: "Hold the dictation key and press this one. What you said last opens on a small card: put a word right, press Enter, and Sotto remembers it."; Letter { taken: [page.s.notes_key, page.s.ask_key]; value: page.s.fix_key; onPicked: v => hub.set("fix_key", v) } }
+    SettingRow { visible: capture.canSee; title: "Key for taking notes"; detail: "Hold the dictation key and press this one to take notes of the window in front, with Shift to choose one. The same again to stop."; Letter { taken: [page.s.fix_key, page.s.ask_key]; value: page.s.notes_key; onPicked: v => hub.set("notes_key", v) } }
     SettingRow { title: "Microphone"; Dropdown { model: hub.mics; value: page.s.mic; onPicked: v => hub.set("mic", v) } }
     SettingRow {
         title: "Language"; detail: "Choosing one helps with very short dictations. Used by Cohere Transcribe and by servers that support it."
@@ -27,7 +29,7 @@ Page {
     Heading { text: "Memory" }
     SettingRow {
         title: "Ask about what you've said"; detail: (engine.askLabel ? "Hold " + engine.askLabel.split(" + ").slice(0, -1).join(" + ") + " for a moment and tap " + engine.askLabel.split(" + ").pop() + ", ask, and let go. " : "") + "Or type a question into the search box on Home. " + asking.searched
-        Dropdown { width: 200; model: [{ value: "?", label: "With the ? key" }, { value: "m", label: "With M" }, { value: "a", label: "With A" }, { value: "", label: "No key" }]; value: page.s.ask_key; onPicked: v => hub.set("ask_key", v) }
+        Dropdown { width: 200; model: [{ value: "?", label: "With the ? key" }, { value: "m", label: "With M" }, { value: "a", label: "With A" }, { value: "", label: "No key" }].filter(k => k.value !== page.s.notes_key && k.value !== page.s.fix_key); value: page.s.ask_key; onPicked: v => hub.set("ask_key", v) }
     }
     SettingRow { title: "Search my dictations"; detail: "What is off isn't in the index at all. Your history stays as it is."; Toggle { checked: page.s.memory_dictations; onClicked: hub.set("memory_dictations", checked) } }
     SettingRow { title: "Search my recordings"; detail: "Transcripts, slides and written notes."; Toggle { checked: page.s.memory_recordings; onClicked: hub.set("memory_recordings", checked) } }
@@ -44,6 +46,7 @@ Page {
     SettingRow { title: "Know my project's names"; detail: "In a terminal, file and function names come out the way the open project spells them. Names stay on this computer."; Toggle { checked: page.s.project_names; onClicked: hub.set("project_names", checked) } }
     SettingRow { title: "Know the names of common tools"; detail: "In terminals, editors and AI chats, \"cube control\" becomes kubectl and \"git hub\" becomes GitHub. In English."; Toggle { checked: page.s.tool_names; onClicked: hub.set("tool_names", checked) } }
     SettingRow { title: "Learn the words I use"; detail: "From finished dictations and your corrections in the history. Never from your keyboard."; Toggle { checked: page.s.learn; onClicked: hub.set("learn", checked) } }
+    SettingRow { title: "Learn overnight"; detail: "While the computer is plugged in and nobody uses it, Sotto goes over your corrections and learns how you like things written. New things are only kept if they help. Needs your history. Early version."; Toggle { checked: page.s.overnight; onClicked: hub.set("overnight", checked) } }
     SettingRow {
         title: "Keep for"; detail: "Older dictations and recordings are deleted automatically."
         Dropdown { width: 200; model: [{ value: 0, label: "Forever" }, { value: 1, label: "1 day" }, { value: 7, label: "1 week" }, { value: 30, label: "30 days" }, { value: 90, label: "90 days" }, { value: 365, label: "1 year" }]; value: page.s.keep_days; onPicked: v => hub.set("keep_days", v) }

@@ -104,7 +104,7 @@ class KeyWatcher(threading.Thread):
         self._ready = threading.Event()
         self._ask = 0
         self._since = math.inf  # when the dictation key went down, if no other key was pressed after it
-        self._letter = 0
+        self._letters: dict[int, str] = {}
         self.set_hotkey(hotkey)
 
     def set_hotkey(self, name: str) -> None:
@@ -114,9 +114,9 @@ class KeyWatcher(threading.Thread):
     def set_ask(self, sign: str) -> None:
         self._ask = user32.VkKeyScanW(ord(sign)) & 0xFF if sign else 0  # wherever it is on this keyboard
 
-    def set_letter(self, letter: str) -> None:
-        """The key that takes notes of a window, together with the dictation key."""
-        self._letter = ord(letter.upper()) if letter else 0
+    def set_letters(self, letters: dict[str, str]) -> None:
+        """{letter: what it does together with the dictation key}, "notes" or "fix"."""
+        self._letters = {ord(k.upper()): what for k, what in letters.items() if k}
 
     def ignore_for(self, seconds: float) -> None:
         pass  # our own keys carry a tag instead
@@ -149,11 +149,11 @@ class KeyWatcher(threading.Thread):
             return swallow
         if k.vk in self._swallowed:
             return True
-        ours = (_SPACE, self._letter, *([self._ask] if now - self._since >= ASK_S else []))
+        ours = {**({self._ask: "ask"} if self._ask and now - self._since >= ASK_S else {}), **self._letters, _SPACE: "space"}
         if k.vk == _ESC and self._escape or k.vk in ours and self._down and not self._reply or k.vk in _WITH_REPLY and self._reply:
             self._swallowed.add(k.vk)
-            note = "choose" if user32.GetAsyncKeyState(0x10) & 0x8000 else "notes"
-            self.on_key("ask" if k.vk == self._ask and not self._reply else {_ESC: "escape", _SPACE: "space", **_WITH_REPLY}.get(k.vk, note), now)
+            what = "escape" if k.vk == _ESC else (_WITH_REPLY if self._reply else ours)[k.vk]
+            self.on_key("choose" if what == "notes" and user32.GetAsyncKeyState(0x10) & 0x8000 else what, now)
             return True
         if k.vk == 0x5A and self._last and not self._down and [bool(user32.GetAsyncKeyState(vk) & 0x8000) for vk in (0x12, 0x10, 0x11, 0x5B, 0x5C)] == [True, True, False, False, False]:
             self._swallowed.add(k.vk)

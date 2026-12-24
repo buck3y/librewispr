@@ -45,6 +45,7 @@ DEFAULTS: dict = {
     "tool_names": True,     # in terminals, editors and AI chats: "cube control" is kubectl
     "learn": True,         # pick up the user's words from their dictations and corrections
     "dictionary_seen": -1,  # the newest word when the Dictionary page was last open; -1 = never
+    "overnight": False,    # go over the corrections while the computer is idle, and learn how the user likes things written
     "keep_days": 0,        # delete history and recordings after this many days; 0 = keep forever
     "computer_sound": False,  # long recordings also hear what the computer plays (Linux)
     "keep_audio": False,   # keep the sound of long recordings, not just their text
@@ -58,6 +59,7 @@ DEFAULTS: dict = {
     "notes_speakers": True,  # tell the voices in them apart, if the model for it is there
     "notes_style": "",     # the user's own instructions for them
     "notes_key": "n",      # with the dictation key: take notes of the window in front
+    "fix_key": "j",        # with the dictation key: put the last text right. Why J is in docs/editing.md
     # What to take in when a window is captured, for each kind, as chosen last. The window itself is never remembered.
     "capture": {"lecture": {"screen": True, "sound": True, "voice": False}, "meeting": {"screen": True, "sound": True, "voice": True}},
     "capture_folder": "auto",  # where its file goes: a folder, "auto" for Documents/Sotto, or empty for only in Sotto
@@ -73,6 +75,7 @@ DEFAULTS: dict = {
     "theme": "system",  # system | light | dark
     "name": "",
     "setup_done": False,
+    "night_seen": 0,       # when the news about what was learned was last put away
     "style_notes": {},     # the user's own instructions for each kind of app
     "styles": {"chat": "casual", "work": "casual", "email": "formal", "prompts": "casual", "other": "formal"},
 }

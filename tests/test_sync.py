@@ -647,3 +647,66 @@ def test_names_can_arrive_before_their_recording(tmp_path):
     said = [[0, 0.0, "", "Can you send the budget to everybody by Thursday?", 0], [1, 9.0, "", "Yes, I will do that first thing in the morning.", 0]]
     kept.write("note", None, {"started": 1.7e9, "title": "", "seconds": 20, "kind": "meeting", "written": "", "private": 0, "parts": said, "slides": [], "device": "x"})
     assert [p["who"] for p in d.store.parts(d.store.notes()[0]["id"])] == ["Speaker 1", "Priya"]
+
+
+def learned(d: Device, *habits, gone=()) -> None:
+    """A night on one device."""
+    from sotto.habits import Habit
+    there = {(h.said, h.typed) for h in d.store.habits().all}
+    habits = [Habit(said, typed, tuple(kinds.split()), fixed) for said, typed, kinds, fixed in habits]
+    d.store.add_night([h for h in habits if (h.said, h.typed) not in there], [h for h in habits if (h.said, h.typed) in there], [h for h in d.store.habits().all if h.said in gone], 9, 9, 1, 0)
+
+
+def writes(d: Device) -> dict:
+    return {h.said: (h.typed, " ".join(h.kinds), h.fixed) for h in d.store.habits().all}
+
+
+def test_how_someone_likes_things_written_goes_everywhere(three):
+    laptop, desktop, phone, _ = three
+    phone.sync.items.kinds -= {"habit", "unwanted"}  # an older one, that doesn't know them
+    learned(laptop, ("blood pressure", "BP", "other", 4), ("number <1>", "#<1>", "work", 2))
+    settle(laptop, desktop, phone)
+    assert desktop.store.habits().apply("Blood pressure of number 7", "other") == "BP of number 7" and desktop.store.habits().apply("Look at number 7", "work") == "Look at #7"
+    assert not phone.store.habits().all and not phone.notices and phone.sync.items.marks() == laptop.sync.items.marks()
+    phone.again()  # it was updated
+    settle(phone)
+    assert writes(phone) == writes(laptop) == writes(desktop) and same(laptop, desktop, phone)
+
+    # Both go over their own corrections, without having heard of each other: every kind of text counts, and what each of them found stays.
+    learned(laptop, ("blood pressure", "BP", "other work", 6))
+    learned(desktop, ("blood pressure", "BP", "email other", 5), ("milligrams", "mg", "other", 3))
+    settle(laptop, desktop, phone)
+    assert writes(laptop) == {"blood pressure": ("BP", "email other work", 6), "milligrams": ("mg", "other", 3), "number <1>": ("#<1>", "work", 2)} and same(laptop, desktop, phone)
+    assert writes(laptop) == writes(desktop) == writes(phone)
+
+
+def test_a_habit_deleted_once_is_gone_for_good(three):
+    laptop, desktop, phone, _ = three
+    learned(laptop, ("patient", "pt", "other", 5), ("milligrams", "mg", "other", 3))
+    settle(laptop, desktop, phone)
+    phone.store.delete_habit("patient", "pt")
+    learned(laptop, ("patient", "pt", "other work", 9))  # the same night, on a computer that hasn't heard of it
+    settle(laptop, desktop, phone)
+    settle(phone, desktop, laptop)
+    assert writes(laptop) == writes(desktop) == writes(phone) == {"milligrams": ("mg", "other", 3)} and ("patient", "pt") in desktop.store.unwanted()
+    learned(desktop, ("patient", "pt", "other", 9))
+    assert writes(desktop) == {"milligrams": ("mg", "other", 3)}
+    # A night that is undone is undone for all, and what it had dropped comes back.
+    learned(desktop, ("heart rate", "HR", "other", 2), gone=("milligrams",))
+    settle(desktop, laptop, phone)
+    assert writes(phone) == {"heart rate": ("HR", "other", 2)}
+    desktop.store.undo_night()
+    settle(desktop, laptop, phone)
+    assert writes(phone) == writes(laptop) == {"milligrams": ("mg", "other", 3)} and ("heart rate", "HR") in laptop.store.unwanted() and same(laptop, desktop, phone)
+    laptop.store.forget_learned()
+    settle(laptop, desktop, phone)
+    assert not writes(phone) and not phone.store.unwanted() and same(laptop, desktop, phone)
+
+
+def test_a_broken_habit_from_elsewhere_changes_nothing(three):
+    laptop, desktop, phone, _ = three
+    for said, typed in (("number <1>", "#<2>"), ("", "x"), ("a", "b")):
+        laptop.store.db.execute("INSERT INTO habits(said, typed, kinds, fixed) VALUES(?, ?, ?, 3)", (said, typed, '["work"]'))
+    laptop.store.db.commit()
+    settle(laptop, desktop, phone)
+    assert desktop.store.habits().apply("number 7 has a dent", "work") == "number 7 has b dent"

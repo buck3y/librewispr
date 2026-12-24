@@ -22,11 +22,11 @@ Window {
     }
     Connections { target: cards; function onChanged() { root.look() } }
     // What isn't all on the screen can't be allowed.
-    Binding { target: cards; property: "shown"; value: root.y >= root.Screen.virtualY && !code.truncated }
+    Binding { target: cards; property: "shown"; value: root.visible && root.y >= root.Screen.virtualY && !code.truncated }
 
     width: 440; height: card.height + 6
     x: centre - width / 2; y: base - card.height
-    visible: up
+    visible: up && deck.top === "agent"
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus | Qt.X11BypassWindowManagerHint | Qt.Tool
     title: "Sotto card"

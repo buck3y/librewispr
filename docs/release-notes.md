@@ -10,6 +10,11 @@ Ask Sotto what you've said, and get the answer with the moment it comes from.
 - **For your agents:** the tool `ask_memory`. An agent can find out that you settled on Postgres in August before it asks you again. It gets the answer and the few passages behind it, never your whole history, and nothing from private recordings.
 - **It stays with you.** Searching happens on your computer, and so does the answer with one of the notes models from the Models page. Sotto says who wrote it, next to every answer. What you delete is gone from the index at once.
 
+- **A wrong word? Hold your key and press J.** What you said last opens on a small card. Put the word right, press Enter, and Sotto [has learned it](https://github.com/buck3y/sotto/blob/main/docs/editing.md#put-the-last-one-right). On Linux
+  with X11 it's also put right where you were typing, if nothing else can have happened to that text since. Everywhere else the right version is on the clipboard.
+- **It learns how you like things written.** You say "blood pressure" and always make it "BP"? Turn on **Settings > Learn overnight**, and Sotto [goes over your corrections](https://github.com/buck3y/sotto/blob/main/docs/learning.md#how-you-like-things-written-early-version)
+  while nobody needs the computer. New habits are only kept if they help, and the Home page shows them to you. This is an early version.
+
 ## How good is it?
 
 We asked 118 questions about half a year of a made-up person. Qwen 3.5 4B got about one in ten wrong. Qwen 3.5 9B got one wrong, and said "I can't find that" more often. So take the larger one if your computer has the memory for it, and look at the source before you rely on an answer. [All the numbers](https://github.com/buck3y/sotto/blob/main/docs/memory.md#how-good-is-it)
@@ -17,6 +22,10 @@ We asked 118 questions about half a year of a made-up person. Qwen 3.5 4B got ab
 ## Better
 
 - What you delete on one computer is now also overwritten in the files of your others, not only taken out
+- Something you copy in Sotto soon after a dictation stays on the clipboard
+- xterm gets the dictation, not whatever was highlighted last
+- No stray space in front of a dictation in another window, or after "press enter"
+- Only one card at a time stands above the pill. If an agent waits while you read an answer, a line on it says so
 
 ## Known limits
 

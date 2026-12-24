@@ -59,7 +59,7 @@ class Device:
 
     def round(self) -> None:
         self.sync.round()
-        self.store._personal = None
+        self.store.reread()
 
     def say(self, words: str, folder: str = "") -> None:
         self.store.add(words.lower(), words, "ghostty", 3, 500, True, True, folder)

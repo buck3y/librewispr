@@ -183,7 +183,7 @@ def test_a_question_that_leans_on_the_last_one(life):
 
 def test_an_answer_to_an_agent_is_found_by_its_question(life):
     s, model, _ = life
-    s.add("keep it", "Keep it for one more release", "", 1, 1, True, True, "/code/api", "Drop the old price column now?")
+    s.add("keep it", "Keep it for one more release", "", 1, 1, True, True, "/code/api", about="Drop the old price column now?")
     r, asked = model("You decided to keep it for one more release [1].")
     a = r.ask("What did I say about the old column in the api project?")
     assert a.found and "The agent asked: Drop the old price column now?\nThe user answered: Keep it" in asked.asked[0][-1]["content"]

@@ -48,7 +48,7 @@ Page {
             }
             Text {
                 width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.35; font.family: Theme.sans; font.pixelSize: 15; color: "#C9DDD6"
-                text: (banner.known ? "" : "Let go, and clean text lands wherever your cursor is. ") + "Double-tap for hands-free. Add Space for a long recording."
+                text: (banner.known ? "" : "Let go, and clean text lands wherever your cursor is. ") + "Double-tap for hands-free. Add Space for a long recording" + (engine.fixLabel ? ", " + hub.settings.fix_key.toUpperCase() + " to fix a word." : ".")
             }
         }
         Bars {
@@ -56,6 +56,22 @@ Page {
             anchors { right: parent.right; rightMargin: 32; verticalCenter: parent.verticalCenter }
             scale: Math.min(banner.known ? 1.6 : 2.1, banner.width / 330); transformOrigin: Item.Right; count: 11; maxHeight: 40; color: "#E6CFFB"
             bands: engine.state === "recording" ? engine.bands : [0.92, 0.6, 0.78, 0.36, 0.5, 0.16]
+        }
+    }
+    Rectangle {
+        visible: hub.lastNight.title !== undefined; Layout.fillWidth: true; Layout.bottomMargin: 24; implicitHeight: learned.implicitHeight + 40; radius: 20; color: Theme.raised; border.color: Theme.line
+        ColumnLayout {
+            id: learned
+            anchors { left: parent.left; right: parent.right; margins: 24; verticalCenter: parent.verticalCenter } spacing: 4
+            Text { textFormat: Text.PlainText; text: hub.lastNight.title || ""; font.family: Theme.serif; font.pixelSize: 27; color: Theme.ink }
+            Detail { Layout.fillWidth: true; Layout.bottomMargin: 8; text: hub.lastNight.detail || "" }
+            HabitList { habits: hub.lastNight.rows || [] }
+            Text { textFormat: Text.PlainText; visible: text !== ""; Layout.fillWidth: true; Layout.topMargin: 4; wrapMode: Text.Wrap; lineHeight: 1.3; text: hub.lastNight.shown || ""; font.family: Theme.sans; font.pixelSize: 15; color: Theme.ink }
+            RowLayout {
+                Layout.topMargin: 8; spacing: 10
+                Btn { text: "Good"; primary: true; onClicked: hub.nightRead() }
+                Btn { property bool sure: false; text: sure ? "Really undo all of it" : "Undo all"; onClicked: { if (sure) hub.undoNight(); sure = !sure } }
+            }
         }
     }
     property bool bySession: false

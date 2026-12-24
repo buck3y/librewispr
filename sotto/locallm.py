@@ -199,6 +199,7 @@ class LocalServer:
         self.name = ""
         self.url = ""
         self.key = ""
+        self.extra: list[str] = []  # more options for the engine, for experiments
 
     def _launch(self, name: str) -> bool:
         engine = _engine(_ALL[name].get("since", 0))
@@ -217,6 +218,7 @@ class LocalServer:
         else:
             cmd += ["--ctx-size", "8192", "--spec-type", "ngram-cache", "--spec-draft-n-max", "32"]  # clean-up mostly copies, so guess ahead from the input
         cmd += ["--device", "none"] if self._cpu_only else ["--n-gpu-layers", "99"]
+        cmd += self.extra
         env = {**os.environ, "LLAMA_API_KEY": self.key}
         if LINUX:
             env["LD_LIBRARY_PATH"] = str(engine.parent)

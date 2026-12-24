@@ -1,0 +1,213 @@
+# Kavita, a nurse. Invented. Notes on the ward are full of abbreviations; e-mails to managers and families are written out.
+== week 1
+other | {Bed four|Bed 4}, {blood pressure|BP} {one thirty over eighty|130/80}, {heart rate|HR} {seventy two|72}, {oxygen saturations|sats} {ninety seven percent|97%} on room air.
+other | {Um, |}{patient|pt} {complains of|c/o} pain in the left hip, given paracetamol {one gram|1 g} at {fourteen thirty|14:30}.
+work | Siobhan, can you do the drug round in {bay two|bay 2}? I'm with Dr Okonkwo.
+email | Dear Mrs Pemberton, {um, |}your mother had a comfortable night on Juniper Ward. Visiting is from {two to four p m|2 to 4 PM}. Kind regards, Kavita
+other | Mr Lindqvist started on apixaban {five milligrams|5 mg} {twice a day|BD}.
+chat | {Yeah |Yeah, }I'm on nights this week, so call me before {six|6}.
+other | {Patient|Pt} {nil by mouth|NBM} from midnight for theatre in the morning.
+work | Pharmacy still haven't sent the levetiracetam for {bed nine|bed 9}.
+other | {Chest X ray|CXR} done, {query|?} pneumonia, started co-amoxiclav {intravenously|IV}.
+work | {Uh, |}the cannula in {bed six|bed 6} has tissued, can someone replace it?
+other | {History of|Hx of} atrial fibrillation and type {two|2} diabetes. Lives alone.
+email | Hello Margaret, I'd like to swap my shift on Sunday with Siobhan. She has already agreed. Kind regards, Kavita
+other | Enoxaparin {forty milligrams|40 mg} given at {eighteen hundred|18:00}, right side of abdomen.
+work | Is the bladder scanner on Juniper or did Rowan Ward take it again?
+chat | Can you put the washing on please?
+other | Waterlow score {eighteen|18}, air mattress ordered, heels are intact.
+other | {Patient|Pt} mobilised to the toilet with one nurse and a frame.
+work | {So |}Datix is done for the fall in {bay three|bay 3}.
+other | Catheter removed at {ten fifteen|10:15}, {passed urine, no, |}has not passed urine yet.
+other | {Blood pressure|BP} low at {ninety over fifty|90/50}, Dr Okonkwo informed, {intravenous|IV} fluids started.
+email | Dear Dr Okonkwo, could you please review the furosemide for Mr Lindqvist? His potassium is {three point one|3.1}. Kind regards, Kavita
+work | Who has the keys for the controlled drugs?
+other | Bisoprolol withheld, {heart rate|HR} {forty eight|48}.
+chat | I'm so tired, {um, |}let's just order pizza.
+other | {Patient|Pt} settled overnight, no complaints of pain.
+work | {Oh, |}Teresa from the bank is coming at {nineteen thirty|19:30} to cover.
+other | Seen by SALT, soft diet and level {two|2} thickened fluids.
+other | {Temperature|Temp} {thirty eight point six|38.6}, blood cultures taken, tazocin started {intravenously|IV}.
+work | Can you chase the TTOs for {bed eleven|bed 11}? Transport is booked for {three|3}.
+other | {Patient|Pt} {complains of|c/o} nausea, given ondansetron {four milligrams|4 mg}.
+email | Dear Margaret, we were two nurses short on Juniper Ward on Monday and Tuesday. {I want to, |}I would like to discuss this with you. Kind regards, Kavita
+other | PICC line flushed, dressing changed, site clean and dry.
+chat | Happy new job! So proud of you.
+other | NEWS score {three|3}, repeat {observations|obs} in {four hours|4 hours}.
+work | The {observations|obs} machine in {bay one|bay 1} says low battery all the time.
+other | {History of|Hx of} epilepsy, on levetiracetam {five hundred milligrams|500 mg} {twice a day|BD}.
+== week 2
+other | {Bed seven|Bed 7}, {blood pressure|BP} {one forty five over ninety|145/90}, {heart rate|HR} {eighty eight|88}, {oxygen saturations|sats} {ninety four percent|94%} on {two litres|2 L}.
+work | {Um, |}Siobhan, did you hand over the apixaban for {bed four|bed 4}?
+other | {Patient|Pt} fell at {oh three twenty|03:20}, no head injury, {observations|obs} stable, Datix completed.
+other | Wound on the right heel, {two centimetres|2 cm}, no sign of infection.
+email | Dear Mrs Pemberton, I'm sorry about the wait on Tuesday. Dr Okonkwo will call you this afternoon. Kind regards, Kavita
+work | MRSA screen is back for {bay two|bay 2}, all negative.
+other | {Query|?} urinary tract infection, urine sample sent.
+chat | Did you feed the cat?
+other | Lansoprazole {thirty milligrams|30 mg} {once a day|OD} added by Dr Okonkwo.
+work | {So |}we need one more HCA for the late shift.
+other | {Patient|Pt} refused lunch, drank {two hundred millilitres|200 ml} of juice.
+other | {Chest X ray|CXR} shows left basal consolidation, tazocin continued.
+work | The PICC line in {bed two|bed 2} is blocked, {um, |}I've called the vascular team.
+other | Furosemide {forty milligrams|40 mg} {intravenously|IV} given at {nine ten|09:10}, good urine output.
+email | Hello Margaret, please find my training record attached. I have finished the PICC line course. Kind regards, Kavita
+other | {Patient|Pt} {nil by mouth|NBM}, SALT to review tomorrow.
+work | Can the pharmacist look at the enoxaparin dose for {bed ten|bed 10}? She only weighs {forty one kilos|41 kg}.
+other | {Observations|Obs} every {four hours|4 hours}, NEWS {one|1}.
+chat | I'll be home around {nine|9}, {no, |}{more like ten|more like 10}.
+other | Mrs Achterberg, {eighty one|81}, admitted with shortness of breath, {history of|hx of} heart failure.
+work | Dr Okonkwo wants the bloods before {eleven|11}.
+other | {Patient|Pt} {complains of|c/o} chest pain, ECG done, {G T N|GTN} spray given.
+work | {Uh |}the syringe driver alarm in {side room one|side room 1} keeps going off.
+other | {Blood pressure|BP} {one ten over seventy|110/70}, amlodipine given as charted.
+email | Dear colleagues, from Monday the drug round on Juniper Ward starts at {eight|8}. Kind regards, Kavita
+other | Cannula sited in the left forearm, {second attempt|second attempt}.
+work | Teresa has never used Nerve Centre, can you show her?
+other | {Patient|Pt} is confused this evening, {query|?} delirium, family informed.
+other | Codeine {thirty milligrams|30 mg} {four times a day|QDS} as needed.
+chat | Can we go for a walk tomorrow?
+other | Discharged home with {seven days|7 days} of co-amoxiclav, TTOs given and explained.
+work | {The the |The }linen hasn't come up again.
+other | {Heart rate|HR} {one hundred twenty|120} and irregular, ECG shows atrial fibrillation.
+email | Dear Dr Okonkwo, the family of Mrs Achterberg would like to speak to you on Thursday. {Is, |}Would {two p m|2 PM} be possible? Kind regards, Kavita
+other | Waterlow {twenty one|21}, turned every {two hours|2 hours}.
+work | Siobhan is off sick, so I'm covering {bay three|bay 3} as well.
+== week 3
+other | {Bed twelve|Bed 12}, {blood pressure|BP} {one sixty over ninety five|160/95}, {heart rate|HR} {seventy six|76}, {oxygen saturations|sats} {ninety six percent|96%} on room air.
+other | {Um, |}{patient|pt} {complains of|c/o} headache, paracetamol {one gram|1 g} given at {twenty one fifteen|21:15}.
+work | Has anyone seen the key for the tazocin cupboard?
+other | Levetiracetam increased to {seven hundred fifty milligrams|750 mg} {twice a day|BD}.
+email | Dear Mrs Lindqvist, your husband is doing well after his operation. He can probably go home on Friday. Kind regards, Kavita
+other | {Patient|Pt} reviewed by physio, can climb {four stairs|4 stairs} with a rail.
+work | {So |}bed three is going to Rowan Ward and we get a hip from A and E.
+other | Drain output {one hundred fifty millilitres|150 ml}, serous.
+other | {Query|?} deep vein thrombosis, Doppler booked for {eleven thirty|11:30}.
+chat | {Oh |Oh, }that's lovely, thank you!
+work | Datix number is on the board, {uh, |}please add your statements.
+other | {Patient|Pt} allergic to penicillin, tazocin stopped, Dr Okonkwo informed.
+other | Bisoprolol {two point five milligrams|2.5 mg} {once a day|OD} restarted.
+email | Hello Margaret, could I take annual leave from the {third|3rd} to the {tenth|10th} of March? Kind regards, Kavita
+work | The NEWS chart for {bed five|bed 5} is missing two sets of {observations|obs}.
+other | Catheter in situ, draining clear urine, {sixty millilitres|60 ml} an hour.
+other | {History of|Hx of} stroke in {twenty nineteen|2019}, weakness on the left side.
+work | Teresa, can you run the bloods down to the lab?
+chat | The train is cancelled, I'll take the bus.
+other | {Chest X ray|CXR} clear, oxygen weaned to {one litre|1 L}.
+other | {Patient|Pt} {nil by mouth|NBM} since {six a m|06:00}, {intravenous|IV} fluids running at {eighty millilitres|80 ml} an hour.
+work | {Um |}pharmacy says the apixaban will be here by {four|4}.
+other | Mrs Achterberg slept well, {oxygen saturations|sats} stable at {ninety five percent|95%}.
+email | Dear colleagues, we have two new HCAs on Juniper Ward this week. Please make them feel welcome. Kind regards, Kavita
+other | Metformin {five hundred milligrams|500 mg} {twice a day|BD} held before the scan.
+work | SALT are coming at {two|2}, {no, |}{at three|at 3}.
+other | {Temperature|Temp} {thirty seven point two|37.2}, improving on co-amoxiclav.
+chat | Do you want to come over on Saturday?
+other | {Patient|Pt} walked {twenty metres|20 m} with a frame.
+work | Margaret wants the off duty by Friday.
+other | {Blood pressure|BP} {one twenty five over seventy five|125/75}, furosemide given.
+other | Skin tear on the right forearm, {three centimetres|3 cm}, dressed with silicone.
+work | {Uh, |}who took the last box of cannulas?
+other | Enoxaparin stopped, apixaban to start tonight.
+== week 4
+other | {Bed eight|Bed 8}, {blood pressure|BP} {one fifty over eighty five|150/85}, {heart rate|HR} {ninety four|94}, {oxygen saturations|sats} {ninety two percent|92%} on {three litres|3 L}.
+other | {Patient|Pt} {complains of|c/o} abdominal pain, {query|?} constipation, given lactulose.
+work | {Um, |}Siobhan, the TTOs for {bed six|bed 6} are ready.
+email | Dear Mrs Achterberg, your appointment with Dr Okonkwo is on Wednesday at {ten a m|10 AM}. Please bring a list of your medicines. Kind regards, Kavita
+other | {History of|Hx of} asthma, uses salbutamol at home.
+other | Amlodipine {ten milligrams|10 mg} {once a day|OD}, first dose given.
+work | Rowan Ward wants to borrow the ECG machine.
+other | {Patient|Pt} {nil by mouth|NBM} from {two a m|02:00}, consent form signed.
+chat | {Um |}can you pick me up after work?
+other | {Chest X ray|CXR} requested, {query|?} pleural effusion.
+other | Vancomycin {one gram|1 g} {intravenously|IV} over {two hours|2 hours}, level due before the third dose.
+work | Can somebody help me turn Mr Fairweather in {bed one|bed 1}?
+other | {Observations|Obs} stable, NEWS {zero|0}, for discharge tomorrow.
+email | Hello Margaret, {I I |I }have found someone to cover my night shift on the {ninth|9th}. Kind regards, Kavita
+other | Levetiracetam given at {eight hundred|08:00}, no seizures overnight.
+other | {Heart rate|HR} {fifty two|52}, bisoprolol withheld, Dr Okonkwo aware.
+work | {So |}the PICC line course is full, but there's another one in May.
+other | {Patient|Pt} vomited twice, cyclizine {fifty milligrams|50 mg} {intravenously|IV} given.
+other | Waterlow {fifteen|15}, sacrum intact, sitting out for lunch.
+chat | I got the job on the {I T U|ITU}!
+other | Catheter bypassing, bladder scan shows {three hundred millilitres|300 ml}.
+work | Dr Okonkwo is on call until {eight|8}, {no, |}{until nine|until 9}.
+other | {Blood pressure|BP} {one hundred over sixty|100/60}, furosemide withheld.
+other | {Patient|Pt} mobilised with physio, {oxygen saturations|sats} dropped to {eighty nine percent|89%}.
+email | Dear Dr Okonkwo, the blood pressure of Mr Fairweather has been high for three days. Could you look at his amlodipine? Kind regards, Kavita
+work | The new HCA is called Ruaridh, he starts on Monday.
+other | Seen by SALT, can have a normal diet again.
+other | {Query|?} sepsis, bloods and cultures taken, tazocin given within the hour.
+work | Datix says we've had four falls on Juniper this month.
+other | Apixaban {two point five milligrams|2.5 mg} {twice a day|BD}, dose reduced because of kidney function.
+chat | Don't wait up for me.
+other | PICC line removed, tip intact, pressure applied for {five minutes|5 minutes}.
+work | {Uh, |}there's no co-amoxiclav left in the cupboard.
+other | {Temperature|Temp} {thirty nine point one|39.1}, paracetamol {one gram|1 g} given, {observations|obs} every hour.
+other | Mr Fairweather, {seventy four|74}, admitted after a fall at home, {query|?} hip fracture.
+email | Dear colleagues, the fire drill is on Tuesday at {eleven|11}. The patients stay in bed. Kind regards, Kavita
+other | {Patient|Pt} slept for {six hours|6 hours}, no pain.
+work | Teresa can stay until {twenty two hundred|22:00} if we need her.
+other | Clopidogrel {seventy five milligrams|75 mg} {once a day|OD} added after the ward round.
+other | Cannula removed, site red, swab sent for MRSA.
+chat | Let's have breakfast together on Sunday.
+work | Can you check the Waterlow for the new lady in {bed two|bed 2}?
+other | {Patient|Pt} {complains of|c/o} dizziness on standing, lying {blood pressure|BP} {one thirty five over eighty|135/80}, standing {one oh five over sixty|105/60}.
+other | Morphine {two point five milligrams|2.5 mg} given at {sixteen forty|16:40}, pain score down to {three|3}.
+work | Margaret, we're two nurses short tonight, {can you, |}is there anyone from the bank?
+other | Transferred to Rowan Ward at {seventeen twenty|17:20}, handover given to the nurse in charge.
+== week 1
+other | {Bed two|Bed 2}, {heart rate|HR} {sixty eight|68}, {blood pressure|BP} {one twenty over seventy|120/70}, {oxygen saturations|sats} {ninety nine percent|99%}.
+other | {Patient|Pt} drowsy after morphine, {observations|obs} every {thirty minutes|30 minutes}.
+work | Dr Okonkwo, can you prescribe something for sleep for {bed five|bed 5}?
+other | Amlodipine {five milligrams|5 mg} {once a day|OD} given at {oh nine hundred|09:00}.
+other | {History of|Hx of} COPD, ex smoker, uses a tiotropium inhaler.
+chat | Can you call the plumber, please?
+other | {Patient|Pt} passed a formed stool, no laxatives tonight.
+other | {Intravenous|IV} cannula flushed, no redness.
+email | Dear Margaret, the bladder scanner on Juniper Ward is broken. {Can, |}Could we have a new one? Kind regards, Kavita
+other | Clexane given at {eighteen thirty|18:30}.
+work | {Uh, |}Mr Lindqvist wants to talk to the chaplain.
+== week 2
+other | {Patient|Pt} {nil by mouth|NBM} after midnight, {blood pressure|BP} {one eighteen over seventy six|118/76}.
+other | {Chest X ray|CXR} reviewed by Dr Okonkwo, no change.
+other | Metformin {one gram|1 g} {twice a day|BD} restarted.
+work | {Um, |}Siobhan, who's looking after {bed fifteen|bed 15}?
+other | {Patient|Pt} {complains of|c/o} itching after co-amoxiclav, {query|?} allergy.
+other | Tazocin dose at {twenty two hundred|22:00} given late, Datix done.
+chat | I bought the blue one in the end.
+other | {Heart rate|HR} {one hundred five|105}, {temperature|temp} {thirty eight point two|38.2}, NEWS {five|5}, Dr Okonkwo called.
+email | Dear Mr Lindqvist, please take the apixaban twice a day, with water. Kind regards, Kavita
+other | Waterlow {twelve|12}, no pressure damage.
+work | SALT say {bed one|bed 1} can have a normal diet.
+other | Lactulose {fifteen millilitres|15 ml} {twice a day|BD} given.
+== week 3
+other | {Patient|Pt} agitated, pulled out the cannula, {intravenous|IV} antibiotics late.
+other | {Bed ten|Bed 10}, {blood pressure|BP} {one ten over sixty five|110/65}, {oxygen saturations|sats} {ninety three percent|93%} on {two litres|2 L}.
+other | {Query|?} gout, uric acid sent.
+work | {So |}Juniper has two empty beds, tell the site manager.
+other | {History of|Hx of} falls, wears glasses, hearing aid in both ears.
+other | Levetiracetam level sent at {oh six thirty|06:30}.
+chat | Has the parcel arrived?
+other | Codeine {sixty milligrams|60 mg} {four times a day|QDS}, {patient|pt} comfortable.
+email | Dear Dr Okonkwo, the chest X-ray of Mrs Achterberg has not been reported yet. Could you chase it? Kind regards, Kavita
+other | {Patient|Pt} {complains of|c/o} sore throat, MRSA swab taken.
+work | {Um, |}do we have a spare PICC line dressing?
+other | {Heart rate|HR} {sixty|60}, {blood pressure|BP} {one thirty over seventy|130/70}, bisoprolol given.
+== week 4
+other | {Bed fourteen|Bed 14}, {heart rate|HR} {eighty two|82}, {blood pressure|BP} {one forty over eighty|140/80}, {oxygen saturations|sats} {ninety eight percent|98%} on room air.
+other | {Patient|Pt} {complains of|c/o} leg cramps, magnesium level sent.
+other | Bisoprolol {five milligrams|5 mg} {once a day|OD}, {heart rate|HR} {seventy|70} before the dose.
+work | {Um, |}Dr Okonkwo, {bed three|bed 3} has a NEWS of {seven|7}!
+other | {History of|Hx of} breast cancer, had surgery in {twenty seventeen|2017}.
+other | Tazocin {four point five grams|4.5 g} {intravenously|IV} at {oh six hundred|06:00}.
+chat | I'll make curry tonight.
+other | {Patient|Pt} ate half of breakfast, drank {three hundred millilitres|300 ml}.
+other | {Chest X ray|CXR} after the PICC line, tip in good position.
+email | Dear Margaret, the course on Nerve Centre was very helpful. Kind regards, Kavita
+other | Lansoprazole {fifteen milligrams|15 mg} {once a day|OD} continued.
+work | Juniper is closed to visitors, {query, |}we may have norovirus.
+other | {Patient|Pt} {nil by mouth|NBM}, SALT review on Monday.
+other | Paracetamol {one gram|1 g} {four times a day|QDS} as needed.
+work | Siobhan, can you do the Datix for the missing codeine?
+other | {Query|?} cellulitis on the left leg, area marked with a pen.
+other | Wound {four centimetres|4 cm}, clean, new dressing with silicone.

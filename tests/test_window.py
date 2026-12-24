@@ -9,6 +9,7 @@ from PySide6.QtGui import QAccessible
 from sotto import system
 from sotto.audio import wav_bytes
 from sotto.client import ServerError
+from sotto.habits import Habit
 
 UI = Path(system.__file__).parent / "ui"
 
@@ -341,6 +342,8 @@ def test_what_others_said_or_wrote_cannot_make_the_window_ask_the_network(window
     s.add_failed("", 1, f"Failed {img}", "/x.wav")
     s.add_word(f"Word {img}", img)
     s.add_snippet(f"Say {img}", img)
+    s.add_night([Habit(f"Habit {img}", f"Done {img}", ("other",), 3)], [], [], 5, 9, 1, 0)
+    w.hub.configure({"overnight": True})
     s.db.execute("INSERT INTO devices VALUES('d', ?)", (f"Laptop {img}",))
     s.db.execute("UPDATE notes SET device='d'")
     w.devices._state = {**w.devices._state, "on": True, "error": f"Trouble {img}", "notices": [f"Notice {img}"], "server": img, "code": img,
@@ -363,7 +366,7 @@ def test_what_others_said_or_wrote_cannot_make_the_window_ask_the_network(window
                     if (how[0] if isinstance(how, tuple) else how) not in (None, 0):  # 0: plain
                         rich.append(i.property("text"))
     there.shutdown()
-    assert rich == [] and {"Call", "Short", "Decided", "yes", "Topic", "Word", "Say", "Failed", "Trouble", "Notice", "Learned"} <= seen, (rich, seen)
+    assert rich == [] and {"Call", "Short", "Decided", "yes", "Topic", "Word", "Say", "Failed", "Trouble", "Notice", "Learned", "Habit", "Done"} <= seen, (rich, seen)
     w.page(1)
     assert w.find("Topic " + img) and asked == [] and w.complaints == []
 

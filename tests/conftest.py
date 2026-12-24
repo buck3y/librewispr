@@ -75,7 +75,10 @@ class Window:
         self.asking = app.Asking(self.engine, app.recall.Recall(self.client, app.memory.Memory(tmp_path / "sotto.db", lambda: app.recall.kinds(self.config))))
         self.asking.opened.connect(self.hub.showMoment)
         self.hub.deleted.connect(self.asking.forget)
-        for name in ("engine", "hub", "notes", "asking", "devices", "capture"):
+        self.hub.corrected.connect(self.asking.corrected)
+        self.cards, self.fix = app.Cards(self.engine), app.Fix(self.hub)
+        self.deck = app.Deck(self.cards, self.asking, self.fix, self.capture)
+        for name in ("engine", "hub", "notes", "asking", "devices", "capture", "cards", "fix", "deck"):
             self.qml.rootContext().setContextProperty(name, getattr(self, name))
         self.complaints = []
         self.qml.warnings.connect(lambda found: self.complaints.extend(w.toString() for w in found))
@@ -122,6 +125,7 @@ class Window:
         return next((c for c in self.items() if c.property("text") == text), None)
 
     def close(self) -> None:
+        self.qt.clipboard().clear()  # without a screen, Qt lets go of what is on it only after Python has gone, and crashes
         self.notes.shutdown()
         self.win.close()
         self.win = self.qml = None  # before what it is bound to

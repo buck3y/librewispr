@@ -1,6 +1,6 @@
 import sys
 
-COMMANDS = ("toggle", "press", "release", "record", "paste", "type", "cancel", "show", "quit")
+COMMANDS = ("toggle", "press", "release", "record", "paste", "type", "fix", "cancel", "show", "quit")
 USAGE = """usage: sotto [command]
 
   run [--hidden]   start the app (default; opens the window if it is already running)
@@ -13,6 +13,7 @@ USAGE = """usage: sotto [command]
                    Also --to FILE, --lecture or --meeting. Without a name it takes the window in front
   paste            type the last dictation again
   type             the same key by key, for windows that take no paste, such as remote desktops
+  fix              put the last text right on a small card, and learn from it
   cancel           throw away the current dictation
   listen           speak, press Enter, and print the text: claude "$(sotto listen)"
   ask [QUESTION]   ask what you said, and get an answer with its sources; without a question, a conversation by typing or by voice

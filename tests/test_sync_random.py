@@ -6,6 +6,7 @@ import time
 import pytest
 
 from sotto import items, sealed, sync
+from sotto.habits import Habit
 from sotto.sync import Trouble
 from syncing import Device, directly, let_in
 
@@ -49,6 +50,15 @@ def test_they_agree_in_the_end(tmp_path, monkeypatch, seed):
             s.learn_use(" ".join(rng.sample(names, 2)) + " is slow")
         elif do < 0.60:
             s.learn_correction("ask cloud code about it", "ask Claude Code about it")
+            some = rng.sample([("pull request", "PR"), ("number <1>", "#<1>"), ("milligrams", "mg")], 2)
+            have = {(h.said, h.typed): h for h in s.habits().all}
+            found = [Habit(*k, tuple(rng.sample(["chat", "work", "email"], rng.randint(1, 3))), rng.randint(2, 9)) for k in some]
+            s.add_night([h for h in found if (h.said, h.typed) not in have], [h for h in found if (h.said, h.typed) in have], rng.sample(s.habits().all, 1) if have and rng.random() < 0.2 else [], 5, 9, 1, 0)
+        elif do < 0.61:
+            s.undo_night()
+        elif do < 0.62 and s.habits().all:
+            h = rng.choice(s.habits().all)
+            s.delete_habit(h.said, h.typed)
         elif do < 0.68:
             t, trigger = text(), rng.choice(["sig", "link"])
             deleted.add(d.snippets().get(trigger))
@@ -92,7 +102,8 @@ def test_they_agree_in_the_end(tmp_path, monkeypatch, seed):
     def seen(d: Device):
         words = [(w["word"], sorted(w["sounds"].split(", ")), w["source"], w["uses"]) for w in d.store.words()]
         notes = sorted((n["started"], n["title"], n["written"], [p["text"] for p in d.store.parts(n["id"])]) for n in d.store.notes())
-        return words, d.snippets(), sorted(d.said()), notes, {k: v for k, v in d.config["style_notes"].items() if v}, d.config["styles"], [dict(r) for r in d.store.db.execute("SELECT * FROM confusions ORDER BY heard, typed")]
+        return words, d.snippets(), sorted(d.said()), notes, {k: v for k, v in d.config["style_notes"].items() if v}, d.config["styles"], [dict(r) for r in d.store.db.execute("SELECT * FROM confusions ORDER BY heard, typed")], \
+            [(h.said, h.typed, h.kinds, h.fixed) for h in d.store.habits().all], d.store.unwanted()
     assert seen(devices[0]) == seen(devices[1]) == seen(devices[2])
     assert devices[0].sync.items.marks() == devices[1].sync.items.marks() == devices[2].sync.items.marks()
     left = {*devices[0].said(), *devices[0].snippets().values(), *(p["text"] for n in devices[0].store.notes() for p in devices[0].store.parts(n["id"]))}

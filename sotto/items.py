@@ -15,10 +15,11 @@ from .kept import Kept, Styles
 from .sealed import Broken, H, b64, dumps, u64
 
 # What can be switched on by itself -> the kinds of items in it. The first is always on.
-GROUPS = {"words": ("device", "word", "heard", "ignored", "snippet", "style"), "history": ("history",), "recordings": ("note", "speakers")}
+GROUPS = {"words": ("device", "word", "heard", "ignored", "habit", "unwanted", "snippet", "style"), "history": ("history",), "recordings": ("note", "speakers")}
 COUNTS = ("uses", "n")          # numbers that go up on several devices at once
 QUIET = {"uses", "near"}        # changes with every dictation. Sending it every time would tell the server how many of your words you just used
 QUIET_S = 3600
+BY_ITSELF = {"habit"}           # kinds that only Sotto changes. A person can delete one, and that counts, whatever another device has worked out meanwhile
 MANY = 20                       # when more than this has vanished, and more than what's left, it's taken for an accident
 TRUST = ("used", "notes", "fixed", "you")
 SCHEMA = """
@@ -41,6 +42,11 @@ def agreed(data: dict) -> dict:
 
 def changed(base: dict, data: dict) -> set[str]:
     return {f for f, v in agreed(data).items() if f not in base or base[f] != v}
+
+
+def by_hand(kind: str, base: dict, data: dict) -> set[str]:
+    """The fields that a person changed."""
+    return set() if kind in BY_ITSELF else changed(base, data) - QUIET
 
 
 def lacks(seen: dict, other: dict) -> bool:
@@ -73,6 +79,10 @@ def merge(kind: str, base: dict, mine: dict, theirs: dict) -> tuple[dict, dict |
             out[f] = max(t, m, key=lambda s: TRUST.index(s) if s in TRUST else -1)
         elif f in ("note", "written"):
             out[f] = _both(t, m)
+        elif f == "kinds":  # of text that a habit belongs to
+            out[f] = sorted({*t, *m})
+        elif f == "fixed":  # each device counts its own corrections
+            out[f] = max(t, m)
         elif f == "private":  # not for agents: if one of them said so, it is
             out[f] = max(t, m)
         elif f == "title":
@@ -218,7 +228,7 @@ class Items:
             if gone:
                 mine = self.kept.read(kind, local) if local is not None and (row["dirty"] or missed) else None
                 # Someone changed it here meanwhile: it stays, and goes back to the others. And who speaks in a recording stays with it: if that goes too, it takes this along.
-                if mine and changed(base, mine) - QUIET or kind == "speakers" and local is not None and self.kept.recording(local):
+                if mine and by_hand(kind, base, mine) or kind == "speakers" and local is not None and self.kept.recording(local):
                     return self._map(id_, kind, local, "here", version, mark, {}, every, 1)
                 self._map(id_, kind, None, "gone", version, mark, {}, seen, 0)
                 return self.kept.remove(kind, local) if local is not None else None
@@ -227,7 +237,7 @@ class Items:
             theirs = agreed(data)
             if row and row["state"] == "hidden":
                 return self._map(id_, kind, None, "hidden", version, mark, theirs, seen, 0)
-            if row and row["state"] == "gone" and row["dirty"] and not changed(base, data) - QUIET:
+            if row and row["state"] == "gone" and row["dirty"] and not by_hand(kind, base, data):
                 return self._map(id_, kind, None, "gone", version, mark, theirs, every, 1)  # deleted here, and only counted there
             if local is not None:
                 mine = self.kept.read(kind, local) if row["dirty"] or missed else None

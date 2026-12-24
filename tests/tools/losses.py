@@ -1,6 +1,7 @@
 """Ways to lose a dictation, tried for real on a hidden Linux display: nested.sh python losses.py MODELS_FOLDER"""
 import json
 import os
+import shutil
 import signal
 import sqlite3
 import subprocess
@@ -134,6 +135,19 @@ key("Control_R", False)
 begun = time.monotonic()
 expect(wait(lambda: len(box.read_text()) > n + 15, 12), f"an app that hangs doesn't hold it up: {time.monotonic() - begun:.1f} s")
 other.kill()
+
+if shutil.which("xterm"):  # it pastes what is highlighted rather than what was copied
+    lit = subprocess.Popen(["xclip", "-selection", "primary", "-quiet"], stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    lit.stdin.write(b"HIGHLIGHTED")
+    lit.stdin.close()
+    got = tmp / "xterm.txt"
+    terminal = subprocess.Popen(["xterm", "-e", sys.executable, here / "ttybox.py", got], env=env)
+    time.sleep(2.5)
+    subprocess.run([SOTTO, "paste"], env=env)
+    expect(wait(lambda: got.exists() and "report" in got.read_text(), 4) and "HIGHLIGHTED" not in got.read_text(), f"xterm gets the words, not what was highlighted: {got.exists() and got.read_text()!r}")
+    terminal.kill()
+    lit.kill()
+    time.sleep(1)
 
 key("Control_R", True)
 time.sleep(4)

@@ -48,6 +48,10 @@ jobs:
         run: |
           sudo apt-get install -y --no-install-recommends xterm
           SOTTO_TEST_TERMINAL="xterm -e" xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; .venv/bin/python tests/tools/connect.py models'
+      - name: Putting the last text right in real programs, and touching nothing else (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1280x860x24" bash -c 'openbox & sleep 1; SOTTO_TEST_PULSE=yes tests/tools/quiet.sh .venv/bin/python -u tests/tools/fix.py'
+        env: { ROUNDS: 25 }
       - name: Every known way to lose a dictation (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; .venv/bin/python tests/tools/losses.py models'

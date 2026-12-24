@@ -1,0 +1,181 @@
+# Eleanor, a solicitor. Invented. Letters are formal: no contractions, defined terms with a capital, "clause 4.2", "14 March 2026". Messages to colleagues are not.
+== week 1
+email | Dear Ms Marchetti, {um, |}we act for Thistlewood Limited in this matter. We {don't|do not} accept that {the agreement|the Agreement} was terminated. Yours sincerely, Eleanor Ashdown
+other | {The claimant|The Claimant} relies on {clause four point two|clause 4.2} of {the agreement|the Agreement}.
+work | Rupert, can you find the Halvorsen file? {It's|It's} not in the cabinet.
+other | {The defendant|The Defendant} denies that any payment was due on the {fourteenth of March twenty twenty six|14 March 2026}.
+chat | {Yeah, |Yeah, }I'm still at the office.
+email | Dear Mr Okafor, please let us have your client's disclosure by {the thirtieth of January|30 January}. Otherwise {we'll|we will} apply to the court. Yours sincerely, Eleanor Ashdown
+other | It is common ground that {the parties|the Parties} signed {the agreement|the Agreement} in Leeds.
+work | {Uh, |}the Part {thirty six|36} offer expires tomorrow, has the client replied?
+other | {Paragraph twelve b|Paragraph 12(b)} of the Defence is not admitted.
+email | Dear Ms Marchetti, we refer to your letter of {the second of February|2 February}. Our client {can't|cannot} agree to a stay. Yours sincerely, Eleanor Ashdown
+other | {The claimant|The Claimant} seeks damages of {two hundred and fifty thousand pounds|£250,000}, or alternatively a quantum meruit.
+work | HHJ Penhaligon has moved the hearing to {ten thirty|10:30}.
+chat | Can you book the restaurant for {eight|8}?
+other | The doctrine of promissory estoppel {doesn't|does not} assist {the defendant|the Defendant}.
+email | Dear Mr Okafor, this letter is written without prejudice save as to costs. Our client {won't|will not} pay more than {forty thousand pounds|£40,000}. Yours sincerely, Eleanor Ashdown
+other | {Um, |}see section {twenty one|21} of {the act|the Act} and the notes at page {one hundred and four|104}.
+work | I need the Tomlin order before lunch.
+other | {The defendant|The Defendant} failed to give notice under {clause nine point one a|clause 9.1(a)}.
+work | {So |}Wojciechowski KC is free on Thursday, shall I book her?
+email | Dear Sirs, we enclose the signed witness statement of Mr Halvorsen. The exhibits {weren't|were not} included in your bundle. Yours faithfully, Eleanor Ashdown
+other | {The parties|The Parties} agree that time {isn't|is not} of the essence.
+chat | Happy anniversary to you both!
+other | The email of {the third of June twenty twenty five|3 June 2025} is, prima facie, an acceptance.
+work | Can you check whether Thistlewood paid our last invoice?
+other | {The claimant|The Claimant} was, inter alia, in breach of {clause seven|clause 7}.
+email | Dear Ms Marchetti, we {haven't|have not} received the schedule of loss. Please send it by return. Yours sincerely, Eleanor Ashdown
+work | {Um, |}Grenville Chambers want the brief by {five|5}.
+other | Damages for loss of profit are excluded by {clause eleven point three|clause 11.3}.
+other | {The defendant|The Defendant} {didn't|did not} mitigate its loss.
+work | Rupert, please file the CPR {thirty one point one six|31.16} application today.
+chat | I'll be ten minutes late, sorry.
+== week 2
+email | Dear Mr Okafor, thank you for your letter of {the tenth of February|10 February}. {We're|We are} taking instructions. Yours sincerely, Eleanor Ashdown
+other | {The claimant|The Claimant} avers that {the agreement|the Agreement} was varied orally in {May twenty twenty five|May 2025}.
+work | The bundle is {six hundred pages|600 pages}, that's far too long.
+other | {Paragraph seven a|Paragraph 7(a)} is denied. {The defendant|The Defendant} puts {the claimant|the Claimant} to strict proof.
+email | Dear Mr Halvorsen, {um, |}I am writing to confirm our advice. You {shouldn't|should not} contact Thistlewood directly. Yours sincerely, Eleanor Ashdown
+work | {Uh |}did Marchetti ever send the Calderbank letter?
+other | The insurer has a right of subrogation under {clause fourteen|clause 14}.
+chat | Do you want my spare ticket for the opera?
+other | {The parties|The Parties} {couldn't|could not} agree on the wording of {clause four point two|clause 4.2}.
+email | Dear Ms Marchetti, our client is prepared to accept {ninety five thousand pounds|£95,000} in full and final settlement. This offer is open until {the twentieth of February|20 February}. Yours sincerely, Eleanor Ashdown
+work | HHJ Penhaligon was in a foul mood today.
+other | An injunction {wouldn't|would not} be proportionate in these circumstances.
+work | {So |}the mediation is on {Monday, no, |}Tuesday at Grenville Chambers.
+other | {The defendant|The Defendant} had actual knowledge of the defect from {the first of April twenty twenty five|1 April 2025}.
+email | Dear Sirs, we act for {the claimant|the Claimant}. We {can't|cannot} trace your acknowledgment of service. Yours faithfully, Eleanor Ashdown
+other | See the judgment in Halvorsen at paragraph {thirty two|32}, which was decided per incuriam.
+work | Can you proofread my skeleton argument tonight?
+other | {Clause nine point one|Clause 9.1} must be read together with {schedule two|Schedule 2}.
+chat | The boiler is broken again.
+other | It is submitted that {the act|the Act} {doesn't|does not} apply to {the agreement|the Agreement}.
+email | Dear Mr Okafor, we note that your client {hasn't|has not} complied with the order of HHJ Penhaligon. Yours sincerely, Eleanor Ashdown
+work | Rupert is at the Land Registry, back at {two|2}.
+other | {The claimant's|The Claimant's} losses were caused by its own delay.
+other | Costs {on the indemnity basis|on the indemnity basis} from {the ninth of January twenty twenty six|9 January 2026}.
+work | {Um, |}who's drafting the Tomlin order, us or Okafor?
+email | Dear Ms Marchetti, we {don't|do not} agree that the Part {thirty six|36} offer was validly withdrawn. Yours sincerely, Eleanor Ashdown
+other | {The the |The }burden of proof lies on {the defendant|the Defendant}.
+work | Wojciechowski KC thinks we'll win on estoppel.
+other | {Paragraph fifteen c|Paragraph 15(c)} discloses no reasonable cause of action.
+chat | Let's go for a drink after the hearing.
+== week 3
+other | {The defendant|The Defendant} repudiated {the agreement|the Agreement} by its email of {the sixth of May twenty twenty five|6 May 2025}.
+email | Dear Mr Okafor, {we've|we have} now reviewed your disclosure list. It {isn't|is not} complete. Yours sincerely, Eleanor Ashdown
+work | {Uh, |}can someone scan the Thistlewood lease?
+other | {The claimant|The Claimant} elected to affirm {the agreement|the Agreement}.
+other | Under {clause four point five b|clause 4.5(b)} the deposit {can't|cannot} be returned.
+email | Dear Mr Halvorsen, the hearing is listed for {the eleventh of March|11 March} before HHJ Penhaligon. {You'll|You will} need to attend. Yours sincerely, Eleanor Ashdown
+work | I'm in court all morning, call Rupert if it's urgent.
+other | {The parties|The Parties} exchanged expert reports on {the fourth of February|4 February}.
+chat | {Um, |}what's the name of that wine again?
+other | The Calderbank offer {wasn't|was not} accepted within {twenty one days|21 days}.
+work | {So |}Marchetti wants another extension, I'd say no.
+email | Dear Ms Marchetti, we {didn't|did not} consent to an extension. Please serve your evidence by {four p m|4 PM} on Friday. Yours sincerely, Eleanor Ashdown
+other | Specific performance is an equitable remedy and lies in the discretion of the court.
+other | {The defendant's|The Defendant's} reliance on {clause eleven point three|clause 11.3} is misplaced.
+work | The court fee is {ten thousand pounds|£10,000}, please ask Thistlewood for funds.
+other | {The act|The Act} {hasn't|has not} been amended since {twenty nineteen|2019}.
+email | Dear Sirs, please find attached the sealed order. It was made by consent. Yours faithfully, Eleanor Ashdown
+work | Does Grenville Chambers have a room for {eight people|8 people}?
+other | {The claimant|The Claimant} pleads quantum meruit in the alternative at {paragraph twenty two|paragraph 22}.
+chat | I need a holiday.
+other | {The defendant|The Defendant} {isn't|is not} entitled to set off the sum of {twelve thousand pounds|£12,000}.
+work | {Um |}Okafor just conceded the point on subrogation!
+email | Dear Mr Okafor, we confirm that the trial bundle {will be, |}will be lodged on {the second of March|2 March}. Yours sincerely, Eleanor Ashdown
+other | There was no consideration, ergo no contract.
+other | {Paragraph three b|Paragraph 3(b)} is admitted save that the date {wasn't|was not} agreed.
+work | Rupert, the skeleton is missing the authorities.
+== week 4
+other | {The claimant|The Claimant} terminated {the agreement|the Agreement} under {clause six point four|clause 6.4}.
+email | Dear Ms Marchetti, we {can't|cannot} accept your proposal of {the twelfth of March|12 March}. {Clause nine point two|Clause 9.2} is clear. Yours sincerely, Eleanor Ashdown
+work | {Um, |}has HHJ Penhaligon handed down the judgment yet?
+other | {The defendant|The Defendant} {doesn't|does not} dispute the invoice of {the fifth of August twenty twenty five|5 August 2025}.
+other | {Paragraph nine c|Paragraph 9(c)} is embarrassing for want of particularity.
+chat | {Yeah, |Yeah, }the train was packed.
+email | Dear Mr Okafor, our client {hasn't|has not} received the costs of {eighteen thousand pounds|£18,000}. {We'll|We will} issue a statutory demand. Yours sincerely, Eleanor Ashdown
+work | Wojciechowski KC wants a conference on Wednesday.
+other | {The parties|The Parties} entered into a Tomlin order on {the seventh of March twenty twenty six|7 March 2026}.
+other | The limitation period {hadn't|had not} expired when {the claimant|the Claimant} issued proceedings.
+work | {So |}who told Marchetti about the Calderbank offer?
+email | Dear Mr Halvorsen, congratulations on the outcome. {The defendant|The Defendant} {didn't|did not} appeal. Yours sincerely, Eleanor Ashdown
+other | An account of profits is sought in the alternative.
+other | {The defendant|The Defendant} is estopped from denying {the agreement|the Agreement}.
+chat | Can you water my plants next week?
+work | The new trainee is called Philippa, she starts with the Thistlewood bundle.
+other | {Schedule three|Schedule 3} {wasn't|was not} attached to the version signed by {the claimant|the Claimant}.
+email | Dear Sirs, we are instructed by Pemberley Holdings. You {aren't|are not} authorised to use the mark. Yours faithfully, Eleanor Ashdown
+other | {Um, |}under section {forty nine|49} of {the act|the Act} the court may order rectification.
+work | Rupert, book a table for the mediation lunch, {six, no, |}seven people.
+other | {The claimant's|The Claimant's} case on subrogation {isn't|is not} arguable.
+email | Dear Ms Marchetti, the Part {thirty six|36} offer of {sixty five thousand pounds|£65,000} remains open. Yours sincerely, Eleanor Ashdown
+work | {Uh, |}the CPR says fourteen days, not twenty one.
+other | Interest accrues at {eight percent|8%} from {the first of June twenty twenty five|1 June 2025}.
+other | {The parties|The Parties} {won't|will not} call expert evidence on {clause four point two|clause 4.2}.
+chat | It was so good to see you!
+other | {The defendant|The Defendant} admits {paragraphs one to six|paragraphs 1 to 6} and denies the rest.
+work | Grenville Chambers sent the wrong fee note.
+email | Dear Mr Okafor, we {don't|do not} propose to respond to each allegation in your letter. Our position on estoppel is set out in {paragraph eighteen|paragraph 18}. Yours sincerely, Eleanor Ashdown
+other | {The the |The }Defence, inter alia, {doesn't|does not} plead a set off.
+work | I think Okafor is bluffing about the injunction.
+other | {The agreement|The Agreement} {shouldn't|should not} be construed contra proferentem.
+email | Dear Mr Halvorsen, we {couldn't|could not} reach you by telephone today. Please call Rupert about {the act|the Act} and the new forms. Yours sincerely, Eleanor Ashdown
+chat | Lunch on Thursday?
+other | Relief from sanctions was refused, see the judgment at paragraph {forty one|41}.
+work | {Um, |}don't send the witness statement before I've read it.
+other | {The claimant|The Claimant} {didn't|did not} serve notice by {the thirty first of December twenty twenty five|31 December 2025}.
+other | Quantum is agreed at {one hundred and ten thousand pounds|£110,000}, subject to liability.
+email | Dear Ms Marchetti, {it's|it is} regrettable that {the defendant|the Defendant} {hasn't|has not} engaged with ADR. Yours sincerely, Eleanor Ashdown
+work | Philippa found the missing Thistlewood invoice, it was in the wrong box.
+other | {Clause twelve point one|Clause 12.1} is void for uncertainty.
+other | {The defendant|The Defendant} {wouldn't|would not} have entered into {the agreement|the Agreement} but for the representation.
+== week 1
+other | {The defendant|The Defendant} {hasn't|has not} pleaded a positive case on {clause four point two|clause 4.2}.
+email | Dear Mr Okafor, we {didn't|did not} receive the exhibits. Please send them to Rupert. Yours sincerely, Eleanor Ashdown
+work | {Um, |}where's the sealed copy of the Thistlewood order?
+other | {The parties|The Parties} met on {the twentieth of May twenty twenty five|20 May 2025}.
+chat | I'm in the queue already.
+other | Any variation of {the agreement|the Agreement} must be in writing, see {clause sixteen|clause 16}.
+other | {The claimant|The Claimant} {isn't|is not} a consumer within the meaning of {the act|the Act}.
+work | Marchetti's trainee called about the bundle.
+other | Subrogation {wasn't|was not} pleaded.
+== week 2
+other | {The claimant|The Claimant} paid {thirty five thousand pounds|£35,000} on {the eighth of June twenty twenty five|8 June 2025}.
+work | Rupert, {uh, |}can you diarise the Part {thirty six|36} deadline?
+email | Dear Ms Marchetti, we {aren't|are not} instructed to accept service. Yours sincerely, Eleanor Ashdown
+other | {Clause eight point two c|Clause 8.2(c)} contains no such restriction.
+other | {The defendant|The Defendant} {can't|cannot} approbate and reprobate.
+chat | Is the shop open on Sunday?
+other | {Paragraph thirty|Paragraph 30} is a matter for legal submission.
+work | {So |}Halvorsen will sign the statement of truth on Friday.
+other | {The parties|The Parties} {don't|do not} agree on quantum.
+email | Dear Sirs, our client reserves all its rights under {the agreement|the Agreement}. Yours faithfully, Eleanor Ashdown
+== week 3
+other | {The defendant|The Defendant} {won't|will not} give the undertaking.
+work | Penhaligon wants the estoppel authorities in one tab.
+other | By {clause three point four|clause 3.4} {the claimant|the Claimant} warranted its title.
+email | Dear Mr Okafor, {we'd|we would} be grateful for a reply by {the sixteenth of March|16 March}. Yours sincerely, Eleanor Ashdown
+other | {Um, |}the letter of {the second of May twenty twenty five|2 May 2025} {didn't|did not} amount to a waiver.
+chat | Good night, sleep well.
+work | Wojciechowski KC has sent her fee note.
+other | {Paragraph six d|Paragraph 6(d)} is noted.
+other | {The parties|The Parties} {haven't|have not} exchanged costs budgets.
+work | Can we use the big room for the Calderbank meeting?
+== week 4
+other | {The defendant|The Defendant} {can't|cannot} rely on {clause sixteen|clause 16}.
+work | {Um, |}Rupert, is the Halvorsen invoice paid?
+email | Dear Ms Marchetti, {we've|we have} filed the Tomlin order. Yours sincerely, Eleanor Ashdown
+other | {The claimant|The Claimant} gave notice on {the nineteenth of June twenty twenty five|19 June 2025}.
+other | {Paragraph two a|Paragraph 2(a)} is admitted.
+chat | I found your scarf!
+other | {The parties|The Parties} {didn't|did not} contemplate such a loss.
+work | HHJ Penhaligon refused permission, we'll appeal.
+other | {The agreement|The Agreement} {isn't|is not} a contract of insurance, so subrogation {doesn't|does not} arise.
+email | Dear Mr Okafor, please pay {seven thousand five hundred pounds|£7,500} by {the fourth of April|4 April}. Yours sincerely, Eleanor Ashdown
+other | A quantum meruit claim {can't|cannot} succeed where {the agreement|the Agreement} governs payment.
+work | {So |}the Thistlewood mediation settled at {four p m|4 PM}.
+other | {Clause ten point three a|Clause 10.3(a)} survives termination.
+other | {The defendant|The Defendant} {hasn't|has not} shown a prima facie case.
