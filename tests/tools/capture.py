@@ -390,8 +390,8 @@ if "escape" in wanted:
     expect(sotto("capture") == "Stopped" and wait(lambda: not outline(), 3), "and `sotto capture` ends it")
     expect("no window" in sotto("capture", "nonsense"), "a window that isn't there is said so")
     subprocess.run([Path(sys.executable).parent / "sotto", "record"], env=env, timeout=10)
-    time.sleep(2)
-    print("     for comparison, an ordinary recording: %.1f %% of one processor, %.0f MB" % cost(app, 5))
+    time.sleep(8.3)  # somebody talks from here on
+    print("     for comparison, an ordinary recording: %.1f %% of one processor, %.0f MB" % cost(app, 3.5))
     subprocess.run([Path(sys.executable).parent / "sotto", "record"], env=env, timeout=10)
     time.sleep(1)
     player.kill()
@@ -531,7 +531,7 @@ if "screen" in wanted:
     begun = time.monotonic()
     time.sleep(2)
     shoot("screen")
-    time.sleep(max(0, 36 - (time.monotonic() - begun)))
+    time.sleep(max(0, 46 - (time.monotonic() - begun)))  # a little more than the whole film
     move()
     file = written(before)
     expect(file and "Screen" in file.name, f"its notes: {file and file.name}")
@@ -565,7 +565,7 @@ if "selection" in wanted:
     begun = time.monotonic()
     time.sleep(2)
     shoot("selection")
-    time.sleep(max(0, 36 - (time.monotonic() - begun)))
+    time.sleep(max(0, 46 - (time.monotonic() - begun)))  # a little more than the whole film
     streams = [x for x in json.loads(subprocess.run(["pactl", "-f", "json", "list", "source-outputs"], capture_output=True, text=True).stdout) if x["properties"].get("application.name") == "Sotto"]
     print("     recorded:", [(x.get("source"), x["properties"].get("application.name"), x["properties"].get("media.name")) for x in streams])
     expect(len(streams) == 1 and "all sound" not in str([x.get_wm_name() for x in named("Sotto is taking notes")]), "only the sound of the app below it is recorded")
@@ -602,6 +602,7 @@ if "screens" in wanted:
         if w is left:
             left.configure(x=half + 100, y=300)  # over to the other screen
             d.sync()
+            time.sleep(0.4)
             x, y, a, b = with_frame(left)
             want2 = (x - 6, y - 6, a + 12, b + 12)
             expect(wait(lambda: outline() and max(abs(p - q) for p, q in zip(outline(), want2)) <= 1, 3), f"and follows it to the sharp screen: {outline()}, wanted {want2}")
