@@ -99,7 +99,7 @@ def test_openers_go_and_words_that_mean_something_stay():
                         ("Okay, so remember to call the vet.", "Remember to call the vet."), ("Right, so quarterly numbers for Q3.", "Quarterly numbers for Q3."), ("So good news about the interview.", "Good news about the interview.")):
         assert drop_opener(said) == typed
     for kept in ("Okay, I'll do it.", "So that's why it failed.", "So much for that.", "Okay, let's go.", "Well done!", "Oh no, not again.", "Okay.", "So far so good.", "Some people left.", "Sofia can do it.",
-                 "Yeah, that works.", "So good to see you.", "Okay, so far so good.", "Okay, so?", "Right, so many people came.", "So quick, isn't it?", "So long, and thanks.", "Also the door squeaks.", "Right.", "Right, that one."):
+                 "Yeah, that works.", "So good to see you.", "Okay, so far so good.", "Okay, so?", "Right, so many people came.", "So quick, isn't it?", "So long, and thanks.", "Okay, so machen wir das.", "Okay, so geht das nicht.", "Ok, so ist es gut.", "Okay, so in etwa.", "Okay so was habe ich noch nie gesehen", "Also the door squeaks.", "Right.", "Right, that one."):
         assert drop_opener(kept) == kept
 
 

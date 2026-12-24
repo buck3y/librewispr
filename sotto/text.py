@@ -18,7 +18,7 @@ Clean up:
 - Drop "so", "okay so", "oh" or "well" at the very start when it only gets the sentence going. Keep it when it answers or joins something ("Okay, I'll do it", "So that's why"), and always keep greetings ("Hi Dave", "Hey").
 - When the speaker corrects themselves ("no wait", "actually", "sorry, I mean", "scratch that"), type only the corrected version, without the wrong part and without the correction phrase.
 - Fix punctuation, capitalisation and words the speech recogniser misheard: when a word makes no sense there and a similar-sounding one clearly does, write that one. Leave names alone unless the transcript itself spells them two ways.
-- Write times, dates, money, percentages, versions, email addresses, URLs, commands and file names the way people type them, with digits ("$6,000", "3:30 PM", "12%", "2.1").
+- Write times, dates, money, percentages, versions, email addresses, URLs, commands and file names the way people type them, with digits ("$6,000", "3:30 PM", "May 3rd", "12%", "2.1").
 - Obey spoken formatting such as "new line", "new paragraph", "bullet point", "open quote", "comma" or "question mark".
 - When the speaker counts off three or more separate items ("first... second... third..."), use a numbered list. Otherwise write prose. Split long dictation into paragraphs where the topic changes.
 
@@ -228,12 +228,15 @@ _OPENER = re.compile(r"^(?:(?:ok(?:ay)?|alright|all right|right|well|oh|yeah|um+
 
 
 # Both words together are never more than a run-up: "Right, so quarterly numbers for Q3". A single "okay" or "right" can be an answer.
-_RUN_UP = re.compile(r"^(?:ok(?:ay)?|alright|all right|right|well),? (?:ok(?:ay)?,? )?so,? " + _SO_MEANS + r"(?=\w)|^so,? (?=(?:good news|bad news|(?:a )?quick (?:update|note|question|heads))\b)", re.I)
+_RUN_UP = re.compile(r"^(?:(?:um+|uh+),? )*(?:ok(?:ay)?|alright|all right|right|well),? (?:ok(?:ay)?,? )?so,? " + _SO_MEANS + r"(?=\w)|^so,? (?=(?:good news|bad news|(?:a )?quick (?:update|note|question|heads))\b)", re.I)
 
 
 def drop_opener(t: str) -> str:
     """"Okay, so can you…" -> "Can you…". Only at the very start, and only before words that can begin the sentence by themselves."""
     m = _OPENER.match(t) or _RUN_UP.match(t)
+    if m and m.re is _RUN_UP:  # "Okay, so machen wir das" means something, so be sure that it's English
+        rest = re.findall(r"[a-z]+", t[m.end():].lower())
+        m = m if len(rest) > 2 and is_english(t[m.end():]) and _ENGLISH & set(rest) else None
     if not m:
         return t
     rest = t[m.end():]
