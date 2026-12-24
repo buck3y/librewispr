@@ -42,8 +42,22 @@ sudo apt install ./sotto_*_amd64.deb                               # Debian, Ubu
 chmod +x Sotto-*.AppImage && ./Sotto-*.AppImage                    # anything else
 ```
 
-You need an **X11 (Xorg) session**. Wayland stops apps from watching for a key and from pasting into other apps. If you
-use GNOME or KDE on Wayland, pick the "Xorg" or "X11" session from the gear on the login screen, if your system has one.
+### Wayland
+
+Wayland support is new. It has been tested on Sway. On GNOME 48+ and KDE Plasma 6 it's experimental, so please [report](https://github.com/buck3y/sotto/issues) how it goes. If something doesn't work, choose the "Xorg" or "X11" session when you log in, if your
+system has one.
+
+- **GNOME and KDE:** the first time, your desktop opens a window to choose the shortcut keys, and asks whether Sotto may press the paste keys (it calls that remote control). A single key such as F9 works best.
+- **Sway, Hyprland, niri and others:** install `wtype` and `wl-clipboard`, and add two key bindings. For Sway:
+
+  ```
+  bindsym --no-repeat F9 exec sotto press
+  bindsym --release F9 exec sotto release
+  ```
+
+- **Any desktop, with the real Right Ctrl key:** if your user may read the keyboard (`sudo usermod -aG input $USER`, then log in again), the dictation key works exactly as it does on X11. Every program you run can then
+  read the keyboard too, so decide whether you're comfortable with that.
+
 The AppImage needs `parecord` (from `pulseaudio-utils`) or `pw-record`, which nearly every desktop already has.
 
 ## From source

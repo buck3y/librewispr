@@ -42,6 +42,9 @@ def clock(seconds: float) -> str:
     return f"{s // 3600}:{s // 60 % 60:02}:{s % 60:02}" if s >= 3600 else f"{s // 60}:{s % 60:02}"
 
 
+SESSION_GAP_S = 90 * 60
+
+
 class Store:
     """Use from one thread (the UI thread)."""
 
@@ -58,7 +61,8 @@ class Store:
             if col not in have:
                 self.db.execute(f"ALTER TABLE dictionary ADD COLUMN {col} {kind}")
         have = {r["name"] for r in self.db.execute("PRAGMA table_info(history)")}
-        for col in ("failed", "audio"):  # why it couldn't be transcribed, and where its sound is kept until it can
+        # Why it couldn't be transcribed, where its sound is kept until it can, and the project folder it was said in.
+        for col in ("failed", "audio", "folder"):
             if col not in have:
                 self.db.execute(f"ALTER TABLE history ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
         self._personal: Personal | None = None
@@ -70,7 +74,7 @@ class Store:
         return [dict(r) for r in self.db.execute(q, a)]
 
     # history -----------------------------------------------------------------
-    def add(self, raw: str, text: str, app: str, speech_s: float, latency_ms: int, polished: bool, keep: bool) -> None:
+    def add(self, raw: str, text: str, app: str, speech_s: float, latency_ms: int, polished: bool, keep: bool, folder: str = "") -> None:
         words = len(text.split())
         day = date.today().isoformat()
         with self.db:
@@ -79,8 +83,32 @@ class Store:
                 " speech_s=speech_s+excluded.speech_s, count=count+1", (day, words, speech_s))
             if keep:
                 self.db.execute(
-                    "INSERT INTO history(ts,raw,text,app,words,speech_s,latency_ms,polished) VALUES(?,?,?,?,?,?,?,?)",
-                    (time.time(), raw, text, app, words, speech_s, latency_ms, int(polished)))
+                    "INSERT INTO history(ts,raw,text,app,words,speech_s,latency_ms,polished,folder) VALUES(?,?,?,?,?,?,?,?,?)",
+                    (time.time(), raw, text, app, words, speech_s, latency_ms, int(polished), folder))
+
+    def sessions(self, folder: str = "", limit: int = 40) -> list[dict]:
+        """What was dictated into one project without a long break, newest first: the prompts of a working session."""
+        rows = self._all("SELECT ts, text, folder FROM history WHERE folder<>'' AND text<>'' AND (?='' OR folder=?) ORDER BY ts", folder, folder)
+        out: list[dict] = []
+        latest: dict[str, dict] = {}
+        for r in rows:
+            s = latest.get(r["folder"])
+            if not s or r["ts"] - s["until"] > SESSION_GAP_S:
+                s = latest[r["folder"]] = {"id": r["ts"], "folder": r["folder"], "name": Path(r["folder"]).name, "since": r["ts"], "said": []}
+                out.append(s)
+            s["until"] = r["ts"]
+            s["said"].append({"time": datetime.fromtimestamp(r["ts"]).strftime("%I:%M %p").lstrip("0"), "text": r["text"]})
+        today = date.today()
+        for s in out:
+            s["when"] = f"{day_name(datetime.fromtimestamp(s['since']).date(), today)}, {s['said'][0]['time']}" + (f" to {s['said'][-1]['time']}" if len(s["said"]) > 1 else "")
+            s["count"], s["preview"] = len(s["said"]), s["said"][0]["text"][:160]
+        return sorted(out, key=lambda s: -s["until"])[:limit]
+
+    def recap(self, session: dict) -> str:
+        """A session's dictations as a prompt for a new one."""
+        said = "\n".join(f"{i}. ({s['time']}) {s['text']}" for i, s in enumerate(session["said"], 1))
+        return ("I was working on this project in an earlier session that has closed. Below is everything I said in it, in order. Use it to understand what I want and where I got to. "
+                f"Check the current state of the files before doing anything, because some of it may be done already.\n\n{said}")
 
     def add_failed(self, app: str, speech_s: float, why: str, audio: str) -> int:
         with self.db:

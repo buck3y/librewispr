@@ -58,7 +58,7 @@ pcm.write_bytes((here.parent / "data/speech.wav").read_bytes()[44:])
 mic = f"{sys.executable} {here / 'fake_mic.py'} {pcm}"
 (tmp / "sotto").mkdir()
 (tmp / "sotto/config.json").write_text(json.dumps({
-    "setup_done": True, "sounds": False, "mic_command": mic, "stt_source": "builtin" if len(sys.argv) > 1 else "server", "stt_local": os.environ.get("SOTTO_TEST_MODEL", "parakeet-small"),
+    "setup_done": True, "sound": "off", "mic_command": mic, "stt_source": "builtin" if len(sys.argv) > 1 else "server", "stt_local": os.environ.get("SOTTO_TEST_MODEL", "parakeet-small"),
     "stt_url": url, "stt_model": "x", "llm_source": "server", "llm_url": url, "llm_model": "x"}))
 
 from PySide6.QtGui import QGuiApplication  # noqa: E402
@@ -205,6 +205,17 @@ for order in (("shift", "hot"), ("hot", "shift")):
     expect(pump(9, lambda: QGuiApplication.clipboard().text() == "ORIGINAL"), "the clipboard is put back")
 edit(False, "shift", "hot")
 expect(pump(10, lambda: "WRITTEN" in box.toPlainText()) and box.toPlainText() == "keep this. change thisWRITTEN", f"with nothing selected it writes at the cursor: {box.toPlainText()!r}")
+from sotto import agent  # noqa: E402
+
+answers = []
+threading.Thread(target=lambda: answers.append(agent.ask({"do": "search_dictations", "query": "report"})), daemon=True).start()
+expect(pump(5, lambda: answers) and "report" in json.dumps(answers), "agents can reach the app and search what was dictated")
+answers.clear()
+threading.Thread(target=lambda: answers.append(agent.ask({"do": "ask_by_voice", "question": "Which report?"})), daemon=True).start()
+expect(pump(3, lambda: a.engine.question == "Which report?"), "a question from an agent is shown")
+pump(5.4)
+a.engine.stop()
+expect(pump(10, lambda: answers) and "text" in answers[0] and answers[0]["text"], f"and the spoken answer goes back to it: {answers}")
 print(f"     {a.store.notes()[0]['name']!r}, {a.store.notes()[0]['length']}", flush=True)
 a.window.show()
 pump(0.6)

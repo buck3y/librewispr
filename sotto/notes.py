@@ -35,6 +35,9 @@ class Notes(QObject):
     changed = Signal()       # started, stopped, paused, clock
     dataChanged = Signal()   # a recording or its text changed
     failed = Signal(str)
+    bandsChanged = Signal()
+    finished = Signal(int, str)  # a live recording is fully transcribed: its id and length
+    _level = Signal(list)
     _part = Signal(int, int, float, str, str, str)
     _micError = Signal(str)
     _fileEnd = Signal(object)
@@ -60,15 +63,23 @@ class Notes(QObject):
         self._part.connect(self._save)
         self._micError.connect(self._mic_failed)
         self._fileEnd.connect(self._file_done)
+        self._level.connect(self._set_bands)
+        self._bands = [0.0] * audio.BANDS
+        self._ending = 0  # a recording that has stopped but still has pieces to transcribe
         threading.Thread(target=self._work, name="sotto-notes", daemon=True).start()
         self._recover()
 
+    bands = Property(list, lambda s: s._bands, notify=bandsChanged)
     active = Property(bool, lambda s: s._recorder is not None, notify=changed)
     paused = Property(bool, lambda s: s._paused, notify=changed)
     elapsed = Property(str, lambda s: clock(s._recorder.seconds if s._recorder else 0), notify=changed)
     currentId = Property(int, lambda s: s.current, notify=changed)
     waiting = Property(int, lambda s: s._waiting, notify=changed)
     trouble = Property(str, lambda s: s._trouble, notify=changed)
+
+    def _set_bands(self, bands: list) -> None:
+        self._bands = bands
+        self.bandsChanged.emit()
 
     @Slot()
     def toggle(self) -> None:
@@ -89,12 +100,11 @@ class Notes(QObject):
         self._take = take = Take(self.current)
         self._paused = False
         self._personal = self.store.personal()
-        self._recorder = audio.Recorder(source, lambda pcm: self._segment(take, pcm), lambda _: None, self._micError.emit, lambda: self._paused)
+        self._recorder = audio.Recorder(source, lambda pcm: self._segment(take, pcm), self._level.emit, self._micError.emit, lambda: self._paused)
         self._recorder.start()
         self._awake = StayAwake()
         self._tick.start()
-        if self.config["sounds"]:
-            sounds.play("start")
+        sounds.play("start", self.config["sound"])
         self.changed.emit()
         self.dataChanged.emit()
 
@@ -131,6 +141,7 @@ class Notes(QObject):
     def pause(self) -> None:
         if self._recorder:
             self._paused = not self._paused
+            self._set_bands([0.0] * audio.BANDS)
             self.changed.emit()
 
     @Slot()
@@ -144,8 +155,8 @@ class Notes(QObject):
             self._segment(self._take, tail)
         self._awake.release()
         self.store.set_note(self.current, seconds=rec.seconds)
-        if self.config["sounds"]:
-            sounds.play("stop")
+        self._ending = self.current
+        sounds.play("stop", self.config["sound"])
         self.changed.emit()
         self.dataChanged.emit()
 
@@ -237,6 +248,14 @@ class Notes(QObject):
                     pass
         self.changed.emit()
         self.dataChanged.emit()
+        self._maybe_finished()
+
+    def _maybe_finished(self) -> None:
+        if self._ending and not self._waiting and not self._recorder:
+            note, self._ending = self._ending, 0
+            info = next((n for n in self.store.notes() if n["id"] == note), None)
+            if info and info["parts"]:
+                self.finished.emit(note, info["length"])
 
     # --- managing recordings -------------------------------------------------------------------------------
     @Slot(int)

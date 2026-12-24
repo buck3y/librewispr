@@ -64,8 +64,11 @@ class DeviceSource:
         import sounddevice as sd
         self._q: queue.Queue[bytes] = queue.Queue()
         self._rest = b""
+        # By number: the same name is listed once for every Windows audio system, and a name that matches twice is an error.
+        device = next((i for i, d in enumerate(sd.query_devices()) if d["name"] == mic and d["max_input_channels"] > 0
+                       and d["hostapi"] == sd.default.hostapi), None) if mic else None  # gone: use the default one
         try:
-            self._stream = sd.RawInputStream(samplerate=RATE, channels=1, dtype="int16", blocksize=CHUNK // 2, device=mic or None,
+            self._stream = sd.RawInputStream(samplerate=RATE, channels=1, dtype="int16", blocksize=CHUNK // 2, device=device,
                                              callback=lambda data, *_: self._q.put(bytes(data)))
             self._stream.start()
         except (sd.PortAudioError, ValueError) as e:
@@ -89,6 +92,29 @@ class DeviceSource:
 
     def close(self) -> None:
         self._stream.close()
+
+
+def split(pcm: bytes) -> list[bytes]:
+    """Cut a long stretch of sound at its pauses, the way a live recording is cut. Speech models lose words when given minutes at once."""
+    if len(pcm) <= 45 * RATE * 2:
+        return [pcm]
+    out: list[bytes] = []
+
+    class Whole:
+        at = 0
+
+        def read(self) -> bytes:
+            self.at += CHUNK
+            return pcm[self.at - CHUNK:self.at]
+
+        def stop(self) -> None:
+            pass
+        close = stop
+    r = Recorder(Whole(), out.append, lambda _: None, lambda _: None)
+    r.start()
+    r._thread.join()
+    rest = r.stop() + pcm[len(pcm) // CHUNK * CHUNK:]
+    return [*out, rest] if rest else out
 
 
 class FileSource:

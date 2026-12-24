@@ -134,7 +134,9 @@ class Desktop:
         return {"class": name, "title": title, "terminal": False}
 
     def modifiers_down(self) -> bool:
-        return bool(Q.CGEventSourceFlagsState(Q.kCGEventSourceStateCombinedSessionState) & _MODS)
+        # Both have to agree. The session's own state also counts keys that programs pressed, and can keep them after they were let go.
+        return bool(Q.CGEventSourceFlagsState(Q.kCGEventSourceStateCombinedSessionState)
+                    & Q.CGEventSourceFlagsState(Q.kCGEventSourceStateHIDSystemState) & _MODS)
 
     def key_down(self, name: str) -> bool:
         if name in _MASKS:  # left or right isn't reported here, only that one of them is down
@@ -162,10 +164,13 @@ class Desktop:
 
     def _press(self, code: int, letter: str, command: bool = True) -> None:
         source = Q.CGEventSourceCreate(Q.kCGEventSourceStatePrivate)
-        for down in (True, False):
-            e = Q.CGEventCreateKeyboardEvent(source, code, down)
-            Q.CGEventSetFlags(e, Q.kCGEventFlagMaskCommand if command else 0)
-            if letter:
+        # Command is let go at the end like a real key. Otherwise macOS goes on reporting it as held.
+        for key, down in ((code, True), (code, False), *([(55, False)] if command else [])):
+            e = Q.CGEventCreateKeyboardEvent(source, key, down)
+            Q.CGEventSetFlags(e, Q.kCGEventFlagMaskCommand if command and key == code else 0)
+            if key != code:
+                Q.CGEventSetType(e, Q.kCGEventFlagsChanged)
+            elif letter:
                 Q.CGEventKeyboardSetUnicodeString(e, 1, letter)  # right on Dvorak and other layouts too
             Q.CGEventSetIntegerValueField(e, Q.kCGEventSourceUserData, _OURS)
             Q.CGEventPost(Q.kCGSessionEventTap, e)

@@ -15,6 +15,7 @@ dependencies = [
   "sounddevice>=0.5",
   "av>=14",
   "python-xlib>=0.33; sys_platform == 'linux'",
+  "jeepney>=0.9; sys_platform == 'linux'",
   "pyobjc-framework-Quartz>=10; sys_platform == 'darwin'",
   "pyobjc-framework-Cocoa>=10; sys_platform == 'darwin'",
   "pyobjc-framework-ApplicationServices>=10; sys_platform == 'darwin'",

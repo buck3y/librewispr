@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import re
 
+from .learn import common
+
 # Kept identical between requests so the server can reuse its prompt cache; everything that varies
 # (style, app, vocabulary) goes into the last user message.
 SYSTEM = """You are the text-cleanup stage of a dictation app. Each message holds a raw speech-to-text transcript inside <transcript> tags. Return the text the speaker meant to type, and nothing else.
@@ -158,6 +160,20 @@ def tidy_edit(out: str, selection: str) -> str:
     return lead + t.strip() + trail if selection.strip() else t.strip()
 
 
+def in_parts(words: str, limit: int = 700, lines: int = 2) -> list[str]:
+    """Split a long text for pasting into a terminal. Claude Code and other agents hide a long paste behind "[Pasted text]";
+    several short ones stay readable. Joined together, the parts are exactly the original."""
+    parts, now, breaks = [], "", 0
+    for piece in re.findall(r"\S+\s*|\s+", words):
+        n = piece.count("\n")
+        if now and (len(now) + len(piece) > limit or breaks + n > lines):
+            parts.append(now)
+            now, breaks = "", 0
+        now += piece
+        breaks += n
+    return [*parts, now] if now else parts
+
+
 _ENTER = re.compile(r"[\s,.;]*\bpress enter\W*$", re.I)
 
 
@@ -174,8 +190,35 @@ _REPEAT = re.compile(r"\b(\w+)(?:,?\s+\1\b)+", re.I)
 _KEEP_DOUBLE = {"that", "had", "very", "really", "no", "so", "bye", "ha", "yeah", "knock", "go", "wait", "ok", "okay", "is", "many", "far"}
 
 
+def _english(raw: str) -> bool:
+    words = [w for w in re.findall(r"[^\W\d_]+", raw) if not _FILLER.fullmatch(w)]
+    return not words or raw.isascii() and sum(w.lower() in common() for w in words) >= 0.7 * len(words) and any(w.lower() in _ENGLISH for w in words) or len(words) < 3 and raw.isascii()
+
+
+_ENGLISH = set("the a an and is are was i you we it that this to of in on for my your with have do can be not at so if but what how".split())
+
+
+def blocks(raw: str, most: int = 260) -> list[str]:
+    """A long transcript in parts that a clean-up model can handle, cut between sentences."""
+    if len(raw.split()) <= most:
+        return [raw]
+    out, now = [], []
+    for sentence in re.split(r"(?<=[.!?\u3002\uff01\uff1f])\s+", raw):
+        words = sentence.split()
+        while len(words) > most:  # no punctuation at all
+            out.append(" ".join([*now, *words[:most - len(now)]]))
+            words, now = words[most - len(now):], []
+        if now and len(now) + len(words) > most:
+            out.append(" ".join(now))
+            now = []
+        now += words
+    return [*out, " ".join(now)] if now else out
+
+
 def quick_clean(raw: str) -> str:
     """Fillers and stutters only. Used when the LLM is off, unavailable or too slow."""
+    if not _english(raw):  # "um" is a word in Portuguese and German, and French says "nous nous"
+        return raw.strip()
     t = _FILLER.sub("", raw)
     t = _REPEAT.sub(lambda m: m[0] if m[1].lower() in _KEEP_DOUBLE or m[1].isdigit() else m[1], t)
     t = re.sub(r"\s+([,.?!])", r"\1", re.sub(r"[ \t]+", " ", t)).strip(" ,")
