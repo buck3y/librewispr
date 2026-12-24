@@ -32,7 +32,7 @@ WORDS: up to 12 single words or short phrases, separated by commas, that could s
 _RULES = """You answer someone's question about what they said, decided or heard. You get numbered passages from their own dictations and recordings, oldest first, each with its date. "You" is the person who asks.
 
 How to answer:
-- One or two short, plain sentences that answer exactly this question. No lists, no headings, nothing beside the point.
+- One or two short, plain sentences that answer exactly this question, and every part of it: "where, and when?" needs both. No lists, no headings, nothing beside the point.
 - Use only what the passages say. End every sentence with the number of the passage it comes from, like [3].
 - What someone told a coding agent to do is what they decided.
 - Something may have changed over time. Then the latest passage holds: say first what it was and then what it is now, with the day. If it didn't change, just say what it is.
@@ -62,6 +62,27 @@ Question: How much does Nadia's van cost?
 [1] Sunday, July 5, dictated in WhatsApp: Nadia is looking for a van.
 [2] Monday, July 6, dictated in Slack: Our trailer cost 900.
 Answer: NOT FOUND"""
+
+
+_DOUBT = """You check answers. You get a question, an answer that somebody wrote, and the passages it was taken from. Does the answer hold? Reply with one word, YES or NO.
+
+NO, if the passages are about another person, thing, place or project than the question. NO, if the passages don't say what the answer says. NO, if the answer doesn't tell what was asked, only something near it.
+YES, if the passages say it, in whatever words or language, and it answers the question. That something was left open is an answer too.
+
+Question: How many rooms does the Bellevue have?
+Answer: The Bellevue has 40 rooms.
+Passages: "Our guest house has 40 rooms, and the Bellevue takes 90 a night."
+Reply: NO
+
+Question: When is Tim's exam?
+Answer: Tim has to buy a pen for his exam.
+Passages: "Tim still needs a pen for the exam."
+Reply: NO
+
+Question: Who feeds the hens?
+Answer: Rosa feeds the hens.
+Passages: "Rosa takes the hens, and Ali does the goats."
+Reply: YES"""
 
 
 @dataclass
@@ -142,6 +163,12 @@ def answer_messages(question: str, passages: list[tuple[Moment, str]], now: floa
     said = "\n\n".join(f"[{i}] {_shown(m)}:\n<<<\n{_quote(text)}\n>>>" for i, (m, text) in enumerate(passages, 1))
     return [{"role": "system", "content": _RULES},
             {"role": "user", "content": f"Today is {d:%A}, {d:%B} {d.day}, {d.year}.\n\nQuestion: {question}\n\n{said}\n\nQuestion: {question}\nAnswer:"}]
+
+
+def doubt_messages(question: str, answer: str, own: list[tuple[Moment, str]]) -> list[dict]:
+    """A second, narrower question to the model: only the answer, and only the passages that it names."""
+    said = "\n".join(f"{_shown(m)}: <<<{_quote(text)}>>>" for m, text in own)
+    return [{"role": "system", "content": _DOUBT}, {"role": "user", "content": f"Question: {question}\nAnswer: {answer}\nPassages:\n{said}\nReply:"}]
 
 
 def _quote(text: str) -> str:
@@ -346,7 +373,7 @@ class Recall:
         kept = [] if re.match(r"\W*not found\b", written, re.I) else check(written, passages, a.question)
         if name := plain(found.query.place):  # asked about one project, it likes to answer from another
             kept = [(words, cited) for words, cited in kept if any(near[n][0].place == found.query.place or f" {name} " in f" {plain(near[n][1])} " for n in cited)]
-        if not kept:
+        if not kept or not self._holds(a.question, kept, passages):
             return False
         exact = [(words, [_where(words, near[n][0], near[n][2]) for n in cited]) for words, cited in kept]
         order = {m.key: m for _, sources in exact for m in sources}
@@ -357,6 +384,14 @@ class Recall:
         a.marks = [(words, list(dict.fromkeys(list(order).index(m.key) for m in sources))) for words, sources in exact]
         a.text = " ".join(words for words, _ in kept)
         return True
+
+    def _holds(self, question: str, kept: list[tuple[str, list[int]]], passages: list[tuple[Moment, str]]) -> bool:
+        """A small model would rather say something near the question than nothing. Asked whether that's an answer, it knows better."""
+        own = [passages[n] for n in sorted({n for _, cited in kept for n in cited})]
+        try:
+            return not re.match(r"\W*no\b", self.client.ask(doubt_messages(question, " ".join(words for words, _ in kept), own), 4, cut=True), re.I)
+        except ServerError:
+            return True  # it has passed the other checks
 
     def passages(self, moments: list[Moment], matter: set[str]) -> list[tuple[Moment, str, list[Moment]]]:
         """In the order they were said: the moment, the text to read, and the pieces that text is made of. A short piece of a recording comes with what was said

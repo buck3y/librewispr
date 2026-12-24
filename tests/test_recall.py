@@ -20,10 +20,13 @@ from tests.test_memory import NOW, record, say
 class Model:
     """Stands in for the general model: gives the next answer, and remembers what it was asked."""
 
-    def __init__(self, *answers):
-        self.answers, self.asked = list(answers), []
+    def __init__(self, *answers, holds="YES"):
+        self.answers, self.asked, self.checked, self.holds = list(answers), [], [], holds
 
     def __call__(self, messages, limit, cut=False):
+        if messages[0]["content"] == recall._DOUBT:
+            self.checked.append(messages[-1]["content"])
+            return self.holds
         self.asked.append(messages)
         got = self.answers.pop(0)
         if isinstance(got, Exception):
@@ -48,8 +51,8 @@ def life(tmp_path, monkeypatch):
     monkeypatch.setattr(Client, "writer", property(lambda c: "builtin"))
     r = Recall(client, Memory(tmp_path / "sotto.db"))
 
-    def with_model(*answers):
-        client.ask = Model(*answers)
+    def with_model(*answers, **more):
+        client.ask = Model(*answers, **more)
         return r, client.ask
     return s, with_model, n
 
@@ -108,6 +111,14 @@ def test_what_isnt_in_the_passages_is_not_an_answer(life, written):
     s, model, _ = life
     r, _ = model(written, "WORDS: cost", written)
     assert not r.ask("What did we decide about pricing?", now=NOW).found
+
+
+def test_an_answer_that_is_only_near_the_question(life):
+    s, model, _ = life
+    r, asked = model("Mrs. Halloran is on the second floor [1].", "WORDS: neighbour", "NOT FOUND", holds="NO")
+    a = r.ask("Who is Mrs. Halloran's sister?", now=NOW)
+    assert not a.found and "Halloran" in a.sources[0].text, "asked again, the model doesn't stand by it"
+    assert "Mrs. Halloran is on the second floor." in asked.checked[0] and "twelve" not in asked.checked[0], "it only sees the passages it named"
 
 
 def test_without_a_model_or_when_it_fails(life, monkeypatch):
