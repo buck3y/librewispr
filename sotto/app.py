@@ -967,6 +967,7 @@ class App:
         """Pick mode starts: our own window is most likely lying on top of the one that's wanted."""
         self._was_open = self.window.isVisible()
         self.window.hide()
+        self.capture.picker.still = self.hub.still
 
     def _picked(self, something: bool) -> None:
         if self.bar:
@@ -1002,6 +1003,8 @@ class App:
             base = min(base, pill.y() + round(above.y()) - 10)
         if self.card.isVisible():
             base = min(base, self.card.y() - 10)
+        if not self.engine.desktop.composited():  # there, the empty part of the pill's window is black and on top of everything
+            base = pill.y()
         self.choices.setPosition(pill.x() + (pill.width() - self.choices.width()) // 2, base - self.choices.height())
 
     def _open_recording(self, note: int) -> None:

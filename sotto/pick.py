@@ -13,6 +13,7 @@ from .system import MAC
 
 DIM = QColor(12, 12, 10, 92)
 MOVE_MS = 80
+_ENDS = (Qt.Key.Key_Escape, Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space)
 LEAST = 60  # a selection smaller than this is a slip of the hand
 
 
@@ -103,7 +104,12 @@ class _Cover(QRasterWindow):
             self.picker.leave()
 
     def keyPressEvent(self, e) -> None:
-        self.picker.key(e.key(), bool(e.modifiers() & Qt.KeyboardModifier.ShiftModifier))
+        if not e.isAutoRepeat() or e.key() not in _ENDS:
+            self.picker.key(e.key(), bool(e.modifiers() & Qt.KeyboardModifier.ShiftModifier), down=True)
+
+    def keyReleaseEvent(self, e) -> None:
+        if not e.isAutoRepeat():
+            self.picker.key_up(e.key())
 
 
 class Picker(QObject):
@@ -122,6 +128,8 @@ class Picker(QObject):
         self.at: QRectF | None = None  # where the outline is now, on its way to the hot one
         self.words = ""
         self._from: QPointF | None = None
+        self._down = 0        # the key that will end this once it's let go
+        self.has_keys = False  # every key comes here and nowhere else
         self._slide = QVariantAnimation(self, duration=MOVE_MS, easingCurve=QEasingCurve.Type.OutCubic)
         self._slide.valueChanged.connect(self._move)
         self._grab = QTimer(self, interval=40)
@@ -134,6 +142,7 @@ class Picker(QObject):
 
     def open(self, windows: list[dict], mode: str = "window") -> None:
         self.windows, self.mode, self.hot, self.at, self.words, self._from = windows, mode, {}, None, "", None
+        self._down, self.has_keys = 0, False
         self.covers = [_Cover(self, s) for s in QGuiApplication.screens()]
         see_through = self.desktop.composited()
         for c in self.covers:
@@ -158,7 +167,8 @@ class Picker(QObject):
     def _take_keyboard(self) -> None:
         """These windows are outside the window manager's reach on X11, so the keys have to be asked for. Not before the letter that opened this is let go."""
         self._tries += 1
-        if not self.covers or self._here().setKeyboardGrabEnabled(True) or self._tries > 100:
+        self.has_keys = bool(self.covers) and self._here().setKeyboardGrabEnabled(True)
+        if not self.covers or self.has_keys or self._tries > 100:
             self._grab.stop()
 
     # --- what is under the pointer --------------------------------------------------------------------------
@@ -192,12 +202,20 @@ class Picker(QObject):
         elif self.mode == "selection":
             self._go({}, jump=True)
 
-    def key(self, key: int, back: bool = False) -> None:
-        if key == Qt.Key.Key_Escape:
-            self.leave()
-        elif key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
-            if self.hot:
+    def key_up(self, key: int) -> None:
+        """Like a click, these keys count when they come up: some apps look which keys are down when they get the keyboard back."""
+        if key == self._down:
+            self._down = 0
+            if key == Qt.Key.Key_Escape:
+                self.leave()
+            elif self.hot:
                 self.choose()
+
+    def key(self, key: int, back: bool = False, down: bool = False) -> None:
+        if key in _ENDS:
+            self._down = key
+            if not down:
+                self.key_up(key)
         elif key in (Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3):
             self.choose_mode({Qt.Key.Key_1: "screen", Qt.Key.Key_2: "window", Qt.Key.Key_3: "selection"}[key])
         elif key in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab, Qt.Key.Key_Right, Qt.Key.Key_Left, Qt.Key.Key_Down, Qt.Key.Key_Up):

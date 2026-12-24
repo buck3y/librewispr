@@ -153,10 +153,14 @@ def plain(title, x, y, wide, high):
     return w
 
 
+MODIFIERS = {d.keysym_to_keycode(XK.string_to_keysym(k)) for k in ("Control_R", "Shift_L")}  # these are never kept from anybody
+
+
 def noticed():
-    """What the windows made by plain() got since the last time."""
+    """What the windows made by plain() got since the last time: clicks, and keys other than Ctrl and Shift."""
     d.sync()
-    return [type(d.next_event()).__name__ for _ in range(d.pending_events())]
+    got = [d.next_event() for _ in range(d.pending_events())]
+    return [type(e).__name__ for e in got if e.type in (X.ButtonPress, X.ButtonRelease) or e.type == X.KeyPress and e.detail not in MODIFIERS]
 
 
 def covers():
@@ -333,7 +337,7 @@ if "lecture" in wanted:
     file = wait(lambda: next(iter(docs.glob("*.md")), None), 5)
     expect(file and "CPU scheduling, lecture 7" in file.name, f"the file is named after the window: {file and file.name}")
     expect(wait(lambda: "report" in file.read_text().lower(), 40), "the film's sound arrives in the file as text")
-    time.sleep(max(0.0, 40 - (time.monotonic() - begun)))
+    time.sleep(max(0.0, 58 - (time.monotonic() - begun)))  # once more from the start, because the window was covered for a while
     move()
     stopped = time.monotonic()
     expect(wait(lambda: not outline(), 2), f"the same keys end it, and the outline is gone ({(time.monotonic() - stopped) * 1000:.0f} ms)")
@@ -471,7 +475,7 @@ if "pick" in wanted:
     click()
     expect(wait(lambda: not covers() and outline() == around(call), 2), f"a click starts it, and the outline stays there: {outline()}")
     time.sleep(0.6)
-    got = [g for g in noticed() if g in ("ButtonPress", "ButtonRelease", "KeyPress")]
+    got = noticed()
     expect(not got, f"the window underneath noticed nothing: {got}")
     shoot("picked")
     expect("Taking notes of" in log(), "and the pill says so")
