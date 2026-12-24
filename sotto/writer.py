@@ -42,9 +42,12 @@ One per line, starting with "TODO:", saying what, when and, if it was said, who.
 _DECIDED = """
 Then list what was decided, one per line, starting with "DECIDED:": the final state in one short sentence each, and never the same thing twice. Something one person will do is a TODO instead.
 Then list what was left open, one per line, starting with "OPEN:": the question, who has to settle it if that was said, and by when. Nothing that was settled later in the stretch."""
-_STUDY = """
-Then list the key terms that this stretch explains, one per line, as "TERM: the term: what it means", in the speaker's own words and in one short sentence. Leave out terms that are only mentioned.
-Then list what the speaker says will be on an exam or a test, or tells people to know by heart, one per line, starting with "EXAM:". If the speaker says nothing of the kind, list nothing."""
+_STUDY = """Task: two short lists for a student, from this stretch only.
+First the key terms that the speaker explains here, one per line, as "TERM: the term: what it means", in the speaker's own words and in one short sentence. Leave out terms that are only mentioned.
+Then what the speaker says will be on an exam or a test, calls a favorite question, or tells people to know by heart, one per line, starting with "EXAM:" and saying what one has to be able to do. That something is explained, or important, isn't enough: the speaker has to say it about an exam. Leave out dates and rules of the exam itself. If nothing of the kind was said, write no EXAM line."""
+# How people say "exam" in the languages Sotto knows. Where nobody said it, nothing is "for the exam", whatever a model thinks.
+_EXAM = re.compile(r"exam|midterm|\bfinals?\b|quiz|\btest|by heart|memori[sz]|klausur|prüfung|auswendig|partiel|contrôle|interro|par cœur|examen|parcial|prueba|de memoria|\bprova|esame|verifica|a memoria|"
+                   r"tentamen|toets|uit het hoofd|egzamin|kolokwium|sprawdzian|na pamięć|εξέταση|εξετάσεις|διαγώνισμα|امتحان|اختبار|考试|考試|期中|期末|試験|テスト|시험|bài thi|kiểm tra|kỳ thi", re.I)
 _MERGE = """These lines were collected from different parts of one meeting. Put them in order for somebody who wasn't there.
 
 - Lines that say the same become one. When a later line changes an earlier one, keep only the later state.
@@ -102,8 +105,8 @@ class Draft:
         self.exam: list[str] = []
         self.dropped = False
 
-    def messages(self, stretch: list[dict], own: str = "", shown: list[dict] = ()) -> tuple[list[dict], list[dict]]:
-        """What to ask for one stretch: the notes, and what there is to do. Both begin alike, so the transcript is only read once."""
+    def messages(self, stretch: list[dict], own: str = "", shown: list[dict] = ()) -> tuple[list[dict], ...]:
+        """What to ask for one stretch: the notes, what there is to do, and for lectures what there is to learn. All begin alike, so the transcript is only read once."""
         style = f"\n\nThe reader also asked for this. Follow it where it doesn't break the rules above:\n{self.style[:2000]}" if self.style else ""
         system = _RULES.format(kind=KINDS[self.kind][1], style=style)
         both = sorted([(p["start"], 1, f"[{p['at']}] {p.get('said', p['text'])}") for p in stretch] + [(s["start"], 0, f"<screen>\n{s['text'][:3000]}\n</screen>") for s in shown]) \
@@ -116,20 +119,23 @@ class Draft:
             ask = f"Paragraphs that begin with \"You:\" were said by the reader, and those with \"Call:\" by the others. Their names aren't known: never guess who of them spoke.\n\n{ask}"
         last = f'\n- The last heading so far is "### {self.sections[-1][0]}". If this stretch carries on with that topic, begin with the same heading.' if self.sections else ""
         return tuple([{"role": "system", "content": system}, {"role": "user", "content": f"{ask}\n\n{task}"}] for task in (
-            (_SECTIONS_MEETING if self.kind == "meeting" else _SECTIONS).format(last=last), _TASKS.format(more={"meeting": _DECIDED, "lecture": _STUDY}.get(self.kind, ""))))
+            (_SECTIONS_MEETING if self.kind == "meeting" else _SECTIONS).format(last=last), _TASKS.format(more=_DECIDED if self.kind == "meeting" else ""), *([_STUDY] if self.kind == "lecture" else [])))
 
-    def add(self, answer: str, tasks: str = "", said: str = "") -> None:
+    def add(self, answer: str, tasks: str = "", said: str = "", study: str = "") -> None:
         """Take in what the model wrote about one stretch. `said` is its transcript, to check dates against."""
         self.done += 1
         if said:
             answer, tasks = _said_days(answer, said), _said_days(tasks, said)
         for mark, item in _marked(tasks):
+            if mark not in ("term", "exam"):
+                _add_new(self._list(mark), item)
+        for mark, item in _marked(study):
             if mark == "term":
                 name, _, means = (t.strip(" *") for t in item.partition(":"))
-                if means and (not said or _plain(name) in _plain(said)) and len(name) < 60:  # it has to have been said or shown
+                if means and _plain(name) in _plain(said) and len(name) < 60:  # it has to have been said or shown
                     self.terms.setdefault(_plain(name), f"**{name}**: {means}")
-            elif mark != "exam" or not said or _heard(item, said):
-                _add_new(self._list(mark), item)
+            elif mark == "exam" and _EXAM.search(said) and _heard(item, said):
+                _add_new(self.exam, item)
         answer = re.sub(r"(?s)^\s*```(?:markdown|md)?\n(.*?)\n```\s*$", r"\1", answer.strip())
         if re.fullmatch(r"\W*nothing\W*", answer, re.I):
             return
@@ -156,7 +162,7 @@ class Draft:
         close()
 
     def _list(self, mark: str) -> list[str]:
-        return {"open": self.open, "exam": self.exam}.get(mark.lower(), self.decided if mark.lower().startswith("deci") else self.todo)
+        return self.decided if mark.lower().startswith("deci") else self.open if mark.lower() == "open" else self.todo
 
     def merge_messages(self) -> list[dict] | None:
         """For meetings: one tidy list instead of what several stretches found."""

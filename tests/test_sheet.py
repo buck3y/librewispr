@@ -61,11 +61,15 @@ def test_pictures_in_the_file():
 def test_terms_and_exam_only_if_they_were_said():
     d = writer.Draft(1, "lecture")
     said = "Turnaround time is completion minus arrival, and you will have to compute that by hand on the midterm."
-    d.add("### Metrics (0:10)\n\n- Turnaround", "TODO: Read chapter 7\nTERM: Turnaround time: completion minus arrival\nTERM: Convoy effect: short jobs wait\nEXAM: Compute turnaround time by hand\n"
-          "EXAM: The history of Unix pipelines\nTERM: **Turnaround time:** something else", said)
+    study = ("TERM: Turnaround time: completion minus arrival\nTERM: Convoy effect: short jobs wait\nEXAM: Compute turnaround time by hand\n"
+             "EXAM: The history of Unix pipelines\nTERM: **Turnaround time:** something else")
+    d.add("### Metrics (0:10)\n\n- Turnaround", "TODO: Read chapter 7", said, study)
     _, body = d.finish("TITLE: x\nSUMMARY: y")
     assert "**For the exam**\n\n- Compute turnaround time by hand\n\n" in body and "**Key terms**\n\n- **Turnaround time**: completion minus arrival\n\n" in body
     assert "Convoy" not in body and "Unix" not in body
+    nobody = writer.Draft(1, "lecture")
+    nobody.add("### Metrics (0:10)\n\n- Turnaround", "", "Turnaround time is completion minus arrival, which is important.", study)
+    assert "Key terms" in nobody.finish("")[1] and "exam" not in nobody.finish("")[1], "the speaker never spoke of an exam"
     empty = writer.Draft(1, "lecture")
     empty.add("### A (0:00)\n\n- b", "NOTHING", "b")
     assert "exam" not in empty.finish("")[1] and "Key terms" not in empty.finish("")[1]

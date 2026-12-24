@@ -48,9 +48,9 @@ def answer(messages: list) -> str:
     if "write the notes for this stretch" in asked:
         return "\n\n".join(f"### {' '.join(t.split()[:4]).strip('.,?')} ({at})\n\n" + "\n".join(f"- {s}" for s in re.split(r"(?<=[.?!]) ", t)) for at, t in said[::2])
     if "TODO:" in asked:
-        lines = [f"TODO: {t}" for _, t in said if "report" in t][:1]
-        shown = re.findall(r"<screen>\n# (.+)\n\n- (.+)", asked)
-        return "\n".join(lines + ([f"TERM: {a}: {b}" for a, b in shown] if "TERM:" in asked else [])) or "NOTHING"
+        return "\n".join([f"TODO: {t}" for _, t in said if "report" in t][:1]) or "NOTHING"
+    if "TERM:" in asked:
+        return "\n".join(f"TERM: {a}: {b}" for a, b in re.findall(r"<screen>\n# (.+)\n\n- (.+)", asked)) or "NOTHING"
     return messages[-1]["content"]
 
 

@@ -56,7 +56,7 @@ jobs:
         run: uv run python tests/tools/platform_e2e.py models
         env: { SOTTO_SHOTS: shots }
       - uses: LABSN/sound-ci-helpers@8d23f568d34e481a2ce2bc94445795476d29b53a  # v1.0.5: a made-up sound card
-        if: runner.os != 'Linux'
+        if: runner.os != 'Linux' && !cancelled()
         continue-on-error: true
       - name: Only the captured app is heard (Linux)
         if: runner.os == 'Linux'
@@ -66,7 +66,7 @@ jobs:
         run: xvfb-run -a -s "-screen 0 1500x950x24" bash -c 'openbox & sleep 1; SOTTO_TEST_PULSE=yes tests/tools/quiet.sh .venv/bin/python tests/tools/capture.py models'
         env: { SOTTO_SHOTS: shots }
       - name: Only the captured app is heard
-        if: runner.os != 'Linux'
+        if: runner.os != 'Linux' && !cancelled()
         shell: bash
         run: |  # 3: this machine has no speakers after all, so nothing was proven
           uv run python tests/tools/hearing.py || { [ $? = 3 ] && echo "::warning::The sound of an app couldn't be tested here"; }

@@ -629,8 +629,8 @@ class Notes(QObject):
                         break
                     end = ready[i + 1][0]["start"] if i + 1 < len(ready) else 1e9
                     here = [s for s in shown if (stretch[0]["start"] if i else 0) <= s["start"] < end]
-                    notes, tasks = draft.messages(stretch, own, here)
-                    draft.add(self.client.ask(notes, 2500), self.client.ask(tasks, 600), " ".join(p["text"] for p in [*stretch, *here]))
+                    notes, tasks, *study = draft.messages(stretch, own, here)
+                    draft.add(self.client.ask(notes, 2500), self.client.ask(tasks, 600), " ".join(p["text"] for p in [*stretch, *here]), *(self.client.ask(m, 700) for m in study))
                 else:
                     if last and not draft.dropped:
                         if ask := draft.merge_messages():
