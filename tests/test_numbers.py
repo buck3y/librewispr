@@ -47,6 +47,8 @@ from sotto.numbers import write
     ("I graduated in two thousand and twelve.", "I graduated in 2012."),
     ("on November fifteenth with", "on November 15th with"),
     ("on May twenty second, the", "on May 22nd, the"),
+    ("moved from June third to June seventeenth due to delays", "moved from June 3rd to June 17th due to delays"),
+    ("On February thirteenth I'll be in Oslo", "On February 13th I'll be in Oslo"),
     ("until the twentieth, no wait the twenty third", "until the 20th, no wait the 23rd"),
     ("between two hundred and three hundred people", "between 200 and 300 people"),
     ("Between one hundred and fifty and two hundred people.", "Between 150 and 200 people."),
@@ -92,7 +94,7 @@ def test_numbers_are_written_as_people_type_them(said, typed):
     # "At one point"
     "At one point five people were in the room.", "At one point two of us left.",
     # Ordinals
-    "We have twenty third party vendors.", "There are thirty first graders on the bus.", "We had fifty first time buyers this month.", "May third parties access this data?", "In June third party vendors must register.",
+    "We have twenty third party vendors.", "There are thirty first graders on the bus.", "We had fifty first time buyers this month.", "May third parties access this data?", "In June third party vendors must register.", "Our June third quarter results are out.", "We had our June tenth anniversary party.",
     "a twenty second clip", "you may first want to look", "the third floor", "the tenth floor", "It starts in January. Second, we hire.",
     # The second round of review
     "It costs between one hundred and two hundred thousand dollars.", "three hundred to four hundred thousand dollars", "two hundred to three hundred million euros", "It is off by point one percent.",

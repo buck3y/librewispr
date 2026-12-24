@@ -158,3 +158,10 @@ def test_a_connection_that_drops_as_it_is_used_is_made_again(tmp_path):
     c._editor_up = lambda: True
     c.config.data.update(llm_source="server", llm_url=f"http://127.0.0.1:{door.getsockname()[1]}/v1", llm_model="big")
     assert [c.ask([{"role": "user", "content": "?"}], 50) for _ in range(4)] == ["Yes."] * 4 and dropped
+
+
+def test_no_penalty_for_saying_a_word_again(client):
+    """Presets for chatting on people's own servers make a model avoid words it has just used. Cloud services may refuse the setting, and have no presets."""
+    home = client._body([], 100, False, "http://192.168.1.20:8080/v1", "x")
+    assert home["presence_penalty"] == home["frequency_penalty"] == 0 and home["repeat_penalty"] == 1
+    assert "presence_penalty" not in client._body([], 100, False, "https://api.example.com/v1", "x") and "presence_penalty" not in client._body([], 100, True, "http://localhost/v1", "x")
