@@ -11,11 +11,12 @@ out = Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)
 widths = [int(w) for w in sys.argv[2:]] or [1080]
 
-from PySide6.QtCore import QTimer  # noqa: E402
+from PySide6.QtCore import QObject, QTimer  # noqa: E402
 
 from sotto import app  # noqa: E402
 
 app.Client.check = lambda self, warm=False: {"ok": True, "llm": True, "message": "", "clean": ""}
+app.microphones = lambda: [{"value": v, "label": v or "System default"} for v in ("", "Built-in microphone", "USB headset")]
 a = app.App(sys.argv[:1])
 s = a.store
 for raw, t, cls in [
@@ -96,21 +97,27 @@ steps += [lambda: a.window.setProperty("recording", n), lambda: a.window.setProp
 steps[-9:-9] = [lambda: a.hub.set("theme", "light")]
 
 
-def pill(state, free=False, notice="", action="", bands=(0.95, 0.7, 0.85, 0.5, 0.6, 0.3, 0.2)):
+def pill(state, free=False, notice="", action="", detail="", live=True, quiet=False, bands=(0.95, 0.7, 0.85, 0.5, 0.6, 0.3, 0.2)):
     def go():
-        a.engine._free = free
-        a.engine._set(state, notice, action)
+        a.engine._free, a.engine._live, a.engine._quiet = free, live, quiet
+        a.engine._set(state, notice, action, detail)
         a.engine._on_level(list(bands))
     return go
 
 
-for name, st in {"idle": pill("idle"), "hold": pill("recording"), "free": pill("recording", True), "processing": pill("processing"),
-                 "cancelled": pill("notice", notice="Cancelled", action="Undo"), "error": pill("notice", notice="Didn't catch that")}.items():
+menu = a.pill.findChild(QObject, "menu")
+for name, st in {"idle": pill("idle"), "starting": pill("recording", live=False), "hold": pill("recording"), "free": pill("recording", True), "processing": pill("processing"),
+                 "quiet": pill("recording", quiet=True, bands=(0, 0, 0, 0, 0, 0, 0)),
+                 "cancelled": pill("notice", notice="Cancelled", action="Undo"), "error": pill("notice", notice="Didn't catch that"),
+                 "failed": pill("notice", notice="Can't reach the speech server", action="Try again", detail="What you said is in your history."),
+                 "copied": pill("notice", notice="No text box in focus. Copied instead", detail="So I looked at the table saw and the blade was completely dull. I ordered a new one, it should be here Friday."),
+                 "menu": lambda: (a.engine._set("idle"), menu.open("")), "microphones": lambda: menu.open("mics")}.items():
     steps += [st, lambda: None, lambda n=name: a.pill.grabWindow().save(str(out / f"pill-{n}.png"))]
 
 
 def note_pill(paused=False):
     def go():
+        menu.close()
         a.engine._set("idle")
         a.notes._recorder = type("R", (), {"seconds": 754.0, "stop": lambda self: b""})()
         a.notes._paused = paused

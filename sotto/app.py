@@ -63,6 +63,9 @@ class Hub(QObject):
     _scheme = Signal(bool)
     openPage = Signal(str)
     openRecording = Signal(int)
+    windowWanted = Signal()
+    micsChanged = Signal()
+    _heard = Signal(list)
     _status = Signal(dict)
     _found = Signal(dict)
     _listed = Signal(str, list, str)
@@ -93,6 +96,9 @@ class Hub(QObject):
         self._tried.connect(self._set_tried)
         self._studied.connect(self._set_studied)
         self._retried.connect(self._set_retried)
+        self._mics = [{"value": "", "label": "System default"}]
+        self._heard.connect(self._set_mics)
+        self.findMicrophones()
         self._retrying: set[int] = set()
         engine.delivered.connect(self.dataChanged)
         notes.dataChanged.connect(self.dataChanged)
@@ -360,9 +366,21 @@ class Hub(QObject):
     hotkeys = Property(list, lambda s: [{"value": k, "label": v} for k, v in HOTKEYS.items()], constant=True)
     version = Property(str, lambda s: __version__, constant=True)
 
-    @Slot(result=list)
-    def microphones(self) -> list:
-        return microphones()
+    mics = Property(list, lambda s: s._mics, notify=micsChanged)
+
+    @Slot()
+    def findMicrophones(self) -> None:
+        """Asks the sound system, which can take its time to answer."""
+        self._run(lambda: self._heard.emit(microphones()))
+
+    def _set_mics(self, mics: list) -> None:
+        if mics != self._mics:
+            self._mics = mics
+            self.micsChanged.emit()
+
+    @Slot()
+    def openWindow(self) -> None:
+        self.windowWanted.emit()
 
     @Slot(str, "QVariant")
     def set(self, key: str, value) -> None:
@@ -384,6 +402,8 @@ class Hub(QObject):
         if "theme" in values:
             self.themeChanged.emit()
             self.lookAtTheme()
+        if "idle_pill" in values:
+            self.engine.unhide()
         if "keep_days" in values:
             self.prune()
 
@@ -611,6 +631,7 @@ class App:
         self._asking: dict[int, QLocalSocket] = {}
         self._released = 0.0
         self.hub.answered.connect(self._answer)
+        self.hub.windowWanted.connect(self.show)
         self._listen()
         self.hub.checkServer()
         self.hub.poll.start()
@@ -631,8 +652,8 @@ class App:
         self.pill.raise_()
 
     def _follow_mouse(self) -> None:
-        r, at = self.pill.property("hot"), QCursor.pos() - self.pill.position()
-        inside = r.contains(at.x(), at.y())
+        at = QCursor.pos() - self.pill.position()
+        inside = any(self.pill.property(r).contains(at.x(), at.y()) for r in ("hot", "hotAbove"))
         if inside != self._clickable:
             self._clickable = inside
             self.engine.desktop.click_through(int(self.pill.winId()), not inside)
@@ -640,9 +661,9 @@ class App:
     def _region(self) -> None:
         if not LINUX:
             return
-        r = self.pill.property("hot")
         k = self.pill.devicePixelRatio()
-        self.engine.desktop.click_region(int(self.pill.winId()), [tuple(round(v * k) for v in (r.x(), r.y(), r.width(), r.height()))])
+        rects = [r for r in (self.pill.property("hot"), self.pill.property("hotAbove")) if r.width() > 0]
+        self.engine.desktop.click_region(int(self.pill.winId()), [tuple(round(v * k) for v in (r.x(), r.y(), r.width(), r.height())) for r in rects])
 
     def _tray(self) -> None:
         icon = QIcon(draw_icon(64, "#000000", None) if MAC else draw_icon(64))

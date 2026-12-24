@@ -209,6 +209,37 @@ def open_source(mic: str = "", override: str = ""):
     return DeviceSource(mic)
 
 
+class Later:
+    """A source that is opened by whoever reads it first: the recorder's own thread. Some devices take a second to start,
+    and the pill must not wait for that."""
+
+    def __init__(self, open_: Callable):
+        self._open, self._source = open_, None
+        self._lock, self._stopped = threading.Lock(), False
+
+    def read(self) -> bytes:
+        if not self._source:
+            try:
+                source = self._open()
+            except (OSError, RuntimeError):
+                return b""
+            with self._lock:
+                self._source = source
+                if self._stopped:
+                    source.stop()
+        return self._source.read()
+
+    def stop(self) -> None:
+        with self._lock:
+            self._stopped = True
+            if self._source:
+                self._source.stop()
+
+    def close(self) -> None:
+        if self._source:
+            self._source.close()
+
+
 class PauseDetector:
     """Decides, chunk by chunk, whether someone is talking, relative to the room's own noise."""
 

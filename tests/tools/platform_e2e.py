@@ -213,8 +213,7 @@ def edit(select, first, second):
     key(first, True)
     pump(0.1)
     key(second, True)
-    pump(2, lambda: a.engine.state == "recording")
-    editing = a.engine.editing
+    editing = pump(1, lambda: a.engine.state == "recording" and a.engine.editing)
     pump(1.6)
     key(second, False)
     key(first, False)
