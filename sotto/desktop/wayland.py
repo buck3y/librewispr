@@ -150,8 +150,12 @@ class Desktop(x11.Desktop):
     def may_ask(self) -> bool:
         return self._remote is not None and not self.can_type
 
-    def ask_soon(self) -> None:
-        threading.Thread(target=self.ask, daemon=True).start()
+    def ask_soon(self, allowed: Callable[[], None] = lambda: None) -> None:
+        def work():
+            self.ask()
+            if self.can_type:
+                allowed()
+        threading.Thread(target=work, daemon=True).start()
 
     def _press(self, keys: list[str]) -> bool:
         if self._keyboard:

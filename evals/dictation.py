@@ -1,0 +1,99 @@
+"""Finished text on the public set of the Voice Arena dictation benchmark: how many dictations could be sent as they are?
+
+The clips are CC BY-NC 4.0 and not part of Sotto. Never tune or train on them: that would make the score worthless.
+  dictation.py FOLDER hear MODEL             transcribe every clip (FOLDER has clips.json and clips/*.audio)
+  dictation.py FOLDER clean MODEL NAME       tidy up, with "builtin" clean-up, or a server in SOTTO_LLM_URL, SOTTO_LLM_MODEL, SOTTO_KEY
+  dictation.py FOLDER judge MODEL-NAME       what would still have to be fixed? Asks JUDGE_MODEL on the same server with the benchmark's own prompt
+The benchmark takes the majority of five large models. One judge of our own is a guide, not the same score."""
+import ast
+import json
+import os
+import re
+import sys
+import tempfile
+import time
+import unicodedata
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import httpx
+
+from sotto import audio, localstt
+from sotto.client import Client
+from sotto.config import Config
+from sotto.learn import Personal
+
+folder, do = Path(sys.argv[1]), sys.argv[2]
+clips = json.loads((folder / "clips.json").read_text())
+KINDS = {"email": ("email", "formal"), "personal_messaging": ("chat", "casual"), "work_chat": ("work", "casual"), "ai_prompt": ("prompts", "casual"), "code": ("prompts", "casual")}
+out = folder / "results"
+out.mkdir(exist_ok=True)
+
+
+def sound(clip: str) -> bytes:
+    s, pcm = audio.FileSource(str(folder / "clips" / f"{clip}.audio")), b""
+    while got := s.read():
+        pcm += got
+    return pcm
+
+
+def client() -> Client:
+    c = Config(Path(tempfile.mkdtemp()) / "config.json")
+    if url := os.environ.get("SOTTO_LLM_URL"):
+        c.data |= {"llm_source": "server", "llm_url": url, "llm_model": os.environ["SOTTO_LLM_MODEL"], "llm_key": "$SOTTO_KEY", "llm_guard": os.environ.get("SOTTO_GUARD", "")}
+    c.data |= {"stt_local": sys.argv[3], "language": "en"}
+    return Client(c)
+
+
+if do == "hear":
+    c, done = client(), {}
+    c.local.load(sys.argv[3])
+    for r in clips:
+        pcm = bytes(9600) + sound(r["clip"]) + bytes(9600)
+        t = time.monotonic()
+        done[r["clip"]] = {"raw": c.transcribe(pcm), "s": round(time.monotonic() - t, 3)}
+    (out / f"{sys.argv[3]}.json").write_text(json.dumps(done))
+    took = sorted(d["s"] for d in done.values())
+    print(sys.argv[3], len(done), f"half within {took[len(took) // 2]:.2f} s, nine in ten within {took[int(len(took) * .9)]:.2f} s")
+elif do == "clean":
+    c, heard, done = client(), json.loads((out / f"{sys.argv[3]}.json").read_text()), {}
+    print("clean-up by:", c.check(warm=True), c.polisher)
+    c.warm_up() if c.polisher == "builtin" else None
+    plain = 0
+    for r in clips:
+        t = time.monotonic()
+        text, polished = c.clean(heard[r["clip"]]["raw"], *KINDS.get(r["domain"], ("other", "formal")), Personal([], {}))
+        done[r["clip"]] = {"text": text, "s": round(time.monotonic() - t, 3), "polished": polished}
+        plain += not polished
+    (out / f"{sys.argv[3]}-{sys.argv[4]}.json").write_text(json.dumps(done))
+    took = sorted(d["s"] for d in done.values())
+    print(sys.argv[4], len(done), f"half within {took[len(took) // 2]:.2f} s, nine in ten within {took[int(len(took) * .9)]:.2f} s; basic rules used for {plain}")
+    c.local_llm.stop()
+else:
+    source = (folder / "prompts.txt").read_text()
+    parts = {n.targets[0].id: n.value for n in ast.parse(source).body if isinstance(n, ast.Assign)}
+    prompt = ast.literal_eval(parts["BASE"]) + ast.literal_eval(parts["LENIENT"])
+    drafts, where = json.loads((out / f"{sys.argv[3]}.json").read_text()), out / f"{sys.argv[3]}-judged.json"
+    http = httpx.Client(timeout=180, headers={"Authorization": f"Bearer {os.environ['SOTTO_KEY']}"})
+
+    def same(a: str, b: str) -> bool:
+        def norm(t):
+            return re.sub(r"[^\w@./:$%#+=<>_-]+", " ", unicodedata.normalize("NFKC", t).casefold()).strip(" .")
+        return norm(a) == norm(b)
+
+    def ask(r):
+        d = drafts[r["clip"]]["text"]
+        said = prompt.replace("{spoken}", r["spoken_text"]).replace("{intended}", r["intended_text"]).replace("{draft}", d)
+        body = {"model": os.environ["JUDGE_MODEL"], "temperature": 0, "max_tokens": 6000, "messages": [{"role": "user", "content": said}], "response_format": {
+            "type": "json_schema", "json_schema": {"name": "fixed", "schema": {"type": "object", "properties": {"fixed": {"type": "string"}}, "required": ["fixed"]}}}}
+        got = http.post(os.environ["SOTTO_LLM_URL"] + "/chat/completions", json=body)
+        got.raise_for_status()
+        return r["clip"], json.loads(got.json()["choices"][0]["message"]["content"])["fixed"]
+    with ThreadPoolExecutor(2) as ex:
+        fixed = dict(ex.map(ask, clips))
+    result = {c: {"draft": drafts[c]["text"], "fixed": f, "ok": same(f, drafts[c]["text"])} for c, f in fixed.items()}
+    where.write_text(json.dumps(result))
+    kinds: dict[str, list] = {}
+    for r in clips:
+        kinds.setdefault(r["domain"], []).append(result[r["clip"]]["ok"])
+    print(sys.argv[3], f"could be sent as they are: {100 * sum(v['ok'] for v in result.values()) / len(result):.1f}%", {k: f"{sum(v)}/{len(v)}" for k, v in kinds.items()})

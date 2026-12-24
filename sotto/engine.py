@@ -156,6 +156,7 @@ class Engine(QObject):
     _done = Signal(object, dict)
     _level = Signal(list)
     _micError = Signal(str)
+    _allowed = Signal()  # the desktop lets us press the paste keys from now on
 
     def __init__(self, config: Config, store: Store, client: Client):
         super().__init__()
@@ -190,6 +191,7 @@ class Engine(QObject):
         self._done.connect(self._on_done)
         self._level.connect(self._on_level)
         self._micError.connect(self._on_mic_error)
+        self._allowed.connect(lambda: QTimer.singleShot(600, self.pasteLast))  # once the permission window has gone
         self.keys = KeyWatcher(config["hotkey"], self._key.emit)
         self.keys.start()
         if hasattr(self.desktop, "prepare"):
@@ -632,7 +634,7 @@ class Engine(QObject):
             self._pasting, self._ours, self._saved, self._parts = False, None, None, []
             QGuiApplication.clipboard().setText(self._last_text or mine.text())
             if getattr(self.desktop, "may_ask", False):
-                self.offer("Copied. Press Ctrl+V to paste it", "Paste for me", self.desktop.ask_soon)
+                self.offer("Copied. Press Ctrl+V to paste it", "Paste for me", lambda: self.desktop.ask_soon(self._allowed.emit))
             else:
                 self.tell("Copied. Press Ctrl+V to paste it")
             return self._flush()

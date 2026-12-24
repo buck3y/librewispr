@@ -4,6 +4,7 @@ Both belong to xdg-desktop-portal and work on GNOME 48+, KDE Plasma 6 and others
 from __future__ import annotations
 
 import os
+import re
 import secrets
 import threading
 import time
@@ -110,6 +111,14 @@ class Portal:
         self.bus.close()
 
 
+def readable(keys: str) -> str:
+    """How a desktop describes a shortcut, the way people write it: "Press <Control><Alt>space" -> "Ctrl + Alt + Space"."""
+    keys = re.sub(r"^press\s+", "", keys.strip(), flags=re.I)
+    parts = [p for p in re.split(r"[<>+\s]+", keys) if p]
+    names = {"control": "Ctrl", "primary": "Ctrl", "ctrl": "Ctrl", "meta": "Super", "logo": "Super"}
+    return " + ".join(names.get(p.lower(), p[:1].upper() + p[1:]) for p in parts)
+
+
 class Shortcuts(threading.Thread):
     """Global shortcuts with press and release. wanted: [(id, description, suggested keys)]"""
 
@@ -152,7 +161,7 @@ class Shortcuts(threading.Thread):
         p.close()
 
     def _note(self, shortcuts: list) -> None:
-        self.keys = {i: str(d.get("trigger_description", ("s", ""))[1]) for i, d in shortcuts}
+        self.keys = {i: readable(str(d.get("trigger_description", ("s", ""))[1])) for i, d in shortcuts}
 
     def stop(self) -> None:
         self._running = False
