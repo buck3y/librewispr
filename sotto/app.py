@@ -15,7 +15,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QPoint, QRect, QRectF, QStandardPaths, QTimer, QUrl, Qt, Signal, Slot
 from PySide6.QtGui import QAction, QColor, QCursor, QDesktopServices, QFont, QFontDatabase, QGuiApplication, QIcon, QPainter, QPixmap, QTextBlockFormat, QTextCharFormat, QTextCursor, QTextDocument
-from PySide6.QtNetwork import QLocalServer, QLocalSocket
+from PySide6.QtNetwork import QLocalServer, QLocalSocket, QNetworkProxy
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickTextDocument
 from PySide6.QtQuickControls2 import QQuickStyle
@@ -42,6 +42,13 @@ PAGE = 40  # rows of history shown before scrolling further
 SOCKET = f"sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '')}"  # one instance per display
 
 
+def _blocks(doc: QTextDocument):
+    block = doc.begin()
+    while block.isValid():
+        yield block
+        block = block.next()
+
+
 def draw_icon(size: int, bars: str = "#FDFCF0", ground: str | None = "#1A1A1A") -> QPixmap:
     pm = QPixmap(size, size)
     pm.fill(Qt.GlobalColor.transparent)
@@ -59,6 +66,15 @@ def draw_icon(size: int, bars: str = "#FDFCF0", ground: str | None = "#1A1A1A") 
         p.drawRoundedRect(QRectF(x - w / 2, size / 2 - size * h / 2, w, size * h), w / 2, w / 2)
     p.end()
     return pm
+
+
+def interface() -> QQmlApplicationEngine:
+    """What the windows are made of. They show what others have said and written, and nothing in that may make them ask for something from the internet, such as a picture. So everything
+    that Qt itself would fetch goes to a proxy that doesn't exist. (A network manager of our own would be asked on Qt's threads, and Python there crashes now and then.)"""
+    QNetworkProxy.setApplicationProxy(QNetworkProxy(QNetworkProxy.ProxyType.HttpProxy, "", 0))
+    engine = QQmlApplicationEngine()
+    engine.addImportPath(str(UI))
+    return engine
 
 
 class Hub(QObject):
@@ -416,6 +432,12 @@ class Hub(QObject):
         serif.setPixelSize(27)
         doc.setDefaultFont(plain)
         doc.setMarkdown(markdown)
+        for piece in reversed([i.fragment() for b in _blocks(doc) for i in b]):
+            if piece.charFormat().isImageFormat():  # the slides are shown beside the text. Any other picture would be fetched from wherever the text says
+                cursor = QTextCursor(doc)
+                cursor.setPosition(piece.position())
+                cursor.setPosition(piece.position() + piece.length(), QTextCursor.MoveMode.KeepAnchor)
+                cursor.removeSelectedText()
         cursor, block, before = QTextCursor(doc), doc.begin(), ""
         while block.isValid():
             f, level, listed = block.blockFormat(), block.blockFormat().headingLevel(), block.textList() is not None
@@ -833,7 +855,7 @@ class App:
         self.choices = self.bar = None  # the capture card, and what to choose from in pick mode. Loaded when they're first needed
         self.notes.written.connect(lambda note: self.engine.offer("Your notes are ready", "Open", lambda: self._open_recording(note)))
 
-        self.qml = QQmlApplicationEngine()
+        self.qml = interface()
         ctx = self.qml.rootContext()
         ctx.setContextProperty("engine", self.engine)
         ctx.setContextProperty("hub", self.hub)
@@ -841,7 +863,6 @@ class App:
         ctx.setContextProperty("devices", self.devices)
         ctx.setContextProperty("capture", self.capture)
         ctx.setContextProperty("cards", self.cards)
-        self.qml.addImportPath(str(UI))
         for name in ("Cards.qml", "Pill.qml", "Hub.qml"):
             self.qml.load(QUrl.fromLocalFile(str(UI / name)))
         if len(self.qml.rootObjects()) != 3:

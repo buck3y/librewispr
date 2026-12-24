@@ -306,6 +306,73 @@ def test_finished_notes_are_a_page(window, tmp_path):
     assert shot.height() > 100 and w.complaints == []
 
 
+def test_what_others_said_or_wrote_cannot_make_the_window_ask_the_network(window):
+    """Notes are written by a model that has read what was said and shown in a call. A picture in them could carry all of it to somebody else's server, as soon as the page is opened."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    from PySide6.QtQml import QQmlExpression
+    asked = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append(self.path)
+            self.send_error(404)
+
+        def log_message(self, *a):
+            pass
+    there = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=there.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{there.server_port}/leak"
+    img = f'<img src="{url}">'
+    w = window()
+    s, n = w.store, w.store.new_note("meeting")
+    s.add_part(n, 0, 0, "", f"Hello {img}")
+    s.set_note(n, title=f"Call {img}", seconds=60, written=f"Short {img}\n\n**Decided {img}**\n\n- yes {img} ![x]({url}?1)\n\n**Key terms**\n\n- **Term {img}**: is {img}\n\n### Topic {img} (0:00)\n\n"
+               f"- the budget ![logo]({url}?2)\n\n![][ref]\n\n{img}\n\n<div>{img}</div>\n\n| a ![x]({url}?3) | b |\n|---|---|\n| ![x]({url}?4) | 2 |\n\n[ref]: {url}?5\n")
+    s.add(f"raw {img}", f"Said {img}", "", 1, 1, True, True, f"/home/me/{img.replace('/', '_')}")
+    s.add_failed("", 1, f"Failed {img}", "/x.wav")
+    s.add_word(f"Word {img}", img)
+    s.add_snippet(f"Say {img}", img)
+    s.db.execute("INSERT INTO devices VALUES('d', ?)", (f"Laptop {img}",))
+    s.db.execute("UPDATE notes SET device='d'")
+    w.devices._state = {**w.devices._state, "on": True, "error": f"Trouble {img}", "notices": [f"Notice {img}"], "server": img, "code": img,
+                        "devices": [{"id": "d", "name": f"Laptop {img}", "here": False, "seen": ""}]}
+    w.devices.changed.emit()
+    w.hub._lists = {**w.hub._lists, "stt_error": f"Models {img}"}
+    w.hub.modelsChanged.emit()
+    w.hub.dataChanged.emit()
+    seen, rich = set(), []
+    for recording in (0, n):
+        w.win.setProperty("recording", recording)
+        for page in range(7):
+            w.page(page)
+            w.hub.toast.emit(f"Learned {img}")
+            w.wait(lambda: asked, 0.1)
+            for i in w.items():
+                if "<img" in str(i.property("text")) and "/leak" in str(i.property("text")):
+                    seen.add(str(i.property("text")).split(" ")[0])
+                    how = QQmlExpression(w.qml.rootContext(), i, "textFormat").evaluate()
+                    if (how[0] if isinstance(how, tuple) else how) not in (None, 0):  # 0: plain
+                        rich.append(i.property("text"))
+    there.shutdown()
+    assert rich == [] and {"Call", "Short", "Decided", "yes", "Topic", "Word", "Say", "Failed", "Trouble", "Notice", "Learned"} <= seen, (rich, seen)
+    w.page(1)
+    assert w.find("Topic " + img) and asked == [] and w.complaints == []
+
+
+def test_the_windows_have_no_internet(window, tmp_path):
+    """Whatever slips through."""
+    from PySide6.QtCore import QUrl
+    from PySide6.QtNetwork import QNetworkReply, QNetworkRequest
+    w = window()
+    (tmp_path / "a.txt").write_text("here")
+    net = w.qml.networkAccessManager()
+    for url, error in ((QUrl.fromLocalFile(str(tmp_path / "a.txt")), "NoError"), (QUrl("data:,here"), "NoError"), (QUrl("http://192.0.2.1/x"), "ProxyNotFoundError"), (QUrl("https://sotto.invalid/x"), "ProxyNotFoundError")):
+        r = net.get(QNetworkRequest(url))
+        assert w.wait(r.isFinished, 3) and r.error() == QNetworkReply.NetworkError[error], url
+
+
 def test_a_recording_is_handed_to_a_running_agent(window, monkeypatch):
     from sotto import app
     sent = []

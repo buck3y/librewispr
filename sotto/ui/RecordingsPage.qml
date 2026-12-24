@@ -40,7 +40,7 @@ Page {
         GridLayout {
             Layout.fillWidth: true; Layout.topMargin: 8; Layout.bottomMargin: 22; columnSpacing: 8; rowSpacing: 10
             columns: when.implicitWidth + doing.implicitWidth + 8 > width ? 1 : 2
-            Text { id: when; Layout.fillWidth: true; text: page.open ? page.open.when + ", " + (notes.active && notes.currentId === page.openId ? "recording now" : page.open.length) : ""; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
+            Text { textFormat: Text.PlainText; id: when; Layout.fillWidth: true; text: page.open ? page.open.when + ", " + (notes.active && notes.currentId === page.openId ? "recording now" : page.open.length) : ""; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
             Row {
                 id: doing
                 spacing: 8
@@ -234,10 +234,10 @@ Page {
             contentItem: ColumnLayout {
                 spacing: 3
                 RowLayout {
-                    Text { text: row.modelData.name; Layout.fillWidth: true; elide: Text.ElideRight; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
+                    Text { textFormat: Text.PlainText; text: row.modelData.name; Layout.fillWidth: true; elide: Text.ElideRight; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
                     Text { text: notes.active && notes.currentId === row.modelData.id ? "Recording" : row.modelData.length; font.family: Theme.sans; font.pixelSize: 13; color: Theme.dim(row.hovered) }
                 }
-                Text { text: row.modelData.when; font.family: Theme.sans; font.pixelSize: 13; color: Theme.dim(row.hovered) }
+                Text { textFormat: Text.PlainText; text: row.modelData.when; font.family: Theme.sans; font.pixelSize: 13; color: Theme.dim(row.hovered) }
                 SaidShort { visible: text !== ""; size: 14; text: row.modelData.preview; Layout.fillWidth: true; maximumLineCount: 1 }
             }
         }

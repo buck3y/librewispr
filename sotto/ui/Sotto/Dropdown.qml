@@ -17,7 +17,7 @@ ComboBox {
     onActivated: picked(currentValue)
     background: Rectangle { radius: 11; color: root.hovered ? (Theme.dark ? Qt.lighter(Theme.control, 1.18) : Theme.hover) : Theme.control; border.width: 1; border.color: root.visualFocus || root.popup.visible ? Theme.ink : Theme.line }
     contentItem: Text {
-        leftPadding: 14; rightPadding: 34; text: root.currentIndex < 0 ? (root.value || "Choose") : root.displayText; font: root.font; color: Theme.ink
+        leftPadding: 14; rightPadding: 34; text: root.currentIndex < 0 ? (root.value || "Choose") : root.displayText; textFormat: Text.PlainText; font: root.font; color: Theme.ink
         elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter
     }
     indicator: Icon { name: "down"; size: 15; color: Theme.soft; x: root.width - 28; anchors.verticalCenter: parent.verticalCenter }
@@ -28,7 +28,7 @@ ComboBox {
         width: ListView.view.width; height: 36
         highlighted: root.highlightedIndex === index
         background: Rectangle { radius: 8; color: row.highlighted ? Theme.hover : "transparent" }
-        contentItem: Text { text: row.modelData.label; font: root.font; color: Theme.ink; elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter }
+        contentItem: Text { textFormat: Text.PlainText; text: row.modelData.label; font: root.font; color: Theme.ink; elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter }
     }
     popup: Popup {
         y: root.height + 6; width: root.width; padding: 6

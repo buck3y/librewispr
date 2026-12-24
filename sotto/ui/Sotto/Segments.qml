@@ -28,7 +28,7 @@ Rectangle {
                     border.width: seg.on || seg.visualFocus ? 1 : 0; border.color: seg.visualFocus ? Theme.ink : Theme.line
                     Behavior on color { ColorAnimation { duration: Theme.quick } }
                 }
-                contentItem: Text { id: label; text: seg.modelData.label; font.family: Theme.sans; font.pixelSize: 14; font.weight: seg.on ? Font.DemiBold : Font.Medium; color: seg.on ? Theme.ink : Theme.soft; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                contentItem: Text { textFormat: Text.PlainText; id: label; text: seg.modelData.label; font.family: Theme.sans; font.pixelSize: 14; font.weight: seg.on ? Font.DemiBold : Font.Medium; color: seg.on ? Theme.ink : Theme.soft; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
             }
         }
