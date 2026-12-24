@@ -14,6 +14,7 @@ out.mkdir(parents=True, exist_ok=True)
 tmp = Path(tempfile.mkdtemp(prefix="sotto-sync-app-"))
 for v in ("CONFIG", "DATA", "CACHE"):
     os.environ[f"XDG_{v}_HOME"] = str(tmp / v.lower())
+os.environ["SOTTO_HOME"] = f"{tmp}/home"
 
 from PySide6.QtCore import QObject  # noqa: E402
 from syncing import Device, RealServer  # noqa: E402

@@ -22,7 +22,7 @@ cfg = {**real, "sound": "off", "mic_command": f"{sys.executable} {here}/fake_mic
 if scenario in ("offline", "down"):  # the speech server is gone; "offline" still has a built-in model to fall back on
     cfg.update(stt_source="server", stt_url="http://127.0.0.1:9/v1", offline_command="", cleanup=False)
 models = tmp if scenario == "down" else os.environ.get("SOTTO_MODELS", Path.home() / ".local/share/sotto/models")
-env = {**os.environ, "SOTTO_MODELS": str(models), "SOTTO_DEBUG": "1", **{f"XDG_{v}_HOME": str(tmp / v.lower()) for v in ("CONFIG", "DATA", "CACHE")}}
+env = {**os.environ, "SOTTO_MODELS": str(models), "SOTTO_DEBUG": "1", **{f"XDG_{v}_HOME": str(tmp / v.lower()) for v in ("CONFIG", "DATA", "CACHE")}, "SOTTO_HOME": str(tmp / "home")}
 (tmp / "config/sotto").mkdir(parents=True)
 (tmp / "config/sotto/config.json").write_text(json.dumps(cfg))
 box = tmp / "box.txt"
@@ -145,7 +145,7 @@ try:
         time.sleep(1.5)
         shot("error")
         expect(box.read_text() == "" and app.poll() is None, "server down: nothing typed, app still alive")
-    con = sqlite3.connect(tmp / "data/sotto/sotto.db")
+    con = sqlite3.connect(tmp / "data/sotto/index.db")
     for r in con.execute("SELECT latency_ms, polished, speech_s FROM history"):
         print(f"     [{scenario}] latency {r[0]} ms, polished={r[1]}, speech {r[2]:.1f} s")
     expect(app.poll() is None, "app still running")

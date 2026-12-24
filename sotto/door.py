@@ -17,6 +17,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
+from sotto_cli import places
 from sotto_cli import project as names
 from sotto_cli.wire import PROTOCOL
 
@@ -306,7 +307,7 @@ class Door(QObject, Library):
         for key, value in q.get("set", {}).items():
             if why := settings.change(self.core, str(key), value):
                 return reply({"error": why})
-        reply({"settings": settings.shown(self.config), "file": str(self.config.path)})
+        reply({"settings": settings.shown(self.config), "file": str(places.home() / "config.toml") if self.core.shelf else str(self.config.path)})
 
     def do_models(self, q: dict, reply: Reply) -> None:
         rows = settings.models(self.config)

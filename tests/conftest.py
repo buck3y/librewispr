@@ -6,6 +6,7 @@ import tempfile
 _tmp = tempfile.mkdtemp(prefix="sotto-tests-", dir=os.environ.setdefault("SOTTO_TESTS_IN", tempfile.gettempdir()))
 for _v in ("CONFIG", "DATA", "CACHE"):
     os.environ[f"XDG_{_v}_HOME"] = _tmp
+os.environ["SOTTO_HOME"] = f"{_tmp}/home"
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 # Nor the running app, or the terminals and agents that are open.
 os.environ.update(HOME=_tmp, TMPDIR=_tmp, TMUX_TMPDIR=_tmp)

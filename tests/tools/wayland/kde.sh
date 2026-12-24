@@ -28,7 +28,7 @@ $H hold $K 5.6 wait 3 shot /shots/kde.png
 expect "$(grep -o report /tmp/box | wc -l)" 2 "the next dictation is pasted without asking"
 expect "$(timeout 3 wl-paste -t image/png | cksum)" "$(cksum < /tmp/red.png)" "a picture copied in a Wayland app is put back"
 expect "$(history getClipboardHistoryMenu | grep -c report)" 0 "dictations stay out of the clipboard history"
-expect has $HOME/.config/sotto/config.json '"paste_token": "[^"]' "the permission is remembered"
+expect has $HOME/.local/share/sotto/settings.json '"paste_token": "[^"]' "the permission is remembered"
 kill $box $app; wait $app 2> /dev/null
 
 : > /tmp/note.txt; kwrite /tmp/note.txt > /tmp/kwrite.log 2>&1 &

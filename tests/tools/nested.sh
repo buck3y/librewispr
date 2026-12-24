@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs a command on a hidden, throwaway X display, so synthetic keys never reach the real desktop.
 set -euo pipefail
+export SOTTO_HOME=${SOTTO_HOME:-/nowhere}  # each test has a folder of its own. One that forgets must not find the real one
 here=$(cd "$(dirname "$0")" && pwd)
 n=${SOTTO_TEST_DISPLAY:-97} size=${SOTTO_TEST_SCREEN:-1280x860}
 exec 3< <(exec "$here/../../.venv/bin/python" "$here/hidden_parent.py" "$size")

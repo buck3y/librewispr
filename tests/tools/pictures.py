@@ -18,6 +18,7 @@ stage = sys.argv[1]
 tmp = Path(tempfile.mkdtemp(prefix="sotto-pictures-"))
 for v in ("CONFIG", "DATA", "CACHE"):
     os.environ[f"XDG_{v}_HOME"] = str(tmp)
+os.environ["SOTTO_HOME"] = f"{tmp}/home"
 os.environ["QT_SCALE_FACTOR"] = "2" if stage == "art" else "3"
 sys.path.insert(0, str(here.parents[1]))
 speech = here.parent / "data/speech.wav"

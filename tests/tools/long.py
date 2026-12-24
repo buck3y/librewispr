@@ -17,7 +17,7 @@ from Xlib.ext import xtest
 here = Path(__file__).resolve().parent
 SOTTO = os.environ.get("SOTTO_TEST_APP") or Path(sys.executable).parent / "sotto"
 tmp = Path(tempfile.mkdtemp(prefix="sotto-long-"))
-env = {**os.environ, **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")}, "SOTTO_MODELS": os.path.abspath(sys.argv[1]), "SOTTO_DEBUG": "1", "PYTHONFAULTHANDLER": "1"}
+env = {**os.environ, **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")}, "SOTTO_HOME": str(tmp / "home"), "SOTTO_MODELS": os.path.abspath(sys.argv[1]), "SOTTO_DEBUG": "1", "PYTHONFAULTHANDLER": "1"}
 (tmp / "speech.pcm").write_bytes((here.parent / "data/code.wav").read_bytes()[44:])
 seconds = (tmp / "speech.pcm").stat().st_size / 32000
 (tmp / "sotto").mkdir()

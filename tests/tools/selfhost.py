@@ -9,6 +9,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent)]
 what, folder, *rest = sys.argv[1:]
 for v in ("CONFIG", "DATA", "CACHE"):
     os.environ[f"XDG_{v}_HOME"] = folder
+os.environ["SOTTO_HOME"] = f"{folder}/home"
 
 from syncing import Device, let_in, settle  # noqa: E402
 

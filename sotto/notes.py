@@ -23,7 +23,7 @@ from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 from . import audio, handoff, playing, project, sheet, shared, slides, sounds, text, writer
 from .learn import Personal
 from .client import Client, ServerError
-from .config import DATA_DIR, Config
+from .config import Config
 from .inbox import EVERY_S as INBOX_S
 from .inbox import Inbox
 from .store import Store, clock
@@ -70,7 +70,7 @@ class Notes(QObject):
     def __init__(self, config: Config, store: Store, client: Client, folder: Path | None = None):
         super().__init__()
         self.config, self.store, self.client = config, store, client
-        self.folder = folder or DATA_DIR / "recordings"
+        self.folder = folder or store.work / "recordings"
         self.current = 0
         self._recorder: audio.Recorder | None = None
         self._awake: StayAwake | None = None

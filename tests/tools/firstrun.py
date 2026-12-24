@@ -14,6 +14,7 @@ here = Path(__file__).resolve().parent
 tmp = Path(tempfile.mkdtemp(prefix="sotto-firstrun-"))
 for v in ("CONFIG", "DATA", "CACHE"):
     os.environ[f"XDG_{v}_HOME"] = str(tmp)
+os.environ["SOTTO_HOME"] = f"{tmp}/home"
 os.environ.pop("SOTTO_MODELS", None)
 have = [p for p in Path(sys.argv[1]).iterdir() if p.is_file()]
 FILES = {what: next(p for p in have if mark in p.name.lower()) for what, mark in (("sherpa", "110m"), ("openwhispr", "0.8b"), ("llama", "llama"))}

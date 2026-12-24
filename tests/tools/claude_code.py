@@ -80,7 +80,7 @@ key_ = "sk-ant-not-a-real-key-only-for-the-stand-in-model"
 (tmp / ".claude/.claude.json").write_text(json.dumps({"hasCompletedOnboarding": True, "theme": "dark", "customApiKeyResponses": {"approved": [key_[-20:]], "rejected": []},
                                                       "projects": {str(tmp / "api"): {"hasTrustDialogAccepted": True, "hasCompletedProjectOnboarding": True}}}))
 shared = {"PATH": "/usr/bin:/bin", "HOME": str(tmp), "DISPLAY": os.environ["DISPLAY"], "TMUX_TMPDIR": str(tmp), "LANG": "C.UTF-8", "TMPDIR": tempfile.gettempdir()}
-app = subprocess.Popen([sotto, "run", "--hidden"], env={**shared, **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")}, "SOTTO_MODELS": os.path.abspath(sys.argv[1]), "SOTTO_DEBUG": "1"},
+app = subprocess.Popen([sotto, "run", "--hidden"], env={**shared, **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")}, "SOTTO_HOME": str(tmp / "home"), "SOTTO_MODELS": os.path.abspath(sys.argv[1]), "SOTTO_DEBUG": "1"},
                        stderr=open(tmp / "log", "w"))
 env = {**shared, "CLAUDE_CONFIG_DIR": str(tmp / ".claude"), "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{server.server_port}", "ANTHROPIC_API_KEY": key_, "TERM": "xterm-256color",
        "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}

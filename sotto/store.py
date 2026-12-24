@@ -1,4 +1,4 @@
-"""History, long recordings, dictionary and snippets in a local SQLite file."""
+"""History, long recordings, dictionary and snippets in a local SQLite file. It's the index of what is in ~/.sotto, see shelf/."""
 from __future__ import annotations
 
 import json
@@ -79,7 +79,9 @@ class Store:
     def __init__(self, path: Path | str | None = None):
         if path is None:
             DATA_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
-            path = DATA_DIR / "sotto.db"
+            path = DATA_DIR / "index.db"
+        self.path = Path(path)
+        self.work = self.path.parent / "work" if self.path.name == "index.db" else DATA_DIR  # sound and pictures of what isn't finished
         self.db = sqlite3.connect(str(path))
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys=ON")
@@ -309,6 +311,13 @@ class Store:
                 self.db.execute("DELETE FROM ignored WHERE word=?", (word.strip().lower(),))
             self._personal = None
 
+    def put_word(self, word: str, sounds: str, source: str) -> None:
+        """As it says in the file, see shelf/."""
+        with self.db:
+            self.db.execute("INSERT INTO dictionary(word,sounds,source) VALUES(?,?,?) ON CONFLICT(word) DO UPDATE SET sounds=excluded.sounds, source=excluded.source", (word, sounds, source))
+            self.db.execute("DELETE FROM ignored WHERE word=?", (word.lower(),))
+        self._personal = None
+
     def delete_word(self, id_: int) -> None:
         with self.db:
             self.db.execute("INSERT OR IGNORE INTO ignored SELECT lower(word) FROM dictionary WHERE id=?", (id_,))
@@ -383,6 +392,12 @@ class Store:
             n = sum(self._learn_word(w, "notes", min(20, n)) for w, n in found)
         self._personal = None
         return n
+
+    def learned(self) -> dict:
+        """What machines need to know about how this person talks, and nobody reads."""
+        return {"words": {r["word"]: [r["uses"], json.loads(r["near"])] for r in self._all("SELECT word, uses, near FROM dictionary WHERE uses OR near<>'{}'")},
+                "confusions": [[r["heard"], r["typed"], r["n"]] for r in self._all("SELECT * FROM confusions")], "seen": {r["word"]: r["n"] for r in self._all("SELECT * FROM seen")},
+                "ignored": [r["word"] for r in self._all("SELECT * FROM ignored")], "daily": [list(r.values()) for r in self._all("SELECT day, words, speech_s, count FROM daily")]}
 
     def forget_learned(self) -> None:
         with self.db:

@@ -16,7 +16,7 @@ if not os.environ.get("SOTTO_TEST_BUS"):  # a message bus of its own, or the not
 here, bin_ = Path(__file__).resolve().parent, Path(sys.executable).parent
 tmp = Path(tempfile.mkdtemp(prefix="sotto-split-"))
 notes = tmp / "notifications.json"
-env = {**{k: v for k, v in os.environ.items() if not k.startswith(("TMUX", "HERDR", "CLAUDE", "SSH_"))}, **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")}, "HOME": str(tmp), "TMPDIR": str(tmp),
+env = {**{k: v for k, v in os.environ.items() if not k.startswith(("TMUX", "HERDR", "CLAUDE", "SSH_"))}, **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")}, "SOTTO_HOME": str(tmp / "home"), "HOME": str(tmp), "TMPDIR": str(tmp),
        "TMUX_TMPDIR": str(tmp), "SOTTO_MODELS": os.path.abspath(sys.argv[1]), "SOTTO_DEBUG": "1", "PATH": f"{bin_}:/usr/bin:/bin"}
 ENGINE = os.environ.get("SOTTO_TEST_ENGINE")  # a packaged one
 CLI = os.environ.get("SOTTO_TEST_CLI", str(bin_ / "sotto")).split()

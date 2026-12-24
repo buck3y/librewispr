@@ -31,7 +31,7 @@ file = next(Path(sys.argv[2]).glob("sotto-engine-*.tar.gz")).resolve()
 (tmp / "sotto").mkdir()
 (tmp / "sotto/config.json").write_text(json.dumps({"sound": "off", "stt_local": "parakeet-small", "cleanup": True, "mic_command": f"{sys.executable} {here / 'fake_mic.py'} {tmp / 'speech.pcm'}"}))
 env = {"HOME": str(tmp), "TMPDIR": str(tmp), "PATH": f"{tmp / 'bin'}:/usr/bin:/bin", "LANG": "C.UTF-8", "TERM": "xterm", "DISPLAY": os.environ["DISPLAY"], "SOTTO_MODELS": os.path.abspath(sys.argv[1]),
-       "SOTTO_FROM": release.as_uri(), "DBUS_SESSION_BUS_ADDRESS": os.environ["DBUS_SESSION_BUS_ADDRESS"], **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")}}
+       "SOTTO_FROM": release.as_uri(), "DBUS_SESSION_BUS_ADDRESS": os.environ["DBUS_SESSION_BUS_ADDRESS"], **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")}, "SOTTO_HOME": str(tmp / "home")}
 failures = []
 
 
@@ -85,7 +85,7 @@ end = time.monotonic() + 15
 while time.monotonic() < end and "Sotto engine" not in sotto("--version").stdout:
     time.sleep(0.2)
 expect("Sotto engine" in sotto("--version").stdout, "an agent that starts brings it back")
-expect(sotto("uninstall").returncode == 0 and not (tmp / ".pi").exists() and not (tmp / "sotto/engine").exists() and (tmp / "sotto/sotto.db").exists(), "sotto uninstall puts everything back, and leaves what's yours")
+expect(sotto("uninstall").returncode == 0 and not (tmp / ".pi").exists() and not (tmp / "sotto/engine").exists() and (tmp / "sotto/index.db").exists(), "sotto uninstall puts everything back, and leaves what's yours")
 print(f"{len(failures)} failures" if failures else "all good")
 if failures and (tmp / "sotto/engine.log").exists():
     print((tmp / "sotto/engine.log").read_text()[-2000:])

@@ -32,7 +32,7 @@ tmp = Path(tempfile.mkdtemp(prefix="sotto-capture-"))
 shots = Path(os.environ.get("SOTTO_SHOTS", tmp / "shots"))
 shots.mkdir(parents=True, exist_ok=True)
 docs = tmp / "docs"
-env = {**os.environ, **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")}, "SOTTO_MODELS": os.path.abspath(sys.argv[1]), "SOTTO_DEBUG": "1",
+env = {**os.environ, **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")}, "SOTTO_HOME": str(tmp / "home"), "SOTTO_MODELS": os.path.abspath(sys.argv[1]), "SOTTO_DEBUG": "1",
        "QT_QPA_PLATFORM": "xcb", "SDL_VIDEODRIVER": "x11", "SDL_AUDIODRIVER": "pulseaudio", "SDL_RENDER_DRIVER": "software"}
 url = f"http://127.0.0.1:{stand_in.start()}/v1"
 speech = [here.parent / "data/speech.wav", here.parent / "data/code.wav"]
@@ -41,6 +41,8 @@ SLIDE_S = 9
 
 
 def configure(**more):
+    for old in ("sotto/settings.json", "home/config.toml"):  # what an earlier start has made of it
+        (tmp / old).unlink(missing_ok=True)
     (tmp / "sotto/config.json").write_text(json.dumps({
         "setup_done": True, "sound": "off", "language": "en", "stt_source": "builtin", "stt_local": os.environ.get("SOTTO_TEST_MODEL", "parakeet-small"), "cleanup": False, "learn": False, "name": "Sam",
         "llm_source": "server", "llm_url": url, "llm_model": "stand-in", "capture_folder": str(docs), "hotkey": "Control_R", "theme": os.environ.get("SOTTO_TEST_THEME", "light"),
@@ -362,7 +364,7 @@ if "lecture" in wanted:
         a = shared.pixels(QImage(str(p)), 1)  # blue, green, red
         return float((np.abs(a - np.array([0xEE, 0xA9, 0xC9])).sum(2) < 40).mean())
     expect(all(lavender(p) < 0.0005 for p in pictures), "and the outline is in none of the pictures")
-    kept = sorted((tmp / "sotto/recordings").glob("*/slides/*.jpg"))
+    kept = sorted((tmp / "sotto/work/recordings").glob("*/slides/*.jpg"))
     print("     kept in Sotto:", [(p.name, stand_in.which(p.read_bytes()), QImage(str(p)).size().toTuple()) for p in kept])
     expect("![Slide at" in body.split("## Transcript")[0], "the slides are with their topics in the notes")
     print(body[:2600])

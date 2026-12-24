@@ -12,11 +12,13 @@ from . import __version__, localstt, mark, presence, project
 from .capture import Capture
 from .cards import Cards
 from .client import Client
-from .config import DATA_DIR, Config
+from .config import Config
 from .devices import Devices
 from .door import Door
 from .engine import Engine
 from .notes import Notes
+from .shelf import moving
+from .shelf.keeper import Shelf
 from .store import Store
 from .system import tidy
 
@@ -26,7 +28,7 @@ def prune(config: Config, store: Store, notes: Notes) -> None:
     gone = store.prune(int(config["keep_days"]), skip=notes.current if notes.active else 0)
     notes.forget_audio(gone)
     kept = store.kept_audio()  # sound whose history entry was deleted
-    for f in (DATA_DIR / "untranscribed").glob("*.wav"):
+    for f in (store.work / "untranscribed").glob("*.wav"):
         if str(f) not in kept:
             f.unlink(missing_ok=True)
 
@@ -40,10 +42,15 @@ class Core(QObject):
     def __init__(self, qt: QGuiApplication):
         super().__init__()
         self.qt = qt
-        self.config = Config()
+        moved = moving.begin()
+        self.config = Config() if moved else Config(moving.OLD_SETTINGS)
+        if not self.config.path.exists():  # from now on, the old places don't matter
+            self.config.save()
         if self.config["stt_local"] not in localstt.available() or not (self.config["setup_done"] or localstt.installed(self.config["stt_local"])):
             self.config.data["stt_local"] = localstt.recommended()
-        self.store = Store()
+        self.store = Store() if moved else Store(moving.OLD_INDEX)
+        self.shelf: Shelf | None = None
+        self._moved = moved
         self.store.by_the_clock = self.config["notes_clock"]
         self.client = Client(self.config)
         self.engine = Engine(self.config, self.store, self.client)
@@ -81,6 +88,12 @@ class Core(QObject):
         """Sync, and taking notes of a window. `hub` is who changes settings and says what is new: the window's, or this."""
         self.devices = Devices(self.config, self.store, self.notes, hub)
         self.capture = Capture(self.notes, self.engine, shows=self.has_window)
+        if self._moved:
+            self.shelf = Shelf(self.config, self.store, hub)
+            self.shelf.trouble.connect(lambda text: self.engine.tell("Your Sotto folder needs you", text))
+            self._beat.timeout.connect(self.shelf.beat)
+            self.dataChanged.connect(self.shelf.nudge)
+            QTimer.singleShot(1500, self.shelf.begin)  # after what the user is waiting for
 
     def open(self) -> None:
         """Everything is there. From here on, others can ask for something."""
@@ -145,6 +158,8 @@ class Core(QObject):
         presence.gone()
         self.devices.shutdown()
         self.notes.shutdown()
+        if self.shelf:
+            self.shelf.shutdown()
         self.engine.shutdown()
         for model in (self.client.local, self.client.local_llm, self.client.local_big):
             model.close()

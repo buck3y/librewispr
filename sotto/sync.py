@@ -163,9 +163,9 @@ def _sensible(fn):
 class Sync:
     """One device. Everything here may take a while, so it's called from one background thread."""
 
-    def __init__(self, folder: Path, styles: Styles, notice=lambda text: None):
-        """notice: called with things that the user should know."""
-        self.file, self.items, self.notice = folder / "sync.json", Items(folder / "sotto.db", styles), notice
+    def __init__(self, folder: Path, styles: Styles, notice=lambda text: None, db: Path | str = ""):
+        """notice: called with things that the user should know. db: where the words and the rest are, if not beside sync.json."""
+        self.file, self.items, self.notice = folder / "sync.json", Items(db or folder / "sotto.db", styles), notice
         self.data: dict = {}
         self.server: Server | None = None
         self.over: dict[bytes, int] = {}  # what the server has, where that's older than what we have

@@ -7,6 +7,7 @@ from pathlib import Path
 tmp = tempfile.mkdtemp(prefix="sotto-shots-")
 for v in ("CONFIG", "DATA", "CACHE"):
     os.environ[f"XDG_{v}_HOME"] = f"{tmp}/{v.lower()}"
+os.environ["SOTTO_HOME"] = f"{tmp}/home"
 out = Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)
 widths = [int(w) for w in sys.argv[2:]] or [1080]

@@ -41,7 +41,7 @@ def core(tmp_path, monkeypatch):
     config, store, engine = Config(tmp_path / "config.json"), Store(tmp_path / "db"), Engine()
     client = Client(config)
     core = SimpleNamespace(config=config, store=store, engine=engine, client=client, qt=qt, name="Sotto engine", version="1.2.3", has_window=False, changed=lambda: None, models_changed=lambda: None,
-                           prune=lambda: None, show=lambda: None, configure=config.update)
+                           prune=lambda: None, show=lambda: None, configure=config.update, shelf=None)
     core.notes = Notes(config, store, client, tmp_path / "recordings")
     core.cards = cards.Cards(engine)
     core.devices = SimpleNamespace(then=lambda do: do(), request=lambda q: {"on": False, "busy": False, "asked": q.get("act", "")})

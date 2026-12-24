@@ -15,6 +15,7 @@ here = Path(__file__).resolve().parent
 tmp = Path(tempfile.mkdtemp(prefix="sotto-platform-"))
 for v in ("CONFIG", "DATA", "CACHE"):
     os.environ[f"XDG_{v}_HOME"] = str(tmp)
+os.environ["SOTTO_HOME"] = f"{tmp}/home"
 os.environ["SOTTO_DEBUG"] = "1"
 if len(sys.argv) > 1:
     os.environ["SOTTO_MODELS"] = sys.argv[1]

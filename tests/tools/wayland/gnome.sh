@@ -23,6 +23,6 @@ expect has /tmp/box "report" "once allowed, the text is pasted: $(cat /tmp/box)"
 $H hold Control_L+Alt_L+space 5.6 wait 2.5 shot /shots/gnome.png
 expect "$(grep -o report /tmp/box | wc -l)" 2 "the next dictation is pasted without asking"
 expect "$(grep -c 'clipboard: restoring' /tmp/sotto.log)" 2 "the clipboard is put back"
-expect has $HOME/.config/sotto/config.json '"paste_token": "[^"]' "the permission is remembered"
+expect has $HOME/.local/share/sotto/settings.json '"paste_token": "[^"]' "the permission is remembered"
 [ -z "$LOG" ] || grep -vE '^$|portal|level' /tmp/sotto.log | tail -"$LOG"
 exit $bad

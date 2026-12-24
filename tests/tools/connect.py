@@ -19,7 +19,7 @@ here = Path(__file__).resolve().parent
 sotto = Path(sys.executable).parent / "sotto"
 tmp = Path(tempfile.mkdtemp(prefix="sotto-connect-"))
 home, repo = tmp / "home", tmp / "repo"
-env = {**os.environ, "HOME": str(home), **{f"XDG_{v}_HOME": str(home / v.lower()) for v in ("CONFIG", "DATA", "CACHE")}, "SOTTO_MODELS": os.path.abspath(sys.argv[1]), "SOTTO_DEBUG": "1",
+env = {**os.environ, "HOME": str(home), **{f"XDG_{v}_HOME": str(home / v.lower()) for v in ("CONFIG", "DATA", "CACHE")}, "SOTTO_HOME": str(home / "home"), "SOTTO_MODELS": os.path.abspath(sys.argv[1]), "SOTTO_DEBUG": "1",
        "PATH": f"{tmp}{os.pathsep}{os.environ['PATH']}"}
 (home / "config/sotto").mkdir(parents=True)
 (tmp / "speech.pcm").write_bytes((here.parent / "data/code.wav").read_bytes()[44:])

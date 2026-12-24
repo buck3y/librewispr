@@ -3,6 +3,7 @@
 # played can't be heard, and what is recorded can't come from the real computer. quiet.sh COMMAND...
 # PipeWire by default. With SOTTO_TEST_PULSE set, PulseAudio (a folder with an unpacked package, or "yes" for the installed one).
 set -euo pipefail
+export SOTTO_HOME=${SOTTO_HOME:-/nowhere}  # each test has a folder of its own. One that forgets must not find the real one
 if [ -z "${SOTTO_QUIET:-}" ]; then  # a message bus of its own too, which can't start any services: WirePlumber wants one
   d=$(mktemp -d "${TMPDIR:-/tmp}/sotto-quiet-XXXX")
   export SOTTO_QUIET=$d XDG_RUNTIME_DIR=$d GIO_USE_VFS=local XDG_STATE_HOME=$d/state

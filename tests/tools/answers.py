@@ -18,7 +18,7 @@ here = Path(__file__).resolve().parent
 sotto = Path(sys.executable).parent / "sotto"
 tmp = Path(tempfile.mkdtemp(prefix="sotto-answers-"))
 shots = Path(os.environ.get("SOTTO_SHOTS", tmp))
-env = {**{k: v for k, v in os.environ.items() if not k.startswith(("TMUX", "HERDR", "CLAUDE"))}, **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")},
+env = {**{k: v for k, v in os.environ.items() if not k.startswith(("TMUX", "HERDR", "CLAUDE"))}, **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")}, "SOTTO_HOME": str(tmp / "home"),
        "HOME": str(tmp), "TMUX_TMPDIR": str(tmp), "SOTTO_MODELS": os.path.abspath(sys.argv[1]), "SOTTO_DEBUG": "1"}
 herdr = shutil.which("herdr")
 for name in ("code", "speech"):
@@ -84,6 +84,8 @@ def shot(name):
 
 
 def start(**config):
+    for old in ("sotto/settings.json", "home/config.toml"):  # what an earlier start has made of it
+        (tmp / old).unlink(missing_ok=True)
     (tmp / "sotto/config.json").write_text(json.dumps({"setup_done": True, "sound": "off", "cleanup": False, "project_names": True, "stt_source": "builtin", "stt_local": "parakeet-small",
                                                        "mic_command": f"{sys.executable} {here / 'fake_mic.py'} {tmp / 'now.pcm'}", **config}))
     p, state = subprocess.Popen([sotto, "run", "--hidden"], env=env, stderr=open(tmp / "log", "a")), tmp / "sotto/state"

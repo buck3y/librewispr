@@ -15,7 +15,7 @@ from Xlib.ext import xtest
 here = Path(__file__).resolve().parent
 SOTTO = os.environ.get("SOTTO_TEST_APP") or Path(sys.executable).parent / "sotto"  # a packaged app can be tested too
 tmp = Path(tempfile.mkdtemp(prefix="sotto-losses-"))
-env = {**os.environ, **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")}, "SOTTO_MODELS": os.path.abspath(sys.argv[1]), "SOTTO_DEBUG": "1"}
+env = {**os.environ, **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")}, "SOTTO_HOME": str(tmp / "home"), "SOTTO_MODELS": os.path.abspath(sys.argv[1]), "SOTTO_DEBUG": "1"}
 pcm = (here.parent / "data/speech.wav").read_bytes()[44:]
 (tmp / "speech.pcm").write_bytes(pcm)
 (tmp / "quiet.pcm").write_bytes(b"")
@@ -29,6 +29,8 @@ failures = []
 
 
 def start(mic):
+    for old in ("sotto/settings.json", "home/config.toml"):  # what an earlier start has made of it
+        (tmp / old).unlink(missing_ok=True)
     (tmp / "sotto/config.json").write_text(json.dumps({"setup_done": True, "sound": "off", "cleanup": False, "stt_source": "builtin", "stt_local": "parakeet-small", "mic_command": mic}))
     p = subprocess.Popen([SOTTO, "run", "--hidden"], env=env, stderr=open(tmp / "log", "a"))
     time.sleep(2.5)
@@ -53,12 +55,12 @@ def expect(ok, what):
 
 
 def rows():
-    with sqlite3.connect(tmp / "sotto/sotto.db") as c:
+    with sqlite3.connect(tmp / "sotto/index.db") as c:
         return c.execute("SELECT text, failed, audio, speech_s FROM history ORDER BY id").fetchall()
 
 
 def spools():
-    return list((tmp / "sotto/untranscribed").glob("live-*"))
+    return list((tmp / "sotto/work/untranscribed").glob("live-*"))
 
 
 box.write_text("")

@@ -1,9 +1,10 @@
-"""Settings, stored as JSON in the user's config folder, readable only by them."""
+"""The settings. The user's copy is config.toml in ~/.sotto, and shelf/ keeps the two the same: this one is on this computer's own disk, so that starting never waits for another."""
 from __future__ import annotations
 
 import copy
 import json
 import os
+import secrets
 import subprocess
 from pathlib import Path
 
@@ -85,13 +86,15 @@ def migrate(stored: dict) -> dict:
 
 class Config:
     def __init__(self, path: Path | None = None):
-        self.path = path or CONFIG_DIR / "config.json"
+        self.path = path or DATA_DIR / "settings.json"
+        self.saves = 0  # how often they have changed
         self.data = copy.deepcopy(DEFAULTS)
         self._keys: dict[str, str] = {}
         try:
             stored = migrate(json.loads(self.path.read_text(encoding="utf-8")))
-        except FileNotFoundError:
+        except (FileNotFoundError, ValueError):
             stored = {}
+        self.id = str(stored.get("id") or secrets.token_hex(8))  # a new one when they were lost, so that they aren't taken for the user's wishes
         styles = {**DEFAULTS["styles"], **stored.pop("styles", {})}
         self.data.update({k: v for k, v in stored.items() if k in DEFAULTS})
         self.data["styles"] = styles
@@ -115,8 +118,9 @@ class Config:
         tmp = self.path.with_suffix(".tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(self.data, f, indent=2)
+            json.dump({"id": self.id, **self.data}, f, indent=2)
         tmp.replace(self.path)
+        self.saves += 1
 
     def secret(self, name: str) -> str:
         """The value of stt_key or llm_key, looked up once."""

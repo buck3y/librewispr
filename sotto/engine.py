@@ -13,7 +13,7 @@ from PySide6.QtGui import QGuiApplication
 
 from . import audio, localstt, project, sounds, text
 from .client import Client, ServerError
-from .config import DATA_DIR, Config
+from .config import Config
 from .desktop import HOTKEYS, Desktop, KeyWatcher
 from .desktop.datacontrol import OURS
 from .learn import Personal
@@ -690,9 +690,8 @@ class Engine(QObject):
         session.kept = self.store.add_failed(session.target.get("class", ""), session.seconds, why, str(path))
         self.delivered.emit()
 
-    @staticmethod
-    def _untranscribed() -> Path:
-        folder = DATA_DIR / "untranscribed"
+    def _untranscribed(self) -> Path:
+        folder = self.store.work / "untranscribed"
         folder.mkdir(parents=True, exist_ok=True, mode=0o700)
         return folder
 

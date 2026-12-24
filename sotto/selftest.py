@@ -29,6 +29,7 @@ def run(args: list[str], window: bool = True) -> int:
     tmp = tempfile.mkdtemp(prefix="sotto-selftest-")
     for v in ("CONFIG", "DATA", "CACHE"):
         os.environ[f"XDG_{v}_HOME"] = tmp
+    os.environ["SOTTO_HOME"] = f"{tmp}/home"
     os.environ["TMPDIR"] = tmp  # a door of its own as well, so that this can't reach the Sotto that somebody is using
 
     def interface():

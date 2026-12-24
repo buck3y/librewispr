@@ -15,7 +15,7 @@ from pathlib import Path
 here = Path(__file__).resolve().parent
 tmp = Path(tempfile.mkdtemp(prefix="sotto-terminal-"))
 MODELS = os.path.abspath(sys.argv[1])
-XDG = {f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")}
+XDG = {f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")} | {"SOTTO_HOME": str(tmp / "home")}
 os.environ.update(XDG, HOME=str(tmp), TMPDIR=str(tmp), SOTTO_MODELS=MODELS)
 sys.path.insert(0, str(here.parent))
 bin_ = Path(sys.executable).parent

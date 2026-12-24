@@ -257,7 +257,7 @@ class Devices(QObject):
         self._last = self._looked = self._wait = 0.0  # when it last worked, when it was last tried, how much longer to wait after trouble
         self._halted = False
         try:
-            self.sync = Sync(DATA_DIR, Styles(self.config, self._config_from_here), self._notice)
+            self.sync = Sync(DATA_DIR, Styles(self.config, self._config_from_here), self._notice, self.store.path)
         except Exception as e:  # a damaged sync.json: everything else in Sotto still works
             self._told.emit({"done": 1 << 30, "error": f"The keys for sync can't be read: {type(e).__name__}. Remove {DATA_DIR / 'sync.json'} and set this device up again"})
             return

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import shutil
 
+from sotto_cli import places
+
 from . import desktop
 from .system import LINUX, microphones
 
@@ -28,4 +30,8 @@ def run(core) -> list[dict]:
     check("Hearing you", state["ok"], state["message"] or (core.config["stt_local"] if core.config["stt_source"] == "builtin" else core.config["stt_url"]), "sotto models")
     tidy = {"": "a model does it", "standby": "the server is away, and the model on this computer does it", "off": "switched off", "none": "no model for it, so only ums and stutters go"}.get(state["clean"], state["clean"])
     out.append({"what": "Tidying up", "ok": True if state["clean"] in ("", "standby") else None, "says": tidy})
+    if core.shelf:
+        state = core.shelf.state
+        wrong = "; ".join([*state["trouble"].values(), *state["notices"]])
+        out.append({"what": "Your folder", "ok": not wrong, "says": wrong or places.short(core.shelf.home) + (f", {state['left']} to write" if state["left"] else "")})
     return out
