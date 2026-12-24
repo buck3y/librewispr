@@ -90,6 +90,8 @@ jobs:
           uv run python -c "from sotto import localstt as m; m.installed('parakeet-small') or m.download('parakeet-small', lambda *a: None)"
       - run: uv run python packaging/icon.py
       - run: uv run pyinstaller --noconfirm --log-level WARN packaging/sotto.spec
+      - name: What takes the space
+        run: cd dist/sotto && find . -type f -size +300k -exec ls -l {} + | awk '{print $5, $NF}' | sort -rn | head -70
 
       - name: AppImage and .deb
         if: runner.os == 'Linux'
