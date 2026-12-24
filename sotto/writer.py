@@ -170,7 +170,7 @@ def _said_days(text: str, said: str) -> str:
     """Models like to complete "October 23" with a weekday, and get it wrong. Keep one only if it was said near that date."""
     def check(m):
         day, date = m["d1"] or m["d2"], m["t1"] or m["t2"]
-        near = rf"(?i){day}.{{0,30}}{date}\b|{date}\b.{{0,30}}{day}"
+        near = rf"(?i){day}[^.?!\n]{{0,30}}{date}\b|{date}\b[^.?!\n]{{0,30}}{day}"
         return m[0] if re.search(near, said) else date
     return re.sub(rf"(?P<d1>{_DAYS}),? (?:the )?(?P<t1>{_DATES})\b|(?P<t2>{_DATES})\b(?:,? | \()(?P<d2>{_DAYS})\b\)?", check, text)
 
