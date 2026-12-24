@@ -26,7 +26,7 @@ sentence whether it fits.
 ## How you like things written (early version)
 
 Words are half of it. The other half is habits: you say "blood pressure" and always make it "BP", or you want "2.8 mm", "the Claimant" and "back & sides".
-Turn on **Settings > Learn overnight** and Sotto goes over your corrections while the computer is plugged in and nobody has touched it for ten minutes. It takes a second or two, and
+Turn on **Settings > Learn overnight** and Sotto goes over your corrections while the computer is plugged in and nobody has touched it for ten minutes. It takes a minute at most, and
 stops at once when you come back.
 
 - **What it learns** are small replacements, seen in at least two of your corrections. Numbers stand for any number, so "number 42" to "#42" teaches it "#7" as well.
@@ -35,6 +35,10 @@ stops at once when you come back.
 - **It has to prove itself.** Before anything is used, Sotto tries it on corrected dictations it hasn't learned from. If that doesn't save you work compared with the day before, it's thrown away.
 - **You can see it and take it back.** The Home page lists what was learned, with a way to delete one line or undo the whole night. All of it is on the Dictionary page too. Sotto doesn't
   learn again what you've deleted.
+
+In the same night Sotto tries something else: it lets your clean-up model tidy up to twenty of your corrected dictations again, and shows it how you corrected the three most similar ones
+before. If that brings it closer to what you wanted, it goes on doing so. This takes about half a minute, and happens only with a model on this computer or in your home network. A number or
+an unusual word that comes from an earlier dictation and not from this one is refused.
 
 With the same switch on, the smaller **Cohere Transcribe** also listens for the words in your dictionary while it writes down what you say. Where it would have heard "Amber upon", it
 now hears "amlodipine". The other speech models can't do this yet.
@@ -45,4 +49,4 @@ It learns from the pen on the Home page, so the more you correct there, the more
 
 It never reads your keyboard, your screen or what's in other apps. (In a terminal it does look at the names of files and functions in the open folder, only for the dictation at hand. See [terminals](agents.md).) Everything it learns is in one file on your computer (see
 [privacy](privacy.md)). If you use a cloud clean-up model, up to 40 of your words are sent along with each dictation so it can spell them.
-Habits learned overnight are applied on your computer and never sent anywhere. You can delete any word, turn learning off, or make it forget everything in Settings.
+What was learned overnight stays on your computer or in your home network. You can delete any word, turn learning off, or make it forget everything in Settings.

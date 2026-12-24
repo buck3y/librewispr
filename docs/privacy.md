@@ -12,7 +12,7 @@ Sotto has no account, no analytics and no server of its own. What leaves your co
 The built-in models, and the engine for clean-up, are downloaded once, from Hugging Face and GitHub.
 
 **On your computer** Sotto keeps your settings (with any API keys) and one database with your history, recordings, dictionary and snippets.
-With **Learn overnight** on, that database also holds the replacements learned from your corrections. Both can be read only by your user account. They aren't encrypted, so use disk encryption if others can get at the computer. API
+With **Learn overnight** on, that database also holds the replacements learned from your corrections, and with each dictation the clean-up model may see how you corrected three earlier ones. That only happens with a model on this computer or in your home network, never with an API key. Both can be read only by your user account. They aren't encrypted, so use disk encryption if others can get at the computer. API
 keys can be kept elsewhere: enter `$VARIABLE` or `!command` instead of the key.
 
 | | Settings | Database |
