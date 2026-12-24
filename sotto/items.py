@@ -115,7 +115,8 @@ class Items:
         for col in {"seen", "sent_seen"} - {r["name"] for r in self.db.execute("PRAGMA table_info(sync_items)")}:  # from a test version of 0.8
             self.db.execute(f"ALTER TABLE sync_items ADD COLUMN {col} TEXT" + " NOT NULL DEFAULT '{}'" * (col == "seen"))
         with self:
-            self.db.execute("UPDATE sync_items SET dirty=dirty|2 WHERE sent IS NOT NULL")  # Sotto stopped while these were on their way
+            # Sotto stopped while these were on their way, or just before. A deletion keeps what was agreed on until it has arrived.
+            self.db.execute("UPDATE sync_items SET dirty=dirty|2 WHERE sent IS NOT NULL OR state='gone' AND base<>'{}'")
             for kind in (k for g in GROUPS.values() for k in g):
                 self.kept.watch(kind, kind in self.kinds)
             for kind in {r["kind"] for r in self.db.execute("SELECT DISTINCT kind FROM sync_items WHERE state='here'")} - self.kinds:

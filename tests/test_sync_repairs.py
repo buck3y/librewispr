@@ -170,3 +170,15 @@ def test_a_server_that_holds_back_a_removal(three, server):
     settle(laptop, desktop)
     settle(laptop, desktop)
     assert see(desktop) == see(laptop) == CHANGED
+
+
+# --- killed at a bad moment ---------------------------------------------------------------------------------------
+def test_a_deletion_that_was_about_to_be_sent(two):
+    laptop, desktop = two
+    laptop.say("Something I regret")
+    settle(laptop, desktop)
+    laptop.store.delete_history(laptop.store.history()[0]["id"])
+    next(laptop.sync.items.outgoing(laptop.sync.over))  # the first thing _push does
+    laptop.again()
+    settle(laptop, desktop)
+    assert desktop.said() == []
