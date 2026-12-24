@@ -1,11 +1,13 @@
 """Made-up windows of the kind Sotto captures: a call with faces, a shared slide, a chat, a video page. Drawn the way such apps draw themselves:
 panes on a plain background."""
 import random
+from pathlib import Path
 
 from PySide6.QtCore import QRect, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QGuiApplication, QImage, QPainter, QPainterPath
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QImage, QPainter, QPainterPath
 
 app = QGuiApplication.instance() or QGuiApplication([])
+QFontDatabase.addApplicationFont(str(Path(__file__).resolve().parents[1] / "sotto/ui/fonts/Figtree-Medium.ttf"))  # the same letters on every system
 DARK, W, H = "#1A1A1A", 1280, 760
 SLIDES = [("CPU Scheduling", ["Who runs next?", "The scheduler picks from the ready queue", "CS 341, week 7"]),
           ("Metrics", ["Turnaround = completion - arrival", "Response = first run - arrival", "Throughput = jobs / time"]),
@@ -17,7 +19,7 @@ def slide(p: QPainter, r: QRect, n: int, bullets: int = 3, paper: str = "#FDFDFC
     p.fillRect(r, QColor(paper))
     k = r.width() / 960
     p.setPen(QColor(ink))
-    f = QFont("DejaVu Sans")
+    f = QFont("Figtree")
     f.setPixelSize(round(46 * k))
     p.setFont(f)
     title, lines = SLIDES[n % 4]
@@ -47,7 +49,7 @@ def off(p: QPainter, r: QRect, letter: str) -> None:
     p.setBrush(QColor("#7A5AA6"))
     p.drawEllipse(r.center(), r.height() // 5, r.height() // 5)
     p.setPen(QColor("white"))
-    f = QFont("DejaVu Sans")
+    f = QFont("Figtree")
     f.setPixelSize(r.height() // 5)
     p.setFont(f)
     p.drawText(r, Qt.AlignmentFlag.AlignCenter, letter)
@@ -55,7 +57,7 @@ def off(p: QPainter, r: QRect, letter: str) -> None:
 
 def controls(p: QPainter, w: int, h: int) -> None:
     p.setPen(QColor("#DDDDDD"))
-    f = QFont("DejaVu Sans")
+    f = QFont("Figtree")
     f.setPixelSize(12)
     p.setFont(f)
     for i, t in enumerate(("Mute", "Stop Video", "Participants", "Chat", "Share Screen", "Record", "Leave")):
@@ -66,7 +68,7 @@ def chat(p: QPainter, r: QRect, t: int) -> None:
     """A white panel right against the rest, with a line beside it. A new message every few looks."""
     p.fillRect(r, QColor("#FFFFFF"))
     p.fillRect(QRect(r.x(), r.y(), 2, r.height()), QColor("#D8D8DC"))
-    f = QFont("DejaVu Sans")
+    f = QFont("Figtree")
     f.setPixelSize(13)
     p.setFont(f)
     p.setPen(QColor("#333333"))
@@ -116,7 +118,7 @@ def video_page(t: int, n: int, ground: str = "#FFFFFF") -> tuple[QImage, QRect]:
     slide(p, r, n, 3, "#F4F6FF")
     face(p, QRect(r.right() - 170, r.bottom() - 120, 160, 110), 1, t)
     p.setPen(QColor("#111111" if ground == "#FFFFFF" else "#EEEEEE"))
-    f = QFont("DejaVu Sans")
+    f = QFont("Figtree")
     f.setPixelSize(20)
     p.setFont(f)
     p.drawText(QRect(40, 560, 800, 30), "Operating systems, lecture 7: who runs next?")
