@@ -137,7 +137,7 @@ def stamp(m: Moment) -> str:
     d = datetime.fromtimestamp(m.ts)
     day = f"{d:%B} {d.day}" + (f", {d.year}" if d.year != datetime.now().year else "")
     if m.recorded:
-        return f"{m.title or 'Recording'}, {day}" + (f", at {clock(m.start)}" if m.start >= 0 else "") + (f", from {m.device}" if m.device else "")
+        return f"{m.title or 'Recording'}, {day}" + (f", at {clock(m.start)}" if m.start >= 0 else "") + (f", from {m.device}" if m.device else "") + (", private" if m.private else "")
     return f"{d:%A}, {day}, {d.strftime('%I:%M %p').lstrip('0')}" + (f", {'in' if m.kind == 'agent' else 'on'} {m.place}" if m.place else "") + (f", from {m.device}" if m.device else "")
 
 

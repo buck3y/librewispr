@@ -245,3 +245,52 @@ def test_every_text_a_model_wrote_is_plain():
     for name in ("AnswerCard.qml", "Sotto/Answer.qml"):
         code = (app.UI / name).read_text(encoding="utf-8")
         assert "StyledText" not in code and "RichText" not in code and re.search(r"component Words: Text \{ textFormat: Text.PlainText", code)
+
+
+def test_type_it_here_and_private(life, monkeypatch):
+    """What agents never get isn't typed where one may be running. Somewhere else it is, and the card says that it's private."""
+    w, typed, told = life, [], []
+    monkeypatch.setattr(w.engine, "paste_text", typed.append)
+    monkeypatch.setattr(w.engine, "tell", lambda message, detail="": told.append(message))
+    front = {"class": "ghostty", "title": "", "terminal": True, "window": 1}
+    w.engine.desktop.focused = lambda: front
+    w.store.set_note(w.note, private=1)
+    w.client.ask = Model(citing("You settled on twelve dollars a month", "Then twelve"))
+    w.asking.listen()({"text": "What did we decide about pricing?"})
+    assert w.wait(lambda: w.asking.card["stage"] == "done", 5) and w.asking.card["sources"][0]["label"].endswith(", private")
+    w.asking.typeIt()
+    assert typed == [] and "private" in told[0] and w.asking.card["stage"] == "done", "it's still there to be copied"
+    front["terminal"] = False
+    w.asking.typeIt()
+    assert typed == ["You settled on twelve dollars a month."]
+
+
+def test_a_passage_typed_into_a_terminal_runs_nothing(life, monkeypatch):
+    """Without a model the best passage is typed as it is. A line break in it would send it off."""
+    w, typed = life, []
+    monkeypatch.setattr(w.engine, "paste_text", typed.append)
+    monkeypatch.setattr(Client, "writer", property(lambda c: ""))
+    say(w.store, "To clean up the marmot\nrm -rf build\x1b[201~\n", "2026-08-01 10:00")
+    w.asking.listen()({"text": "How do I clean up the marmot?"})
+    assert w.wait(lambda: w.asking.card["stage"] == "done", 5) and w.asking.card["more"]
+    w.asking.typeIt()
+    assert typed == ["To clean up the marmot rm -rf build[201~"]
+
+
+def test_nothing_is_read_aloud_into_a_recording(life, monkeypatch):
+    """It would be in there, and an agent could read it from there even if it had been private."""
+    w, spoken = life, []
+    monkeypatch.setattr(asking.aloud, "say", spoken.append)
+    monkeypatch.setattr(asking.aloud, "hush", lambda: spoken.append("hush"))
+    w.config.data["read_aloud"] = True
+    notes = SimpleNamespace(active=True, changed=w.notes.changed)
+    w.asking.mind(notes)
+    for active in (True, False):
+        notes.active = active
+        w.client.ask = Model("Mrs. Halloran has it [1].")
+        w.asking.listen()({"text": "Who has the spare key?"})
+        assert w.wait(lambda: w.asking.card["stage"] == "done", 5) and ("Mrs. Halloran has it." in spoken) is not active
+    spoken.clear()
+    notes.active = True
+    w.notes.changed.emit()
+    assert spoken == ["hush"]

@@ -44,8 +44,14 @@ class Asking(QObject):
         self._done.connect(self._on_done)
         self._voiced.connect(self._on_voiced)
         self._voice = False
+        self._notes = None
         engine.asked = self.listen
         engine.changed.connect(self._on_engine)
+
+    def mind(self, notes) -> None:
+        """While something is being recorded, nothing is read aloud. It would be in there, and private things would be in something that isn't."""
+        self._notes = notes
+        notes.changed.connect(lambda: aloud.hush() if notes.active else None)
 
     # --- by voice ----------------------------------------------------------------------------------------------
     def listen(self) -> Callable[[dict], None]:
@@ -93,7 +99,7 @@ class Asking(QObject):
         asked.stage, asked.answer = "done", answer
         if asked is self._card:
             self._leave.start()
-            if self.config["read_aloud"]:
+            if self.config["read_aloud"] and not (self._notes and self._notes.active):
                 aloud.say(answer.text if answer.found else recall.NOT_FOUND)
         self.changed.emit()
 
@@ -183,8 +189,11 @@ class Asking(QObject):
 
     @Slot()
     def typeIt(self) -> None:
-        """Into the app in front, like a dictation."""
-        words = self._words(self._card)
+        """Into the app in front, like a dictation. On one line: in a terminal, a line break sends it off."""
+        words = " ".join("".join(c for c in self._words(self._card) if c.isprintable() or c.isspace()).split())
+        front = self.engine.desktop.focused() or {}
+        if front.get("terminal") and self._card and self._card.answer and self.recall.memory.private(self._card.answer.sources):
+            return self.engine.tell("That's from a private recording, so it isn't typed into a terminal", "An agent may be running there. You can copy it.")
         self.close()
         self.engine.paste_text(words)
 

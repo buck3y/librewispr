@@ -888,6 +888,7 @@ class App:
         self._askers: dict[str, recall.Recall] = {}  # agents and terminals that have asked something, each with its own last question
         self.memory = memory.Memory(DATA_DIR / "sotto.db", lambda: recall.kinds(self.config))
         self.asking = Asking(self.engine, recall.Recall(self.client, self.memory))
+        self.asking.mind(self.notes)
         self.asking.opened.connect(lambda *where: (self.hub.showMoment(*where), self.show()))
         self.hub.configChanged.connect(self.asking.apply_config)
         for gone in (self.hub.deleted, self.notes.deleted):

@@ -118,6 +118,7 @@ class Moment:
     extract: str = ""  # of a long one, the stretch that matters
     who: str = ""    # who said it, where the voices were told apart: You, Call, Speaker 2 or a name
     device: str = ""  # the name of the device it came from, if that wasn't this one
+    private: bool = False  # kept from agents
 
     @property
     def key(self) -> tuple[str, int, int]:
@@ -177,7 +178,7 @@ class Shelf:
             for i, (heading, start, body) in enumerate(sections(note["written"], note["started"])):
                 out.append(Moment("notes", ref, i, note["started"] + max(0, start), note["kind"], body, heading=heading, start=start))
         for m in out:
-            m.title, m.file, m.device = note["title"], note["file"], self._device(note["device"])
+            m.title, m.file, m.device, m.private = note["title"], note["file"], self._device(note["device"]), bool(note["private"] % 2)
         return out
 
     def _device(self, id_: str) -> str:
@@ -554,6 +555,11 @@ class Memory:
                     now.extract = m.extract if now.text == m.text else ""
                     out.append(now)
             return out
+
+    def private(self, moments: Iterable[Moment]) -> bool:
+        """Is one of these from a recording that is private by now?"""
+        with self._lock:
+            return not self.shelf.private().isdisjoint(m.ref for m in moments if m.recorded)
 
     def _last(self, words: str, folded: str, kinds: set[str], now: float) -> tuple[when.Span | None, str]:
         """"The last lecture" is a time as well: that of the newest one. Returns it, and the words without it."""
