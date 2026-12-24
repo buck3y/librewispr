@@ -1,7 +1,5 @@
 """The helper process, with a stand-in for the model."""
 import os
-import signal
-import sys
 
 import pytest
 
@@ -35,7 +33,8 @@ def test_it_answers_and_survives_a_crash(rec):
     first = rec._proc.pid
     rec.load("parakeet-small")
     assert rec._proc.pid == first
-    os.kill(first, signal.SIGTERM if sys.platform == "win32" else signal.SIGKILL)
+    rec._proc.kill()
+    rec._proc.wait()
     assert rec.transcribe("parakeet-small", PCM[:3200]) == "1600 samples" and rec._proc.pid != first
 
 

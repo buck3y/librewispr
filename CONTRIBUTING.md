@@ -1,0 +1,36 @@
+# Contributing
+
+```sh
+uv sync
+uv run pytest            # rules, learning, storage, downloads, recordings: about 10 seconds
+uv run sotto             # SOTTO_DEBUG=1 prints state changes and timings, never what you said
+```
+
+## Where things are
+
+| | |
+| --- | --- |
+| `sotto/engine.py` | Key to microphone to text to paste |
+| `sotto/desktop/` | One file per operating system: the key, the focused app, pasting |
+| `sotto/client.py`, `localstt.py`, `cohere.py` | Speech and clean-up, local or remote |
+| `sotto/text.py` | The clean-up prompt, and the checks on what comes back |
+| `sotto/learn.py` | Learning and correcting personal words |
+| `sotto/notes.py` | Long recordings |
+| `sotto/app.py`, `sotto/ui/` | Windows, tray and QML |
+| `packaging/` | Installers, built by `.github/workflows/build.yml` |
+
+## Before you open a pull request
+
+- **Changed the prompt or `text.py`?** Run `uv run python evals/cleanup.py -v` with your own model and include the score.
+- **Changed `learn.py`?** Add the sentence that went wrong to `tests/test_learn.py`, and one that must stay untouched.
+- **Changed `engine.py` or `desktop/`?** `tests/tools/platform_e2e.py` presses real keys and pastes into a real window. It takes over the keyboard for 20 seconds.
+  On Linux, `tests/tools/nested.sh` runs it on a hidden display instead. CI runs it on all three systems.
+- Never log or store what someone says, types or has on their clipboard, outside the history they can see and delete.
+
+## Releasing
+
+Change the version in `sotto/__init__.py`, update `docs/release-notes.md`, and push a tag such as `v0.2.0`. CI builds and tests every
+installer and prepares a draft release.
+
+A macOS build is signed with the certificate named in `MACOS_IDENTITY` if there is one. Signing and notarising need a paid Apple developer account, which
+the project doesn't have yet. The same goes for a Windows certificate.

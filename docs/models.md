@@ -11,17 +11,22 @@ If you just want it to work: download the speech model Sotto suggests, then inst
 
 Choose a model and press **Download**. It runs on the processor, so you don't need a graphics card.
 
-| Model | Languages | Download | Memory in use | Word errors* | Speed** |
-| --- | --- | --- | --- | --- | --- |
-| **Parakeet Unified** | English | 663 MB | 1.1 GB | 6.4% | 20x |
-| **Parakeet v3** | 25 European languages | 672 MB | 1.1 GB | 7.6% | 13x |
-| **Parakeet small** | English | 108 MB | 0.7 GB | SMALL_WER | SMALL_X |
+| Model | Languages | Download | Word errors* | Time for a 5-second sentence** |
+| --- | --- | --- | --- | --- |
+| **Cohere Transcribe** | 14, see below | 955 MB | **5.7%** | 0.5 s |
+| **Parakeet Unified** | English | 663 MB | 6.4% | **0.2 s** |
+| **Parakeet v3** | 25 European languages | 672 MB | 7.6% | 0.2 s |
+| **Parakeet small** | English | 108 MB | 8.7% | 0.1 s |
 
-\* On 240 real recordings from eight public test sets: meetings, earnings calls, podcasts, speeches, readings and noisy rooms. That's enough
-to tell a clear winner, not to split hairs. \*\* Times faster than real time on a Framework 13 (AMD) laptop that was busy with other
-work, so expect better.
+\* On 240 real recordings from eight public test sets: meetings, earnings calls, podcasts, speeches, readings and noisy rooms. Cohere's
+lead over Parakeet v3 is solid at that size; its lead over Parakeet Unified is likely, not certain. \*\* On a Framework 13 laptop (AMD),
+processor only.
 
-After ten quiet minutes the model leaves memory, and it loads again while you start talking.
+Choose **Cohere** for accuracy, or **Parakeet Unified** if you want text the instant you let go, or have an older computer. The first three use
+about 1 to 1.4 GB of memory while loaded, and the small one half that. Cohere speaks Arabic, Chinese, Dutch, English, French, German, Greek, Italian,
+Japanese, Korean, Polish, Portuguese, Spanish and Vietnamese. It isn't available on Intel Macs.
+
+After half an hour without dictation the model leaves memory, and it loads again while you start talking.
 
 ### My own server
 

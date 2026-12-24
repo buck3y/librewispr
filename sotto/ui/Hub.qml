@@ -12,6 +12,7 @@ Window {
     color: "transparent"
     flags: Qt.Window | Qt.FramelessWindowHint
     property int page: hub.settings.setup_done ? 0 : 5
+    property int recording: 0
     readonly property var pages: [["home", "Home", "HomePage"], ["wave", "Recordings", "RecordingsPage"], ["book", "Dictionary", "DictionaryPage"], ["zap", "Snippets", "SnippetsPage"], ["type", "Style", "StylePage"], ["cpu", "Models", "ModelsPage"], ["sliders", "Settings", "SettingsPage"]]
     readonly property int pageCount: pages.length
     Connections { target: hub; function onOpenPage(name) { win.page = win.pages.findIndex(p => p[0] === name) } }

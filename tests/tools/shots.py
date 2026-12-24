@@ -56,6 +56,12 @@ for theme in ("light", "dark"):
         steps.append(lambda n=f"{theme}-{name}": a.window.grabWindow().save(str(out / f"{n}.png")))
 
 
+a.hub.set("appearance", "light")
+steps += [lambda: a.window.setProperty("recording", n), lambda: a.window.setProperty("page", 1), lambda: None, lambda: a.window.grabWindow().save(str(out / "light-recording.png")),
+          lambda: a.window.setProperty("recording", 0)]
+steps[-5:-5] = [lambda: a.hub.set("appearance", "light")]
+
+
 def pill(state, free=False, notice="", action="", bands=(0.95, 0.7, 0.85, 0.5, 0.6, 0.3, 0.2)):
     def go():
         a.engine._free = free

@@ -1,68 +1,64 @@
 # Sotto
 
-Hold a key, talk, let go. Clean text lands in whatever app you're using. Speech recognition and clean-up
-run on your own server, so nothing you say leaves your network.
+Hold a key, talk, let go. Clean text lands in whatever app you're using.
+
+Sotto is free, open-source dictation for **Windows, macOS and Linux**. Speech recognition runs on your own computer, it learns the words you use,
+and nothing you say has to leave your machine.
 
 ![Home](docs/home.png)
 
-- **Hold to talk** in any app, or double-tap to go hands-free. Esc cancels, and Undo brings it back.
-- **Cleans up as it types**: drops filler words, applies "no wait, Thursday", formats lists, numbers and paths.
-- **Dictionary** for names and jargon, **snippets** for things you say often, and a **style** per kind of app.
-- **Private**: text history stays in a local SQLite file (or off), and recordings are never saved.
-- **Degrades gracefully**: if the clean-up model is busy or unloaded you get basic clean-up; if the server is
-  unreachable, an optional local command takes over.
+## Download
 
-## Requirements
+Get the latest version from the **[releases page](https://github.com/buck3y/sotto/releases/latest)**: an installer for Windows, a DMG for Mac (Apple silicon
+or Intel), and a .deb or AppImage for Linux. Then follow the [install guide](docs/install.md), because Windows and macOS ask you to confirm apps
+that aren't signed with a paid certificate.
 
-- Linux on X11. (Wayland doesn't let apps watch a global key or paste for you, so it isn't supported yet.)
-- `parecord` (package `pulseaudio-utils`) and [uv](https://docs.astral.sh/uv/).
-- A server with an OpenAI-compatible API: `/v1/audio/transcriptions` for speech (Parakeet TDT works very well)
-  and `/v1/chat/completions` for clean-up (a small, fast, non-reasoning model). One
-  [llama-swap](https://github.com/mostlygeek/llama-swap) instance can serve both.
+## What it does
 
-## Run
+- **Dictate anywhere.** Hold Right Ctrl (Right Option on a Mac) and talk. Double-tap to go hands-free. Esc cancels, and Undo brings it back.
+- **Types what you meant.** Drops the ums, applies "no wait, Thursday", formats lists, and writes numbers and paths the way you would.
+- **Learns your words.** Names, products and jargon come out right after one correction, or sooner if you let it read your notes.
+  [How it learns](docs/learning.md)
+- **Records for hours.** Add Space to the key for a lecture or meeting. The text is saved as you go. [Long recordings](docs/recordings.md)
+- **Fits the app.** Formal in email, relaxed in chat, exact in a terminal. You choose the style for each.
+- **Your models.** Use the built-in speech models, Ollama, LM Studio, your own server, or an API key. [Choosing models](docs/models.md)
+- **Private.** No account and no analytics. History stays on your computer for as long as you want. [Privacy](docs/privacy.md)
+
+| | |
+| --- | --- |
+| ![Recordings](docs/recording.png) | ![Dictionary](docs/dictionary.png) |
+
+## How good is it?
+
+Measured, with the scripts in this repository, on a laptop without a graphics card:
+
+- **Speech:** 5.7% word errors with Cohere Transcribe on 240 real recordings of meetings, calls, podcasts and noisy rooms.
+  [All the models](docs/models.md)
+- **Your words:** of 48 spoken sentences with names and jargon in them, the speech model alone spelled 16 right. With those words learned, 42. On the 240
+  ordinary recordings it changed nothing it shouldn't have. (The 48 were computer voices, so treat it as a guide.)
+- **Speed:** a 5-second sentence is in your text box about a second after you let go, clean-up included.
+
+## Run from source
 
 ```sh
 git clone https://github.com/buck3y/sotto && cd sotto
 uv sync
-uv run sotto            # opens the window; set your server under Settings
-uv run sotto install    # adds it to the applications menu
+uv run sotto
 ```
 
-`sotto toggle`, `cancel`, `show` and `quit` control the running app, for your own shortcuts and scripts.
+You need [uv](https://docs.astral.sh/uv/). `sotto toggle`, `record`, `cancel`, `show`, `quit` and `transcribe FILE.wav` control the running app, for your own shortcuts and scripts.
 
-## Settings that aren't in the window
+## Contributing
 
-`~/.config/sotto/config.json`:
-
-| Key | What it does |
-| --- | --- |
-| `api_key` | A key, `$ENV_VAR`, or `!command` that prints it |
-| `llm_guard` | With llama-swap, only clean up while this model is already loaded, so dictating never swaps models |
-| `offline_command` | Transcribes `{wav}` to stdout when the server is unreachable, e.g. `whisper-cli -m model.bin -f {wav} -nt -np` |
-| `mic_command` | Replaces the recorder; must write 16 kHz mono s16le PCM to stdout |
-
-## How it stays fast
-
-Audio is held in memory and cut at natural pauses, so a long dictation is transcribed and cleaned while you are
-still talking and only the last stretch is left when you let go. The model's output is checked against
-what you said; if it answered, summarised or invented something, Sotto uses the plain transcript instead.
-
-## Develop
-
-```sh
-uv run pytest                                              # rules, prompt helpers, storage
-uv run python evals/cleanup.py -v                          # the clean-up prompt against your model
-tests/tools/e2e.sh short.pcm long.pcm                      # real key events and paste, on hidden displays (needs Xephyr, metacity, xclip, ImageMagick; Ghostty for the terminal test)
-tests/tools/nested.sh .venv/bin/python tests/tools/shots.py out/   # screenshots of every page
-```
-
-`SOTTO_DEBUG=1` prints state changes and timings, never your text.
+Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how the code is laid out and how to test it.
 
 ## Credits
 
-Fonts: Figtree and EB Garamond (SIL OFL, licences in `sotto/ui/fonts`). Icons after Lucide (ISC). Built with Qt for Python (LGPL).
+Speech models: [Cohere Transcribe](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) (Apache-2.0) and NVIDIA
+[Parakeet](https://huggingface.co/nvidia/parakeet-unified-en-0.6b) (NVIDIA Open Model License, CC BY 4.0), converted and run with
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0). Word list from [wordfreq](https://github.com/rspeer/wordfreq) (CC BY-SA 4.0). Fonts: Figtree and EB Garamond
+(SIL OFL). Icons after [Lucide](https://lucide.dev) (ISC). Interface built with Qt for Python (LGPL).
 
 ## License
 
-[GPL-3.0-or-later](LICENSE). The bundled fonts keep their own licence (SIL OFL). Sotto is an independent project, not affiliated with Wispr.
+[GPL-3.0-or-later](LICENSE): use it, change it and share it, and pass on the same freedom. Sotto is an independent project, not affiliated with Wispr.

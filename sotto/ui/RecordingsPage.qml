@@ -1,10 +1,12 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Window
 import Sotto
 
 Page {
     id: page
-    property int openId: 0
+    readonly property int openId: Window.window ? Window.window.recording : 0  // kept by the window, so it survives changing pages
+    function show(id) { Window.window.recording = id; contentY = 0 }
     readonly property var open: hub.recordings.find(r => r.id === openId) ?? null
     title: open ? "" : "Recordings"
     subtitle: open ? "" : "For lectures, meetings and long thoughts. Talk for hours; the text is saved as you go."
@@ -12,7 +14,7 @@ Page {
     // --- one recording
     ColumnLayout {
         visible: page.open !== null; Layout.fillWidth: true; spacing: 0
-        Btn { text: "All recordings"; onClicked: page.openId = 0 }
+        Btn { text: "All recordings"; onClicked: page.show(0) }
         TextInput {
             id: name
             Layout.fillWidth: true; Layout.topMargin: 18; text: page.open ? page.open.name : ""; font.family: Theme.serif; font.pixelSize: 36; color: Theme.ink; clip: true
@@ -25,7 +27,7 @@ Page {
             Text { Layout.fillWidth: true; text: page.open ? page.open.when + ", " + (notes.active && notes.currentId === page.openId ? "recording now" : page.open.length) : ""; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
             Btn { text: "Copy text"; onClicked: hub.copyRecording(page.openId) }
             Btn { text: "Export"; onClicked: hub.exportRecording(page.openId) }
-            Btn { property bool sure: false; danger: true; text: sure ? "Really delete" : "Delete"; onClicked: { if (sure) { const id = page.openId; page.openId = 0; notes.delete(id) } sure = !sure } }
+            Btn { property bool sure: false; danger: true; text: sure ? "Really delete" : "Delete"; onClicked: { if (sure) { const id = page.openId; page.show(0); notes.delete(id) } sure = !sure } }
         }
         Repeater {
             model: page.open ? (hub.recordings, hub.parts(page.openId)) : []
@@ -72,7 +74,7 @@ Page {
             required property var modelData
             Layout.fillWidth: true; implicitHeight: col.implicitHeight + 28; radius: 14; color: over.hovered ? Theme.hover : "transparent"
             HoverHandler { id: over; cursorShape: Qt.PointingHandCursor }
-            TapHandler { onTapped: page.openId = row.modelData.id }
+            TapHandler { onTapped: page.show(row.modelData.id) }
             ColumnLayout {
                 id: col
                 anchors { left: parent.left; right: parent.right; margins: 14; verticalCenter: parent.verticalCenter } spacing: 3
