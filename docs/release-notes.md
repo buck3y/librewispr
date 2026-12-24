@@ -6,8 +6,8 @@ installers for Windows, macOS and Linux.
 | Your computer | File |
 | --- | --- |
 | Windows 10 or 11 | `Sotto-0.3.1-setup.exe` |
-| Mac, Apple silicon | `Sotto-0.3.1-apple-silicon.dmg` |
-| Mac, Intel | `Sotto-0.3.1-intel.dmg` |
+| Mac, Apple silicon, macOS 14+ | `Sotto-0.3.1-apple-silicon.dmg` |
+| Mac, Intel, macOS 14+ | `Sotto-0.3.1-intel.dmg` |
 | Ubuntu, Debian, Mint | `sotto_0.3.1_amd64.deb` |
 | Other Linux (X11) | `Sotto-0.3.1-x86_64.AppImage` |
 

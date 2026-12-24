@@ -36,6 +36,7 @@ exe = EXE(PYZ(a.pure), a.scripts, exclude_binaries=True, name="Sotto" if sys.pla
 files = COLLECT(exe, a.binaries, a.datas, name="sotto", upx=False)
 if sys.platform == "darwin":
     app = BUNDLE(files, name="Sotto.app", icon=icon, bundle_identifier="io.github.buck3y.sotto", version=version, info_plist={
+        "LSMinimumSystemVersion": "14.0",  # what Qt 6.12 and ONNX Runtime are built for
         "LSUIElement": True,  # lives in the menu bar
         "NSHighResolutionCapable": True,
         "NSMicrophoneUsageDescription": "Sotto turns what you say into text.",
