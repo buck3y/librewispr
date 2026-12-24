@@ -15,6 +15,8 @@ NOON = 1766520000  # December 23, 2025, whatever the time zone
 
 @pytest.fixture
 def desk(tmp_path, monkeypatch):
+    if not hasattr(time, "tzset"):
+        pytest.skip("Windows can't change the time zone of one program")
     monkeypatch.setenv("TZ", "America/Los_Angeles")
     time.tzset()
     d = Desk(tmp_path)
