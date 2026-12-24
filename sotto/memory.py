@@ -358,6 +358,9 @@ class Memory:
         self.ready = prepare(self.db)
         self.shelf = Shelf(self.db)
         self._places: list[tuple[str, bool]] | None = None  # projects and apps
+        self._not = ""  # what the one who asks may not have, as a condition on the id
+        self.db.execute("PRAGMA temp_store=MEMORY")
+        self.db.execute("CREATE TABLE temp.hidden(id INTEGER PRIMARY KEY)")
         if self.ready:
             self.db.execute("CREATE VIRTUAL TABLE temp.vocabulary USING fts5vocab(main, said, row)")
 
@@ -412,7 +415,7 @@ class Memory:
 
     # --- taking a question apart ------------------------------------------------------------------------------
     def _matches(self, phrases: str) -> int:
-        return self.db.execute("SELECT COUNT(*) FROM said WHERE said MATCH ?", (phrases,)).fetchone()[0]
+        return self.db.execute(f"SELECT COUNT(*) FROM said WHERE said MATCH ? {self._not}", (phrases,)).fetchone()[0]
 
     def _like(self, word: str) -> list[str]:
         """Words of the index that are this one with another ending."""
@@ -518,8 +521,12 @@ class Memory:
         def look() -> tuple[list[Moment], Query]:
             self.refresh()
             with self._lock:
-                q = self.take_apart(question, personal, now, more)
-                return self._search(q, limit, now, self.shelf.private() if for_agent else set()), q
+                self._hide(for_agent)
+                try:
+                    q = self.take_apart(question, personal, now, more)
+                    return self._search(q, limit, now), q
+                finally:
+                    self._hide(False)
         try:
             found, q = look()
         except sqlite3.OperationalError:
@@ -529,16 +536,35 @@ class Memory:
             found, q = look()
         return Found(found, q, (time.perf_counter() - begun) * 1000)
 
+    def _hide(self, for_agent: bool) -> None:
+        """Agents get nothing from private recordings. These don't even count: otherwise, what an agent finds instead would tell it which words are in them."""
+        self.db.execute("DELETE FROM temp.hidden")
+        private = self.shelf.private() if for_agent else ()
+        self.db.execute("INSERT INTO temp.hidden SELECT id FROM moments WHERE source<>'history' AND ref IN (SELECT value FROM json_each(?))", (json.dumps([*private]),))
+        self._not = "AND rowid NOT IN (SELECT id FROM temp.hidden)" if private else ""
+
+    def still(self, moments: Iterable[Moment], for_agent: bool = False) -> list[Moment]:
+        """What was found some time ago, as it is now. What has been deleted since, or may no longer be searched, or by this one, isn't among it."""
+        self.refresh()
+        with self._lock:
+            private, out = self.shelf.private() if for_agent else set(), []
+            for m in moments:
+                now = self.db.execute("SELECT 1 FROM moments WHERE source=? AND ref=? AND n=?", m.key).fetchone() and not (m.recorded and m.ref in private)
+                if now := next((x for x in self.shelf.moments(m.source, m.ref, m.n) if x.key == m.key), None) if now else None:
+                    now.extract = m.extract if now.text == m.text else ""
+                    out.append(now)
+            return out
+
     def _last(self, words: str, folded: str, kinds: set[str], now: float) -> tuple[when.Span | None, str]:
         """"The last lecture" is a time as well: that of the newest one. Returns it, and the words without it."""
         said = words.split()
         last = next((a for i, a in enumerate(said) if a in _LATEST and any(b in _KINDS for b in said[max(0, i - 1):i + 2])), "") or next((a for a in _LATEST_ASIAN if a in folded), "")
-        found = self.db.execute("SELECT MIN(ts) AS a, MAX(ts) AS b FROM moments WHERE source<>'history' AND kind IN (SELECT value FROM json_each(?)) GROUP BY ref HAVING a<=? ORDER BY a DESC LIMIT 1",
+        found = self.db.execute("SELECT MIN(ts) AS a, MAX(ts) AS b FROM moments WHERE source<>'history' AND kind IN (SELECT value FROM json_each(?)) " + self._not + " GROUP BY ref HAVING a<=? ORDER BY a DESC LIMIT 1",
                                 (json.dumps(sorted(kinds)), now)).fetchone() if last else None
         return (when.Span(found["a"], found["b"] + 1, last, True), words.replace(f" {plain(last)} ", " ", 1)) if found else (None, words)
 
-    def _search(self, q: Query, limit: int, now: float, private: set[int]) -> list[Moment]:
-        total = self.db.execute("SELECT COUNT(*) FROM moments").fetchone()[0]
+    def _search(self, q: Query, limit: int, now: float) -> list[Moment]:
+        total = self.db.execute(f"SELECT COUNT(*) FROM moments WHERE 1 {self._not}").fetchone()[0]
         scores: dict[int, float] = {}
         strong: dict[int, float] = {}  # how much of the question is in it
         weights = 0.0
@@ -557,10 +583,10 @@ class Memory:
             weights += worth if asked else 0
             got: dict[int, float] = {}
             if size > MANY:  # so common that how often it's in there says nothing. If there's something rarer to go by, it only adds to that
-                got = {id_: worth / 2 for (id_,) in self.db.execute("SELECT rowid FROM said WHERE said MATCH ?", (phrases,)) if id_ in scores or not scores}
+                got = {id_: worth / 2 for (id_,) in self.db.execute(f"SELECT rowid FROM said WHERE said MATCH ? {self._not}", (phrases,)) if id_ in scores or not scores}
             else:
                 for weight in dict.fromkeys(w for _, w in idea):
-                    for id_, s in self.db.execute("SELECT rowid, bm25(said, 1.0, 0.7) FROM said WHERE said MATCH ?", (" OR ".join(quoted(p) for p, w in idea if w == weight),)):
+                    for id_, s in self.db.execute(f"SELECT rowid, bm25(said, 1.0, 0.7) FROM said WHERE said MATCH ? {self._not}", (" OR ".join(quoted(p) for p, w in idea if w == weight),)):
                         got[id_] = max(got.get(id_, 0.0), min(-s * weight, 2 * worth))
             if asked and got and idea[0][1] > LITTLE:
                 champions.append(max(got, key=lambda i: (got[i], i)))
@@ -583,7 +609,7 @@ class Memory:
         named = {id_ for id_, ideas_ in fits.items() if ideas_ & names}
         named = named if any(fits[i] - q.names for i in named) else set()
         for r in rows:
-            if r["ref"] in private and r["source"] != "history" or named and r["id"] not in named and all(q.worth.get(i, 0.0) < rare for i in fits.get(r["id"], ())):
+            if named and r["id"] not in named and all(q.worth.get(i, 0.0) < rare for i in fits.get(r["id"], ())):
                 continue
             s = scores.get(r["id"], 0.1) * (0.35 + 0.65 * min(1.0, strong.get(r["id"], 0.0) / weights) if weights else 1)
             if q.span and q.span.start <= r["ts"] < q.span.end:
@@ -606,7 +632,7 @@ class Memory:
         if scores:
             best = nlargest(300, scores, key=scores.__getitem__) + champions
             if q.span:  # those of that time must not be lost among the many
-                then = {i for (i,) in self.db.execute("SELECT id FROM moments WHERE ts>=? AND ts<?", (q.span.start, q.span.end))}
+                then = {i for (i,) in self.db.execute(f"SELECT id FROM moments WHERE ts>=? AND ts<? {self._not}", (q.span.start, q.span.end))}
                 best += nlargest(100, then & scores.keys(), key=scores.__getitem__)
                 if q.span.near and not then & fits.keys():  # what was said on a certain day may be meant even if none of the words fit
                     best += sorted(then - scores.keys())[-200:]
@@ -614,7 +640,7 @@ class Memory:
         if not (q.span or q.kinds or q.place):
             return []
         a, b = (q.span.start, q.span.end) if q.span else (0, until)
-        return self.db.execute("SELECT * FROM moments WHERE ts>=? AND ts<? AND ts<=? AND (?='' OR place=?) AND (?='[]' OR kind IN (SELECT value FROM json_each(?))) ORDER BY source<>'notes', ts DESC LIMIT 400",
+        return self.db.execute(f"SELECT * FROM moments WHERE ts>=? AND ts<? AND ts<=? AND (?='' OR place=?) AND (?='[]' OR kind IN (SELECT value FROM json_each(?))) {self._not} ORDER BY source<>'notes', ts DESC LIMIT 400",
                                (a, b, until, q.place, q.place, k := json.dumps(sorted(q.kinds)), k)).fetchall()
 
     def _pick(self, ranked: list[tuple[float, sqlite3.Row]], limit: int, champions: list[int], by_time: bool) -> list[Moment]:

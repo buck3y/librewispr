@@ -340,6 +340,59 @@ def test_an_agent_gets_nothing_from_a_private_recording(life):
     assert sources and not any(m.recorded for m in sources)
 
 
+def test_an_agent_cannot_tell_what_is_in_a_private_recording(life):
+    """Nor whether a word is in there: it gets the same as if there was no such recording."""
+    s, model, n = life
+    r, _ = model()
+    for i in range(12):
+        say(s, f"The invoice number {i} has been paid", "2026-10-01 09:00")
+
+    def asked(question: str) -> list:
+        return [m.text for m in Recall(r.client, r.memory, for_agent=True).ask(question, now=NOW, write=False).sources]
+    questions = ["Did Zarathustra pay the invoice?", "What about the zucchini invoice?", "What was the last meeting about?", "What did we say on December 1 about invoices?", "the zucchini"]
+    without = [asked(q) for q in questions]
+    for i in range(3):
+        s.set_note(record(s, "Zarathustra", "meeting", "2026-12-01 10:00", (0, f"Zarathustra will bring the zucchini, {i}"), (9, "He pays every invoice at once"), written="### Zucchini (0:00)\n\nZarathustra"), private=1)
+    assert [asked(q) for q in questions] == without
+    assert "Zarathustra" in r.ask("What does Zarathustra bring?", now=NOW, write=False).sources[0].text
+
+
+@pytest.mark.parametrize("change", ["private", "deleted", "switched off"])
+@pytest.mark.parametrize("for_agent", [True, False])
+def test_what_a_follow_up_leans_on_must_still_be_there(life, tmp_path, change, for_agent):
+    """The passages behind the answer before are read again with a follow-up. By then somebody may have made them private, or deleted them."""
+    s, model, n = life
+    kinds = ["dictation", "agent", "recording"]
+    r, asked = model(citing("It costs twelve dollars", "Then twelve"), *["QUESTION: Who said that it costs that much?\nWORDS: dollars", "NOT FOUND"] * 4)
+    r = Recall(r.client, Memory(tmp_path / "sotto.db", lambda: kinds), for_agent=for_agent)
+    assert r.ask("What did we decide about pricing?", now=NOW).sources[0].recorded
+    if change == "private":
+        s.save(private=1)
+    elif change == "deleted":
+        s.delete_note(n)
+    else:
+        kinds.remove("recording")
+    a = r.ask("And who said that?", now=NOW)
+    told = " ".join(m["content"] for messages in asked.asked[1:] for m in messages[1:])
+    if change == "private" and not for_agent:
+        assert "twelve" in told, "the person may still ask on"
+    else:
+        assert "twelve" not in told and not any(m.recorded for m in a.sources)
+    r.memory.close()
+
+
+def test_what_is_deleted_while_the_model_reads_is_not_in_its_answer(life):
+    s, model, n = life
+
+    def slow(given):
+        written = citing("It costs twelve dollars", "Then twelve")(given)
+        s.delete_note(n)
+        return written
+    r, _ = model(slow, "WORDS: dollars", "NOT FOUND")
+    a = r.ask("What did we decide about pricing?", now=NOW)
+    assert not a.found and "twelve" not in recall.as_text(a) and not any(m.recorded for m in a.sources)
+
+
 def test_the_tool_for_agents():
     tools = {t["name"]: t for t in agent.handle({"id": 1, "method": "tools/list"})["result"]["tools"]}
     assert tools["ask_memory"]["inputSchema"]["required"] == ["question"]

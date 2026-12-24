@@ -353,8 +353,16 @@ class Recall:
             self.client.warm_writer(_task("SEARCH", ""))
 
     def before(self, now: float) -> list[Answer]:
-        """The questions that a new one may lean on. One that led nowhere doesn't break the thread."""
-        return self.talk if self.talk and now - self.talk[-1].at < FOLLOW_S else []
+        """The questions that a new one may lean on. One that led nowhere doesn't break the thread. If what one of them came from is gone, or private to the one who asks, that ends it."""
+        if not self.talk or now - self.talk[-1].at >= FOLLOW_S or not all(self._holds_still(a) for a in self.talk):
+            self.talk = []
+        return self.talk
+
+    def _holds_still(self, a: Answer) -> bool:
+        """Is everything still there that this came from?"""
+        there = self.memory.still(a.sources, self.for_agent)
+        whole, a.sources = len(there) == len(a.sources), there
+        return whole
 
     def search(self, question: str, personal: Personal | None = None, now: float | None = None, limit: int = PASSAGES, more: Iterable[str] = ()) -> Found:
         return self.memory.find(question, personal, limit, now, more, self.for_agent)
@@ -379,6 +387,8 @@ class Recall:
             a.trouble = str(e)
         except Exception as e:  # nobody should wait for an answer that never comes
             a.trouble = f"Something went wrong: {type(e).__name__}"
+        if not self._holds_still(a):  # deleted while the model was reading
+            a.text, a.found, a.marks = "", False, []
         a.ms = round((time.monotonic() - begun) * 1000)
         self.talk = [*(before if leans else []), a][-3:]
         return a
