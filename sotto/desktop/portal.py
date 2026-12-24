@@ -16,7 +16,8 @@ from jeepney.io.blocking import open_dbus_connection
 _BUS, _PATH = "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop"
 SHORTCUTS, REMOTE = "org.freedesktop.portal.GlobalShortcuts", "org.freedesktop.portal.RemoteDesktop"
 APP_ID = "sotto"  # must match an installed sotto.desktop, or some desktops refuse
-ASK_S = 120       # how long the user may take over a dialog
+ASK_S = 3600      # how long the user may take over a dialog
+KDE = "kde" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
 AGAIN_S = (2, 3, 5, 10, 20)
 
 
@@ -80,12 +81,12 @@ class Portal:
             return None
         return got if got.header.message_type == MessageType.signal else None
 
-    def request(self, iface: str, method: str, signature: str, body: Callable[[dict], tuple], options: dict | None = None) -> dict:
+    def request(self, iface: str, method: str, signature: str, body: Callable[[dict], tuple], options: dict | None = None, within: float = ASK_S) -> dict:
         """A portal request: call the method, then wait for its Response signal while the user answers a dialog."""
         token = "sotto" + secrets.token_hex(6)
         path = f"/org/freedesktop/portal/desktop/request/{self._me}/{token}"
         self.call(iface, method, signature, body({**(options or {}), "handle_token": ("s", token)}))
-        end = time.monotonic() + ASK_S
+        end = time.monotonic() + within
         kept = []
         try:
             while time.monotonic() < end:
@@ -104,7 +105,7 @@ class Portal:
         raise PortalError(f"{method}: no answer")
 
     def session(self, iface: str) -> str:
-        made = self.request(iface, "CreateSession", "a{sv}", lambda o: (o,), {"session_handle_token": ("s", "sotto" + secrets.token_hex(6))})
+        made = self.request(iface, "CreateSession", "a{sv}", lambda o: (o,), {"session_handle_token": ("s", "sotto" + secrets.token_hex(6))}, within=30)  # nobody is asked anything yet
         return made["session_handle"]
 
     def close(self) -> None:
@@ -139,12 +140,17 @@ class Shortcuts(threading.Thread):
                     return p.close()
                 time.sleep(wait)
             session = p.session(SHORTCUTS)
-            bound = p.request(SHORTCUTS, "BindShortcuts", "oa(sa{sv})sa{sv}", lambda o: (
-                session, [(i, {"description": ("s", what), "preferred_trigger": ("s", keys)}) for i, what, keys in self.wanted], "", o))
+            try:
+                bound = p.request(SHORTCUTS, "BindShortcuts", "oa(sa{sv})sa{sv}", lambda o: (
+                    session, [(i, {"description": ("s", what), "preferred_trigger": ("s", keys)}) for i, what, keys in self.wanted], "", o))
+            except PortalError as e:
+                if not (KDE and e.refused):
+                    raise
+                bound = {}  # the shortcuts exist all the same, without keys: carry on, and notice when they get some
             self._note(bound.get("shortcuts", []))
         except (PortalError, OSError, KeyError) as e:
             return self.on_state("refused" if getattr(e, "refused", False) else "missing")
-        self.on_state("ready" if self.keys else "refused")
+        self._judge()
         while self._running:
             try:
                 got = p.signal(1.0)
@@ -157,8 +163,14 @@ class Shortcuts(threading.Thread):
                 self.on_key(got.body[1], what == "Activated")
             elif what == "ShortcutsChanged":
                 self._note(got.body[1])
-                self.on_state("ready")
+                self._judge()
         p.close()
+
+    def _judge(self) -> None:
+        """KDE asks only once. From then on it says yes, also if its window was closed or the keys were taken away, and then nothing ever comes."""
+        if KDE:
+            return self.on_state("ready" if self.keys.get(self.wanted[0][0]) else "unset")
+        self.on_state("ready" if self.keys else "refused")
 
     def _note(self, shortcuts: list) -> None:
         self.keys = {i: readable(str(d.get("trigger_description", ("s", ""))[1])) for i, d in shortcuts}
@@ -199,6 +211,23 @@ class RemoteKeys:
             self.on_token(new)
         self._portal, self._session = p, session
         return True
+
+    def type_out(self, words: str, stopped=lambda: False) -> bool:
+        """A key for every character."""
+        if not self._session and not self.open():
+            return False
+        try:
+            for ch in words:
+                if stopped():
+                    break
+                sym = {"\n": 0xFF0D, "\t": 0xFF09}.get(ch, ord(ch) if ord(ch) < 256 else 0x1000000 | ord(ch))
+                for state in (1, 0):
+                    self._portal.call(REMOTE, "NotifyKeyboardKeysym", "oa{sv}iu", (self._session, {}, sym, state), timeout=2)
+                    time.sleep(_GAP_S)
+            return True
+        except (PortalError, OSError):
+            self._portal, self._session = None, ""
+            return False
 
     def press(self, keys: list[str]) -> bool:
         if not self._session and not self.open():

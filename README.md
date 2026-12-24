@@ -191,7 +191,7 @@ You do not have to take my word for it either. All of the code is right here, so
 
 I would rather tell you now than have you find out later:
 
-- **Wayland on every desktop.** Support is new. It is tested on GNOME and Sway, and experimental on KDE Plasma 6. [How to set it up](docs/install.md#wayland)
+- **Wayland on every desktop.** Support is new. It is tested on GNOME, KDE Plasma 6 and Sway. If you use something else, please tell me how it goes. [How to set it up](docs/install.md#wayland)
 - **The other side of a call** on Windows and macOS. On those two, long recordings only hear your microphone.
 - **Phones.** There are no apps for them yet.
 - **A long track record.** Every release is tested automatically on all three systems. However, not many people have used it every day on Windows and macOS. If something is off, please [let me know](https://github.com/buck3y/sotto/issues/new/choose).

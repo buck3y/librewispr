@@ -143,6 +143,15 @@ Page {
             }
         }
         SettingRow {
+            title: "Transcribe what lands in a folder"
+            detail: page.s.inbox ? page.s.inbox : "New voice memos and videos in it become text by themselves, for example the ones your phone syncs to this computer."
+            Row {
+                spacing: 8
+                Btn { visible: page.s.inbox !== ""; text: "Turn off"; onClicked: hub.set("inbox", "") }
+                Btn { text: page.s.inbox ? "Change" : "Choose folder"; onClicked: hub.chooseInbox() }
+            }
+        }
+        SettingRow {
             title: "Show the time of day"; last: !hub.canHearComputer; detail: "2:05 PM instead of 0:47. For logs, incidents and minutes."
             Toggle { checked: page.s.notes_clock; onClicked: hub.set("notes_clock", checked) }
         }

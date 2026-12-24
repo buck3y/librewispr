@@ -112,6 +112,17 @@ def test_a_file_comes_piece_by_piece(core, tmp_path, monkeypatch):
     assert "No such file" in core.ask(lambda: wire.ask({"do": "transcribe", "path": "/nowhere"}, 10))["error"]
 
 
+def test_a_private_recording_is_never_given_to_an_agent(core):
+    ids = [core.store.new_note("meeting") for _ in range(2)]
+    for n in ids:
+        core.store.add_part(n, 1, 0.0, "raw", f"Call number {n}.")
+    core.store.set_note(ids[1], private=1)
+    ask = lambda **q: core.ask(lambda: wire.ask(q))
+    assert [r["id"] for r in ask(do="list_recordings")["recordings"]] == [ids[0]]
+    assert "Call number" in ask(do="read_recording", id=ids[0])["text"] and "no recording" in ask(do="read_recording", id=ids[1])["error"]
+    assert "text" in ask(do="handoff", back=1) and "error" in ask(do="handoff", back=2)
+
+
 def test_history(core):
     core.store.add("raw", "Open engine.py", "", 1, 1, True, True)
     ask = lambda **q: core.ask(lambda: wire.ask({"do": "history", **q}))

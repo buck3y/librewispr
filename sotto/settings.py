@@ -1,6 +1,8 @@
 """The settings as `sotto config` shows them. The window has pages of its own for these. What runs a command isn't here: that is only for the file itself."""
 from __future__ import annotations
 
+from pathlib import Path
+
 from . import locallm, localstt, sounds, system
 from .config import Config
 from .desktop import HOTKEYS
@@ -13,12 +15,14 @@ SETTINGS = {
     "cleanup": ("tidy up: ums, false starts, commas", None),
     "press_enter": ("saying \"press enter\" at the end presses it", None),
     "project_names": ("in terminals, spell names the way the project does", None),
+    "tool_names": ("in terminals, editors and AI chats, spell kubectl and the like right", None),
     "learn": ("pick up your words from what you say and correct", None),
     "history": ("keep what you've said", None),
     "keep_days": ("delete it after this many days; 0 keeps it", None),
     "keep_audio": ("keep the sound of long recordings, not just the text", None),
     "paste_long": ("type a long recording where it was started", None),
     "notes_folder": ("write long recordings here as Markdown too", None),
+    "inbox": ("a folder whose new recordings become text by themselves", None),
     "notes_write": ("write notes from long recordings", None),
     "notes_clock": ("show the time of day in recordings, not the time since they began", None),
     "stt_source": ("what hears you", {"builtin": "A model on this computer", "server": "The server at stt_url"}),
@@ -72,6 +76,12 @@ def change(core, key: str, value: object) -> str:
         value = found[0]
     else:
         value = str(value)
+    if key in ("inbox", "notes_folder") and value:
+        value = str(Path(value).expanduser().resolve())
+        if not Path(value).is_dir():
+            return f"There is no folder {value}"
+        if key == "inbox":
+            core.notes.inbox.begin(value)  # what is in there already stays as it is
     if key == "stt_url" and value and core.config["stt_source"] == "builtin":
         core.configure({"stt_source": "server"})
     core.configure({key: value})

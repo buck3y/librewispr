@@ -1009,7 +1009,7 @@ build = [
 ]
 dev = [
     { name = "pytest", specifier = ">=8" },
-    { name = "pytest-xdist", specifier = ">=3.9.0" },
+    { name = "pytest-xdist", specifier = ">=3.6" },
 ]
 
 [[package]]

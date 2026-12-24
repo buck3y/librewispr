@@ -30,10 +30,7 @@ sotto-engine = "sotto.alone:main"
 sotto-cli = { path = "../sotto-cli" }  # the folder next door, until it has a public repository. CONTRIBUTING.md says what to change then
 
 [dependency-groups]
-dev = [
-    "pytest>=8",
-    "pytest-xdist>=3.9.0",
-]
+dev = ["pytest>=8", "pytest-xdist>=3.6"]
 build = ["pyinstaller>=6.10", "pillow>=10"]
 
 [build-system]

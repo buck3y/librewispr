@@ -20,3 +20,8 @@ Unlike dictation, editing gives the model a free hand, so read the result before
 
 Turn this on in Settings and end a dictation with "press enter" to send it: "Sounds good, see you there, press enter." It's off to begin with,
 because it can send something you'd have liked to read first.
+
+## When a window takes no paste
+
+Remote desktops, the consoles of virtual machines and some login windows ignore a paste. Right-click the pill and choose **Type it out, key by key**, or run `sotto type`: Sotto then presses a key for every character of your last dictation, about 60 a
+second. Escape stops it. A line break becomes the Enter key, so take care in a terminal.

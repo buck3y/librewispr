@@ -75,7 +75,7 @@ class Door(QObject):
         c.disconnectFromServer()
         if cmd.startswith(("press", "release")):
             return self._bound_key(*cmd.split(" ")[:2])
-        fn = {"show": self.core.show, "toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "words": self._reread, "quit": self.core.qt.quit}.get(cmd)
+        fn = {"show": self.core.show, "toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "type": self.engine.typeLast, "words": self._reread, "quit": self.core.qt.quit}.get(cmd)
         if fn:
             fn()
 
@@ -153,6 +153,11 @@ class Door(QObject):
 
     def do_cancel(self, q: dict, reply: Reply) -> None:
         self.engine.cancel(silent=True)
+        reply({"text": ""})
+
+    def do_type(self, q: dict, reply: Reply) -> None:
+        """The last dictation again, key by key, for windows that take no paste."""
+        self.engine.typeLast()
         reply({"text": ""})
 
     def do_record(self, q: dict, reply: Reply) -> None:
@@ -263,11 +268,17 @@ class Door(QObject):
         reply({"dictations": [{"id": h["id"], "when": f"{h['day']}, {h['time']}", "app": h["app"], "text": h["text"]} for h in self._dictations(q)]})
 
     def do_list_recordings(self, q: dict, reply: Reply) -> None:
-        reply({"recordings": [{"id": n["id"], "title": n["name"], "when": n["when"], "length": n["length"]} for n in self.store.notes()]})
+        reply({"recordings": [{"id": n["id"], "title": n["name"], "when": n["when"], "length": n["length"]} for n in self.store.notes() if not n["private"]]})
 
     def do_read_recording(self, q: dict, reply: Reply) -> None:
-        found = self.store.has_note(int(q["id"]))
+        """A private one doesn't exist, as far as an agent can tell."""
+        found = (self.store.note(int(q["id"])) or {"private": 1})["private"] == 0
         reply({"text": self.notes.as_text(int(q["id"]), markdown=True)} if found else {"error": "There is no recording with that id"})
+
+    def do_handoff(self, q: dict, reply: Reply) -> None:
+        """What to tell an agent about a recording, so that it can start on the to-dos."""
+        ready, back = [n["id"] for n in self.store.notes() if n["parts"] and not n["private"]], max(1, int(q.get("back") or 1))
+        reply({"text": self.notes.hand_over(ready[back - 1])} if len(ready) >= back else {"error": "There is no recording to hand over"})
 
     def do_add_words(self, q: dict, reply: Reply) -> None:
         words = [str(w).strip() for w in q.get("words", []) if 1 < len(str(w).strip()) <= 60][:100]

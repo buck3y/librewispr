@@ -17,12 +17,12 @@ from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 from sotto_cli import connect, places
 
-from . import __version__, audio, bring, core, locallm, localstt, project, providers, sounds, text
+from . import __version__, audio, bring, core, locallm, localstt, project, providers, route, sounds, text
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, ask_permission
 from .desktop import permission as permission_needed
-from .engine import Engine
+from .engine import Engine, plain
 from .learn import study
 from .notes import Notes
 from .rows import Rows
@@ -76,6 +76,9 @@ class Hub(QObject):
     _tried = Signal(dict)
     _studied = Signal(list)
     _retried = Signal(int, str, str, str)
+    agentsChanged = Signal()
+    _agents_found = Signal(list)
+    _handed = Signal(str, str)
 
     def __init__(self, config: Config, store: Store, client: Client, engine: Engine, notes: Notes):
         super().__init__()
@@ -97,6 +100,9 @@ class Hub(QObject):
         self._progress.connect(self._set_progress)
         self._finished.connect(self._set_finished)
         self._tried.connect(self._set_tried)
+        self._agents, self._running = [], {}
+        self._agents_found.connect(self._set_agents)
+        self._handed.connect(lambda name, why: self.toast.emit(f"{why}. Not sent" if why else f"{name} is on it"))
         self._studied.connect(self._set_studied)
         self._retried.connect(self._set_retried)
         self._mics = [{"value": "", "label": "System default"}]
@@ -176,7 +182,7 @@ class Hub(QObject):
 
     @Slot(str)
     def copy(self, value: str) -> None:
-        QGuiApplication.clipboard().setText(value)
+        QGuiApplication.clipboard().setMimeData(plain(value))
         self.toast.emit("Copied")
 
     @Slot(int)
@@ -414,6 +420,43 @@ class Hub(QObject):
         folder = QFileDialog.getExistingDirectory(None, "Choose where to write your recordings", self.config["notes_folder"] or str(Path.home()))
         if folder:
             self.configure({"notes_folder": folder})
+
+    # --- from a recording to work ----------------------------------------------------------------------------
+    agents = Property(list, lambda s: s._agents, notify=agentsChanged)
+
+    @Slot()
+    def findAgents(self) -> None:
+        """The coding agents that are running, for the list of who could take this on."""
+        self._run(lambda: self._agents_found.emit(route.agents()))
+
+    def _set_agents(self, found: list) -> None:
+        self._running = {a.pane: a for a in found}
+        names = [a.name for a in found]
+        self._agents = [{"id": a.pane, "label": a.name if names.count(a.name) == 1 else f"{a.name} ({a.place})", "kind": a.kind} for a in found]
+        self.agentsChanged.emit()
+
+    @Slot(int, str)
+    def handOver(self, note: int, pane: str) -> None:
+        """Give a recording to a running agent, or with no agent, copy what to tell one."""
+        words, agent = self.notes.hand_over(note), self._running.get(pane)
+        if not words:
+            self.toast.emit("There's nothing to hand over yet")
+        elif agent:
+            self._run(lambda: self._handed.emit(agent.name, route.send(agent, words)))
+        else:
+            self.copy(words)
+
+    @Slot(int, bool)
+    def setPrivate(self, note: int, on: bool) -> None:
+        self.store.set_note(note, private=int(on))
+        self.dataChanged.emit()
+
+    @Slot()
+    def chooseInbox(self) -> None:
+        folder = QFileDialog.getExistingDirectory(None, "Choose the folder to watch", self.config["inbox"] or str(Path.home()))
+        if folder:
+            self.notes.inbox.begin(folder)
+            self.configure({"inbox": folder})
 
     @Slot(int)
     def openFile(self, note: int) -> None:
@@ -778,6 +821,8 @@ class App(core.Core):
     def _place(self, *_) -> None:
         screen = QGuiApplication.screenAt(QCursor.pos()) or self.qt.primaryScreen()
         a = screen.availableGeometry()
+        if a == screen.geometry():
+            a.setBottom(a.bottom() - getattr(self.engine.desktop, "hidden_panel", 0))
         w, h = self.pill.width(), self.pill.height()
         self.pill.setGeometry(QRect(a.x() + (a.width() - w) // 2, a.y() + a.height() - h, w, h))
         self.pill.raise_()
@@ -813,7 +858,7 @@ class App(core.Core):
         self.menu = QMenu()
         for label, fn in (("Open Sotto", self.show), ("Start or stop dictating", self.engine.toggle),
                           ("Start or stop a long recording", self.notes.toggle),
-                          ("Paste my last dictation", lambda: QTimer.singleShot(300, self.engine.pasteLast)), (None, None), ("Quit", self.qt.quit)):
+                          ("Paste my last dictation", lambda: QTimer.singleShot(300, self.engine.pasteLast)), ("Type it out, key by key", lambda: QTimer.singleShot(300, self.engine.typeLast)), (None, None), ("Quit", self.qt.quit)):
             if label is None:
                 self.menu.addSeparator()
             else:

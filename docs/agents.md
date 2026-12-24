@@ -8,6 +8,8 @@ Hold the dictation key and talk, as anywhere else. Two things are different in a
   `open engine.py and fix the read_selection function`. Sotto looks at which folder the terminal is in and reads the file names there, and the names of functions and classes in recently changed files.
   That stays on your computer and nothing is stored. A function's name needs a word such as "function", "method" or "class" next to it, or at least three words, so that
   ordinary sentences are left alone. You can turn this off in Settings. On Linux with X11 it works in any terminal. On Wayland, Windows and macOS, and over SSH, a [connected agent](https://github.com/buck3y/sotto-cli/blob/main/docs/connect.md) tells Sotto the folder.
+- **Tools are spelled right from the first day.** "Cube control" becomes `kubectl`, "engine x" becomes nginx, and "git hub" becomes GitHub. Sotto knows about 200 names, and those that also mean something else,
+  such as Vue or CORS, only change when the sentence is about them. It works in terminals, editors and AI chats, in English, and can be turned off in Settings. In our test with sentences it hadn't seen, 72% of the names came out exactly right instead of 30%.
 - **Long dictations are pasted in short parts**, so that agents such as Claude Code show your words instead of "[Pasted text]".
 
 ## Answer your agents from any window

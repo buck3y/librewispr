@@ -109,7 +109,7 @@ def _minutes(pieces) -> str:
 
 
 def _ordinal(w: _Words, i: int) -> tuple[str, int] | None:
-    month = w.get(i - 1) in _MONTHS and (w.at[i - 1][0][0].isupper() or w.get(i - 1) not in ("may", "march"))
+    month = w.near[i] and w.get(i - 1, False) in _MONTHS and (w.at[i - 1][0][0].isupper() or w.get(i - 1) not in ("may", "march"))
     a, b = w.get(i, False), w.get(i + 1)
     if a in _TENS and b in _FIRST and _FIRST[b] < 10:
         dated = month or w.get(i - 1) == "the" and not w.get(i + 2) or w.get(i + 2) == "of"
@@ -211,7 +211,7 @@ def _with_unit(w: _Words, figure: str, j: int) -> tuple[str, int] | None:
 
 def said(text: str) -> list[str]:
     """Every number in a text as bare digits, however it was said: "four twenty nine" -> 429."""
-    w, out, i = _Words(text), [], 0
+    w, out, i = _Words(re.sub(r"['\u2019]s\b", "", text)), [], 0
     while i < len(w):
         pieces, j = _pieces(w, i)
         out.append(_join(pieces) if pieces else re.sub(r"\D", "", w.low[i]))

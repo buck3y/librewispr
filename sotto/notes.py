@@ -18,9 +18,11 @@ from urllib.parse import quote as urlquote
 
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
-from . import audio, project, slides, sounds, text, writer
+from . import audio, handoff, project, slides, sounds, text, writer
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
+from .inbox import EVERY_S as INBOX_S
+from .inbox import Inbox
 from .store import Store, clock
 from .system import StayAwake
 
@@ -100,6 +102,10 @@ class Notes(QObject):
         self._seen.connect(self._set_seen)
         self._look = QTimer(self, interval=int(slides.EVERY_S * 1000))
         self._look.timeout.connect(self._watch)
+        self.inbox = Inbox(store)
+        self._arrivals = QTimer(self, interval=INBOX_S * 1000)
+        self._arrivals.timeout.connect(self._look_in)
+        self._arrivals.start()
         threading.Thread(target=self._write_work, name="sotto-writer", daemon=True).start()
         threading.Thread(target=self._work, name="sotto-notes", daemon=True).start()
         self._recover()
@@ -150,6 +156,11 @@ class Notes(QObject):
         sounds.play("start", self.config["sound"])
         self.changed.emit()
         self.dataChanged.emit()
+
+    def _look_in(self) -> None:
+        """The watched folder: one file at a time, and nothing while the last one is still being read."""
+        if self.config["inbox"] and not self._files and (path := self.inbox.look(self.config["inbox"])):
+            self.importFile(path)
 
     @Slot(str, result=int)
     def importFile(self, path: str) -> int:
@@ -593,6 +604,13 @@ class Notes(QObject):
     def forget_audio(self, notes: list[int]) -> None:
         for n in notes:
             shutil.rmtree(self.folder / str(int(n)), ignore_errors=True)
+
+    def hand_over(self, note: int) -> str:
+        """The recording as a file for an agent. Returns what to tell the agent, or "" if there is nothing to give, or it's private."""
+        info = next((n for n in self.store.notes() if n["id"] == note), None)
+        if not info or info["private"] or not info["parts"]:
+            return ""
+        return handoff.message(handoff.write(self.folder / str(note), info, self.as_text(note, markdown=True)), info)
 
     def as_text(self, note: int, markdown: bool = False) -> str:
         info = next((n for n in self.store.notes() if n["id"] == note), None)

@@ -43,7 +43,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox xclip imagemagick pulseaudio-utils libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0
       - run: uv sync
       - name: Rules, settings, client and recordings
-        run: uv run pytest -q
+        run: uv run pytest -q -n auto
       - name: Download the small speech model the way the app does
         run: |
           uv run python -c "from sotto import localstt as m; m.installed('parakeet-small') or m.download('parakeet-small', lambda *a: None)"

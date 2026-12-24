@@ -6,7 +6,8 @@ service, where the user picks the keys in a system dialog. On desktops with neit
 Pasting: a virtual keyboard if the system allows one, else `wtype` on the desktops that support it, else the Remote Desktop service.
 
 Sotto's own windows run through XWayland, because Wayland has no way for an ordinary app to keep a small window on top. The desktop then
-shares the X11 clipboard with Wayland apps, except on Sway, Hyprland and their relatives, where `wl-copy` is needed."""
+shares the X11 clipboard with Wayland apps, except on Sway, Hyprland and their relatives, where `wl-copy` is needed. KDE shares it in one
+direction only: what Wayland apps copy has to be read another way (datacontrol.py)."""
 from __future__ import annotations
 
 import os
@@ -16,7 +17,7 @@ import threading
 import time
 from collections.abc import Callable
 
-from . import evdev, portal, x11
+from . import datacontrol, evdev, portal, x11
 
 HOTKEYS = {k: v for k, v in x11.HOTKEYS.items() if k in evdev.KEYS}
 _DESKTOP = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
@@ -48,6 +49,12 @@ class KeyWatcher:
 
     def ask(self) -> None:
         """Set up the desktop's shortcuts. The first time, that opens a system dialog."""
+        if self.state == "unset":  # KDE doesn't open it twice, but its settings list the shortcuts
+            try:
+                subprocess.Popen(["systemsettings", "kcm_keys"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            except OSError:
+                pass
+            return
         if self.reader or self.state == "ready" or not portal.available():
             return
         self.state = "asking"
@@ -116,6 +123,10 @@ def _run(*cmd: str, stdin: str | None = None) -> str | None:
 
 
 class Desktop(x11.Desktop):
+    # KDE starts XWayland with the first program that needs it, often Sotto, and doesn't tell it about panels that were there before.
+    # A screen without any panel may be such a case, so this much at the bottom stays free: the height of KDE's usual one.
+    hidden_panel = 54 if portal.KDE else 0
+
     def __init__(self):
         super().__init__()
         self._lock = threading.Lock()
@@ -211,8 +222,41 @@ class Desktop(x11.Desktop):
             return True
         return self._press(["shift", "insert"])
 
+    def copied(self, primary: bool = False) -> dict[str, bytes] | None:
+        """What a Wayland app has copied or, with `primary`, highlighted. None where the X11 clipboard tells just as well, or it's our own."""
+        if WLROOTS or (offer := datacontrol.look(primary)) is None:
+            return None
+        with offer:
+            return None if datacontrol.OURS in offer.types else offer.read()
+
+    def read_clipboard(self, found: dict[str, bytes], until: float) -> bool:
+        """KDE shows X11 programs only part of it, so the desktop itself is asked first."""
+        seen = self.copied()
+        if seen is None:
+            return x11.read_clipboard(found, until)
+        found.update(seen)
+        return True
+
+    def copied_since(self) -> bool:
+        """Has someone else copied something after we did? KDE doesn't tell X11 programs."""
+        if WLROOTS or (offer := datacontrol.look()) is None:
+            return False
+        with offer:
+            return bool(offer.types) and datacontrol.OURS not in offer.types
+
     def copy(self, target: dict) -> None:
         self._press(["ctrl", "c"])
+
+    def type_out(self, words: str, stopped=lambda: False) -> bool:  # the X11 way would only reach XWayland's windows
+        if WLROOTS and shutil.which("wtype"):
+            for i in range(0, len(words), 60):  # in short stretches, so that it can be stopped
+                if stopped():
+                    break
+                if _run("wtype", "-d", "12", "--", words[i:i + 60]) is None:
+                    return False
+            return True
+        with self._lock:
+            return bool(self._remote) and self._remote.type_out(words, stopped)
 
     def press_enter(self) -> None:
         self._press(["enter"])
@@ -228,6 +272,8 @@ def permission() -> str:
                 "and one that runs `sotto release` when it comes up. The install guide shows how.")
     if keys and keys.state == "refused":
         return "Choose the keys for dictation. Your desktop opens a window for it."
+    if keys and keys.state == "unset":
+        return "Dictation has no keys yet. Choose them in System Settings, under Keyboard, Shortcuts, Sotto."
     if desktop and not desktop.can_type and desktop._remote:
         return "Let Sotto type into your other apps. Your computer will ask once, and calls it remote control."
     return ""

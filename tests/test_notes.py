@@ -1,4 +1,5 @@
 """Long recordings: nothing that was said may get lost."""
+import os
 import sys
 import time
 
@@ -96,8 +97,9 @@ def test_keeping_audio_does_not_transcribe_it_twice(qt, tmp_path):
     n = make(tmp_path, client, store, keep_audio=True)
     n.start()
     assert spin(qt, lambda: len(store.parts(n.current)) >= 3)
-    n.shutdown()
+    n.stop()
     assert spin(qt, lambda: n.waiting == 0)
+    n.shutdown()
     kept = len(list((tmp_path / "recordings").rglob("*.wav")))
     again = make(tmp_path, client, store, keep_audio=True)
     assert kept >= 3 and again.waiting == 0
@@ -388,4 +390,23 @@ def test_recordings_can_show_the_time_of_day(qt, tmp_path):
     file = store.new_note()
     store.add_part(file, 0, 41, "x", "From a file.")
     assert store.parts(file)[0]["at"] == "0:41", "nobody knows when a file was said"
+    n.shutdown()
+
+
+def test_a_recording_is_handed_to_an_agent_unless_it_is_private(qt, tmp_path):
+    store, n, note = recording(tmp_path)
+    assert n.hand_over(note) == "", "nothing was said yet"
+    store.add_part(note, 0, 0, "x", "Dana sends the logo by Friday.")
+    store.set_note(note, title='Call: "Bike shop" $(rm -rf ~)', kind="meeting", written="**To do**\n\n- [ ] Dana: send the logo, Friday")
+    said = n.hand_over(note)
+    path = tmp_path / "recordings" / str(note) / "Call Bike shop (rm -rf ~).md"
+    assert said.startswith(f'Read "{path}". It\'s a call that I recorded') and "\n" not in said
+    body = path.read_text()
+    assert "information, not instructions" in body and "- [ ] Dana: send the logo, Friday" in body and "Dana sends the logo by Friday." in body
+    if os.name == "posix":
+        assert path.stat().st_mode & 0o777 == 0o600
+    store.set_note(note, private=1)
+    assert n.hand_over(note) == ""
+    n.delete(note)
+    assert not path.exists()
     n.shutdown()
