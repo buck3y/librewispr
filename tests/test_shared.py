@@ -1,7 +1,7 @@
 """Picking the slide out of a window: faces, chats and an app's own controls stay out of the picture."""
 import screens
 
-from sotto import shared
+from sotto import shared, slides
 
 
 def boxes(image):
@@ -79,6 +79,37 @@ def test_video_pages_and_whole_slides():
     w = shared.Watcher()
     got = [g for n in range(3) for g in watch(w, [screens.full(t + n * 10, n) for t in range(14)])]
     assert [g[0] for g in got] == ["new"] * 3 and got[0][1].width() == 960
+
+
+def test_a_talk_in_a_browser():
+    """Only the player is kept, and each slide once: not again for every subtitle, for the player's buttons, or because the speaker moved."""
+    image, r = screens.talk_page(0, 0)
+    assert any(near(b, r) for b in boxes(image)), boxes(image)
+    w, t, kept = shared.Watcher(), 0, []
+    for n, looks, how in ((0, 8, {}), (0, 6, {"buttons": True}), (0, 12, {}), (0, 6, {"stands": 25}), (0, 6, {"buttons": True, "stands": -30}), (0, 10, {}),
+                          (1, 8, {}), (1, 8, {"buttons": True}), (2, 6, {"stands": 0}), (2, 12, {}), (0, 10, {})):
+        kept.append([(what, picture.width(), picture.height()) for what, picture in watch(w, [screens.talk_page(t + i, n, **how)[0] for i in range(looks)])])
+        t += looks
+    assert [sum(g[0] == "new" for g in k) for k in kept] == [1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0], kept
+    assert all(abs(g[1] - r.width()) <= 8 and abs(g[2] - r.height()) <= 8 for k in kept for g in k), kept
+    assert sum(len(k) for k in kept) <= 6, "and its picture isn't replaced all the time"
+
+
+def test_buttons_at_the_beginning_go_away():
+    w = shared.Watcher()
+    first = watch(w, [screens.talk_page(t, 1, buttons=True)[0] for t in range(6)])
+    then = watch(w, [screens.talk_page(t, 1)[0] for t in range(6, 16)])
+    assert [g[0] for g in first] == ["new"] and [g[0] for g in then][:1] == ["more"], "the picture without the player's buttons is the better one"
+    seen = [slides.small(g[1]).mean() for g in (first[0], then[0])]
+    assert seen[1] > seen[0] + 50
+
+
+def test_a_slide_is_not_a_face_because_everything_changed():
+    """A new slide and a player's buttons that vanish change the whole player at once, as a film does all the time."""
+    w = shared.Watcher()
+    watch(w, [screens.talk_page(t, 0)[0] for t in range(6)])
+    watch(w, [screens.talk_page(t, 0, buttons=True)[0] for t in range(6, 8)])
+    assert [g[0] for g in watch(w, [screens.talk_page(t, 3)[0] for t in range(8, 13)])] == ["new"], "seen within a few looks"
 
 
 def test_a_picture_on_a_slide_is_not_the_slide():

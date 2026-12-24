@@ -19,6 +19,7 @@ _WIDE = 480       # the window is looked at in about this many steps across, wit
 _LARGE = 0.12     # of the window: a shared screen is at least this big
 _SAME = 0.06      # tiles of one gallery differ by less than this
 _MOVED = 0.4      # this much of a pane in motion: a face or a film
+_OFTEN = 0.45     # in motion: at least three of the last looks. A new slide, or a player's buttons that come and go, change everything once or twice
 Box = tuple[int, int, int, int]  # left, top, right, bottom
 
 
@@ -61,11 +62,32 @@ def _cut(m: np.ndarray, x: int = 0, y: int = 0, deep: int = 0) -> tuple[list[Box
                 more = _cut(p, x + left, y + top, deep + 1)
                 solid += more[0]
                 ragged += more[1]
-            elif min(p.shape) >= 8 and min(p[1].mean(), p[-2].mean(), p[:, 1].mean(), p[:, -2].mean()) > 0.9:
+            elif min(p.shape) >= 8 and _filled(p):
                 solid.append(box)
             else:
-                ragged.append(box)
+                rows = np.flatnonzero(p.mean(1) > 0.015)  # as tall as it is, and not as what stands beside it
+                ragged.append((box[0], box[1] + int(rows[0]), box[2], box[1] + int(rows[-1]) + 1) if len(rows) else box)
     return solid, ragged
+
+
+def _written(marks: list[Box]) -> bool:
+    """Whether a few of these stand in a line close to each other, as letters do. A page's icons and buttons don't."""
+    marks = sorted(marks)
+    for first in marks:
+        n, last, tall = 1, first, first[3] - first[1]
+        for m in marks:
+            if last[2] <= m[0] < last[2] + tall and m[1] < first[3] and m[3] > first[1]:
+                n, last = n + 1, m
+        if n > 3:
+            return True
+    return False
+
+
+def _filled(p: np.ndarray) -> bool:
+    """A rectangle, and not letters. One side may have gaps: a speaker in black on a black page."""
+    rows, cols = p.mean(1), p.mean(0)
+    sides = sorted((rows[1:4].max(), rows[-4:-1].max(), cols[1:4].max(), cols[-4:-1].max()))  # an edge can be soft for a few pixels
+    return bool(sides[0] > 0.9 or sides[0] > 0.4 and sides[1] > 0.9 and p.mean() > 0.8)
 
 
 def _seams(a: np.ndarray) -> list[tuple[str, int]]:
@@ -76,7 +98,7 @@ def _seams(a: np.ndarray) -> list[tuple[str, int]]:
         plain = (np.abs(lines - first).max(2) <= 2).mean(1) > 0.97
         for i in np.flatnonzero(plain[1:-1]) + 1:
             for near in (i - 1, i + 1):
-                if (np.abs(lines[near] - first[i]).max(1) <= 2).mean() < 0.1:
+                if (np.abs(lines[near] - first[i]).max(1) <= 2).mean() < 0.7:
                     out.append((way, int(max(i, near))))
     return out
 
@@ -90,20 +112,48 @@ def panes(a: np.ndarray, step: int = 1) -> tuple[list[Box], bool]:
         ground = _ground(a, step)
         if ground is None:
             return [], False
-        solid, ragged = _cut(np.abs(a - ground).max(2) > 2)
-        big = [b for b in ragged if 0.033 * h < b[3] - b[1] < 0.2 * h and b[2] - b[0] < 0.15 * w]
-        return [b for b in solid if _area([b]) > 0.004 * h * w and (b[2] - b[0] < 0.985 * w or b[3] - b[1] < 0.985 * h)], len(big) > 3
+        drawn = np.abs(a - ground).max(2) > 2
+        solid, ragged = _cut(drawn)
+        big = [b for b in ragged if 0.033 * h < b[3] - b[1] < 0.2 * h and b[2] - b[0] < 0.15 * w
+               and drawn[b[1]:b[3], b[0]:b[2]].any(1).mean() > 0.9]  # not bits of two lines, one above the other
+        return [b for b in solid if _area([b]) > 0.004 * h * w and (b[2] - b[0] < 0.985 * w or b[3] - b[1] < 0.985 * h)], _written(big)
     best, written = within(a)
     if _area(best) > 0.2 * h * w:
-        return best, written
-    for way, at in _seams(a):  # nothing yet: try each side of such a line by itself
-        if not 0.1 < at / (h if way == "y" else w) < 0.95:
-            continue
-        for x, y, part in ((0, 0, a[:at] if way == "y" else a[:, :at]), (0, at, a[at:]) if way == "y" else (at, 0, a[:, at:])):
-            found = [(b[0] + x, b[1] + y, b[2] + x, b[3] + y) for b in within(part)[0]] if min(part.shape[:2]) > 20 else []
-            if _area(found) > max(_area(best), 0.2 * h * w):
-                best, written = found, False
-    return best, written
+        return _inside(a, step, best, written)
+    for x, y, part in _strips(a):  # nothing yet: a browser has its own bars above and below the page, a call its chat at the side
+        found = [(b[0] + x, b[1] + y, b[2] + x, b[3] + y) for b in within(part)[0]]
+        if _area(found) > max(_area(best), _LARGE * h * w):
+            best, written = found, False
+    return _inside(a, step, best, written)
+
+
+def _inside(a: np.ndarray, step: int, boxes: list[Box], written: bool) -> tuple[list[Box], bool]:
+    """If one rectangle is nearly the whole window, it's probably the page in a browser. The player on that page is what matters."""
+    for l, t, r, b in boxes:
+        if _area([(l, t, r, b)]) > 0.7 * a.shape[0] * a.shape[1]:
+            inner, letters = panes(a[t:b, l:r], step)
+            if _area(inner) > _LARGE * a.shape[0] * a.shape[1] and not letters:
+                return [(l + x, t + y, l + x2, t + y2) for x, y, x2, y2 in inner], False
+    return boxes, written
+
+
+def _strips(a: np.ndarray, deep: int = 0) -> list[tuple[int, int, np.ndarray]]:
+    """The larger parts between such lines, and the parts of those: left, top, and the part."""
+    h, w = a.shape[:2]
+    out = []
+    seams = _seams(a)
+    for way, long in (("y", h), ("x", w)):
+        at = sorted({0, long, *(i for v, i in seams if v == way)})
+        ends = list(zip(at, at[1:]))
+        # Between two lines, and also from an edge to each line: some lines only look like one, such as a rule across the page.
+        for i, j in dict.fromkeys(ends + [(0, k) for k in at[1:-1]] + [(k, long) for k in at[1:-1]]):
+            if j - i < max(20, 0.3 * long) or j - i == long:
+                continue
+            x, y, part = (0, i, a[i:j]) if way == "y" else (i, 0, a[:, i:j])
+            out.append((x, y, part))
+            if deep < 1:
+                out += [(x + x2, y + y2, p) for x2, y2, p in _strips(part, deep + 1)]
+    return out[:60]
 
 
 def _area(boxes: list[Box]) -> int:
@@ -137,19 +187,20 @@ def shared_screen(boxes: list[Box], written: bool, moving: np.ndarray, size: tup
     return best
 
 
-def _same(a: np.ndarray, b: np.ndarray) -> bool:
-    """The same slide, even if it was shown larger or smaller in between."""
+def _same(a: np.ndarray, b: np.ndarray, where: np.ndarray) -> bool:
+    """The same slide, even if it was shown larger or smaller in between. Looks only `where` nobody stands in front of it."""
     def soft(p):
         return sum(np.roll(np.roll(p.astype(float), i, 0), j, 1) for i in (-1, 0, 1) for j in (-1, 0, 1)) / 9
-    d = np.abs(soft(a) - soft(b))[2:-2, 2:-2]
-    return bool((d > 14).mean() < 0.012)
+    rows = slice(2, -slides._BOTTOM)  # below that, subtitles and buttons come and go
+    d, where = np.abs(soft(a) - soft(b))[rows, 2:-2], where[rows, 2:-2]
+    return bool(where.mean() > 0.3 and (d[where] > 14).mean() < 0.012)
 
 
 class Watcher:
     """Give it the window every few seconds. It answers "new", "more" or "" like slides.Watcher, and the part of the picture that is the slide."""
 
     def __init__(self):
-        self._kept: list[np.ndarray] = []  # every slide so far, very small: going back to one isn't a new slide
+        self._kept: list[tuple[np.ndarray, np.ndarray]] = []  # every slide so far, very small, and where it was visible: going back to one isn't a new slide
         self._again = False                # the slide now on the screen is one from before
         self.start_over()
 
@@ -172,31 +223,35 @@ class Watcher:
         step = _step(image)
         # Finding the panes is work, so only after something new happened: elsewhere than usual, or no longer where it was usual.
         self._news = 9 if (moved & ~usual).mean() > 0.01 or (usual & ~moved).mean() > 0.05 else self._news - 1
-        if self._news > 0 or self._news % 12 == 0:
+        if self._news > 0 or self._news % (3 if self._found is None else 12) == 0:
             a = pixels(image, step)
-            self._found, self._size = shared_screen(*panes(a, step), self._moving > 0.15, a.shape[:2]), a.shape
+            self._found, self._size = shared_screen(*panes(a, step), self._moving > _OFTEN, a.shape[:2]), a.shape
         where, size = self._found, self._size
         if where is None:
             return "", image
         if self._where is None or max(abs(p - q) for p, q in zip(where, self._where)) > 0.012 * size[1]:
-            kept = self._slide._kept
-            self._where, self._slide = where, slides.Watcher()  # rearranged: what moved until now moved somewhere else
-            self._slide._kept = kept
+            self._where, self._slide = where, slides.Watcher(self._slide)  # rearranged: what moved until now moved somewhere else
         l, t, r, b = (v * step for v in self._where)
         whole = self._where == (0, 0, size[1], size[0])
         part = image if whole else image.copy(QRect(l, t, min(r, image.width()) - l, min(b, image.height()) - t))
         look = slides.small(part)
         what = self._slide.look(look)
-        if what and any(_same(k, look) for k in self._kept):
+        visible = self._slide._seen
+        if what == "new" and any(_same(k, look, seen & visible) for k, seen in self._kept):
             self._again = True
             return "", part
         if what == "new" or what and self._again:
-            self._kept.append(look)
+            self._kept.append((look, visible))
             self._again = False
             return "new", part
         if what:
-            self._kept[-1:] = [look]
+            self._kept[-1:] = [(self._slide._kept, visible)]
         return what, part
+
+    @property
+    def redrawn(self) -> bool:
+        """Whether the last new slide is the one before with much of it drawn differently. Then the same words don't make it the same slide."""
+        return self._slide.redrawn
 
 
 # --- words on slides, for spelling ---------------------------------------------------------------------------

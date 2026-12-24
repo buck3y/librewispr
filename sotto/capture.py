@@ -135,11 +135,12 @@ class Capture(QObject):
         self._everything = False  # the sound of the whole computer, by choice
         self._before = 0          # the window in front when pick mode began
         self._said_voice: bool | None = None  # the microphone switch in pick mode, once touched
+        self._said_all: bool | None = None    # and the one for all sound
         self.picker = Picker(self.desktop, lambda w: self._name(w))
         self.picker.chosen.connect(self._picked)
         self.picker.left.connect(self._left)
         self.picker.changed.connect(self.changed)
-        self._heard: int | None = None  # the window whose app is being heard
+        self._heard: tuple | None = None  # what is being heard: the window of that app, and whether everything is
         self._gone = 0.0
         self.outline = Outline(self.desktop, self.change)
         self._look = QTimer(self, interval=getattr(self.desktop, "glance", 1000))
@@ -172,21 +173,32 @@ class Capture(QObject):
     kind = Property(str, lambda s: s._kind, notify=changed)
     screen = Property(bool, lambda s: s._screen and s.sees, notify=changed)
     sound = Property(bool, lambda s: s._sound, notify=changed)
+    everything = Property(bool, lambda s: s._all(), notify=changed)
+    choosesSound = Property(bool, lambda s: s._sound and playing.available() and bool(s._window) and s._window.get("area") != "screen", notify=changed)
+    app = Property(str, lambda s: s._app(), notify=changed)
     voice = Property(bool, lambda s: s._voice, notify=changed)
     permission = Property(str, lambda s: s._permission, notify=changed)
     ready = Property(bool, lambda s: bool(s._screen and s.sees or s._sound or s._voice) and bool(s._window or not s.sees) and not s._permission, notify=changed)
     askFirst = Property(str, lambda s: ASK_FIRST if s._kind == "meeting" and "meeting" not in s.config["capture_known"] else "", notify=changed)
     title = Property(str, lambda s: label(s._window.get("app", ""), s._window.get("title", ""), s._window.get("area", "")) if s._window else "", notify=changed)
 
+    def _all(self) -> bool:
+        """Whether everything this computer plays is taken in: by choice, for the whole screen, and where no window can be chosen."""
+        return self._everything or not self._window or self._window.get("area") == "screen"
+
+    def _app(self) -> str:
+        w = self._window
+        return (call_app(w["app"], w["title"]) or w["app"].replace("-", " ").capitalize() or "this app") if w else ""
+
     def _hears(self) -> str:
         """Which sound it is, in words."""
         if not playing.available():
             return "Needs PulseAudio's parecord"
-        if self._everything or self._window.get("area") == "screen":
+        if self._all():
             return "Everything this computer plays"
         if self._ears and self._ears.playing and not self._ears.playing.alone:
             return "Everything this computer plays, until the app itself is heard"
-        return f"Only {call_app(self._window['app'], self._window['title']) or self._window['app'].replace('-', ' ').capitalize() or 'this app'}" if self._window else "Everything this computer plays"
+        return f"Only {self._app()}"
     hears = Property(str, _hears, notify=changed)
 
     def _folders(self) -> list:
@@ -217,7 +229,7 @@ class Capture(QObject):
             if value == "?":
                 value = QFileDialog.getExistingDirectory(None, "Choose where to write your notes", self._folder or str(Path.home())) or self._folder
             self._folder, self._to = str(value), ""
-        elif what in ("screen", "sound", "voice"):
+        elif what in ("screen", "sound", "voice", "everything"):
             setattr(self, f"_{what}", bool(value))
         self.changed.emit()
 
@@ -231,6 +243,7 @@ class Capture(QObject):
         if not self.note:
             c = self.config["capture"].get(self._kind, {})
             self._screen, self._sound, self._voice = c.get("screen", True), c.get("sound", True) and playing.available(), c.get("voice", self._kind == "meeting")
+            self._everything = c.get("everything", False)
 
     @Slot(result=str)
     def sentence(self) -> str:
@@ -250,7 +263,11 @@ class Capture(QObject):
         kind = self._kind_of(self.picker.hot)
         return self.config["capture"].get(kind, {}).get("voice", kind == "meeting")
     pickVoice = Property(bool, _would_hear, notify=changed)
-    pickAll = Property(bool, lambda s: s._everything or s.picker.mode == "screen", notify=changed)
+
+    def _would_hear_all(self) -> bool:
+        """The switch for all sound in pick mode: as it was the last time for this kind, until it is touched."""
+        return self._said_all if self._said_all is not None else self.config["capture"].get(self._kind_of(self.picker.hot), {}).get("everything", False)
+    pickAll = Property(bool, lambda s: s._would_hear_all() or s.picker.mode == "screen", notify=changed)
 
     def _kind_of(self, w: dict) -> str:
         """For a part of the screen: a call, if one can be seen there."""
@@ -282,7 +299,7 @@ class Capture(QObject):
         if not self.sees or screen_reader() or playing.permission():
             self.begin(among=among or [-1])
             return
-        self._everything, self._said_voice = False, None
+        self._said_voice = self._said_all = None
         self.picking_starts.emit()
         QTimer.singleShot(60, lambda: self._pick(among))  # time for a menu or our own window to go away
 
@@ -306,12 +323,12 @@ class Capture(QObject):
     def _picked(self, w: dict) -> None:
         self.engine.keys.capture_escape(False)
         kind = self._kind_of(w)
-        voice = self._would_hear()
+        voice, everything = self._would_hear(), self._would_hear_all()
         if w.get("area"):
             below = self._below(w) if w["area"] == "selection" else {}
             w = {"id": 0, "app": below.get("app", ""), "title": below.get("title", ""), "pid": below.get("pid", 0), "sound": below.get("id", 0), **w}
         self.picking_ended.emit(True)
-        self.begin(target=w, kind=kind, voice=voice)
+        self.begin(target=w, kind=kind, voice=voice, everything=everything)
         if not self._open:
             self._give_back(w.get("pid", 0) or self._before)
 
@@ -326,7 +343,7 @@ class Capture(QObject):
 
     @Slot(bool)
     def setPickAll(self, on: bool) -> None:
-        self._everything = on
+        self._said_all = on
         self.changed.emit()
 
     # --- starting ------------------------------------------------------------------------------------------
@@ -344,10 +361,9 @@ class Capture(QObject):
         elif self.sees and not pick(self.desktop.front(), self.desktop.windows()) and not playing.permission():
             self.choose()  # the desktop or Sotto itself is in front
         else:
-            self._everything = False
             self.begin()
 
-    def begin(self, window: int = 0, kind: str = "", to: str = "", among: list[int] | None = None, clear: bool = False, target: dict | None = None, voice: bool | None = None) -> str:
+    def begin(self, window: int = 0, kind: str = "", to: str = "", among: list[int] | None = None, clear: bool = False, target: dict | None = None, voice: bool | None = None, everything: bool | None = None) -> str:
         """Start at once, or show the card when there is something to ask. `clear`: which window is meant is beyond doubt. Returns what happened."""
         self._windows = self.desktop.windows() if self.sees else []
         if among and among != [-1]:
@@ -361,6 +377,8 @@ class Capture(QObject):
         self._recall()
         if voice is not None:
             self._voice = voice
+        if everything is not None:
+            self._everything = everything
         self._permission = playing.permission()
         self.changed.emit()
         if not self.ready or self._kind not in self.config["capture_known"] and not clear:
@@ -400,15 +418,15 @@ class Capture(QObject):
             self.changed.emit()
 
     def _remember(self) -> None:
-        now = {"screen": self._screen, "sound": self._sound or not playing.available(), "voice": self._voice}
+        now = {"screen": self._screen, "sound": self._sound or not playing.available(), "voice": self._voice, "everything": self._everything}
         self.config.update({"capture": {**self.config["capture"], self._kind: now}, "capture_folder": "auto" if self._folder == documents() else self._folder,
                             "capture_known": sorted({*self.config["capture_known"], self._kind})})
 
     def _hear(self, computer: bool = True, voice: bool = True) -> None:
         """Point the ears at what is chosen."""
         if computer:
-            w, one = self._window, not self._everything and self._window.get("area") != "screen"
-            self._heard = w.get("id")
+            w, one = self._window, bool(self._window) and not self._all()
+            self._heard = w.get("id"), self._all()
             self._ears.hear_computer((playing.Playing(w.get("pid", 0), w.get("app", ""), w.get("sound", w.get("id", 0))) if one else playing.Playing()) if self._sound else None)
         if voice:
             self._mouth.hear_mic(audio.Later(lambda: audio.open_source(self.config["mic"], self.config["mic_command"])) if self._voice else None)
@@ -465,7 +483,7 @@ class Capture(QObject):
             self.notes.watch(now)
         elif not self._screen:
             self.notes.watchWindow(0)
-        self._hear(computer=bool(self._ears.playing) != self._sound or self._heard != now.get("id"), voice=bool(self._mouth.mic) != self._voice)
+        self._hear(computer=bool(self._ears.playing) != self._sound or self._heard != (now.get("id"), self._all()), voice=bool(self._mouth.mic) != self._voice)
         self.notes.set_kind(self.note, self._kind)
         self.notes.set_voices(self._sound and self._voice, self._kind == "meeting")
         self._gone = 0.0
@@ -490,7 +508,7 @@ class Capture(QObject):
         if self.note:
             self.last, self.note = self.note, 0
             self._ears = self._mouth = None
-            self._window, self._everything = {}, False
+            self._window = {}
             self._undo.stop()
             self.engine.keys.capture_escape(False)
             self.close() if self._open else self.changed.emit()

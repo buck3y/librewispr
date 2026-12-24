@@ -1,6 +1,6 @@
 """Capture, for real: a video in a window, the real keys, the outline, the sound, the notes. On a hidden display and with a sound system of its own:
 
-  quiet.sh nested.sh python capture.py MODELS_FOLDER [lecture] [escape] [meeting] [offer] [pick] [screen] [selection] [screens]
+  quiet.sh nested.sh python capture.py MODELS_FOLDER [lecture] [escape] [meeting] [offer] [pick] [screen] [selection] [away] [screens]
 
 Needs ffmpeg and ffplay. The model for notes is a stand-in (stand_in.py)."""
 import json
@@ -27,7 +27,7 @@ from Xlib.protocol import event  # noqa: E402
 
 from sotto import shared  # noqa: E402
 
-wanted = sys.argv[2:] or ["lecture", "escape", "meeting", "offer", "pick", "screen", "selection", "screens"]
+wanted = sys.argv[2:] or ["lecture", "escape", "meeting", "offer", "pick", "screen", "selection", "away", "screens"]
 tmp = Path(tempfile.mkdtemp(prefix="sotto-capture-"))
 shots = Path(os.environ.get("SOTTO_SHOTS", tmp / "shots"))
 shots.mkdir(parents=True, exist_ok=True)
@@ -574,6 +574,39 @@ if "selection" in wanted:
     pictures = sorted((docs / f"{file.stem} slides").glob("*.jpg")) if file else []
     seen = [stand_in.which(p.read_bytes()) for p in pictures]
     expect(sorted({s for s in seen if s is not None}) == [0, 1, 2, 3] and len(seen) == len(set(seen)), f"each slide once: {[(p.name, s) for p, s in zip(pictures, seen)]}")
+    player.kill()
+    end(app)
+
+if "away" in wanted:
+    before = files()
+    print("--- on another workspace, with all sound")
+    ask_wm(root, "_NET_NUMBER_OF_DESKTOPS", 3)
+    app = run(capture_known=["lecture", "meeting"], capture={"lecture": {"screen": True, "sound": True, "voice": False, "everything": True}})
+    player, w = film("Rivers and rocks", loop=4)
+    move()
+    expect(wait(outline, 3), "it starts")
+    time.sleep(3)
+    kept = lambda: [stand_in.which(p.read_bytes()) for p in sorted((tmp / "sotto/recordings").glob("*/slides/*.jpg"), key=lambda p: (int(p.parts[-3]), p.name)) if int(p.parts[-3]) == max(int(q.parts[-3]) for q in (tmp / "sotto/recordings").glob("*/slides/*.jpg"))]  # noqa: E731
+    was = len(kept())
+    ask_wm(root, "_NET_CURRENT_DESKTOP", 1)
+    expect(wait(lambda: not outline(), 3), "the outline stays with the window, so it's gone here")
+    calls = plain("My bank", 200, 200, 700, 400)
+    time.sleep(SLIDE_S * 2 + 2)
+    shoot("away")
+    drawn = d.create_resource_object("window", w.id).get_attributes().map_state == X.IsViewable
+    print(f"     this window manager {'still draws' if drawn else 'puts away'} windows elsewhere; slides before {was}, now {kept()}")
+    expect(len(kept()) >= was + 2 if drawn else len(kept()) == was, "slides go on where the window is still drawn")
+    streams = [x for x in json.loads(subprocess.run(["pactl", "-f", "json", "list", "source-outputs"], capture_output=True, text=True).stdout) if x["properties"].get("application.name") == "Sotto"]
+    expect(len(streams) == 1, f"one sound is recorded, that of everything: {[x['properties'].get('media.name') for x in streams]}")
+    ask_wm(root, "_NET_CURRENT_DESKTOP", 0)
+    expect(wait(lambda: outline() == around(w), 3), "back again: the outline is there")
+    time.sleep(SLIDE_S * 4)
+    expect(sorted(kept()) == [0, 1, 2, 3], f"each slide once, and nothing of the other window: {kept()}")
+    move()
+    file = written(before)
+    expect(file and "report" in file.read_text().lower(), "with its sound")
+    calls.destroy()
+    d.sync()
     player.kill()
     end(app)
 

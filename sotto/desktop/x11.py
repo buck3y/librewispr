@@ -481,7 +481,8 @@ class Desktop:
     glance = 1000  # ms between looks at where a window is. Here the system says when it moves, so this is only to be sure
 
     def place(self, window: int) -> dict | None:
-        """Where a window is on the screen, with its title bar, in the screen's own pixels: {"rect", "shown"}. None once it's closed."""
+        """Where a window is on the screen, with its title bar, in the screen's own pixels: {"rect", "shown", "elsewhere"}. None once it's closed.
+        `elsewhere`: on another workspace, but not put away."""
         w = self.d.create_resource_object("window", window)
 
         def numbers(who, name: str) -> list[int]:
@@ -492,10 +493,11 @@ class Desktop:
             left, right, top, bottom = (numbers(w, "_NET_FRAME_EXTENTS") + [0] * 4)[:4]
             a, b, c, d = (numbers(w, "_GTK_FRAME_EXTENTS") + [0] * 4)[:4]  # the shadow some apps draw themselves
             state, desk, now = numbers(w, "_NET_WM_STATE"), numbers(w, "_NET_WM_DESKTOP"), numbers(self.root, "_NET_CURRENT_DESKTOP")
-            shown = w.get_attributes().map_state == X.IsViewable and self.d.intern_atom("_NET_WM_STATE_HIDDEN") not in state and (not desk or not now or desk[0] in (now[0], 0xFFFFFFFF))
+            open_ = w.get_attributes().map_state == X.IsViewable and self.d.intern_atom("_NET_WM_STATE_HIDDEN") not in state
+            here = not desk or not now or desk[0] in (now[0], 0xFFFFFFFF)
         except (error.XError, AttributeError):
             return None
-        return {"rect": (at.x - left + a, at.y - top + c, size.width + left + right - a - b, size.height + top + bottom - c - d), "shown": shown}
+        return {"rect": (at.x - left + a, at.y - top + c, size.width + left + right - a - b, size.height + top + bottom - c - d), "shown": open_ and here, "elsewhere": open_ and not here}
 
     def composited(self) -> bool:
         """Are windows drawn apart from each other? If not, what lies on top of a window is in its picture."""

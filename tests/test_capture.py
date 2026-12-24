@@ -172,7 +172,7 @@ def test_at_once_or_the_card_first(made):
     c.set("voice", True)
     c.go()
     assert notes.active and not c.isOpen and c.outline.visible and notes.window["id"] == 1 and config["capture_known"] == ["lecture"]
-    assert config["capture"]["lecture"] == {"screen": True, "sound": True, "voice": True}
+    assert config["capture"]["lecture"] == {"screen": True, "sound": True, "voice": True, "everything": False}
     engine.takeNotes.emit(False)
     assert not notes.active and not c.outline.visible and not c.running, "the same again ends it"
     engine.desktop.one = 2
@@ -297,8 +297,8 @@ def test_the_outline_is_there_exactly_while_a_window_is_looked_at(made):
     notes.stop()
 
 
-def test_no_picture_without_the_outline(made):
-    """Minimised, or on another desktop: systems that keep such windows alive also hand out pictures of them."""
+def test_only_the_chosen_window_wherever_it_is(made):
+    """Minimised: systems that keep such windows alive also hand out pictures of them. On another workspace, the notes go on without an outline."""
     c, engine, notes, config, tmp = made
     d, taken, where = engine.desktop, [], {"rect": (100, 100, 640, 400), "shown": True}
     d.place = lambda i: where
@@ -311,6 +311,10 @@ def test_no_picture_without_the_outline(made):
     where = {**where, "shown": False}
     notes._watch()
     assert len(taken) == 2 and not c.outline.visible and notes.active, "only the sound goes on"
+    where = {**where, "elsewhere": True}
+    notes._watch()
+    assert taken.pop()[0] is False and not c.outline.visible, "there's no outline where the window isn't"
+    where = {**where, "elsewhere": False}
     where = {**where, "shown": True}
     notes._watch()
     assert taken[2:] == [(True, 497)]
@@ -338,7 +342,7 @@ def test_where_windows_cannot_be_seen(made):
     c.sees = False  # Wayland
     c.choose()
     assert notes.active and notes.window == {} and not c.outline.visible and not c.picker.is_open
-    assert "Wayland only lets Sotto hear" in engine.said[-1] and Silent.made[0].what == (0, "", 0), "everything the computer plays"
+    assert "Wayland only lets Sotto hear" in engine.said[-1] and Silent.made[0].what == () and c.hears == "Everything this computer plays"
     c.choose()
     assert not notes.active
 
@@ -368,6 +372,35 @@ def test_sound_and_voice(made):
     c.set("voice", False)
     c.go()
     assert Silent.made[2].stopped and not Silent.made[1].stopped and notes._take.who == ""
+    notes.stop()
+
+
+def test_all_sound_or_only_this_app(made):
+    """The picture is always of the one window. The sound is that app's, or everything the computer plays: a choice that is remembered for each kind."""
+    c, engine, notes, config, tmp = made
+    c.toggle()
+    assert c.choosesSound and not c.everything and c.app == "Mpv" and c.hears == "Only Mpv"
+    c.change()
+    c.set("everything", True)
+    c.go()
+    assert Silent.made[0].stopped and Silent.made[1].what == () and c.hears == "Everything this computer plays" and notes.window["id"] == 1, "changed while it runs"
+    c.change()
+    c.go()
+    assert len(Silent.made) == 2, "nothing changed, so it goes on"
+    notes.stop()
+    c.toggle()
+    assert Silent.made[2].what == () and notes.window["id"] == 1, "the next time too"
+    notes.stop()
+    engine.desktop.one = 2
+    c.toggle()
+    assert Silent.made[3].what == (2, "zoom", 2), "but a call is another kind"
+    notes.stop()
+    c.picker.windows = [dict(w, rect=(0, 0, 800, 600)) for w in engine.desktop.here]
+    c.picker.hot = c.picker.windows[0]
+    assert c.pickAll, "pick mode shows it as well"
+    c.setPickAll(False)
+    c._picked(c.picker.windows[0])
+    assert Silent.made[-1].what == (1, "mpv", 1) and not config["capture"]["lecture"]["everything"]
     notes.stop()
 
 
