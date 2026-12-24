@@ -131,7 +131,7 @@ def split(pcm: bytes) -> list[bytes]:
 
 # A playlist can call itself talk.mp3 and have the decoder open other files or addresses. So only formats that hold their own sound are read.
 _FORMATS = ("wav,w64,mp3,mov,mp4,m4a,3gp,aac,flac,ogg,matroska,webm,asf,aiff,avi,caf,amr,au,mpeg,mpegts,flv,wv,ape,tta,ac3,eac3,dts,rm,gsm,voc")
-_CHANNELS = 32
+_CHANNELS = 24
 
 
 class FileSource:
