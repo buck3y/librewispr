@@ -1,3 +1,5 @@
+import pytest
+
 from sotto import text
 
 
@@ -87,3 +89,36 @@ def test_long_transcripts_are_cleaned_in_parts():
     parts = text.blocks(long)
     assert " ".join(parts) == long and len(parts) > 3 and all(len(p.split()) <= 260 for p in parts)
     assert " ".join(text.blocks("word " * 900)).split() == ["word"] * 900
+
+
+def crossed(raw, clean):
+    """The heard sentence with what was dropped in [brackets]."""
+    spots = text.dropped(raw, clean)
+    if spots is None:
+        return None
+    for start, end in reversed(spots):
+        raw = f"{raw[:start]}[{raw[start:end]}]{raw[end:]}"
+    return raw
+
+
+@pytest.mark.parametrize("clean, heard", [
+    ("Can you send me the report by Thursday, end of day?", "[um] can you [uh] send me the report by [Friday? No wait,] Thursday, end of day."),
+    ("Can you send me the draft by Thursday?", "[um] can you [uh] send me the draft by [friday no wait] thursday"),
+    ("So the meeting is at 2:30 in the small room.", "so the meeting is at two thirty in [the] the small room"),  # written differently isn't dropped
+    ("So the meeting is at 3:00 in the small room.", "So the meeting is at [two thirty, no, scratch that,] three o'clock, in the small room."),
+    ("Open /etc/hosts and add a line for the new server", "Open slash etc slash hosts, and, [um,] add a line for the new server."),
+    ("Tell Mike that it's 15% off, so $42.", "tell [mark sorry i mean] mike that it's fifteen percent off so forty two dollars"),
+    ("Okay, three things:\n1. Fix the login bug\n2. Update the docs\n3. Ship 2.1", "okay three things first fix the login bug second [um] update the docs and third ship two point one"),
+    ("I'm running late, sorry.", "I am running late, sorry."),
+    ("Hello Sam,\n\nthe plywood is here.", "hello sam comma new paragraph the plywood is here"),
+    ("Sounds good.", "sounds good"),
+    ("Ask Claude Code about it", "ask cloud code about it"),
+])
+def test_only_what_was_dropped_is_crossed_out(clean, heard):
+    raw = heard.replace("[", "").replace("]", "")
+    assert crossed(raw, clean) == heard
+
+
+def test_nothing_is_crossed_out_when_little_is_left():
+    assert crossed("can we um no wait forget all that just say yes", "Yes") is None
+    assert crossed("", "") is None

@@ -36,8 +36,9 @@ Page {
         target: engine
         function onChanged() { if (engine.state === "recording" && page.front) box.forceActiveFocus() }
         function onRehearsed(heard) { page.heard = heard; page.deaf = !heard }
-        function onDelivered() { if (page.front) page.result = hub.lastDictation() }
+        function onDelivered() { if (page.front) { page.result = hub.lastDictation(); said.done = 0; landing.restart() } }
     }
+    Timer { id: landing; interval: 1500; onTriggered: said.draw() }  // or when the text lands in the box
 
     Rectangle {
         visible: hub.permission !== "" && (page.busy || page.ready); Layout.fillWidth: true; Layout.bottomMargin: 14; implicitHeight: ask.implicitHeight + 32; radius: 16; color: Theme.lavender
@@ -113,16 +114,24 @@ Page {
                     anchors.fill: parent; padding: 16; wrapMode: TextArea.Wrap; textFormat: TextArea.PlainText; background: null
                     font.family: Theme.sans; font.pixelSize: 17; color: Theme.ink; placeholderTextColor: Theme.soft
                     selectionColor: Theme.lavender; selectedTextColor: Theme.lavenderInk; Accessible.name: "A place to try it"
+                    onTextChanged: if (landing.running) { landing.stop(); said.draw() }
                     placeholderText: page.ready ? (hub.server.llm ? "Say: \"Um, let's meet on Tuesday, no wait, Wednesday at three.\"" : "Say: \"Um, this is me talking instead of typing.\"")
                         : page.heard ? (page.busy ? "I can hear you. Your words will land here after the download." : "I can hear you. Now press Download above.")
                         : page.deaf ? "I couldn't hear anything. Is this the right microphone?"
                         : page.busy ? "Try the key while you wait." : "Press Download first. Then your words will land here."
                 }
             }
-            Text {
-                visible: !!(page.result && page.result.raw); Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.35; textFormat: Text.PlainText
-                font.family: Theme.sans; font.pixelSize: 14; color: "#C9DDD6"
-                text: visible ? "Heard: " + page.result.raw + "\nTyped " + (page.result.latency_ms / 1000).toFixed(1) + " seconds after you let go." : ""
+            ColumnLayout {
+                visible: !!(page.result && page.result.raw); spacing: 8
+                Heard {
+                    id: said
+                    visible: comparable; Layout.fillWidth: true; pen: 2; color: "#FDFCF0"; faded: "#A9C4BC"
+                    heard: page.result ? page.result.raw : ""; wrote: page.result ? page.result.text : ""
+                }
+                Text {
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.35; textFormat: Text.PlainText; font.family: Theme.sans; font.pixelSize: 14; color: "#C9DDD6"
+                    text: parent.visible ? (said.comparable ? "" : "Heard: " + page.result.raw + "\n") + "Typed " + (page.result.latency_ms / 1000).toFixed(1) + " seconds after you let go." : ""
+                }
             }
             GridLayout {
                 columns: 2; columnSpacing: 14; rowSpacing: 5; Layout.fillWidth: true

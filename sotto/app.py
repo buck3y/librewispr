@@ -146,6 +146,21 @@ class Hub(QObject):
             cursor.mergeBlockFormat(form)
             doc.setUndoRedoEnabled(True)
 
+    @Slot(str, str, result="QVariant")
+    def dropped(self, heard: str, wrote: str):
+        spots = text.dropped(heard, wrote)
+        return None if spots is None else [list(s) for s in spots]
+
+    @Slot(QQuickTextDocument, "QVariantList", QColor)
+    def fade(self, document: QQuickTextDocument, spots: list, color: QColor) -> None:
+        """Show some stretches of a text in another colour."""
+        cursor, form = QTextCursor(document.textDocument()), QTextCharFormat()
+        form.setForeground(color)
+        for start, end in spots:
+            cursor.setPosition(int(start))
+            cursor.setPosition(int(end), QTextCursor.MoveMode.KeepAnchor)
+            cursor.mergeCharFormat(form)
+
     def _show_history(self) -> None:
         self._rows.show(self.store.history(self._query, self._shown))
 

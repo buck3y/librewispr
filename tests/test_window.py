@@ -179,3 +179,37 @@ def test_search_works_by_project_too(window):
     w.hub.search("hinge")
     w.wait()
     assert w.find("shed") and w.find("And a hinge.") and not w.find("importer")
+
+
+def test_the_history_shows_what_was_dropped_below_the_clean_sentence(window):
+    w = window()
+    w.store.add("um can you send me the draft by friday no wait thursday", "Can you send me the draft by Thursday?", "", 3, 500, True, True)
+    w.hub.dataChanged.emit()
+    w.wait()
+    row = next(c for c in w.items() if c.property("showRaw") is not None)
+    before = row.height()
+    row.setProperty("showRaw", True)
+    w.wait()
+    clean, heard = w.find("Can you send me the draft by Thursday?"), next(c for c in w.items() if c.property("groups") is not None)
+    assert heard.parentItem().y() >= clean.y() + clean.height() and row.height() > before
+    lines = [c for c in heard.childItems() if c.height() == 1 and c.width() > 0]
+    start, end = (heard.positionToRectangle(heard.property("text").index(t)).x() for t in ("friday", " thursday"))
+    assert len(lines) == 2 and abs(lines[1].x() - start) < 1 and abs(lines[1].x() + lines[1].width() - end) < 1
+    assert all(c.z() < 0 for c in lines)
+    name = QAccessible.queryAccessibleInterface(heard).text(QAccessible.Text.Name)
+    assert name.startswith("You said: um can you") and name.endswith("Sotto wrote: Can you send me the draft by Thursday?")
+    assert w.complaints == []
+
+
+def test_the_first_run_crosses_out_once_the_text_has_landed(window):
+    w = window(setup_done=False)
+    w.store.add("um can you send me the draft by friday no wait thursday", "Can you send me the draft by Thursday?", "", 3, 600, True, True)
+    w.engine.delivered.emit()
+    w.wait()
+    heard = next(c for c in w.items() if c.property("groups") is not None)
+    assert heard.property("done") == 0
+    next(c for c in w.items() if c.property("placeholderText")).setProperty("text", "Can you send me the draft by Thursday?")
+    w.wait(seconds=0.3)
+    assert heard.property("done") == 0  # a moment to read it first
+    assert w.wait(lambda: heard.property("done") == 2, 1.2)
+    assert w.find("Typed 0.6 seconds after you let go.") and w.complaints == []

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from difflib import SequenceMatcher
 
 from .learn import common
 
@@ -286,6 +287,44 @@ def plausible(raw: str, clean: str, vocabulary: list[str] = ()) -> bool:
     joined = "".join(r)
     new = [w for w in c if w not in known and w not in joined and not _NUM.match(w)]
     return len(new) <= max(2, len(c) * 0.3)
+
+
+_TURN = re.compile(r"\b(?:no wait|wait no|no|scratch that|strike that|delete that|never ?mind|i mean|actually|sorry|or rather|make that)\b")
+_SPOKEN_MARKS = re.compile(r"\b(?:comma|full stop|period|question mark|exclamation (?:mark|point)|colon|semicolon|new (?:line|paragraph)|(?:open|close) quotes?|bullet point)\b")
+
+
+def dropped(raw: str, clean: str) -> list[tuple[int, int]] | None:
+    """Which stretches of what was heard, as (start, end), didn't make it into the clean text: ums, repeats, and what the speaker took back.
+    A word that was only written differently isn't one of them: "two thirty" became 2:30. None if fewer than half of the words made it, because
+    then there's nothing left to compare."""
+    spots = list(re.finditer(r"\S+", raw))
+    heard, typed = ([re.sub(r"[^\w]", "", w.lower()) for w in t.split()] for t in (raw, clean))
+    gone = [False] * len(heard)
+    for op, a, b, _, _ in SequenceMatcher(None, heard, typed, autojunk=False).get_opcodes():
+        if op == "delete":
+            gone[a:b] = [True] * (b - a)
+        elif op == "replace":
+            # Rewritten, except for the ums, and whatever comes before the speaker changes their mind.
+            said, ends = "", []
+            for w in heard[a:b]:
+                said += w + " "
+                ends.append(len(said) - 1)
+            turn = max((m.end() for m in _TURN.finditer(said) if m.end() < len(said) - 1), default=0)
+            gone[a:b] = [end <= turn or bool(_FILLER.fullmatch(w)) for end, w in zip(ends, heard[a:b])]
+        if op in ("delete", "replace"):  # "comma" became one
+            said, at = " ".join(heard[a:b]), 0
+            marks = [m.span() for m in _SPOKEN_MARKS.finditer(said)]
+            for i in range(a, b):
+                if any(s <= at < e for s, e in marks):
+                    gone[i] = False
+                at += len(heard[i]) + 1
+    if not heard or gone.count(True) * 2 > len(heard):
+        return None
+    out: list[tuple[int, int]] = []
+    for i, spot in enumerate(spots):
+        if gone[i]:
+            out.append((out.pop()[0] if i and gone[i - 1] else spot.start(), spot.end()))
+    return out
 
 
 def tidy(clean: str, style: str = "formal") -> str:

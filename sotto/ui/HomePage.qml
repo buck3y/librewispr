@@ -113,7 +113,7 @@ Page {
             property bool showRaw: false
             property bool editing: false
             function edit() { editing = true; page.edited = entry; words.forceActiveFocus(); words.cursorPosition = words.length }
-            function leave() { editing = false; page.edited = null; words.text = Qt.binding(() => showRaw ? modelData.raw : modelData.text) }
+            function leave() { editing = false; page.edited = null; words.text = Qt.binding(() => modelData.text) }
             function save() { editing = false; page.edited = null; if (words.text.trim() && words.text !== modelData.text) hub.editEntry(modelData.id, words.text) }
             Component.onDestruction: if (page.edited === entry) page.edited = null
             Layout.fillWidth: true; spacing: 0
@@ -122,17 +122,21 @@ Page {
                 font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.faint
             }
             Rectangle {
-                Layout.fillWidth: true; Layout.leftMargin: -14; Layout.rightMargin: -14; implicitHeight: Math.max(46, entry.modelData.failed ? failed.implicitHeight + 14 : words.implicitHeight + 24); radius: 12
+                Layout.fillWidth: true; Layout.leftMargin: -14; Layout.rightMargin: -14; implicitHeight: Math.max(46, entry.modelData.failed ? failed.implicitHeight + 14 : words.implicitHeight + (heard.item ? heard.item.implicitHeight + 6 : 0) + 24); radius: 12
                 color: over.hovered ? Theme.hover : "transparent"
                 HoverHandler { id: over }
                 Text { x: 14; y: 17; text: entry.modelData.time; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
                 Said {
                     id: words
                     x: 90; y: 12; width: parent.width - 90 - 148; readOnly: !entry.editing
-                    text: entry.showRaw ? entry.modelData.raw : entry.modelData.text
-                    font.italic: entry.showRaw; color: entry.showRaw ? Theme.soft : Theme.ink
+                    text: entry.modelData.text
                     Keys.onReturnPressed: e => { if (e.modifiers & Qt.ShiftModifier) e.accepted = false; else entry.save() }
                     Rectangle { visible: entry.editing; z: -1; anchors { fill: parent; margins: -8 } radius: 9; color: Theme.raised; border.color: Theme.ink }
+                }
+                Loader {
+                    id: heard
+                    active: entry.showRaw; x: 90; anchors { top: words.bottom; topMargin: 6 } width: words.width
+                    sourceComponent: Heard { heard: entry.modelData.raw; wrote: entry.modelData.text }
                 }
                 RowLayout {
                     id: failed
@@ -147,8 +151,8 @@ Page {
                 Row {
                     id: actions
                     anchors { right: parent.right; rightMargin: 6; top: parent.top; topMargin: 7 } opacity: over.hovered || entry.editing || children.some(b => b.visualFocus) ? 1 : 0
-                    IconBtn { visible: !entry.showRaw && !entry.modelData.failed; glyph: entry.editing ? "check" : "pen"; text: entry.editing ? "Save, and learn from it" : "Fix a word"; onClicked: entry.editing ? entry.save() : entry.edit() }
-                    IconBtn { visible: !entry.editing && !entry.modelData.failed; glyph: "mic"; text: entry.showRaw ? "Show cleaned text" : "Show what was heard"; onClicked: entry.showRaw = !entry.showRaw }
+                    IconBtn { visible: !entry.modelData.failed; glyph: entry.editing ? "check" : "pen"; text: entry.editing ? "Save, and learn from it" : "Fix a word"; onClicked: entry.editing ? entry.save() : entry.edit() }
+                    IconBtn { visible: !entry.editing && !entry.modelData.failed; glyph: "mic"; text: entry.showRaw ? "Hide what was heard" : "Show what was heard"; onClicked: entry.showRaw = !entry.showRaw }
                     IconBtn { visible: !entry.modelData.failed; glyph: "copy"; text: "Copy"; onClicked: hub.copy(words.text) }
                     IconBtn { glyph: "trash"; text: "Delete"; onClicked: hub.deleteEntry(entry.modelData.id) }
                 }
