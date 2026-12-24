@@ -28,6 +28,7 @@ from .system import HERE, LINUX, MAC
 
 TOO_SLOW_S = 60          # for one request, however slowly the answer trickles in
 ANSWER = 12_000_000      # bytes in one answer
+LIST, LIST_S = 40_000_000, 300  # the same two for the list of everything that a page of the register is about. The server takes as much
 RECEIPT_S = 3600         # say "still here" this often, for "last synced" on the other devices
 AGAIN_S = 3600           # look at everything again at most this often when something doesn't add up
 
@@ -101,15 +102,15 @@ class Server:
 
     def call(self, method: str, path: str, body: dict | None = None, **query) -> dict:
         got: queue.Queue = queue.Queue()
-        client = self.http
+        client, (most, slow) = self.http, (LIST, LIST_S) if path == "/v1/inventory" or (method, path) == ("POST", "/v1/pages") else (ANSWER, TOO_SLOW_S)
 
         def work():  # on a thread, because a server that sends one byte now and then never runs into an ordinary time limit
             try:
-                end, raw = time.monotonic() + TOO_SLOW_S, bytearray()
+                end, raw = time.monotonic() + slow, bytearray()
                 with client.stream(method, self.address + path, json=body, params=query or None, headers={"Authorization": f"Bearer {self.token}"} if self.token else {}) as r:
                     for chunk in r.iter_bytes():
                         raw += chunk
-                        if len(raw) > ANSWER or time.monotonic() > end:
+                        if len(raw) > most or time.monotonic() > end:
                             raise Trouble("The server's answer was far too long or slow", "offline")
                 got.put((r.status_code, bytes(raw)))
             except Trouble as e:
@@ -122,7 +123,7 @@ class Server:
                 got.put(Trouble(f"Can't talk to the server: {type(e).__name__}", "offline"))
         threading.Thread(target=work, name="sotto-sync-request", daemon=True).start()
         try:
-            answer = got.get(timeout=TOO_SLOW_S + 5)
+            answer = got.get(timeout=slow + 5)
         except queue.Empty:
             client.close()
             self._fresh()

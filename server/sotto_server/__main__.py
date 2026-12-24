@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from . import __version__, store
-from .api import BODY, Server
+from .api import PAGE, Server
 
 USAGE = """usage: sotto-server [command]
 
@@ -49,7 +49,7 @@ def serve(folder: Path) -> int:
     app = Server(store.Store(folder), int(env.get("SOTTO_ACCOUNT_MB") or 500), env.get("SOTTO_LOG_REQUESTS") == "1")
     proxy = {"trusted_proxy": "*", "trusted_proxy_count": 1, "trusted_proxy_headers": {"x-forwarded-for"}} if env.get("SOTTO_BEHIND_PROXY") == "1" else {}
     host, port = env.get("SOTTO_HOST") or "0.0.0.0", int(env.get("SOTTO_PORT") or 8000)
-    server = waitress.create_server(app, host=host, port=port, threads=8, connection_limit=300, channel_timeout=60, max_request_body_size=BODY,
+    server = waitress.create_server(app, host=host, port=port, threads=8, connection_limit=300, channel_timeout=60, max_request_body_size=PAGE,
                                     ident=None, clear_untrusted_proxy_headers=True, **proxy)
     print(f"Sotto sync server {__version__}, on port {getattr(server, 'effective_port', port)}. It keeps its data in {folder}", flush=True)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # as the first process in a container it wouldn't stop by itself

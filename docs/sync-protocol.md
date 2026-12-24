@@ -152,7 +152,7 @@ The server sends 32 random bytes. The device signs `"sotto login 1" ‖ those by
 
 ## Requests
 
-JSON in both directions. Everything except the first three needs `Authorization: Bearer <token>`. A refusal has another status than 200 and `{"error": …}`.
+JSON in both directions, at most 9 MB in a request. Only `POST /v1/pages` may have 40 MB, because the inventory comes along: that's enough for 500,000 things. Everything except the first three needs `Authorization: Bearer <token>`. A refusal has another status than 200 and `{"error": …}`.
 
 | | Send | Get |
 | --- | --- | --- |
