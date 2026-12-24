@@ -103,3 +103,12 @@ def test_what_could_not_be_typed_soon_after_a_paste_stays_too(desk):
     desk.engine._leave("The next words.")
     desk.wait(seconds=1.4)
     assert desk.board.text() == "The next words." and not desk.engine._pasting
+
+
+def test_xterm_pastes_what_is_highlighted_so_that_has_to_be_the_words(desk):
+    desk.board.setMimeData(engine.plain("something else that is highlighted"), QClipboard.Mode.Selection)
+    desk.say("Some words.")
+    assert desk.board.text(QClipboard.Mode.Selection) == "something else that is highlighted"  # nobody else needs it
+    desk.desk.front = {**desk.desk.front, "class": "XTerm", "xterm": True}
+    desk.say("Some words.")
+    assert desk.board.text(QClipboard.Mode.Selection) == "Some words."

@@ -898,7 +898,7 @@ class Engine(QObject):
         board = QGuiApplication.clipboard()
         self._ours = mine = ClipboardText(out)
         board.setMimeData(mine)
-        if hasattr(self.desktop, "prepare"):  # Wayland pastes with Shift+Insert, which terminals take from here
+        if hasattr(self.desktop, "prepare") or target.get("xterm"):  # Shift+Insert, which terminals take from here
             board.setMimeData(plain(out), board.Mode.Selection)
         self._send_keys(mine, target, time.monotonic())
         if self._state == "processing" and not self.pending:
