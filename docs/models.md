@@ -75,8 +75,8 @@ answer. Results so far:
 
 | Model | Passed | Typical time |
 | --- | --- | --- |
-| Qwen 4 35B-A3B on a graphics card | 29 of 30 | 0.6 s |
-| Qwen 3.5 4B on a processor | 25 of 30 | 1.7 s |
+| Qwen 4 35B-A3B on a graphics card | 30 of 30 | 0.7 s |
+| Qwen 3.5 4B on a processor | 29 of 30 | 1.8 s |
 
 The small model's misses are text it leaves less tidy. Sotto compares every answer with what you said, and falls back to basic clean-up
 if the model answered a question, summarised, or made something up.

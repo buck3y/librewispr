@@ -30,6 +30,14 @@ def test_everyday_english_is_left_alone():
         assert p.fix(s)[0] == s
 
 
+def test_paths_and_addresses_are_exact():
+    p = person()
+    for s in ("Open ~/.config/ghostty/config", "Go to https://jellyfin.org/docs", "Mail quen@example.com", "Run qwen_serve --qwen", "See github.com/ghostty and C:\\qwen\\x"):
+        assert p.fix(s)[0] == s
+    assert p.fix("open tilde slash dot config slash ghostty slash config in ghostty")[0] == "open tilde slash dot config slash ghostty slash config in Ghostty"
+    assert p.fix("I like ghostty. And qwen, too")[0] == "I like Ghostty. And Qwen, too"
+
+
 def test_maybes_become_hints_for_the_model():
     said, hints = person().fix("put it in silver bullet later")
     assert said == "put it in silver bullet later" and ("silver bullet", "SilverBullet") in [(h.heard, h.word) for h in hints]

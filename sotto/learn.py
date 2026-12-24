@@ -164,7 +164,11 @@ class Personal:
         """Put sure mishearings right; return the text and the maybes."""
         if not self.terms and not self.confusions:
             return said, []
-        spots = list(WORD.finditer(said))
+        # Paths, addresses, flags and handles are exact: ~/.config/ghostty must not become ~/.config/Ghostty.
+        spots = [m for m in WORD.finditer(said) if not re.search(r"[/\\@_~$#=.\-]$", said[:m.start()]) and not re.match(r"[/\\@_=]|[.:]\w", said[m.end():])]
+        # The same for paths said out loud: "tilde slash dot config slash ghostty".
+        said_path = {i + d for i, m in enumerate(spots) if m.group().lower() in ("slash", "backslash", "underscore", "tilde") for d in (-1, 0, 1)}
+        spots = [m for i, m in enumerate(spots) if i not in said_path]
         tokens = [m.group() for m in spots]
         around_all = [w.lower() for w in tokens]
         found: list[tuple[float, int, int, Term]] = []

@@ -173,7 +173,7 @@ def plausible(raw: str, clean: str, vocabulary: list[str] = ()) -> bool:
 
 def tidy(clean: str, style: str = "formal") -> str:
     t = re.sub(r"</?transcript>", "", clean).strip()
-    t = re.sub(r"\s*\u2014\s*", ", ", t)
+    t = re.sub(r"\s*\u2014\s*", ", ", t).replace("`", "")
     # Small models follow the wording of a style but forget its last full stop.
     if style == "very_casual" or style == "casual" and "\n" not in t and not re.search(r"[.!?]\s", t):
         t = re.sub(r"(?<!\.)\.$", "", t)
