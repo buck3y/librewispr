@@ -27,7 +27,7 @@ from .engine import Engine
 from .learn import study
 from .notes import Notes
 from .store import Store
-from .system import LINUX, MAC, first_name, microphones, prefers_dark, start_at_login, starts_at_login
+from .system import LINUX, MAC, desktop_entry, first_name, microphones, prefers_dark, start_at_login, starts_at_login
 
 UI = Path(__file__).parent / "ui"
 SOCKET = f"sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '')}"  # one instance per display
@@ -331,9 +331,13 @@ class Hub(QObject):
     permission = Property(str, lambda s: s._permission, notify=statusChanged)
     _permission = permission_needed()
 
+    canAsk = Property(bool, lambda s: MAC or "`" not in s._permission, notify=statusChanged)
+
     @Slot()
     def askPermission(self) -> None:
         ask_permission()
+        for ms in (1500, 5000, 15000):  # notice soon when it has been granted
+            QTimer.singleShot(ms, self.checkServer)
 
     # --- models -------------------------------------------------------------------------------------------
     server = Property(dict, lambda s: s._server, notify=statusChanged)
@@ -460,8 +464,25 @@ class Hub(QObject):
         self.modelsChanged.emit()
 
 
+def install_menu_entry(only_if_missing: bool = False) -> Path | None:
+    """Put Sotto in the applications menu, for copies that didn't come with an installer."""
+    if only_if_missing and QStandardPaths.locate(QStandardPaths.StandardLocation.ApplicationsLocation, "sotto.desktop"):
+        return None
+    share = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    icon, path = share / "icons/hicolor/256x256/apps/sotto.png", share / "applications/sotto.desktop"
+    for f in (icon, path):
+        f.parent.mkdir(parents=True, exist_ok=True)
+    if not icon.exists() and isinstance(QGuiApplication.instance(), QGuiApplication):  # drawing needs a screen connection
+        draw_icon(256).save(str(icon))
+    path.write_text(desktop_entry(["run"], str(icon)))
+    return path
+
+
 class App:
     def __init__(self, argv: list[str], hidden: bool = False):
+        if LINUX and os.environ.get("WAYLAND_DISPLAY") and os.environ.get("DISPLAY"):
+            os.environ["QT_QPA_PLATFORM"] = "xcb"  # see desktop/wayland.py
+            install_menu_entry(only_if_missing=True)  # desktops only grant permissions to apps they can name
         QQuickStyle.setStyle("Basic")
         # Colour-fringed text only works on opaque windows. On ours it came and went as things were redrawn, like a shadow.
         os.environ["QSG_DISTANCEFIELD_ANTIALIASING"] = "gray"
@@ -579,7 +600,8 @@ class App:
         cmd = bytes(c.readAll().data()).decode().strip()
         if cmd.startswith("transcribe\t"):
             return self._transcribe(c, cmd.split("\t", 1)[1])
-        fn = {"show": self.show, "toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "quit": self.qt.quit}.get(cmd)
+        fn = {"show": self.show, "toggle": self.engine.toggle, "press": lambda: self.engine._on_key("down", time.monotonic()),
+              "release": lambda: self.engine._on_key("up", time.monotonic()), "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "quit": self.qt.quit}.get(cmd)
         c.disconnectFromServer()
         if fn:
             fn()

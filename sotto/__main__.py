@@ -1,9 +1,11 @@
 import sys
 
+COMMANDS = ("toggle", "press", "release", "record", "paste", "cancel", "show", "quit")
 USAGE = """usage: sotto [command]
 
   run [--hidden]   start the app (default; opens the window if it is already running)
   toggle           start or stop hands-free dictation
+  press, release   the dictation key goes down or up, for key bindings on Linux desktops without a shortcut service
   record           start or stop a long recording
   paste            type the last dictation again
   cancel           throw away the current dictation
@@ -15,21 +17,30 @@ USAGE = """usage: sotto [command]
 
 
 def install() -> int:
-    from pathlib import Path
-
     from PySide6.QtGui import QGuiApplication
 
-    from . import app, system
+    from . import app
     _qt = QGuiApplication(sys.argv[:1])
-    share = Path.home() / ".local/share"
-    icon = share / "icons/hicolor/256x256/apps/sotto.png"
-    icon.parent.mkdir(parents=True, exist_ok=True)
-    app.draw_icon(256).save(str(icon))
-    path = share / "applications/sotto.desktop"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(system.desktop_entry(["run"], str(icon)))
-    print(f"Added {path}")
+    print(f"Added {app.install_menu_entry()}")
     return 0
+
+
+def quick(cmd: str) -> bool:
+    """Pass a command to the running app without loading Qt first, so that key bindings feel instant."""
+    import getpass
+    import os
+    import socket
+    import tempfile
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(1)
+            s.connect(f"{tempfile.gettempdir()}/sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '')}")
+            s.sendall(cmd.encode())
+            s.shutdown(socket.SHUT_WR)
+            s.recv(1)
+        return True
+    except OSError:
+        return False
 
 
 def main() -> int:
@@ -42,6 +53,11 @@ def main() -> int:
         from . import __version__
         print(__version__)
         return 0
+    if cmd in COMMANDS and sys.platform.startswith("linux"):
+        if quick(cmd):
+            return 0
+        print("Sotto isn't running", file=sys.stderr)
+        return 1
     if cmd == "worker":
         from .localstt import worker
         return worker()
@@ -51,7 +67,7 @@ def main() -> int:
     if cmd == "install" and sys.platform.startswith("linux"):
         return install()
     from . import app
-    if cmd in ("toggle", "record", "paste", "cancel", "show", "quit"):
+    if cmd in COMMANDS:
         if app.send(cmd):
             return 0
         print("Sotto isn't running", file=sys.stderr)

@@ -29,8 +29,6 @@ _DESKTOPS = ("nemo-desktop", "caja-desktop", "xfdesktop", "desktop_window")
 
 
 def permission() -> str:
-    if os.environ.get("XDG_SESSION_TYPE") == "wayland":
-        return "This is a Wayland session, which hides the keyboard from apps like Sotto. Choose an X11 (Xorg) session when you log in."
     return ""
 
 

@@ -185,6 +185,8 @@ class Engine(QObject):
         self._micError.connect(self._on_mic_error)
         self.keys = KeyWatcher(config["hotkey"], self._key.emit)
         self.keys.start()
+        if hasattr(self.desktop, "prepare"):
+            self.desktop.prepare(config["paste_token"], lambda t: config.set("paste_token", t))
 
     def _timer(self, ms, fn, single=True) -> QTimer:
         t = QTimer(self, interval=ms, singleShot=single)
@@ -198,7 +200,8 @@ class Engine(QObject):
     free = Property(bool, lambda s: s._free, notify=changed)
     notice = Property(str, lambda s: s._notice, notify=changed)
     action = Property(str, lambda s: s._action, notify=changed)
-    hotkeyLabel = Property(str, lambda s: HOTKEYS.get(s.config["hotkey"], s.config["hotkey"]), notify=changed)
+    buttons = Property(bool, lambda s: s._free or bool(getattr(s.keys, "label", "")), notify=changed)  # the pill's own cancel and stop
+    hotkeyLabel = Property(str, lambda s: getattr(s.keys, "label", "") or HOTKEYS.get(s.config["hotkey"], s.config["hotkey"]), notify=changed)
     idlePill = Property(bool, lambda s: s.config["idle_pill"], notify=changed)
     bands = Property(list, lambda s: s._bands, notify=bandsChanged)
 
@@ -232,8 +235,13 @@ class Engine(QObject):
                 self._tap.stop()
                 self._free = True
                 self._reveal()
-            elif self._free:
+            elif self._free or at - self._pressed_at > SHORTCUT_S:  # the second: a release that never came
                 self.stop()
+        elif what == "edit" and not active:
+            self._pressed_at = at
+            self._start(free=False, editing=True)
+        elif what == "record":
+            self.longRecording.emit()
         elif what == "up":
             if active and not self._free and not self._tap.isActive():
                 if at - self._pressed_at < TAP_S:
@@ -273,10 +281,10 @@ class Engine(QObject):
     def _new_session(self, target: dict | None, editing: bool = False) -> Session:
         return Session(self.client, target, self.store.personal(), self.store.snippets(), self._done.emit, editing)
 
-    def _start(self, free: bool) -> None:
+    def _start(self, free: bool, editing: bool = False) -> None:
         self._free = free
         self._started = time.monotonic()
-        self._editing = not free and self.config["hotkey"] != "Shift_R" and self.desktop.shift_down()
+        self._editing = editing or not free and self.config["hotkey"] != "Shift_R" and self.desktop.shift_down()
         session = self._new_session(self.desktop.focused(), self._editing)
         try:
             source = audio.open_source(self.config["mic"], self.config["mic_command"])
@@ -554,6 +562,8 @@ class Engine(QObject):
         self._keep_clipboard()
         self._ours = mine = ClipboardText(out)
         board.setMimeData(mine)
+        if hasattr(self.desktop, "prepare"):  # Wayland pastes with Shift+Insert, which terminals take from here
+            board.setText(out, board.Mode.Selection)
         self._send_keys(mine, target, time.monotonic())
 
     def _send_keys(self, mine: ClipboardText, target: dict, since: float) -> None:
@@ -565,7 +575,9 @@ class Engine(QObject):
             QTimer.singleShot(10, lambda: self._send_keys(mine, target, since))
             return
         self.keys.ignore_for(0.25)
-        self.desktop.paste(target)
+        if self.desktop.paste({**target, "text": mine.text()}) is False:  # not allowed to press keys: leave it ready to paste by hand
+            self._pasting, self._ours, self._saved = False, None, None
+            return self._set("notice", "Copied. Press Ctrl+V to paste it")
         log("paste: keys sent")
         now = time.monotonic()
         self._caret = (target["class"], now)

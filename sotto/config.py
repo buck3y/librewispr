@@ -33,6 +33,7 @@ DEFAULTS: dict = {
     # {wav} is the recording; the transcript is read from stdout.
     "offline_command": "",
     "hotkey": "Alt_R" if MAC else "Control_R",  # MacBooks have no right Ctrl
+    "paste_token": "",  # Wayland: the desktop's record that it may let Sotto press the paste keys
     "mic": "",          # empty = system default
     "mic_command": "",  # advanced: a command that writes 16 kHz mono s16le PCM to stdout
     "press_enter": False,  # "press enter" at the end of a dictation presses it

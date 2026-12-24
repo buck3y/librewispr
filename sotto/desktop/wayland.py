@@ -1,0 +1,207 @@
+"""Linux on Wayland. Apps there can't watch the keyboard or press keys, so this uses what each desktop does allow.
+
+The dictation key: directly from the kernel if the user has given access (evdev.py), otherwise the desktop's own Global Shortcuts
+service, where the user picks the keys in a system dialog. On desktops with neither, key bindings can run `sotto press` and `sotto release`.
+
+Pasting: a virtual keyboard if the system allows one, else `wtype` on the desktops that support it, else the Remote Desktop service.
+
+Sotto's own windows run through XWayland, because Wayland has no way for an ordinary app to keep a small window on top. The desktop then
+shares the X11 clipboard with Wayland apps, except on Sway, Hyprland and their relatives, where `wl-copy` is needed."""
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import threading
+import time
+from collections.abc import Callable
+
+from . import evdev, portal, x11
+
+HOTKEYS = {k: v for k, v in x11.HOTKEYS.items() if k in evdev.KEYS}
+_DESKTOP = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
+WLROOTS = bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") or os.environ.get("NIRI_SOCKET")
+               or any(n in _DESKTOP for n in ("sway", "hyprland", "niri", "river", "wayfire", "labwc", "wlroots")))
+_SHORTCUTS = [("dictate", "Hold to talk, double-tap for hands-free", "CTRL+ALT+space"),
+              ("edit", "Hold to say what to do with the selected text", "CTRL+ALT+e"),
+              ("record", "Start or stop a long recording", "CTRL+ALT+r")]
+_now: dict = {"keys": None, "desktop": None}  # the running watcher and desktop, for permission()
+
+
+class KeyWatcher:
+    def __init__(self, hotkey: str, on_key: Callable[[str, float], None]):
+        self.on_key = on_key
+        self.reader = evdev.Reader(hotkey, on_key) if evdev.readable() else None
+        self.shortcuts: portal.Shortcuts | None = None
+        self.state = "ready" if self.reader else "asking"
+        _now["keys"] = self
+
+    def start(self) -> None:
+        if self.reader:
+            self.reader.start()
+        else:
+            self.ask()
+
+    def ask(self) -> None:
+        """Set up the desktop's shortcuts. The first time, that opens a system dialog."""
+        if self.reader or self.state == "ready" or not portal.available():
+            return
+        self.state = "asking"
+        self.shortcuts = portal.Shortcuts(_SHORTCUTS, self._pressed, self._settle)
+        self.shortcuts.start()
+
+    def _settle(self, state: str) -> None:
+        self.state = state
+
+    def _pressed(self, which: str, down: bool) -> None:
+        now = time.monotonic()
+        if which == "record":
+            if down:
+                self.on_key("record", now)
+        else:
+            self.on_key(("edit" if which == "edit" else "down") if down else "up", now)
+
+    @property
+    def label(self) -> str:
+        """The keys the user chose in the system dialog, or "" when Sotto's own setting applies."""
+        return self.shortcuts.keys.get("dictate", "") if self.shortcuts else ""
+
+    def set_hotkey(self, name: str) -> None:
+        if self.reader:
+            self.reader.set_hotkey(name)
+
+    def ignore_for(self, seconds: float) -> None:
+        pass  # our own keyboard isn't among the ones being read
+
+    def capture_escape(self, on: bool) -> None:
+        if self.reader:
+            self.reader.escape = on
+
+    def stop(self) -> None:
+        for t in (self.reader, self.shortcuts):
+            if t:
+                t.stop()
+
+
+def _run(*cmd: str, stdin: str | None = None) -> str | None:
+    try:
+        r = subprocess.run(cmd, input=stdin, capture_output=stdin is None, text=True, timeout=2,
+                           **({} if stdin is None else {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}))
+        return (r.stdout or "") if r.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+class Desktop(x11.Desktop):
+    def __init__(self):
+        super().__init__()
+        self._lock = threading.Lock()
+        self._keyboard: evdev.Keyboard | None = None
+        self._remote: portal.RemoteKeys | None = None
+        self.can_type = False
+        self._saved_token: Callable[[str], None] = lambda t: None
+        _now["desktop"] = self
+
+    def prepare(self, token: str, on_token: Callable[[str], None]) -> None:
+        """Get ready to press keys. `token` is a permission the user gave earlier."""
+        self._saved_token = on_token
+        if evdev.writable():
+            try:
+                self._keyboard = evdev.Keyboard()
+                self.can_type = True
+                return
+            except OSError:
+                pass
+        if WLROOTS and shutil.which("wtype"):
+            self.can_type = True
+            return
+        self._remote = portal.RemoteKeys(token, on_token)
+        if token:
+            threading.Thread(target=self.ask, daemon=True).start()  # silent: the desktop recognises the token
+
+    def ask(self) -> None:
+        """Ask the desktop for permission to press keys, with a system dialog if it's the first time."""
+        if self._remote and not self.can_type:
+            with self._lock:
+                self.can_type = self._remote.open()
+
+    def _press(self, keys: list[str]) -> bool:
+        if self._keyboard:
+            return self._keyboard.press(keys)
+        if not self._remote:
+            names = {"insert": "Insert", "enter": "Return"}
+            mods = [k for k in keys if k in ("shift", "ctrl")]
+            return _run("wtype", *sum((["-M", m] for m in mods), []), "-k", names.get(keys[-1], keys[-1]), *sum((["-m", m] for m in mods), [])) is not None
+        if not self.can_type:
+            return False
+        with self._lock:
+            ok = self._remote.press(keys)
+            self.can_type = ok
+            return ok
+
+    # --- the same questions as on X11, with what can be known here -----------------------------------------
+    def focused(self) -> dict:
+        seen = super().focused() if not self._native() else None
+        return seen or {"class": "", "title": "", "terminal": False}
+
+    def _native(self) -> bool:
+        """Is a Wayland window in front? The X11 side then reports no active window."""
+        try:
+            p = self.root.get_full_property(self._active, 0)
+            return not (p and p.value and p.value[0])
+        except Exception:
+            return True
+
+    def modifiers_down(self) -> bool:
+        r = _now["keys"].reader if _now["keys"] else None
+        return bool(r and any(c in r.held for c in (29, 97, 42, 54, 56, 100, 125, 126)))
+
+    def shift_down(self) -> bool:
+        r = _now["keys"].reader if _now["keys"] else None
+        return bool(r and r.shift)
+
+    def key_down(self, name: str) -> bool:
+        r = _now["keys"].reader if _now["keys"] else None
+        return evdev.KEYS.get(name) in r.held if r else True  # without a reader, trust the shortcut service
+
+    def paste(self, target: dict) -> bool:
+        """Shift+Insert works everywhere: apps paste the clipboard with it, terminals the highlighted text, so both hold the words."""
+        words = target.get("text", "")
+        if WLROOTS and shutil.which("wl-copy"):
+            before = _run("wl-paste", "--no-newline", "--type", "text/plain")
+            _run("wl-copy", stdin=words)
+            _run("wl-copy", "--primary", stdin=words)
+            if not self._press(["shift", "insert"]):
+                return False
+            threading.Timer(1.0, lambda: _run("wl-copy", stdin=before) if before else _run("wl-copy", "--clear")).start()
+            return True
+        return self._press(["shift", "insert"])
+
+    def copy(self, target: dict) -> None:
+        self._press(["ctrl", "c"])
+
+    def press_enter(self) -> None:
+        self._press(["enter"])
+
+    def owns_primary(self) -> bool:
+        return True  # the desktop shares it, and there's no telling whose it is
+
+
+def permission() -> str:
+    keys, desktop = _now["keys"], _now["desktop"]
+    if keys and keys.state == "missing":
+        return ("This desktop has no service for app shortcuts. Add two key bindings in its settings: one that runs `sotto press` when the key goes down, "
+                "and one that runs `sotto release` when it comes up. The install guide shows how.")
+    if keys and keys.state == "refused":
+        return "Choose the keys for dictation. Your desktop opens a window for it."
+    if desktop and not desktop.can_type and desktop._remote:
+        return "Let Sotto press the paste keys for you. Your desktop asks once, and calls it remote control."
+    return ""
+
+
+def ask_permission() -> None:
+    keys, desktop = _now["keys"], _now["desktop"]
+    if keys and keys.state != "ready":
+        keys.ask()
+    elif desktop:
+        threading.Thread(target=desktop.ask, daemon=True).start()

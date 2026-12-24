@@ -33,7 +33,7 @@ Page {
             id: ask
             anchors { left: parent.left; right: parent.right; margins: 20; verticalCenter: parent.verticalCenter } spacing: 16
             Text { text: hub.permission; Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.lavenderInk }
-            Btn { visible: Qt.platform.os === "osx"; text: "Open settings"; onClicked: hub.askPermission() }
+            Btn { visible: hub.canAsk; text: Qt.platform.os === "osx" ? "Open settings" : "Allow"; onClicked: hub.askPermission() }
         }
     }
     Rectangle {
