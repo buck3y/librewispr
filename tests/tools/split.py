@@ -11,6 +11,8 @@ from pathlib import Path
 from Xlib import XK, X, display
 from Xlib.ext import xtest
 
+if not os.environ.get("SOTTO_TEST_BUS"):  # a message bus of its own, or the notifications would come up on the real desktop
+    os.execvpe("dbus-run-session", ["dbus-run-session", "--", sys.executable, *sys.argv], {**os.environ, "SOTTO_TEST_BUS": "1"})
 here, bin_ = Path(__file__).resolve().parent, Path(sys.executable).parent
 tmp = Path(tempfile.mkdtemp(prefix="sotto-split-"))
 notes = tmp / "notifications.json"
@@ -98,12 +100,12 @@ while True:
 
 
 def told():
-    return [json.loads(line) for line in notes.read_text().splitlines()] if notes.exists() else []
+    return [json.loads(line) for line in notes.read_text().splitlines()] if notes.exists() else [["", "", ""]]
 
 
 # --- the engine by itself --------------------------------------------------------------------------------------
 listener = subprocess.Popen([sys.executable, "-c", hears, str(notes)], env=env, stdout=subprocess.PIPE, text=True)
-listener.stdout.readline()
+expect("(1,)" in listener.stdout.readline(), "notifications come to this test, and not to the real desktop")
 expect(sotto("recap").returncode == 1 and wait(lambda: state.exists(), 8), "a command starts the engine when none is running")
 who = sotto("--version").stdout
 expect("Sotto CLI" in who and "Sotto engine" in who and "running" in who, f"both say their version: {who.split(chr(10))[1]!r}")
@@ -155,7 +157,7 @@ def reply(hold=None, press=""):
 before = box.read_text()
 asks = hook("api", "AskUserQuestion", {"questions": [{"question": "Which function <first>?", "header": "?", "options": [{"label": "The first"}, {"label": "The last"}]}]})
 expect(wait(lambda: mark() == "▂▄▆▃▁ api asks", 5), f"the mark says who is waiting: {mark()!r}")
-expect(wait(lambda: told(), 3) and told()[-1][1] == "api asks" and "Which function &lt;first&gt;?" in told()[-1][2] and "1. The first" in told()[-1][2], f"and a notification says what: {told()[-1:]}")
+expect(wait(lambda: told()[-1][0] == "show", 3) and told()[-1][1] == "api asks" and "Which function &lt;first&gt;?" in told()[-1][2] and "1. The first" in told()[-1][2], f"and a notification says what: {told()[-1:]}")
 time.sleep(0.8)
 reply()
 expect(wait(lambda: "→ api: " in mark(), 10) and "Esc stops it" in mark(), f"what was heard shows first: {mark()!r}")

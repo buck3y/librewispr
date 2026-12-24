@@ -15,8 +15,15 @@ def run(core) -> list[dict]:
     permission = desktop.permission()
     key = core.engine.hotkeyLabel
     check("The key", not permission, permission.replace("`", "") or f"{key}. {core.engine.replyLabel} answers an agent" if permission or core.engine.replyLabel else f"{key}. This desktop has no reply key", "See the message above, then start the engine again")
-    recorder = not LINUX or shutil.which("parecord") or shutil.which("pw-record") or core.config["mic_command"]
-    check("The microphone", bool(recorder), f"{max(0, len(microphones()) - 1) or 'no'} found, using {core.config['mic'] or 'the one your system uses'}" if recorder else "there is no program to record with", "sudo apt install pulseaudio-utils")
+    recorder = not LINUX or shutil.which("parecord") or shutil.which("pw-record")
+    found, chosen = [m for m in microphones() if m["value"]], core.config["mic"]
+    if core.config["mic_command"]:
+        check("The microphone", True, "a command of your own")
+    elif not recorder:
+        check("The microphone", False, "there is no program to record with", "sudo apt install pulseaudio-utils")
+    else:
+        check("The microphone", bool(found) or not LINUX, f"{next((m['label'] for m in found if m['value'] == chosen), 'the one your system uses')}" if found else "none was found",
+              "Is it plugged in? And does another program hear it?")
     state = core.client.check()
     check("Hearing you", state["ok"], state["message"] or (core.config["stt_local"] if core.config["stt_source"] == "builtin" else core.config["stt_url"]), "sotto models")
     tidy = {"": "a model does it", "standby": "the server is away, and the model on this computer does it", "off": "switched off", "none": "no model for it, so only ums and stutters go"}.get(state["clean"], state["clean"])
