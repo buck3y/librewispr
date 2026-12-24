@@ -95,6 +95,9 @@ object Phone {
         shell("screencap -p $PICTURES/$name.png")
     }
 
+    /** In MB. */
+    fun memory(pid: Int) = Regex("TOTAL(?: PSS)?:?\\s+(\\d+)").find(shell("dumpsys meminfo $pid"))?.let { it.groupValues[1].toInt() / 1024 } ?: 0
+
     fun report(vararg numbers: Pair<String, Any>) = instrumentation.sendStatus(0, Bundle().apply {
         putString("stream", numbers.joinToString("", "\n") { "MEASURED ${it.first}: ${it.second}\n" })
     })
@@ -108,17 +111,18 @@ object Phone {
     fun field(name: String): UiObject2 = device.wait(Until.findObject(By.desc(name)), 5000) ?: error("no field $name")
     fun textIn(name: String) = field(name).text.orEmpty()
 
-    /** Puts the cursor in a field, which brings up the keyboard. */
+    /** Puts the cursor in a field, which brings up the keyboard. Like a person, it tries again when a tap came too early. */
     fun tap(name: String) {
-        for (attempt in 1..3) {
+        for (attempt in 1..4) {
             try {
                 field(name).click()
-                break
+                if (device.wait(Until.hasObject(By.res(app.packageName, "panel_talk")), 3000)) return
             } catch (e: StaleObjectException) { // the screen was still being drawn
-                if (attempt == 3) throw e
+                if (attempt == 4) throw e
             }
         }
-        key("talk")
+        picture("failed-no-keyboard")
+        error("the keyboard doesn't come up")
     }
 
     fun findKey(name: String): UiObject2? = device.findObject(By.res(app.packageName, "panel_$name"))

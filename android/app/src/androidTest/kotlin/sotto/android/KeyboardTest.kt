@@ -56,8 +56,7 @@ class KeyboardTest {
         assertEquals(textIn("note"), entry.text)
         assertEquals("", entry.failed)
         assertEquals("the sound is gone", 0, File(app.noBackupFilesDir, "sound").list().orEmpty().size)
-        fun mb(pid: Int) = Regex("TOTAL(?: PSS)?:?\\s+(\\d+)").find(shell("dumpsys meminfo $pid"))?.let { it.groupValues[1].toInt() / 1024 } ?: "?"
-        Phone.report("MB of memory, the app with its keyboard" to mb(Process.myPid()), "MB of memory, the speech model" to mb(app.recognizer.process))
+        Phone.report("MB of memory, the app with its keyboard" to Phone.memory(Process.myPid()), "MB of memory, the speech model" to Phone.memory(app.recognizer.process))
         app.recognizer.stop()
         val cold = SystemClock.uptimeMillis()
         app.recognizer.warm(Phone.small)
