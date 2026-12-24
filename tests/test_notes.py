@@ -264,7 +264,7 @@ def test_notes_are_written_while_it_runs_and_finished_at_the_end(qt, tmp_path):
     n._recorder, n.current = object(), note
     for i in range(3):
         say(n, note, i, "word " * 800)
-    assert spin(qt, lambda: len(client.asked) == 2), "the first stretch is written during the recording"
+    assert spin(qt, lambda: len(client.asked) == 3), "the first stretch is written during the recording"
     assert store.note(note)["written"] == "" and n.writing == [note]
     n._recorder = None
     n._ended[note] = True
@@ -273,7 +273,7 @@ def test_notes_are_written_while_it_runs_and_finished_at_the_end(qt, tmp_path):
     n._maybe_finished(note)
     assert spin(qt, lambda: done == [note])
     got = store.note(note)
-    assert got["title"] == "Rivers" and len(client.asked) == 5 and n.writing == []
+    assert got["title"] == "Rivers" and len(client.asked) == 7 and n.writing == []
     assert got["written"].startswith("All about rivers.\n\n**To do**\n\n- [ ] Homework 4, due October 14\n\n### Topic 1") and "### Topic 2" in got["written"]
     assert got["written"] in path.read_text()
     assert "## Notes" in n.as_text(note, markdown=True)
