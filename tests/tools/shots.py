@@ -76,9 +76,21 @@ s.add_part(m, 0, 0, "x", "Notes for the shed. We need two more sheets of plywood
 s.set_note(m, seconds=212)
 s.db.execute("UPDATE notes SET started=started-90000 WHERE id=?", (n,))
 a.hub.poll.stop()
-a.config.data.update(name="Sam", setup_done=False, stt_source="builtin", llm_url="", llm_model="")
+a.config.data.update(name="Sam", setup_done=True, stt_source="builtin", llm_url="", llm_model="")
 a.hub.configChanged.emit()
 a.hub.dataChanged.emit()
+
+
+
+def welcome(on):
+    def go():
+        a.config.data["setup_done"] = not on
+        a.hub._server = {"ok": not on, "llm": not on, "message": "The speech model isn't downloaded yet" if on else "", "clean": "none" if on else ""}
+        a.hub.configChanged.emit()
+        a.hub.statusChanged.emit()
+        a.window.setProperty("page", 0)
+    return go
+
 
 steps = []
 for theme in ("light", "dark"):
@@ -88,6 +100,7 @@ for theme in ("light", "dark"):
         for i, name in enumerate(("home", "recordings", "dictionary", "snippets", "style", "models", "settings")):
             steps.append(lambda i=i: a.window.setProperty("page", i))
             steps.append(lambda n=f"{theme}-{name}" + f"-{width}" * (len(widths) > 1): a.window.grabWindow().save(str(out / f"{n}.png")))
+        steps += [welcome(True), lambda: None, lambda n=f"{theme}-welcome" + f"-{width}" * (len(widths) > 1): a.window.grabWindow().save(str(out / f"{n}.png")), welcome(False)]
 
 
 a.hub.set("theme", "light")

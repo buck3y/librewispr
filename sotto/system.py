@@ -43,6 +43,15 @@ def first_name() -> str:
     return name[:1].upper() + name[1:]
 
 
+def memory_gb() -> float:
+    """How much memory this computer has."""
+    if not WINDOWS:
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
+    import ctypes
+    kb = ctypes.c_ulonglong()
+    return kb.value / 2**20 if ctypes.windll.kernel32.GetPhysicallyInstalledSystemMemory(ctypes.byref(kb)) else 16
+
+
 def prefers_dark() -> bool:
     """Is this computer set to dark?"""
     if not LINUX:

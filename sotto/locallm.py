@@ -22,7 +22,7 @@ from pathlib import Path
 import httpx
 
 from .localstt import DownloadError, _fetch, _Stopped, root
-from .system import LINUX, MAC, WINDOWS
+from .system import LINUX, MAC, WINDOWS, memory_gb
 
 _HF = "https://huggingface.co/OpenWhispr/"
 MODELS = {
@@ -80,6 +80,10 @@ def _eyes(name: str) -> Path | None:
 
 def installed(name: str) -> bool:
     return name in _ALL and _file(name).exists() and (not _eyes(name) or _eyes(name).exists()) and _engine() is not None
+
+
+def recommended() -> str:
+    return "text-edit-2b" if memory_gb() > 9 else "text-edit-0.8b"
 
 
 def remove(name: str) -> None:

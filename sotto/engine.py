@@ -11,7 +11,7 @@ from pathlib import Path
 from PySide6.QtCore import Property, QMimeData, QObject, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
-from . import audio, project, sounds, text
+from . import audio, localstt, project, sounds, text
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, Desktop, KeyWatcher
@@ -154,6 +154,8 @@ class Engine(QObject):
     pressed = Signal(str)  # a key or mouse button went down somewhere while the pill's menu was open
     chooseMicrophone = Signal()  # open that menu at the list of microphones
     longRecording = Signal()  # the dictation key plus Space
+    rehearsed = Signal(bool)  # the key was tried before there is a model: was there a voice?
+    unready = Signal()  # someone dictated without a model
     _key = Signal(str, float)
     _done = Signal(object, dict)
     _level = Signal(object, list)
@@ -180,6 +182,7 @@ class Engine(QObject):
         self._pasting = self._enter_after = False
         self._last_text = ""
         self._menu = False  # the pill's menu is open
+        self._rehearsing = False
         self._parts: list[str] = []  # what is left of a long text being pasted in pieces
         self._question = ""  # asked by an agent, shown above the pill
         self._offer = None  # what the notice's button does, when it isn't Undo or Try again
@@ -218,6 +221,7 @@ class Engine(QObject):
     idlePill = Property(bool, lambda s: s.config["idle_pill"] and not s._hidden.isActive(), notify=changed)
     hiddenUntil = Property(str, lambda s: time.strftime("%I:%M %p", time.localtime(time.time() + s._hidden.remainingTime() / 1000)).lstrip("0") if s._hidden.isActive() else "", notify=changed)
     bands = Property(list, lambda s: s._bands, notify=bandsChanged)
+    rehearsing = Property(bool, lambda s: s._rehearsing, lambda s, on: setattr(s, "_rehearsing", on), notify=changed)  # only the key and microphone
 
     def _set(self, state: str, notice: str = "", action: str = "", detail: str = "") -> None:
         self._state, self._notice, self._action, self._detail = state, notice, action, detail
@@ -379,6 +383,9 @@ class Engine(QObject):
     def _settle(self) -> None:
         """This is a dictation, not a tap or a shortcut."""
         if self.recorder and not self._sure:
+            if self.config["stt_source"] == "builtin" and not self._rehearsing and not localstt.installed(self.config["stt_local"]):
+                self.cancel(silent=True)
+                return self.unready.emit()
             self._sure = True
             self.keys.capture_escape(True)
             self._chime()
@@ -407,6 +414,10 @@ class Engine(QObject):
     def stop(self) -> None:
         if not self.recorder:
             return
+        if self._rehearsing:
+            heard = self.recorder.vad.spoke
+            self.cancel(silent=True)
+            return self.rehearsed.emit(heard)
         released = time.monotonic()
         rec, session = self._end_recording()
         self.pending.append(session)

@@ -87,6 +87,7 @@ class Hub(QObject):
         self._lists: dict = {"stt": [], "llm": [], "stt_error": "", "llm_error": ""}
         self._jobs: dict[str, dict] = {}  # downloads in progress: {name: {"progress", "stage", "error"}}
         self._stop: set[str] = set()
+        self._next: list[str] = []  # to download after the current one
         self._trial: dict = {}
         self._status.connect(self._set_status)
         self._found.connect(self._set_found)
@@ -434,7 +435,7 @@ class Hub(QObject):
     localModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "best": k == localstt.recommended(), "installed": localstt.installed(k)}
                                             for k, m in localstt.MODELS.items() if k in localstt.available()], notify=modelsChanged)
 
-    cleanupModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "installed": locallm.installed(k)}
+    cleanupModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "best": k == locallm.recommended(), "installed": locallm.installed(k)}
                                               for k, m in locallm.MODELS.items()] if locallm.available() else [], notify=modelsChanged)
 
     notesModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "installed": locallm.installed(k)}
@@ -479,9 +480,22 @@ class Hub(QObject):
                 self._finished.emit(name, f"Something went wrong: {type(e).__name__}")
         self._run(work)
 
+    @Slot()
+    def setUp(self) -> None:
+        """The first run: download what suits this computer, speech first, because that is enough to try it."""
+        speech, cleaner = self.config["stt_local"], locallm.recommended()
+        self.configure({"stt_local": speech, "stt_source": "builtin", "cleanup": True, "llm_source": "builtin", "llm_local": cleaner})
+        self._next = [m for m, there in ((speech, localstt.installed(speech)), (cleaner, locallm.installed(cleaner) or not locallm.available())) if not there]
+        self._download_next()
+
+    def _download_next(self) -> None:
+        if self._next:
+            self.downloadModel(self._next.pop(0))
+
     @Slot(str)
     def cancelDownload(self, name: str) -> None:
         self._stop.add(name)
+        self._next = [m for m in self._next if m != name]
 
     @Slot(str)
     def removeModel(self, name: str) -> None:
@@ -542,8 +556,14 @@ class Hub(QObject):
         jobs.pop(name, None)
         if error:
             jobs[name] = {"progress": 0, "stage": "", "error": error}
+            self._next = []
         self._jobs = jobs
         self.modelsChanged.emit()
+        self._download_next()
+        if not self.config["setup_done"] and name in localstt.MODELS and localstt.installed(name):
+            self._run(lambda: self.client.check(warm=True))  # into memory, so that the first try is quick
+            if not QGuiApplication.focusWindow():
+                self.engine.tell("Sotto is ready", f"Hold {self.engine.hotkeyLabel} and talk.")
         self.checkServer()
 
     def _set_tried(self, t: dict) -> None:
@@ -591,6 +611,7 @@ class App:
         self.notes = Notes(self.config, self.store, self.client)
         self.engine.longRecording.connect(self.notes.toggle)
         self.notes.desktop = self.engine.desktop
+        self.engine.unready.connect(lambda: self.engine.offer("Sotto needs a download first", "Open Sotto", self.show))
         self.notes.failed.connect(self.engine.tell)
         self.notes.stopped.connect(lambda: self.engine.busy(True))
         self._slow = QTimer(interval=30_000, singleShot=True)  # the speech server is away or there's a lot to do: don't keep the pill waiting

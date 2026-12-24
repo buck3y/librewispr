@@ -12,7 +12,6 @@ Window {
     color: "transparent"
     flags: Qt.Window | Qt.FramelessWindowHint
     property int page: 0
-    Component.onCompleted: if (!hub.settings.setup_done) page = 5  // once: a binding would jump back whenever a setting changed
     onActiveChanged: if (active) hub.lookAtTheme()
     property int recording: 0
     readonly property var pages: [["home", "Home", "HomePage"], ["wave", "Recordings", "RecordingsPage"], ["book", "Dictionary", "DictionaryPage"], ["zap", "Snippets", "SnippetsPage"], ["type", "Style", "StylePage"], ["cpu", "Models", "ModelsPage"], ["sliders", "Settings", "SettingsPage"]]
@@ -99,7 +98,7 @@ Window {
                 anchors { fill: parent; margins: 1; topMargin: 46 }
                 function currentItemFade() { fade.restart() }
                 NumberAnimation { id: fade; target: stack; property: "opacity"; from: 0; to: 1; duration: 180; easing.type: Easing.OutCubic }
-                Loader { anchors.fill: parent; source: win.pages[win.page][2] + ".qml" }
+                Loader { anchors.fill: parent; source: (win.page === 0 && !hub.settings.setup_done ? "WelcomePage" : win.pages[win.page][2]) + ".qml" }
             }
             Row {
                 anchors { right: parent.right; top: parent.top; margins: 9 } spacing: 2
