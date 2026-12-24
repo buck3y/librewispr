@@ -12,6 +12,7 @@ import sys
 import tempfile
 import traceback
 import wave
+from pathlib import Path
 
 
 def run(args: list[str], window: bool = True) -> int:
@@ -77,6 +78,21 @@ def run(args: list[str], window: bool = True) -> int:
         assert sealed.content_keys(page, me) == {1: key} and len(sealed.phrase_of(bytes(16)).split()) == 12
         return f"ok, QR code {segno.make('sotto:join').designator}"
 
+    def folder():
+        """The files and the index, both ways."""
+        from .config import Config
+        from .shelf.mirror import Mirror
+        from .store import Store
+        home, store, config = Path(tmp) / "folder", Store(f"{tmp}/folder.db"), Config(Path(tmp) / "folder.json")
+        mirror = Mirror(home, store.path, config, config.update)
+        store.add_word("Zed")
+        assert mirror.round(), mirror.trouble
+        with open(home / "words.txt", "a", encoding="utf-8") as f:
+            f.write("Written by hand\n")
+        assert mirror.round(look=True) and len(store.words()) == 2, mirror.trouble or store.words()
+        store.add_word("Last")
+        assert mirror.round() and "Last\n" in (home / "words.txt").read_text(encoding="utf-8"), mirror.trouble
+
     def playing():
         from . import playing as p
         return f"{'can' if p.available() else 'can not'} be recorded, permission: {p.permission() or 'none needed'}, a microphone is {'' if p.mic_in_use() else 'not '}in use"
@@ -84,6 +100,7 @@ def run(args: list[str], window: bool = True) -> int:
     step("what the computer plays", playing)
     step("learning", learning)
     step("sync", sync)
+    step("folder", folder)
     def runtime():
         from importlib.metadata import version
         from importlib.util import find_spec
