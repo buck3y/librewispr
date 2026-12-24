@@ -256,8 +256,19 @@ class Client:
             break
         if out is None:
             return None
-        clean = text.tidy(out, style)
-        return clean if text.plausible(raw, clean, [*words, *(h.word for h in hints)]) else None
+        clean, known = text.tidy(out, style), [*words, *(h.word for h in hints)]
+        if not text.plausible(raw, clean, known):
+            return None
+        if gone := text.lost(raw, clean):  # nothing that was said may disappear
+            if text.is_tuned(model):  # it can't be asked for more
+                return clean if len(gone) < 3 else None
+            again = [*msgs, {"role": "assistant", "content": clean}, {"role": "user", "content":
+                     f"This is missing: {', '.join(dict.fromkeys(gone))}. Return the whole text again with nothing left out, except what the speaker took back."}]
+            _, out = self._stream(self._body(again, limit, plain, url, model), limit, builtin=builtin)
+            second = text.tidy(out or "", style)
+            if text.plausible(raw, second, known) and len(text.lost(raw, second)) < len(gone):
+                clean = second
+        return clean
 
     def edit(self, instruction: str, selection: str, category: str, personal: Personal) -> str:
         """Carry out a spoken instruction on the selected text, or write something new."""

@@ -77,11 +77,11 @@ else:
     drafts, where = json.loads((out / f"{sys.argv[3]}.json").read_text()), out / f"{sys.argv[3]}-judged.json"
     http = httpx.Client(timeout=180, headers={"Authorization": f"Bearer {os.environ['SOTTO_KEY']}"})
 
-    def same(a: str, b: str) -> bool:
+    def same(draft: str, fixed: str) -> bool:
         def norm(t):  # what the benchmark leaves out as well: punctuation around words, capitals, spaces
             words = re.sub(r"[^\w@./:$%#+=<>_'’-]+", " ", unicodedata.normalize("NFKC", t).casefold().replace("’", "'")).split()
             return [w for w in (w.strip(".,:;!?'-") for w in words) if w]
-        x, y = norm(a), norm(b)
+        x, y = norm(draft), norm(fixed)
         return all(op == "equal" or allowed(" ".join(x[i1:i2]), " ".join(y[j1:j2]))
                    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, x, y, autojunk=False).get_opcodes())
 
@@ -110,9 +110,9 @@ else:
         fixed = dict(ex.map(ask, [r for r in clips if earlier.get(r["clip"], {}).get("draft") != drafts[r["clip"]]["text"]]))
         fixed = {c: fixed.get(c) or earlier[c].get("first", earlier[c]["fixed"]) for c in drafts}
         # A quick judge corrects too much. With JUDGE_AGAIN, what it would fail is looked at once more by another. Slow, and hard on a shared server.
-        doubt = [r for r in clips if not same(fixed[r["clip"]], drafts[r["clip"]]["text"])]
+        doubt = [r for r in clips if not same(drafts[r["clip"]]["text"], fixed[r["clip"]])]
         second = dict(ex.map(lambda r: ask(r, os.environ["JUDGE_AGAIN"]), doubt)) if os.environ.get("JUDGE_AGAIN") else {}
-    result = {c: {"draft": drafts[c]["text"], "first": f, "fixed": second.get(c, f), "ok": same(second.get(c, f), drafts[c]["text"])} for c, f in fixed.items()}
+    result = {c: {"draft": drafts[c]["text"], "first": f, "fixed": second.get(c, f), "ok": same(drafts[c]["text"], second.get(c, f))} for c, f in fixed.items()}
     where.write_text(json.dumps(result))
     kinds: dict[str, list] = {}
     for r in clips:

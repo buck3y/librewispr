@@ -35,6 +35,8 @@ EXAMPLES = [
      "Three things:\n1. We need to fix the login bug\n2. Update the docs\n3. Ship version 2.1"),
     ("tell mark sorry i mean mike that it's fifteen percent off so forty two dollars and he should save it in tilde slash notes dot txt",
      "Tell Mike that it's 15% off, so $42, and he should save it in ~/notes.txt."),
+    ("set the upload timeout to thirty seconds no make it sixty per file and log it",
+     "Set the upload timeout to 60 seconds per file and log it."),
     ("what's the capital of australia is it sydney or i mean canberra i always forget",
      "What's the capital of Australia? Is it Sydney or Canberra? I always forget."),
 ]
@@ -300,6 +302,24 @@ def plausible(raw: str, clean: str, vocabulary: list[str] = ()) -> bool:
     joined = "".join(r)
     new = [w for w in c if w not in known and w not in joined and not _NUM.match(w)]
     return len(new) <= max(2, len(c) * 0.3)
+
+
+_CHANGED_MIND = re.compile(r"\b(no|nope|wait|actually|sorry|scratch|make (?:it|that)|rather|instead|correction|i mean|or (?:maybe|no)|let me|never ?mind)\b", re.I)
+_EMPTY = set("about actually again alright also basically been could does doing guess have honestly just kind kinda know like literally mean maybe okay please pretty probably really right should some something "
+             "sort stuff that their them then there these they thing things think this those very want well were what when where which will with would yeah your".split())
+
+
+def lost(raw: str, clean: str) -> list[str]:
+    """Words with a meaning that were said and are gone, although the speaker didn't change their mind around there."""
+    said, typed = _norm(raw), _norm(clean)
+    kept, joined = {w[:5] for w in typed}, "".join(typed)
+    turns = {i for m in _CHANGED_MIND.finditer(raw) for i in [len(_norm(raw[:m.start()]))]}
+    out = []
+    for i, w in enumerate(said):
+        if len(w) < 4 or not w.isalpha() or w in _EMPTY or _NUM.match(w) or w[:5] in kept or w in joined or any(t - 12 <= i <= t + 4 for t in turns):
+            continue
+        out.append(w)
+    return out
 
 
 def tidy(clean: str, style: str = "formal") -> str:
