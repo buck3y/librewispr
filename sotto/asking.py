@@ -192,8 +192,10 @@ class Asking(QObject):
         """Into the app in front, like a dictation. On one line: in a terminal, a line break sends it off."""
         words = " ".join(recall.harmless(self._words(self._card)).split())
         front = self.engine.desktop.focused() or {}
-        if front.get("terminal") and self._card and self._card.answer and self.recall.memory.private(self._card.answer.sources):
-            return self.engine.tell("That's from a private recording, so it isn't typed into a terminal", "An agent may be running there. You can copy it.")
+        unknown = not front.get("class")  # on Wayland
+        if (front.get("terminal") or unknown) and self._card and self._card.answer and self.recall.memory.private(self._card.answer.sources):
+            where = "where Sotto can't see the app" if unknown else "into a terminal"
+            return self.engine.tell(f"That's from a private recording, so it isn't typed {where}", "An agent may be running there. You can copy it.")
         self.close()
         self.engine.paste_text(words)
 

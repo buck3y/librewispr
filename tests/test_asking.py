@@ -260,7 +260,10 @@ def test_type_it_here_and_private(life, monkeypatch):
     assert w.wait(lambda: w.asking.card["stage"] == "done", 5) and w.asking.card["sources"][0]["label"].endswith(", private")
     w.asking.typeIt()
     assert typed == [] and "private" in told[0] and w.asking.card["stage"] == "done", "it's still there to be copied"
-    front["terminal"] = False
+    front.update({"class": "", "terminal": False})
+    w.asking.typeIt()
+    assert typed == [] and "can't see the app" in told[1], "on Wayland"
+    front["class"] = "gedit"
     w.asking.typeIt()
     assert typed == ["You settled on twelve dollars a month."]
 
