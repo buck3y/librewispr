@@ -44,7 +44,7 @@ class FakeEngine(QObject):
 @pytest.fixture
 def q(monkeypatch):
     app = QCoreApplication.instance() or QApplication([])
-    monkeypatch.setattr(cards, "LOOK_S", 0)
+    monkeypatch.setattr(cards, "LOOK_S", -1)  # Windows' clock can stand still for a moment
     monkeypatch.setattr(cards, "STOP_MS", 30)
     monkeypatch.setattr(route, "agents", lambda: list(running))
     monkeypatch.setattr(route, "send", lambda to, words: sent.append((to.name, words)) or "")

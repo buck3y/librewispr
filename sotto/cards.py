@@ -328,7 +328,7 @@ class Cards(QObject):
             hint = f"Hold {key} and say yes or no" if key else "Say yes or no"
         else:
             hint = f"Hold {key} and press Enter to allow it, or say no" if key else "Allow it in the terminal, or say no"
-        return {**view, "title": f"{card.agent} wants to run" if card.does in ("run", "Bash") else f"{card.agent} wants to use {card.does}", "text": card.wants if card.whole else card.wants[:300] + "…",
+        return {**view, "title": f"{card.agent} wants to run" if card.does in ("run", "Bash") else f"{card.agent} wants to use {card.does}", "text": card.wants if card.whole else "\n".join(card.wants[:300].split("\n")[:6]) + "…",
                 "exact": True, "hint": hint, "talk": not key and not talking}
 
     view = Property("QVariantMap", _view, notify=changed)
