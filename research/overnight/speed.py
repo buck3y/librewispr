@@ -11,6 +11,7 @@ import month  # noqa: E402
 import people  # noqa: E402
 
 from sotto.config import DEFAULTS  # noqa: E402
+from sotto.habits import Earlier  # noqa: E402
 from sotto.store import Store  # noqa: E402
 
 ears, rate = month.heard(sys.argv[1]), sys.argv[2]
@@ -19,15 +20,14 @@ c.local_llm.extra = sys.argv[3:]
 took: dict[str, list[float]] = {"plain": [], "examples": []}
 for who in ("developer", "nurse", "lawyer"):
     store = Store(month.STORES / f"{who}-{rate}.db")
-    p, rows = store.personal(), store._all("SELECT raw, text, kind FROM history WHERE edited<>'' ORDER BY ts, id")
+    p, earlier = store.personal(), Earlier(store.examples()[0])
     for n, x in enumerate(month.week4(who)[:22]):
         raw = ears[f"{who}-{x.n}"]
         for way in ("plain", "examples") if n % 2 else ("examples", "plain"):
-            c.like = month.nearest(raw, x.kind, rows, 3) if way == "examples" else None
             c.memory.execute("CREATE TEMP TABLE IF NOT EXISTS answers(k TEXT PRIMARY KEY, v TEXT)")  # hides the real one: nothing is remembered
             c.memory.execute("DELETE FROM temp.answers")
             t = time.monotonic()
-            c.clean(raw, x.kind, DEFAULTS["styles"][x.kind], p)
+            c.clean(raw, x.kind, DEFAULTS["styles"][x.kind], p, earlier=earlier if way == "examples" else None)
             took[way].append(time.monotonic() - t)
 for way, ts in took.items():
     ts = sorted(ts[4:])

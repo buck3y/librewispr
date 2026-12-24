@@ -3,6 +3,7 @@
   hear_words.py SOUND STORES RATE OUT.json [PER_LETTER]       STORES/<person>-RATE.db come from evals/month.py
   hear_words.py standard ROWS.json STORES RATE [PER_LETTER]   the standard recordings, listening for all five people's words: does it start to imagine them?"""
 import json
+import os
 import sys
 import time
 import wave
@@ -37,7 +38,7 @@ else:
     out: dict = {}
     cohere.CREDIT = float(sys.argv[5]) if len(sys.argv) > 5 else 0.6
     was = json.loads((sound / "heard-cohere.json").read_text())
-    for who in people.NAMES:
+    for who in os.environ.get("WHO", " ".join(people.NAMES)).split():
         words = [t.word for t in Store(stores / f"{who}-{rate}.db").personal().terms]
         lines, t, changed = [x for x in people.lines(who) if x.week == 4], time.time(), 0
         for x in lines:
