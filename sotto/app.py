@@ -26,10 +26,12 @@ from .desktop import permission as permission_needed
 from .engine import Engine
 from .learn import study
 from .notes import Notes
+from .rows import Rows
 from .store import Store
 from .system import LINUX, MAC, desktop_entry, first_name, microphones, prefers_dark, start_at_login, starts_at_login
 
 UI = Path(__file__).parent / "ui"
+PAGE = 40  # rows of history shown before scrolling further
 SOCKET = f"sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '')}"  # one instance per display
 
 
@@ -79,7 +81,7 @@ class Hub(QObject):
     def __init__(self, config: Config, store: Store, client: Client, engine: Engine, notes: Notes):
         super().__init__()
         self.config, self.store, self.client, self.engine, self.notes = config, store, client, engine, notes
-        self._query = ""
+        self._query, self._shown, self._rows = "", PAGE, Rows()
         self._dark = prefers_dark() if config["theme"] == "system" else False
         self._scheme.connect(self._set_scheme)
         self._server = {"ok": True, "message": "", "llm": True, "clean": ""}
@@ -101,6 +103,7 @@ class Hub(QObject):
         self._heard.connect(self._set_mics)
         self.findMicrophones()
         self._retrying: set[int] = set()
+        self.dataChanged.connect(self._show_history)
         engine.delivered.connect(self.dataChanged)
         notes.dataChanged.connect(self.dataChanged)
         self.poll = QTimer(self, interval=30000)
@@ -120,16 +123,30 @@ class Hub(QObject):
         return f"Good {'morning' if 4 < h < 12 else 'afternoon' if 11 < h < 18 else 'evening'}" + (f", {name}" if name else "")
 
     greeting = Property(str, _greeting, notify=dataChanged)
-    history = Property(list, lambda s: s.store.history(s._query), notify=dataChanged)
+    history = Property(QObject, lambda s: s._rows, constant=True)
     stats = Property(dict, lambda s: s.store.stats(), notify=dataChanged)
     words = Property(list, lambda s: s.store.words(), notify=dataChanged)
     snippets = Property(list, lambda s: s.store.snippets(), notify=dataChanged)
     recordings = Property(list, lambda s: s.store.notes(), notify=dataChanged)
 
+    def _show_history(self) -> None:
+        self._rows.show(self.store.history(self._query, self._shown))
+
+    @Slot()
+    def moreHistory(self) -> None:
+        """The end of the list came into view."""
+        if self._rows.count == self._shown:
+            self._shown += PAGE
+            self._show_history()
+
+    @Slot(result=dict)
+    def lastDictation(self) -> dict:
+        return next(iter(self.store.history(limit=1)), {})
+
     @Slot(str)
     def search(self, q: str) -> None:
-        self._query = q
-        self.dataChanged.emit()
+        self._query, self._shown = q, PAGE
+        self._show_history()
 
     @Slot(str)
     def copy(self, value: str) -> None:
@@ -141,6 +158,8 @@ class Hub(QObject):
         self.store.delete_history(id_)
         self.prune()
 
+    retrying = Property(list, lambda s: list(s._retrying), notify=dataChanged)
+
     @Slot(int)
     def retryEntry(self, id_: int) -> None:
         """Transcribe a dictation that failed earlier, from the sound that was kept."""
@@ -148,6 +167,7 @@ class Hub(QObject):
         if not row or not row["audio"] or id_ in self._retrying:
             return
         self._retrying.add(id_)
+        self.dataChanged.emit()
 
         def work():
             try:
@@ -166,6 +186,7 @@ class Hub(QObject):
         self._retrying.discard(id_)
         row = self.store.entry(id_)
         if error or not row:
+            self.dataChanged.emit()
             return self.toast.emit(error)
         Path(row["audio"]).unlink(missing_ok=True)
         if out:
@@ -189,6 +210,7 @@ class Hub(QObject):
     canHearComputer = Property(bool, lambda s: audio.can_hear_computer(), constant=True)
 
     sessions = Property(list, lambda s: s.store.sessions(), notify=dataChanged)
+    hasSessions = Property(bool, lambda s: s.store.has_sessions(), notify=dataChanged)
     sounds = Property(list, lambda s: [{"value": k, "label": v} for k, v in sounds.CHOICES.items()], constant=True)
 
     @Slot(str)
@@ -499,14 +521,14 @@ class Hub(QObject):
 
     @Slot(str)
     def removeModel(self, name: str) -> None:
-        if name in locallm.MODELS or name in locallm.NOTES_MODELS:
-            (self.client.local_llm if name in locallm.MODELS else self.client.local_big).stop()
-            locallm.remove(name)
-        else:
-            localstt.remove(name)
-        self.modelsChanged.emit()
-        self.checkServer()
-        self.notes.changed.emit()
+        def work():
+            if name in locallm.MODELS or name in locallm.NOTES_MODELS:
+                (self.client.local_llm if name in locallm.MODELS else self.client.local_big).stop()  # waits for it, if it's just starting
+                locallm.remove(name)
+            else:
+                localstt.remove(name)
+            self._finished.emit(name, "")
+        self._run(work)
 
     @Slot(str)
     def pullOllama(self, model: str) -> None:
@@ -560,6 +582,8 @@ class Hub(QObject):
         self._jobs = jobs
         self.modelsChanged.emit()
         self._download_next()
+        if name in locallm.NOTES_MODELS:
+            self.notes.changed.emit()  # whether notes can be written
         if not self.config["setup_done"] and name in localstt.MODELS and localstt.installed(name):
             self._run(lambda: self.client.check(warm=True))  # into memory, so that the first try is quick
             if not QGuiApplication.focusWindow():

@@ -111,6 +111,9 @@ class Store:
             s["count"], s["preview"] = len(s["said"]), s["said"][0]["text"][:160]
         return sorted(out, key=lambda s: -s["until"])[:limit]
 
+    def has_sessions(self) -> bool:
+        return bool(self.db.execute("SELECT 1 FROM history WHERE folder<>'' AND text<>'' LIMIT 1").fetchone())
+
     def recap(self, session: dict) -> str:
         """A session's dictations as a prompt for a new one."""
         said = "\n".join(f"{i}. ({s['time']}) {s['text']}" for i, s in enumerate(session["said"], 1))

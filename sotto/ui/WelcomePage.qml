@@ -41,7 +41,7 @@ Page {
         target: engine
         function onChanged() { if (engine.state === "recording" && page.front) box.forceActiveFocus() }
         function onRehearsed(heard) { page.heard = heard; page.deaf = !heard }
-        function onDelivered() { if (page.front) page.result = hub.history[0] ?? { raw: "", text: "", latency_ms: 0 } }
+        function onDelivered() { if (page.front) page.result = hub.lastDictation() }
     }
 
     Rectangle {
@@ -125,9 +125,9 @@ Page {
                 }
             }
             Text {
-                visible: page.result !== null && page.result.raw !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.35; textFormat: Text.PlainText
+                visible: !!(page.result && page.result.raw); Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.35; textFormat: Text.PlainText
                 font.family: Theme.sans; font.pixelSize: 14; color: "#C9DDD6"
-                text: page.result ? "Heard: " + page.result.raw + "\nTyped " + (page.result.latency_ms / 1000).toFixed(1) + " seconds after you let go." : ""
+                text: visible ? "Heard: " + page.result.raw + "\nTyped " + (page.result.latency_ms / 1000).toFixed(1) + " seconds after you let go." : ""
             }
             GridLayout {
                 columns: 2; columnSpacing: 14; rowSpacing: 5; Layout.fillWidth: true

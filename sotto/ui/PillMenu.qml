@@ -8,6 +8,7 @@ Rectangle {
     property string page: ""      // "" or "mics"
     property real lift: 30
     property bool blocked: false  // a dictation is under way
+    property bool pointed: false  // the mouse is on the pill
     readonly property bool hovered: hover.hovered
     function open(which) { page = which; hub.findMicrophones(); on = true }
     function toggle() { on ? close() : open("") }
@@ -22,7 +23,7 @@ Rectangle {
     Behavior on opacity { NumberAnimation { duration: 90 } }
     HoverHandler { id: hover }
     MouseArea { anchors.fill: parent }  // it's solid
-    Timer { interval: 1600; running: root.on && !root.hovered; onTriggered: root.close() }
+    Timer { interval: 1600; running: root.on && !root.hovered && !root.pointed; onTriggered: root.close() }
     Timer { id: chosen; interval: 260; onTriggered: root.close() }
 
     component Choice: Item {

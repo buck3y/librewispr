@@ -5,6 +5,8 @@ import Sotto
 
 Page {
     id: page
+    readonly property var stats: hub.stats
+    onContentYChanged: if (contentY + height > contentHeight - 400) hub.moreHistory()
     GridLayout {
         id: top
         Layout.fillWidth: true; Layout.bottomMargin: 22; columnSpacing: 8; rowSpacing: 12
@@ -15,9 +17,9 @@ Page {
             spacing: 8
             Repeater {
                 model: [
-                    [hub.stats.streak, hub.stats.streak === 1 ? "day" : "day streak", hub.stats.streak > 0],
-                    [Number(hub.stats.words).toLocaleString(Qt.locale(), "f", 0), "words", true],
-                    [hub.stats.wpm, "wpm", hub.stats.wpm > 0]
+                    [page.stats.streak, page.stats.streak === 1 ? "day" : "day streak", page.stats.streak > 0],
+                    [Number(page.stats.words).toLocaleString(Qt.locale(), "f", 0), "words", true],
+                    [page.stats.wpm, "wpm", page.stats.wpm > 0]
                 ]
                 Rectangle {
                     required property var modelData
@@ -65,13 +67,14 @@ Page {
         }
     }
     Field {
+        id: find
         Layout.fillWidth: true; Layout.bottomMargin: 8; icon: "search"; placeholderText: "Search what you've said"
-        visible: hub.history.length > 0 || text !== ""; onTextEdited: hub.search(text)
+        visible: hub.history.count > 0 || text !== ""; onTextEdited: hub.search(text)
         Component.onDestruction: hub.search("")
     }
     property bool bySession: false
     Segments {
-        visible: hub.sessions.length > 0; Layout.topMargin: 8; Layout.bottomMargin: 4
+        visible: hub.hasSessions; Layout.topMargin: 8; Layout.bottomMargin: 4
         value: page.bySession ? "sessions" : "all"; options: [{ value: "all", label: "Everything" }, { value: "sessions", label: "By project" }]
         onPicked: v => page.bySession = v === "sessions"
     }
@@ -103,12 +106,12 @@ Page {
         }
     }
     Column {
-        visible: hub.history.length === 0; Layout.fillWidth: true; Layout.topMargin: 34; spacing: 6
-        Text { anchors.horizontalCenter: parent.horizontalCenter; text: "Nothing here yet"; font.family: Theme.serif; font.pixelSize: 25; color: Theme.ink }
-        Text { anchors.horizontalCenter: parent.horizontalCenter; text: hub.settings.history ? "Your dictations will show up here, on this computer only." : "History is off. You can turn it on in Settings."; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
+        visible: hub.history.count === 0; Layout.fillWidth: true; Layout.topMargin: 34; spacing: 6
+        Text { anchors.horizontalCenter: parent.horizontalCenter; text: find.text ? "Nothing found" : "Nothing here yet"; font.family: Theme.serif; font.pixelSize: 25; color: Theme.ink }
+        Text { visible: !find.text; anchors.horizontalCenter: parent.horizontalCenter; text: hub.settings.history ? "Your dictations will show up here, on this computer only." : "History is off. You can turn it on in Settings."; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
     }
     Repeater {
-        model: page.bySession ? [] : hub.history
+        model: page.bySession ? null : hub.history
         ColumnLayout {
             id: entry
             required property var modelData
@@ -132,14 +135,14 @@ Page {
                     text: entry.showRaw ? entry.modelData.raw : entry.modelData.text
                     font.family: Theme.sans; font.pixelSize: 15; font.italic: entry.showRaw; color: entry.showRaw ? Theme.soft : Theme.ink
                     Keys.onReturnPressed: e => { if (e.modifiers & Qt.ShiftModifier) e.accepted = false; else entry.save() }
-                    Keys.onEscapePressed: { entry.editing = false; text = entry.modelData.text }
+                    Keys.onEscapePressed: { entry.editing = false; text = Qt.binding(() => entry.showRaw ? entry.modelData.raw : entry.modelData.text) }
                     Rectangle { visible: entry.editing; z: -1; anchors { fill: parent; margins: -8 } radius: 9; color: Theme.raised; border.color: Theme.ink }
                 }
                 RowLayout {
                     id: failed
                     visible: entry.modelData.failed !== ""; x: 104; y: 7; width: Math.min(implicitWidth, parent.width - x - 52); spacing: 14
                     Text { text: entry.modelData.failed + ". Your " + Math.max(1, Math.round(entry.modelData.speech_s)) + " seconds are saved"; Layout.fillWidth: true; wrapMode: Text.Wrap; font.family: Theme.sans; font.pixelSize: 15; color: Theme.bad }
-                    Btn { text: "Try again"; implicitHeight: 32; onClicked: { hub.retryEntry(entry.modelData.id); text = "Trying" } }
+                    Btn { enabled: !hub.retrying.includes(entry.modelData.id); text: enabled ? "Try again" : "Trying"; implicitHeight: 32; onClicked: hub.retryEntry(entry.modelData.id) }
                 }
                 Row {
                     anchors { right: parent.right; rightMargin: 8; top: parent.top; topMargin: 7 } opacity: over.hovered || entry.editing ? 1 : 0

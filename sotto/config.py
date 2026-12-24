@@ -113,7 +113,10 @@ class Config:
         if name not in self._keys:
             raw = str(self.data[name]).strip()
             if raw.startswith("!"):
-                raw = subprocess.run(raw[1:], shell=True, capture_output=True, text=True, timeout=10).stdout.strip()
+                try:
+                    raw = subprocess.run(raw[1:], shell=True, capture_output=True, text=True, timeout=10).stdout.strip()
+                except subprocess.TimeoutExpired:  # such as a password manager waiting to be unlocked: go on without, and ask again next time
+                    return ""
             elif raw.startswith("$"):
                 raw = os.environ.get(raw[1:], "")
             self._keys[name] = raw

@@ -134,10 +134,11 @@ Window {
         objectName: "menu"
         lift: win.gap + 18
         blocked: !win.resting
+        pointed: hover.hovered
         onOnChanged: engine.menuShown(on)
         Connections {
             target: engine
-            function onPressed(what) { if (what !== "click" || !menu.hovered && !hover.hovered) menu.close() }
+            function onPressed(what) { if (what !== "click" || !menu.hovered && !menu.pointed) menu.close() }
             function onChooseMicrophone() { menu.open("mics") }
         }
     }
