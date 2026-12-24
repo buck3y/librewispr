@@ -1,47 +1,167 @@
-# Sotto
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.webp">
+    <img src="docs/images/banner-light.webp" width="100%" alt="Sotto. Hold a key, talk, let go. Free dictation for Windows, macOS and Linux.">
+  </picture>
+</p>
 
-Hold a key, talk, let go. Clean text lands in whatever app you're using.
+<p align="center">
+  <b>Talk, and clean text lands in whatever app you're using.</b><br>
+  Free and open source. It runs on your own computer, and there's no account.
+</p>
 
-Sotto is free, open-source dictation for **Windows, macOS and Linux**. Speech recognition runs on your own computer, it learns the words you use,
-and nothing you say has to leave your machine.
+<p align="center">
+  <a href="https://github.com/buck3y/sotto/releases/latest"><img src="docs/images/download-windows.webp" width="180" alt="Download for Windows"></a>
+  <a href="https://github.com/buck3y/sotto/releases/latest"><img src="docs/images/download-macos.webp" width="180" alt="Download for macOS"></a>
+  <a href="https://github.com/buck3y/sotto/releases/latest"><img src="docs/images/download-linux.webp" width="180" alt="Download for Linux"></a>
+</p>
 
-![Home](docs/home.png)
+<p align="center">
+  <a href="https://github.com/buck3y/sotto/releases/latest"><img src="https://img.shields.io/github/v/release/buck3y/sotto?style=flat-square&label=latest&labelColor=1A1A1A&color=0F4A43" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0--or--later-0F4A43?style=flat-square&labelColor=1A1A1A" alt="Licence: GPL-3.0-or-later"></a>
+  <img src="https://img.shields.io/badge/for-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-0F4A43?style=flat-square&labelColor=1A1A1A" alt="For Windows, macOS and Linux">
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/demo-still-dark.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/demo-still-light.webp">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-dark.webp">
+    <img src="docs/images/demo-light.webp" width="100%" alt="Animation. Someone holds Right Ctrl and says: um, can you send me the report by Friday, no wait, Thursday, end of day. They let go, and the message box reads: Can you send me the report by Thursday, end of day?">
+  </picture>
+  <br><sub>One real dictation, in real time. Both models are running on a laptop with no separate graphics card.</sub>
+</p>
 
 ## Download
 
-Get the latest version from the **[releases page](https://github.com/buck3y/sotto/releases/latest)**: an installer for Windows, a DMG for Mac (Apple silicon
-or Intel), and a .deb or AppImage for Linux. Then follow the [install guide](docs/install.md), because Windows and macOS ask you to confirm apps
-that aren't signed with a paid certificate.
+Everything is on the **[latest release](https://github.com/buck3y/sotto/releases/latest)** page.
+
+| Your computer | Choose |
+| --- | --- |
+| Windows 10 or 11 | `Sotto-…-setup.exe` |
+| Mac with Apple silicon, macOS 14 or later | `Sotto-…-apple-silicon.dmg` |
+| Mac with an Intel processor, macOS 14 or later | `Sotto-…-intel.dmg` |
+| Ubuntu, Debian, Linux Mint, Pop!_OS | `sotto_…_amd64.deb` |
+| Any other Linux, in an X11 session | `Sotto-…-x86_64.AppImage` |
+
+**Windows and macOS will show a warning** the first time, because the installers aren't signed with a paid certificate. The
+[install guide](docs/install.md) shows what to press, and how to check your download.
+
+Then open Sotto, download the two models it suggests, and hold **Right Ctrl** (**Right Option** on a Mac).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp">
+  <img src="docs/images/home-light.webp" width="100%" alt="Sotto's Home page. A green panel reads: Hold Right Ctrl and say it. Below it is a searchable list of today's dictations.">
+</picture>
 
 ## What it does
 
-- **Dictate anywhere.** Hold Right Ctrl (Right Option on a Mac) and talk. Double-tap to go hands-free. Esc cancels, and Undo brings it back.
-- **Types what you meant.** Drops the ums, applies "no wait, Thursday", formats lists, and writes numbers and paths the way you would.
-- **Edits by voice.** Select text, hold Shift and the key, and say "make this shorter" or "reply that Thursday works". [Editing](docs/editing.md)
-- **Learns your words.** Names, products and jargon come out right after one correction, or sooner if you let it read your notes.
-  [How it learns](docs/learning.md)
-- **Records for hours.** Add Space to the key for a lecture or meeting. The text is saved as you go, and audio and video files work too.
-  [Long recordings](docs/recordings.md)
-- **Never loses what you said.** If a dictation fails, the microphone drops out or the computer crashes, the sound is kept and you can try again.
-- **Fits the app.** Formal in email, relaxed in chat, exact in a terminal, plus your own instructions for each.
-- **Your models.** Use the built-in speech models, Ollama, LM Studio, your own server, or an API key. [Choosing models](docs/models.md)
-- **Private.** No account and no analytics. History stays on your computer for as long as you want. [Privacy](docs/privacy.md)
+### Types what you meant
 
-| | |
+Ums and false starts go. Corrections are applied. Times, numbers and paths look the way you'd type them.
+
+| You say | You get |
 | --- | --- |
-| ![Recordings](docs/recording.png) | ![Dictionary](docs/dictionary.png) |
+| um can you uh send me the draft by friday no wait thursday | Can you send me the draft by Thursday? |
+| So the meeting is at two thirty, no, scratch that, three o'clock, in the small room. | So the meeting is at 3:00 in the small room. |
+| Open slash etc slash hosts, and, um, add a line for the new server. | Open /etc/hosts and add a line for the new server |
 
-## How good is it?
+### Learns your words
 
-Measured, with the scripts in this repository, on a laptop without a graphics card:
+Names, products and jargon usually come out right after one correction. Sotto also notices unusual words you keep using, and can pick them up from a folder
+of your notes if you let it. [How it learns](docs/learning.md)
 
-- **Speech:** 5.7% word errors with Cohere Transcribe on 240 real recordings of meetings, calls, podcasts and noisy rooms.
-  [All the models](docs/models.md)
-- **Your words:** of 48 spoken sentences with names and jargon in them, the speech model alone spelled 16 right. With those words learned, 42. On the 240
-  ordinary recordings it changed nothing it shouldn't have. (The 48 were computer voices, so treat it as a guide.)
-- **Speed:** a 5-second sentence is in your text box about a second after you let go, clean-up included.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dictionary-dark.webp">
+  <img src="docs/images/dictionary-light.webp" width="100%" alt="The Dictionary page, listing words added by you, learned from your corrections, learned from how you talk, and learned from your notes.">
+</picture>
 
-## Run from source
+### Fits the app
+
+Full sentences in an email, relaxed in a chat, exact in a terminal. You choose the style for each kind of app.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/style-dark.webp">
+  <img src="docs/images/style-light.webp" width="100%" alt="The Style page, showing the same message as Formal, Casual and very casual for personal chat apps.">
+</picture>
+
+### Holds on to what you said
+
+If a dictation fails, the microphone drops out or the computer crashes, the sound is kept and you can try again. A small pill at the bottom of the screen
+tells you what's going on.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/pill-dark.webp">
+  <img src="docs/images/pill-light.webp" width="100%" alt="The pill in five states: listening, hands-free with cancel and stop buttons, tidying up, Cancelled with an Undo button, and a warning that reads: I can't hear you. Is the microphone on?">
+</picture>
+
+### And the rest
+
+- **Keeps up for hours.** Add Space to the key for a lecture, a meeting or a long think. The text is saved as you go, and voice memos, podcasts and videos work too.
+  [Long recordings](docs/recordings.md)
+- **Hands-free.** Double-tap the key and put your hands down. Tap once more to finish.
+- **Edit by voice.** Select some text, hold Shift and the key, and say "make this shorter". It needs a general language model, such as one from Ollama.
+  [Editing](docs/editing.md)
+- **Snippets.** Say "my calendar link" and get the link.
+- **Light and dark**, following your system.
+- **From the command line.** `sotto toggle`, `record`, `paste`, `cancel`, `show`, `quit` and `transcribe FILE.wav`, for your own shortcuts and scripts.
+
+## Models
+
+Sotto uses two: one hears you, the other tidies up. Press **Download** next to each and they run on your computer, without a graphics card.
+You can also use Ollama, LM Studio, your own server or an API key. [Choosing models](docs/models.md)
+
+| Speech model | Languages | Word errors |
+| --- | --- | --- |
+| Cohere Transcribe | 14 | **5.7%** |
+| Ribbon 1 | 25 European | 6.3% |
+| Parakeet Unified | English | 6.4% |
+| Parakeet small, for older computers | English | 8.7% |
+
+| Clean-up model | Tricky dictations it got right | Time |
+| --- | --- | --- |
+| Text Edit 2B | 28 of 30 | 0.6 s on built-in graphics, 0.9 s on the processor |
+| Text Edit 0.8B | 29 of 30 | 0.5 s on the processor |
+
+Speech was measured on 240 real recordings from public test sets, and everything ran on a Framework 13 laptop with no separate graphics card. We also tried 48
+sentences full of names and jargon, read by computer voices: the speech model alone (Parakeet Unified) spelled 16 of the names right, and 42 once Sotto had learned
+them. On the 240 ordinary recordings, that learning changed nothing it shouldn't have.
+
+## Sotto and Wispr Flow
+
+[Wispr Flow](https://wisprflow.ai) does the same job with models in the cloud. It does more, on more devices. Sotto is free and works on your own computer.
+
+| | Sotto | Wispr Flow |
+| --- | --- | --- |
+| Price | Free, all of it | Free with a weekly word limit, or $15 a month ($12 if you pay yearly) |
+| Your voice is processed | On your computer, or on a server or service you choose | In Wispr's cloud |
+| Without internet | Works, once the models are downloaded | Keeps the recording so you can retry later |
+| Account | None | Needed |
+| Source code | Open | Closed |
+| Computers | Windows, macOS, Linux with X11 | Windows, macOS, Linux with X11 **or Wayland** |
+| Phones | None | **iPhone and Android** |
+| Meetings | The text, without speaker names. Both sides of a call on Linux only | **Both sides, with speaker names and a summary** |
+| Teams | Nothing for them | **Shared words, single sign-on, admin controls** |
+| Audio and video files | Turns them into text | Not supported |
+
+Checked on 23 December 2026. [The details, with sources](docs/comparison.md). Sotto is an independent project and has nothing to do with Wispr.
+
+## Privacy
+
+No account, no analytics, and no server of ours. With the built-in models, nothing you say leaves your computer. If you choose an API key instead, your audio or text
+goes to that company, and to nobody else. Your history stays on your computer, and you decide how long to keep it. [Exactly what is kept, and where](docs/privacy.md)
+
+## What it can't do yet
+
+- **Wayland.** Linux needs an X11 session.
+- **The other side of a call** on Windows and macOS. There, long recordings hear only your microphone.
+- **Phones.** There are no apps for them.
+- **A long track record.** Every release is tested automatically on all three systems, but few people have used it every day on Windows and macOS. If something is off,
+  [tell us](https://github.com/buck3y/sotto/issues/new/choose).
+
+## Build it yourself
+
+With [uv](https://docs.astral.sh/uv/) installed:
 
 ```sh
 git clone https://github.com/buck3y/sotto && cd sotto
@@ -49,19 +169,24 @@ uv sync
 uv run sotto
 ```
 
-You need [uv](https://docs.astral.sh/uv/). `sotto toggle`, `record`, `paste` (the last dictation again), `cancel`, `show`, `quit` and `transcribe FILE.wav` control the running app, for your own shortcuts and scripts.
-
 ## Contributing
 
-Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how the code is laid out and how to test it.
+Bug reports, ideas and pull requests are all welcome, and "it worked fine on my Mac" is useful too. [CONTRIBUTING.md](CONTRIBUTING.md) explains how the code is laid out
+and how to test it. Found a security problem? [Report it privately](SECURITY.md).
 
 ## Credits
 
-Speech models: [Cohere Transcribe](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) (Apache-2.0) and NVIDIA
-[Parakeet](https://huggingface.co/nvidia/parakeet-unified-en-0.6b) (NVIDIA Open Model License, CC BY 4.0), converted and run with
-[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0). Word list from [wordfreq](https://github.com/rspeer/wordfreq) (CC BY-SA 4.0). Fonts: Figtree and EB Garamond
-(SIL OFL). Icons after [Lucide](https://lucide.dev) (ISC). Interface built with Qt for Python (LGPL).
+Sotto stands on other people's work. It doesn't belong to, or work with, any of these projects.
 
-## License
+- **Speech:** [Cohere Transcribe](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) (Apache-2.0), NVIDIA
+  [Parakeet](https://huggingface.co/nvidia/parakeet-unified-en-0.6b) (NVIDIA Open Model License, CC BY 4.0) and
+  [Ribbon 1](https://huggingface.co/OpenWhispr/ribbon-1) by OpenWhispr (AGPL-3.0), run with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0)
+- **Clean-up:** [Text Edit](https://huggingface.co/OpenWhispr/openwhispr-text-edit-2b-GGUF) by OpenWhispr (AGPL-3.0), run with
+  [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT)
+- **Words, letters and shapes:** [wordfreq](https://github.com/rspeer/wordfreq) (CC BY-SA 4.0), Figtree and EB Garamond (SIL OFL), icons after
+  [Lucide](https://lucide.dev) (ISC)
+- **Interface:** Qt for Python (LGPL)
 
-[GPL-3.0-or-later](LICENSE): use it, change it and share it, and pass on the same freedom. Sotto is an independent project, not affiliated with Wispr.
+## Licence
+
+[GPL-3.0-or-later](LICENSE): use it, change it and share it, and pass on the same freedom.

@@ -1,0 +1,56 @@
+name: Something isn't working
+description: A dictation went wrong, a key does nothing, the app won't start
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. **Please leave out anything private you dictated.** A made-up sentence that goes wrong in the same way is perfect.
+        If it's about a model or a server, [this list](https://github.com/buck3y/sotto/blob/main/docs/models.md#it-isnt-working) may already have the answer.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      placeholder: I held Right Ctrl in Firefox and talked. The pill appeared, but no text arrived.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen too?
+      description: If it only happens sometimes, or in one app, say so.
+  - type: dropdown
+    id: system
+    attributes:
+      label: Your system
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS, Apple silicon
+        - macOS, Intel
+        - Linux with X11
+        - Linux with Wayland
+        - Linux, not sure which
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Sotto version, and your system's version
+      description: Sotto's version is at the bottom of the Settings page.
+      placeholder: Sotto 0.4.0 on Linux Mint 22
+    validations:
+      required: true
+  - type: input
+    id: models
+    attributes:
+      label: Speech and clean-up models
+      description: They're on the Models page. Leave this empty if it doesn't matter.
+      placeholder: Cohere Transcribe and Text Edit 2B
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Optional. Quit Sotto and start it from a terminal with `SOTTO_DEBUG=1` set. It prints states and timings, never what you said.
+      render: text
