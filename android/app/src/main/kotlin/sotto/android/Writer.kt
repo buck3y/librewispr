@@ -123,13 +123,13 @@ class WriterService : Service() {
     }
 }
 
-/** Phones pair a few fast cores with slow ones, and using the slow ones as well makes everyone wait for them. */
+/** Phones pair a few fast cores with slow ones, and using the slow ones as well makes everyone wait for them. One stays free for the screen. */
 fun fastCores(): Int {
     val speeds = (0 until Runtime.getRuntime().availableProcessors()).mapNotNull {
         runCatching { File("/sys/devices/system/cpu/cpu$it/cpufreq/cpuinfo_max_freq").readText().trim().toLong() }.getOrNull()
     }
     val fast = if (speeds.isEmpty()) Runtime.getRuntime().availableProcessors() else speeds.count { it >= speeds.max() * 0.7 }
-    return fast.coerceIn(2, 6)
+    return (fast - 1).coerceIn(2, 4)
 }
 
 /** app/src/main/cpp. Text goes in and out as UTF-8. */

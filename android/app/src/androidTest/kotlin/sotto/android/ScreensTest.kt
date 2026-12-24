@@ -81,7 +81,7 @@ class ScreensTest {
         shot("dictionary")
         Phone.scrollDown()
         press("Bring a list")
-        press("Priya.*")
+        press("(?s)Priya.*")
         shot("bring")
         Phone.device.pressBack()
         press("Cancel")

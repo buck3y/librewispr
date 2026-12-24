@@ -1,5 +1,6 @@
 package sotto.android
 
+import android.app.ActivityManager
 import android.os.Process
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -14,6 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import sotto.android.Phone.app
 import sotto.android.Phone.hold
+import sotto.android.Phone.shell
 import sotto.android.Phone.textIn
 import sotto.android.Phone.until
 import sotto.core.Finisher
@@ -28,12 +30,14 @@ class WriterTest {
     @Before fun before() {
         Phone.setUp()
         app.prefs.writer = true
+        Typist.patience = 20_000 // an emulator draws its screen with the same processor. How long it took is measured
         if (!app.writer.installed) app.models.download(Models.writer, { _, _ -> })
         Tape.insert()
     }
 
     @After fun after() {
         Microphone.open = ::Microphone
+        Typist.patience = 3000
         until("nothing is left over") { Phone.onMain { app.dictation.mode != Dictation.Mode.PROCESSING } }
     }
 
@@ -72,6 +76,22 @@ class WriterTest {
         until("the sentence arrives") { "Friday" in textIn("note") || "Thursday" in textIn("note") }
         died.join()
         assertNotEquals(0, app.recognizer.process)
+    }
+
+    /** Another program takes nearly all the memory there is, in the middle of a sentence. */
+    @Test fun whenMemoryRunsOutTheTextStillArrives() {
+        pad()
+        val speech = app.recognizer.process
+        val writer = app.writer.process
+        val free = ActivityManager.MemoryInfo().also { app.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.availMem / 1_000_000
+        Tape.insert((1..3).map { Phone.speech }.reduce(ByteArray::plus))
+        val greedy = Thread { shell("timeout 25 dd if=/dev/zero of=/dev/null bs=${free}M count=1000") }.apply { start() }
+        hold(3 * Phone.speech.size / 32L)
+        until("the sentence arrives", 40) { "Thursday" in textIn("note") }
+        val alive = shell("ps -A -o PID").lines().map(String::trim)
+        Phone.report("MB that were free, and then taken" to free, "the speech model survived" to ("$speech" in alive), "the clean-up model survived" to ("$writer" in alive), "text" to textIn("note"))
+        shell("pkill dd")
+        greedy.join(30_000)
     }
 
     @Test fun itStopsWhenItsTimeIsUp() {

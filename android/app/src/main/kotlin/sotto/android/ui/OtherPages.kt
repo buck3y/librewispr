@@ -58,7 +58,7 @@ private fun ColumnScope.Words(activity: MainActivity, scroll: ScrollState) {
     val word = rememberTextFieldState()
     val sounds = rememberTextFieldState()
     var bringing by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(activity.shared) { if (activity.shared.isNotEmpty()) bringing = true }
+    LaunchedEffect(activity.app.shared) { if (activity.app.shared.isNotEmpty()) bringing = true }
     LaunchedEffect(bringing) { if (bringing) scroll.animateScrollTo(0) }
     if (bringing) {
         Bring(activity, true) { bringing = it }
@@ -102,10 +102,10 @@ private fun Bring(activity: MainActivity, open: Boolean, onOpen: (Boolean) -> Un
     val app = activity.app
     val list = rememberTextFieldState()
     var said by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(activity.shared) {
-        if (activity.shared.isEmpty()) return@LaunchedEffect
-        list.setTextAndPlaceCursorAtEnd(activity.shared)
-        activity.shared = ""
+    LaunchedEffect(activity.app.shared) {
+        if (activity.app.shared.isEmpty()) return@LaunchedEffect
+        list.setTextAndPlaceCursorAtEnd(activity.app.shared)
+        activity.app.shared = ""
     }
     val choose = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let { file -> app.background.execute { activity.read(file) } } }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { to ->

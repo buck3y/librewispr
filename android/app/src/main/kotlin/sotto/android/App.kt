@@ -3,6 +3,9 @@ package sotto.android
 import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import sotto.core.ModelStore
 import sotto.core.Models
 import java.io.File
@@ -22,6 +25,9 @@ class App : Application() {
 
     /** For the database and files, one thing at a time. */
     val background = Executors.newSingleThreadExecutor { Thread(it, "sotto-files") }
+
+    /** A list of words that another app shared with us, until the Dictionary page has taken it. Android can restart the page at any time. */
+    var shared by mutableStateOf("")
 
     override fun onCreate() {
         super.onCreate()

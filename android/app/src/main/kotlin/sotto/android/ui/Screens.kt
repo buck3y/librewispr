@@ -84,7 +84,7 @@ private fun Main(activity: MainActivity) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var licences by rememberSaveable { mutableStateOf(false) }
     val kept = rememberSaveableStateHolder()
-    LaunchedEffect(activity.shared) { if (activity.shared.isNotEmpty()) tab = Tab.WORDS }
+    LaunchedEffect(activity.app.shared) { if (activity.app.shared.isNotEmpty()) tab = Tab.WORDS }
     BackHandler(tab != Tab.HOME || licences) { if (licences) licences = false else tab = Tab.HOME }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.TopCenter) {

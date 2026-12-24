@@ -16,6 +16,9 @@ on:
       - "sotto/locallm.py"
       - "sotto/numbers.py"
       - "sotto/bring.py"
+      - "sotto/jargon.py"
+      - "sotto/data/tools-en.txt"
+      - "tests/test_*.py"
       - "evals/cleanup.py"
   pull_request:
     paths: *paths
@@ -36,7 +39,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv run python android/tools/parity.py
       - name: Has the desktop app changed its mind?
-        run: git diff --stat --exit-code || { echo "::error::Port the change to android/core, and commit the new parity.tsv"; exit 1; }
+        run: git add -A android && git diff --cached --stat --exit-code || { echo "::error::Port the change to android/core, and commit the new answers"; exit 1; }
 
   build:
     runs-on: ubuntu-24.04
@@ -72,12 +75,11 @@ jobs:
       # The best this one can do, which is about a recent phone's fast cores, and then as if it were older.
       - run: |
           uv run python android/tools/writer.py -v
-          GUESSES=0 uv run python android/tools/writer.py
-          GUESSES=6 uv run python android/tools/writer.py
-          CARELESS=1 uv run python android/tools/writer.py
+          SMALL=1 uv run python android/tools/writer.py
           uv run python android/tools/writer.py --threads 2
-          uv run python android/tools/writer.py --processor armv8.2_2
+          SMALL=1 uv run python android/tools/writer.py --threads 2
           uv run python android/tools/writer.py --processor armv8.2_1
+          SMALL=1 uv run python android/tools/writer.py --processor armv8.2_1
 
   phone:
     name: Android ${{ matrix.name }}

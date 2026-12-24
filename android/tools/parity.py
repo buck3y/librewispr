@@ -25,9 +25,9 @@ from sotto import audio, client, learn, locallm, localstt, text  # noqa: E402
 from sotto.learn import Personal, Term  # noqa: E402
 
 try:
-    from sotto import bring, numbers
+    from sotto import bring, jargon, numbers
 except ImportError:
-    bring = numbers = None
+    bring = jargon = numbers = None
 OUT = HERE / "core/src/sharedTest/resources/sotto/parity.tsv"
 rows: list[tuple] = []
 
@@ -97,9 +97,10 @@ def digest(lines) -> str:
     return hashlib.sha256("\n".join(lines).encode()).hexdigest()
 
 
-NEWER = {"number", "opener", "figures", "needs", "snippets", "blocks", "depends", "join", "request", "plausible", "lost", "tidy", "bring", "take", "relevant", "finish", "ask"}
+NEWER = {"clean", "number", "rules", "snippets", "blocks", "depends", "join", "request", "plausible", "lost", "invented", "tidy", "bring", "take", "relevant", "ask"}
 NUMBERS = """zero one two three four five six seven eight nine ten eleven twelve thirteen fifteen nineteen twenty thirty forty fifty eighty ninety hundred hundred thousand million billion
-oh oh o point point and and to from between at at by until around it's percent percent dollars dollars euros dollar cents cents am pm pm a p m k dash dash first second third fifth tenth
+oh oh o point point and and to from between at at by until around it's percent percent dollars dollars euros dollar cents cents am pm pm a p m k dash dash first second third fifth tenth dot dot dot zero one ninety a a hundred bills people's
+meet call lunch tomorrow in in in of the number phone zip password pixels by fours eighties hundreds 1990 store tree
 twentieth May March June the the of port error code room version page Q python Python number flight step people pixels errors requests clip minutes I not 3 30 16 4,500 2.5 $5 24""".split()
 SPOKEN = """it'll be about eighty dollars to fix|sixteen dollars and fifty cents|two point three million euros, up eleven percent|compared to Q three.|between eleven pm and one am UTC
 around two fifteen am to three thirty am|My number is five five five dash zero one four two|five five five two three four nine eight seven six|a four oh three or five hundred error|port eight zero eighty
@@ -119,19 +120,21 @@ CLEANED = [("um meet at three p.m. on tuesday no wait wednesday", "Meet at 3 PM 
            ("we deployed the web socket server", "We deployed the WebSocket server."), ("she sings and sang", "She sings and sang."), ("it costs forty two dollars", "It costs $42."), ("the qwen model’s slow", "The Qwen model's slow `now`"),
            ("scratch that whole thing about the garden and the fence and the neighbour and say we are fine with all of it", "We are fine with it."), ("Sounds good", "Sounds good.")]
 ANSWERS = ["<transcript>Hello there.</transcript>", " A plan \u2014 simple. ", "Use `git commit`.", "One. Two.", "Wait...", "Is it?", "1. One\n2. Two.", "ok lol.", "", "a\u2014b", "It's $4.50."]
-LISTS = ["Priya\nKubernetes\nMaple Avenue", "- Priya\n* Kubernetes\n3. Maple Avenue", "Priya, Kubernetes, , Maple Avenue", 'phrase,replacement\ncooper netties,Kubernetes\nbtw,by the way\nmy mail,sam@example.com\nPriya,\n',
+PHONES = 'heard,typed,kind\narrow,a -> b,snippet\nequals,x = 1,snippet\nzip,94110,snippet\nanswer,yes,snippet\nprya,Priya,word\n"tab","a\tb","snippet"\n'
+LISTS = [PHONES, "my phone,+1 555 123 4567\nmy zip code,94110-1234", 'a,"b\n' * 5, "a\rb\rc", '"heard","typed","kind"\n"arrow","a -> b","snippet"\n"prya","Priya","word"\n', "a,3/4/2026\nb,1.2.24 5 PM", "a  =  b", "word" + " " * 400 + "x",
+         "Priya\nKubernetes\nMaple Avenue", "- Priya\n* Kubernetes\n3. Maple Avenue", "Priya, Kubernetes, , Maple Avenue", 'phrase,replacement\ncooper netties,Kubernetes\nbtw,by the way\nmy mail,sam@example.com\nPriya,\n',
          "pria -> Priya\npreeya \u2192 Priya\nsign off -> Best,\\nSam", "word,misheard as\nGhostty,ghosty\nXfce,x face", "Priya,true\nTom,false", "Priya,2026-01-02\nTom,2026-01-03", "", "\0\n,,,\n---\n",
          "This is a whole sentence that somebody pasted by mistake.", '\ufeff"heard","typed"\r\n"a ""quoted"" one","two\nlines"\r\n"x, y","z"\r\n', "a = b\nc => d\n\ne\tf", "one,two\nthree", '"open\nquote', 'a,"b"c,d\n1,2,3',
          "lama swap,llama-swap\nLAMA SWAP,llama-swap\nllama-swap,llama-swap", "word\nApple\nPear", "Term\nTo", "Jos\u00e9 -> Jos\u00e9\njose -> Jos\u00e9", "\u2022 Zo\u00eb\n1) Bj\u00f6rk", "heard,typed,starred\nzoey,Zo\u00eb,true\nomw,on my way!,false", "https://a.example,link\nb,c/d"]
 
 
-def cases(name: str) -> list[str]:
-    """What the desktop app's own tests ask, from their parametrize lists."""
-    spec = importlib.util.spec_from_file_location(name, Path(localstt.__file__).parents[1] / "tests" / f"{name}.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    lists = [mark.args[1] for test in vars(module).values() for mark in getattr(test, "pytestmark", [])]
-    return [said for case in lists for one in case for said in ([one] if isinstance(one, str) else one)]
+def sentences(name: str) -> tuple[list[str], list[tuple[str, str]]]:
+    """Every text in one of the desktop app's test files, above all those that must stay as they are, and every pair of texts."""
+    tree = ast.parse((Path(localstt.__file__).parents[1] / "tests" / f"{name}.py").read_text(encoding="utf-8"))
+    texts = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+    pairs = [tuple(e.value for e in n.elts) for n in ast.walk(tree) if isinstance(n, ast.Tuple) and len(n.elts) == 2 and all(isinstance(e, ast.Constant) and isinstance(e.value, str) for e in n.elts)]
+    pairs += [(n.args[0].value, n.args[1].value) for n in ast.walk(tree) if isinstance(n, ast.Call) and len(n.args) > 1 and all(isinstance(e, ast.Constant) and isinstance(e.value, str) for e in n.args[:2])]
+    return texts, pairs
 
 
 class NoModel(client.Client):
@@ -139,7 +142,7 @@ class NoModel(client.Client):
     polisher = ""
 
     def __init__(self):
-        self.config = {"style_notes": {}}
+        self.config = {"style_notes": {}, "tool_names": True}
 
 
 class WithModel(client.Client):
@@ -147,7 +150,7 @@ class WithModel(client.Client):
     polisher, _polish_model = "builtin", "text-edit-0.8b"
 
     def __init__(self):
-        self.config = {"style_notes": {}}
+        self.config = {"style_notes": {}, "tool_names": True}
 
     def polish(self, raw, category, style, words, before="", hints=()):
         got = text.tuned_messages(raw, category, style, words, hints)
@@ -170,23 +173,34 @@ def evaluation() -> None:
             rows.append(("ask", name, *asking.asked, style, json.dumps(must), json.dumps(must_not)))
 
 
+TALK = """okay|so|Okay,|So|right|Right,|well|oh|Oh,|and|and,|but|yeah|Yeah.|so, yeah|I mean|i mean,|like|like,|um|uh,|er|ER|uh-oh|hmm.|hi|Hey Tom,|good morning|do|did|can|far|much|I|we|they|it's|he|the|the|a|to|I'm|my|my|our|or
+for|three|a couple|maybe|about|really|underscore|underscore|dot|dot|csv|js|env|file|function|named|list|guest|config|edit|names|first|today|just|quick note|Github|cube control|engine x|config|docker file|pie test|type script|sql
+Quen|cloud code|Laura|laura|adapter|run|install|npm|.|.|,|?|!|-|:|café|is|was|that|made|thing|people|months""".replace("\n", "|").split("|")
+
+
 def newer(dice, said, everyday) -> None:
+    (HERE / "core/src/main/resources/sotto/tools-en.txt").write_bytes((Path(jargon.__file__).parent / "data/tools-en.txt").read_bytes())
     alone, person = NoModel(), Personal(PERSON, CONFUSIONS)
-    for s in [*SPOKEN, *OPENERS, *said[:150], "Okay, so um at three thirty pm ghosty costs eighty dollars and and that is it. " * 40]:
-        rows.append(("finish", s, text.expand_snippets(alone.clean(s.strip(), "other", "formal", person)[0], SNIPPETS)))
-    for s in cases("test_numbers"):
-        rows.append(("number", s, "", numbers.write(s)))
+    texts, pairs = [], list(CLEANED)
+    for name in ("test_numbers", "test_text", "test_jargon"):
+        got = sentences(name)
+        texts += got[0]
+        pairs += got[1]
+    soup = []
+    for _ in range(1500):
+        words = [dice.choice(TALK) if dice.random() < 0.8 else dice.choice(everyday) for _ in range(dice.randint(2, 12))]
+        soup.append("".join(w + (" " if dice.random() < 0.93 else dice.choice(["", ". ", ", ", "\n", "-"])) for w in words).strip())
+    many = "Okay, so um at three thirty pm ghosty costs eighty dollars and and that is it. "
+    for s in dict.fromkeys([*texts, *SPOKEN, *OPENERS, *SAID, *said[:200], *soup, many * 12, "the " * 300 + "end", "the the- the the the-"]):
+        rows.append(("rules", s, numbers.write(s), text.quick_clean(s), text.drop_fillers(s), text.drop_fillers(s, False), text.drop_opener(s), text.spelled(s), jargon.fix(s, ["Deep Seek", "Qwen"]),
+                     text.expand_snippets(alone.clean(s.strip(), "other", "formal", person)[0], SNIPPETS), text.expand_snippets(alone.clean(s.strip(), "prompts", "formal", person)[0], SNIPPETS),
+                     text.needs_llm(s, "formal"), text.depends_on_previous(s)))
     for s in SPOKEN:
         rows.append(("number", s, "Sector Twenty Two|x|7", numbers.write(s, ["Sector Twenty Two", "x", "7"])))
-        rows.append(("figures", s, text.figures(s)))
-    for _ in range(1500):
-        words = [dice.choice(NUMBERS) if dice.random() < 0.85 else dice.choice(everyday) for _ in range(dice.randint(1, 9))]
-        s = "".join(w + dice.choice([" "] * 12 + ["-", ", ", ". ", "  "]) for w in words).strip()
+    for _ in range(2500):
+        words = [dice.choice(NUMBERS) if dice.random() < 0.85 else dice.choice(everyday) for _ in range(dice.randint(1, 10))]
+        s = "".join(w + dice.choice([" "] * 14 + ["-", ", ", ". ", "  "]) for w in words).strip()
         rows.append(("number", s, "", numbers.write(s)))
-    for s in OPENERS + said[:120]:
-        rows.append(("opener", s, text.drop_opener(s)))
-        rows.append(("needs", s, text.needs_llm(s, "formal")))
-        rows.append(("depends", s, text.depends_on_previous(s)))
     for s in ("Scratch that, six thousand", "Um, no wait, Thursday", "And third, snacks", "Nobody came", "number two is late", "Lastly we go", "last week", "new paragraph hello", "Then I talked to Mike", "Noel came", "- no. 4"):
         rows.append(("depends", s, text.depends_on_previous(s)))
     for s in WITH_SNIPPETS:
@@ -200,9 +214,14 @@ def newer(dice, said, everyday) -> None:
                                                ("sounds good", [], [], "chat", "casual"), ("x", ["A"], [], "prompts", "very_casual"), ("y\nz", [], [], "email", "casual"), ("y", [], [], "work", "very_casual")):
         got = text.tuned_messages(raw, category, style, words, [learn.Hint("?", h, 0.5) for h in hints])
         rows.append(("request", raw, "|".join(words), "|".join(hints), category, style, got[0]["content"], got[1]["content"]))
-    for raw, clean in CLEANED:
+    for raw, clean in dict.fromkeys(pairs):
         rows.append(("plausible", raw, clean, text.plausible(raw, clean, ["Cloudflare"])))
         rows.append(("lost", raw, clean, "|".join(text.lost(raw, clean))))
+        rows.append(("invented", raw, clean, "|".join(text.invented(raw, clean))))
+    for _ in range(400):
+        raw = " ".join(dice.choice(NUMBERS) if dice.random() < 0.4 else dice.choice(everyday) for _ in range(dice.randint(3, 12)))
+        clean = " ".join(str(dice.randint(1, 3000)) if dice.random() < 0.1 else w for w in numbers.write(raw).split())
+        rows.append(("invented", raw, clean, "|".join(text.invented(raw, clean))))
     for _ in range(200):
         words = dice.choice(said).split()
         clean = " ".join(w for w in words if dice.random() < 0.8)
@@ -238,7 +257,6 @@ def main() -> None:
         said.append(" ".join(words))
     p = Personal(PERSON, CONFUSIONS)
     for s in said:
-        rows.append(("clean", s, text.quick_clean(s)))
         fixed, hints = p.fix(s)
         rows.append(("fix", s, fixed, "|".join(f"{h.heard}={h.word}={h.sure:.2f}" for h in hints)))
         rows.append(("unusual", s, "|".join(learn.unusual(s))))

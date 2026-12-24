@@ -35,9 +35,8 @@ public:
     /** Ends a write() that is running, from any thread. */
     void stop() { stopping = true; }
 
-    /** For measuring: how many words to guess at once at most, and whether to guess fewer after a mistake. */
-    int most_guesses = 12;
-    bool careful = true;
+    /** Before open(): keep a second copy of the model, arranged for this processor. Faster, and takes half a gigabyte more. */
+    bool arranged = true;
 
     struct Stats {
         int read = 0;      // tokens

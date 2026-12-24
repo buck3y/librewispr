@@ -12,3 +12,15 @@ fun Regex.each(text: String): List<Hit> {
     while (matcher.find()) out += Hit(matcher.start(), matcher.end(), matcher.group())
     return out
 }
+
+/** Like `replace` with a function, and with one matcher for the whole text, for the same reason. */
+internal inline fun Regex.swap(text: String, by: (java.util.regex.Matcher) -> String): String {
+    val matcher = toPattern().matcher(text)
+    val out = StringBuilder()
+    var done = 0
+    while (matcher.find()) {
+        out.append(text, done, matcher.start()).append(by(matcher))
+        done = matcher.end()
+    }
+    return if (done == 0 && out.isEmpty()) text else out.append(text, done, text.length).toString()
+}

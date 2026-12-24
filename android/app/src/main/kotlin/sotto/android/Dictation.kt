@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import sotto.core.Draft
 import sotto.core.Finisher
 import sotto.core.Model
@@ -26,9 +27,9 @@ class Typist(private val app: App) {
         if (writes) app.writer.warm(Question.instructions(app.store.personal()))
     }
 
-    /** [budget]: how long the clean-up model may take, in ms. After that, the rules do it alone. */
-    fun finisher(budget: () -> Long = { PATIENCE_MS }) = Finisher(
-        app.store.personal(), app.store.snippets(), app.prefs.tidy,
+    /** [into]: the app it is for. [budget]: how long the clean-up model may take, in ms. After that, the rules do it alone. */
+    fun finisher(into: String = "", budget: () -> Long = { patience }) = Finisher(
+        app.store.personal(), app.store.snippets(), app.prefs.tidy, tools = TECHNICAL.containsMatchIn(into),
         ask = if (writes) { q -> app.writer.write(q, budget()) } else null,
     )
 
@@ -61,8 +62,11 @@ class Typist(private val app: App) {
     companion object {
         const val NO_MODEL = "There's no speech model yet"
         const val NO_WORDS = "Couldn't make out any words"
-        /** Waiting longer than this for finished text is worse than correcting it by hand. */
-        const val PATIENCE_MS = 3000L
+        /** Terminals, code and AI chats, by their application ID: there, "engine x" is nginx. Anywhere else it may be an engine. */
+        private val TECHNICAL = Regex("termux|connectbot|juicessh|termius|openai|anthropic|claude|chatgpt|bard|gemini|copilot|perplexity|deepseek|mistral|github|gitlab|acode|\\.spck")
+        /** Waiting longer than this for finished text is worse than correcting it by hand, in ms. */
+        @VisibleForTesting
+        var patience = 3000L
     }
 }
 
@@ -166,9 +170,9 @@ class Dictation(private val app: App) {
         /** Nobody is waiting yet while they are still talking. */
         @Volatile private var ending = false
         private val draft by lazy { // the worker's
-            Draft(typist.finisher {
-                if (!ending) 2 * Typist.PATIENCE_MS
-                else (releasedAt + Typist.PATIENCE_MS + 500 - SystemClock.uptimeMillis()).coerceAtLeast(Typist.PATIENCE_MS / 2) // the speech model has had a part of it
+            Draft(typist.finisher(field.app) {
+                if (!ending) 2 * Typist.patience
+                else (releasedAt + Typist.patience + 500 - SystemClock.uptimeMillis()).coerceAtLeast(Typist.patience / 2) // the speech model has had a part of it
             })
         }
         private var error: String? = null

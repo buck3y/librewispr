@@ -13,14 +13,13 @@ int main(int count, char ** words) {
     if (count < 4) return 2;
     std::cerr << Writer::choose(std::vector<std::string>(words + 3, words + count)) << "\n";
     Writer writer;
+    writer.arranged = !std::getenv("SMALL");
     const auto from = std::chrono::steady_clock::now();
     if (!writer.open(words[1], std::stoi(words[2]))) {
         std::cerr << writer.stats.why << "\n";
         return 1;
     }
     std::cerr << "open after " << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - from).count() << " ms\n";
-    if (const char * n = std::getenv("GUESSES")) writer.most_guesses = std::stoi(n);
-    writer.careful = !std::getenv("CARELESS");
     std::string request;
     while (std::getline(std::cin, request, '\x1e')) {
         std::vector<std::string> parts;

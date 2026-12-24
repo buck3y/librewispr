@@ -82,6 +82,10 @@ def main() -> None:
     libraries = [str(f) for f in out.glob("**/libggml-cpu-*.*") if f.suffix in (".so", ".dylib") and want.processor in f.name]
     p = subprocess.Popen([out / "writer", model, want.threads, *libraries], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     print(os.path.basename(p.stderr.readline().decode().split("from ")[-1].strip()), flush=True)
+    while not (line := p.stderr.readline().decode()).startswith("open"):
+        if not line:
+            raise SystemExit("the writer didn't start")
+    print(line.strip())
     right, waited, sums = 0, [], [0.0] * 6
     instructions = ""
     for _, name, system, said, most, style, must, must_not in (r for r in rows if r[0] == "ask"):

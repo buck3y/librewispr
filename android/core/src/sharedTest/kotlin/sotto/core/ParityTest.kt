@@ -32,8 +32,6 @@ class ParityTest {
     private val names = "Ghosty ghostty Quen qwen cloudflare Jellyfin jelly fin lama swap Kubernetes anushka tailscale tail scale cloud code gooey parakeet silver bullet Zorblax Mikkelsen".split(" ")
     private val everyday = Common.rank.entries.sortedBy { it.value }.map { it.key }
 
-    @Test fun cleanUp() = each("clean", 300) { (said, want) -> assertEquals(want, quickClean(said)) }
-
     @Test fun dictionary() {
         each("fix", 300) { (said, want, wantHints) ->
             val (got, hints) = person.fix(said)
@@ -94,22 +92,37 @@ class ParityTest {
     // --- finished text ------------------------------------------------------------------------------------------------------
 
     /** Every wrong answer at once, because one rule can break many. */
-    private fun all(kind: String, atLeast: Int, answer: (List<String>) -> String) {
+    private fun all(kind: String, atLeast: Int, column: Int = -1, answer: (List<String>) -> String) {
         val some = rows.getValue(kind)
         assertTrue(some.size >= atLeast)
-        val wrong = some.filter { answer(it) != it.last() }
-        assertTrue("$kind: ${wrong.size} of ${some.size} differ\n" + wrong.take(12).joinToString("\n") { "$it, not ${answer(it)}" }, wrong.isEmpty())
+        val wrong = some.filter { answer(it) != if (column < 0) it.last() else it[column] }
+        assertTrue(
+            "$kind $column: ${wrong.size} of ${some.size} differ\n" + wrong.take(12).joinToString("\n") { "${it[0]}\n  want ${if (column < 0) it.last() else it[column]}\n  got  ${answer(it)}" }, wrong.isEmpty(),
+        )
     }
+
+    /** Every sentence in the desktop app's tests, above all those that must stay as they are, and two thousand made of the words that rules look for. */
+    private fun rule(column: Int, answer: (String) -> String) = all("rules", 2000, column) { answer(it[0]) }
 
     private fun list(cell: String) = cell.split("|").filter(String::isNotEmpty)
     private fun yes(it: Boolean) = if (it) "True" else "False"
 
     @Test fun numbersAsFigures() {
-        all("number", 1500) { (said, keep) -> writeNumbers(said, list(keep)) }
-        all("figures", 30) { (said) -> figures(said) }
+        rule(1) { writeNumbers(it) }
+        all("number", 2500) { (said, keep) -> writeNumbers(said, list(keep)) }
     }
 
-    @Test fun openers() = all("opener", 100) { (said) -> dropOpener(said) }
+    @Test fun cleanUp() = rule(2, ::quickClean)
+
+    @Test fun fillers() {
+        rule(3) { dropFillers(it) }
+        rule(4) { dropFillers(it, start = false) }
+        rule(5, ::dropOpener)
+    }
+
+    @Test fun fileNames() = rule(6, ::spelled)
+
+    @Test fun toolNames() = rule(7) { writeToolNames(it, listOf("Deep Seek", "Qwen")) }
 
     private val mine = listOf(
         "my calendar link" to "https://cal.example/me", "sign off" to "Best,\nSam $1 \\ (she)", "my link" to "x", "..." to "never", "calendar" to "KAL", "e-mail" to "sam@example.com",
@@ -117,11 +130,15 @@ class ParityTest {
 
     @Test fun snippets() = all("snippets", 10) { (said) -> expandSnippets(said, mine) }
 
-    @Test fun allTheRulesTogether() = all("finish", 200) { (said) -> Finisher(person, mine).finish(said).text }
+    @Test fun allTheRulesTogether() {
+        rule(8) { Finisher(person, mine).finish(it).text }
+        rule(9) { Finisher(person, mine, tools = true).finish(it).text }
+    }
 
     @Test fun partsOfALongDictation() {
-        all("needs", 100) { (said) -> yes(needsModel(said)) }
-        all("depends", 100) { (said) -> yes(dependsOnPrevious(said)) }
+        rule(10) { yes(needsModel(it)) }
+        rule(11) { yes(dependsOnPrevious(it)) }
+        all("depends", 10) { (said) -> yes(dependsOnPrevious(said)) }
         all("blocks", 5) { (said) -> blocks(said).joinToString("|") }
         all("join", 5) { (parts) -> join(parts.split("|")) }
     }
@@ -136,6 +153,7 @@ class ParityTest {
     @Test fun whatTheModelMayAnswer() {
         all("plausible", 200) { (raw, clean) -> yes(plausible(raw, clean, listOf("Cloudflare"))) }
         all("lost", 200) { (raw, clean) -> lost(raw, clean).joinToString("|") }
+        all("invented", 400) { (raw, clean) -> invented(raw, clean).joinToString("|") }
         all("tidy", 30) { (answer, style) -> tidyAnswer(answer, style) }
     }
 

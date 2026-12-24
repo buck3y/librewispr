@@ -32,9 +32,6 @@ class MainActivity : ComponentActivity() {
     var ready by mutableStateOf(Ready(microphone = false, enabled = false, chosen = false))
         private set
 
-    /** A list of words that another app shared with us, until the Dictionary page has taken it. */
-    var shared by mutableStateOf("")
-
     /** The user said no often enough that Android stopped asking. */
     private var refused = false
     private val ask = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -74,7 +71,7 @@ class MainActivity : ComponentActivity() {
     private fun receive(intent: Intent) {
         if (intent.action != Intent.ACTION_SEND) return
         val file = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-        if (file != null) app.background.execute { read(file) } else shared = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty().take(MOST)
+        if (file != null) app.background.execute { read(file) } else app.shared = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty().take(MOST)
     }
 
     /** Puts a list from a file on the Dictionary page, for the user to look over. Slow: not for the main thread. */
@@ -89,7 +86,7 @@ class MainActivity : ComponentActivity() {
                 String(some, 0, n, if (wide) Charsets.UTF_16 else Charsets.UTF_8)
             }
         }.getOrDefault("")
-        runOnUiThread { shared = text }
+        runOnUiThread { app.shared = text }
     }
 
     fun look() {
