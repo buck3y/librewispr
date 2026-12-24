@@ -33,6 +33,7 @@ DEFAULTS: dict = {
     "hotkey": "Alt_R" if MAC else "Control_R",  # MacBooks have no right Ctrl
     "mic": "",          # empty = system default
     "mic_command": "",  # advanced: a command that writes 16 kHz mono s16le PCM to stdout
+    "press_enter": False,  # "press enter" at the end of a dictation presses it
     "sounds": True,
     "idle_pill": True,
     "history": True,

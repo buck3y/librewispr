@@ -6,9 +6,11 @@ Every backend provides the same names:
   KeyWatcher(hotkey, on_key)    a thread calling on_key(what, time) with
         "down" / "up"           the dictation key
         "space"                 Space while the dictation key is held (swallowed, so apps don't see it)
+        "shift"                 Shift: with the dictation key it means "edit" rather than "type"
         "escape"                Escape, only while capture_escape(True) (also swallowed)
         "other" / "click"       something else was pressed; what it was is never looked at or kept
-  Desktop()                     focused(), paste(target), modifiers_down(), key_down(name), overlay(window id)
+  Desktop()                     focused(), paste(target), copy(target), press_enter(), modifiers_down(), shift_down(),
+                                key_down(name), overlay(window id)
   permission() / ask_permission()   what the user still has to allow, if anything
 """
 import sys

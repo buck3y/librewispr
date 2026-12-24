@@ -10,12 +10,13 @@ Page {
     component Heading: Text { font.family: Theme.serif; font.pixelSize: 25; color: Theme.ink; Layout.topMargin: 30; Layout.bottomMargin: 4 }
 
     Heading { text: "Dictation" }
-    SettingRow { title: "Dictation key"; detail: "Hold to talk, double-tap for hands-free, or press it with Space for a long recording. It still works in shortcuts."; Dropdown { model: hub.hotkeys; value: page.s.hotkey; onPicked: v => hub.set("hotkey", v) } }
+    SettingRow { title: "Dictation key"; detail: "Hold to talk, double-tap for hands-free. With Space it starts a long recording, and with Shift it edits the text you've selected."; Dropdown { model: hub.hotkeys; value: page.s.hotkey; onPicked: v => hub.set("hotkey", v) } }
     SettingRow { title: "Microphone"; Dropdown { model: hub.microphones(); value: page.s.mic; onPicked: v => hub.set("mic", v) } }
     SettingRow {
         title: "Language"; detail: "Choosing one helps with very short dictations. Used by Cohere Transcribe and by servers that support it."
         Dropdown { model: [["", "Work it out"], ["en", "English"], ["ar", "Arabic"], ["zh", "Chinese"], ["nl", "Dutch"], ["fr", "French"], ["de", "German"], ["el", "Greek"], ["it", "Italian"], ["ja", "Japanese"], ["ko", "Korean"], ["pl", "Polish"], ["pt", "Portuguese"], ["es", "Spanish"], ["vi", "Vietnamese"]].map(l => ({ value: l[0], label: l[1] })); value: page.s.language; onPicked: v => hub.set("language", v) }
     }
+    SettingRow { title: "Say \"press enter\" to send"; detail: "At the end of a dictation, it presses Enter instead of typing the words."; Toggle { checked: page.s.press_enter; onClicked: hub.set("press_enter", checked) } }
     SettingRow { title: "Sounds"; detail: "A soft chime when recording starts and stops."; Toggle { checked: page.s.sounds; onClicked: hub.set("sounds", checked) } }
     SettingRow { last: true; title: "Always show the pill"; detail: "Off hides it until you start dictating."; Toggle { checked: page.s.idle_pill; onClicked: hub.set("idle_pill", checked) } }
 
