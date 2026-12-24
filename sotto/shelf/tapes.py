@@ -60,6 +60,11 @@ def private(said: dict[str, str]) -> bool:
     return said.get("private", "").lower() in ("true", "yes", "on", "1")
 
 
+def tidy(text: str) -> str:
+    """Text as it comes back from a file."""
+    return "\n".join(line.rstrip() for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")).strip()
+
+
 def _guard(line: str) -> str:
     return "\\" + line if _STAMP.match(line) or line.startswith("\\") else line
 
@@ -80,7 +85,7 @@ def read_transcript(data: bytes) -> tuple[dict[str, str], str, list[tuple[str, s
     for at, who, text in found:
         if who == "Slide":
             text = [re.sub(r"^> ?", "", line) for line in text[1:]]
-        out.append((at, who, "\n".join(line.rstrip() for line in text).strip()))
+        out.append((at, who, tidy("\n".join(text))))
     return said, "\n".join(lead).strip("\n"), out
 
 

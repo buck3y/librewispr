@@ -36,6 +36,9 @@ CREATE TABLE IF NOT EXISTS inbox(path TEXT PRIMARY KEY, size INTEGER NOT NULL); 
 -- Totals survive deleting history, and work when history is switched off.
 CREATE TABLE IF NOT EXISTS daily(day TEXT PRIMARY KEY, words INTEGER NOT NULL, speech_s REAL NOT NULL, count INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, name TEXT NOT NULL);  -- the names of synced devices, see sync.py
+CREATE TABLE IF NOT EXISTS lines(id INTEGER PRIMARY KEY, day TEXT NOT NULL, at TEXT NOT NULL);  -- where a dictation is in the files, see shelf/history.py
+CREATE INDEX IF NOT EXISTS lines_day ON lines(day);
+CREATE TABLE IF NOT EXISTS private_days(day TEXT PRIMARY KEY);  -- no agent gets what was said on these
 """
 
 
@@ -71,6 +74,7 @@ def opening(text: str) -> tuple[str, str]:
 
 
 SESSION_GAP_S = 90 * 60
+OPEN = "id NOT IN (SELECT l.id FROM lines l JOIN private_days p ON p.day=l.day)"  # what was said on a day that isn't private
 
 
 class Store:
@@ -133,7 +137,7 @@ class Store:
         With a query, only those that mention it, starting with where they do.
 
         On another device the project is in another folder, so what came from there belongs to it if the folder has the same name."""
-        rows = self._all("SELECT ts, text, folder, device FROM history WHERE folder<>'' AND text<>'' ORDER BY ts")
+        rows = self._all(f"SELECT ts, text, folder, device FROM history WHERE folder<>'' AND text<>'' AND {OPEN} ORDER BY ts")
         out: list[dict] = []
         latest: dict[tuple, dict] = {}
         names = self._device_names()
@@ -181,9 +185,10 @@ class Store:
     def kept_audio(self) -> set[str]:
         return {r["audio"] for r in self._all("SELECT audio FROM history WHERE audio<>''")}
 
-    def history(self, query: str = "", limit: int = 300) -> list[dict]:
+    def history(self, query: str = "", limit: int = 300, private: bool = True) -> list[dict]:
+        """private: also what no agent may have"""
         like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        rows = self._all("SELECT * FROM history WHERE text LIKE ? ESCAPE '\\' ORDER BY ts DESC LIMIT ?", like, limit)
+        rows = self._all(f"SELECT * FROM history WHERE text LIKE ? ESCAPE '\\' {'' if private else f'AND {OPEN} '}ORDER BY ts DESC LIMIT ?", like, limit)
         today, names = date.today(), self._device_names()
         prev = None
         for r in rows:
@@ -195,6 +200,24 @@ class Store:
             r["from"] = names.get(r["device"], "")
             prev = r["day"]
         return rows
+
+    def bring_history(self, day: str, rows: list[tuple[str, dict]]) -> None:
+        """Dictations as they were in the files: (time, the row)"""
+        with self.db:
+            for at, row in rows:
+                id_ = self.db.execute(f"INSERT INTO history({','.join(row)}) VALUES({','.join('?' * len(row))})", list(row.values())).lastrowid
+                self.db.execute("UPDATE lines SET day=?, at=? WHERE id=?", (day, at, id_))
+
+    def move_history(self, id_: int, app: str, folder: str) -> None:
+        with self.db:
+            self.db.execute("UPDATE history SET app=?, folder=? WHERE id=? AND (app<>? OR folder<>?)", (app, folder, id_, app, folder))
+
+    def private_days(self) -> set[str]:
+        return {r["day"] for r in self._all("SELECT day FROM private_days")}
+
+    def set_private_day(self, day: str, on: bool) -> None:
+        with self.db:
+            self.db.execute("INSERT OR IGNORE INTO private_days VALUES(?)" if on else "DELETE FROM private_days WHERE day=?", (day,))
 
     def delete_history(self, id_: int | None = None) -> None:
         with self.db:

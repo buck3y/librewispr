@@ -20,9 +20,10 @@ from pathlib import Path
 from sotto_cli.places import short
 
 from ..store import Store
-from . import recordings, swap, tapes
+from . import history, recordings, swap, tapes
+from .history import Day
 from .recordings import Recording
-from .units import CONFLICT, Learned, Settings, Snippets, Unit, Words
+from .units import CONFLICT, Learned, Settings, Snippets, Unit, Words, spares
 from .words import Mistake
 
 SCHEMA = """
@@ -32,9 +33,10 @@ CREATE INDEX IF NOT EXISTS shelf_dirty ON shelf(dirty) WHERE dirty;
 CREATE TABLE IF NOT EXISTS shelf_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 MARKER = "folder.json"   # in .kept: this folder is really here
-MANY, FEW = 20, 3        # when more things, or more recordings, have vanished at once than this, and more than what's left, it's taken for an accident
+MANY, FEW = 20, 3        # when more things, or more recordings or days, have vanished at once than this, and more than what's left, it's taken for an accident
 FRESH_S = 2              # a file that was changed this recently may change again without looking any different
 QUIET_S = 300
+WATCHED = 400            # days, and as many recordings
 
 
 class Away(Exception):
@@ -72,15 +74,16 @@ class Mirror:
 
     def __init__(self, home: Path, db: Path | str, config, put: Callable[[dict], None], news: Callable[[str], None] = lambda kind: None, busy: Callable[[], set[int]] = set):
         """busy: the recordings that aren't finished"""
-        self.home, self.news, self.busy = home, news, busy
+        self.home, self.news, self.busy, self.learn = home, news, busy, lambda: config["learn"]
         self.store = Store(db)
         self.db = self.store.db
+        self.db.execute("PRAGMA synchronous=NORMAL")  # if the power goes, the last few steps here are done again
         self.db.executescript(SCHEMA)
         me = hashlib.blake2b(f"{socket.gethostname()} {Path.home()}".encode(), digest_size=4).hexdigest()
         self.units: list[Unit] = [Settings(home, self.store, config, put), Words(home, self.store), Snippets(home, self.store), Learned(home, self.store, me)]
         with self.db:
             self.db.executemany("INSERT OR IGNORE INTO shelf(name) VALUES(?)", [(u.name,) for u in self.units])
-            for t in [t for u in self.units for t in u.triggers] + recordings.TRIGGERS:
+            for t in [t for u in self.units for t in u.triggers] + recordings.TRIGGERS + history.TRIGGERS + history.BEGIN:
                 self.db.execute(t)
             self.db.execute("INSERT INTO shelf(name) SELECT 'recordings/' || id FROM notes WHERE 'recordings/' || id NOT IN (SELECT name FROM shelf)")
         if self._meta("settings") != config.id:  # they were lost, or are new here: the file knows better
@@ -135,11 +138,11 @@ class Mirror:
 
     def decide(self, name: str, keep: bool) -> None:
         """After something vanished: put it back, or let it go."""
-        if keep and name == recordings.ROOT:
-            here = recordings.there(self.home)
+        if keep and name in (recordings.ROOT, history.ROOT):
+            here = (recordings if name == recordings.ROOT else history).there(self.home)
             with self.db:
                 self.db.executemany("UPDATE shelf SET path='', base='{}', dirty=dirty+1 WHERE name=?",
-                                    [(r["name"],) for r in self.db.execute("SELECT name, path FROM shelf WHERE name LIKE 'recordings/%'").fetchall() if r["path"] not in here])
+                                    [(r["name"],) for r in self.db.execute("SELECT name, path FROM shelf WHERE name LIKE ? || '/%'", (name,)).fetchall() if (r["path"] or r["name"]) not in here])
         elif keep:
             with self.db:
                 self.db.execute("UPDATE shelf SET base='{}', dirty=dirty+1 WHERE name=?", (name,))
@@ -187,6 +190,8 @@ class Mirror:
                 continue  # somebody has saved one of them just now
             look = "" if new else look  # see _look: next time
             with self.db:
+                if not want and isinstance(unit, Day):
+                    return self.db.execute("DELETE FROM shelf WHERE name=? AND dirty=?", (unit.name, row["dirty"]))
                 self.db.execute("UPDATE shelf SET dirty=CASE dirty WHEN ? THEN 0 ELSE dirty END, look=?, base=? WHERE name=?",
                                 (row["dirty"], look, json.dumps({k: digest(v) for k, v in want.items()}), unit.name))
             return
@@ -209,9 +214,9 @@ class Mirror:
                 self._settings = now
                 self._point(self.units[0].name)
             with swap.alone(self.home / ".kept"):
-                self.trouble.pop(recordings.ROOT, None)
                 if look:
                     self._recordings()
+                    self._days()
                 self._remove()
                 now = [u for u in self.units if look or self._dirty(u)] + self._each(look)
                 if not last and time.monotonic() - self._quiet_at < QUIET_S and self._quiet_at:
@@ -219,9 +224,10 @@ class Mirror:
                 elif any(u.quiet for u in now):
                     self._quiet_at = time.monotonic()
                 self.trouble = {k: v for k, v in self.trouble.items() if k not in {"", *(u.name for u in now)}}
+                spare = look and any(spares(d) for d in (self.home, *(self.home / d for d in ("styles", "snippets", history.ROOT)), *recordings.there(self.home).values()))
                 for unit in now:
                     self._try(unit)
-                    if look:
+                    if spare:
                         self._conflicts(unit)
         except Away:
             self.trouble = {"": f"{short(self.home)} isn't there. If it's on a drive, connect that. Sotto goes on with its own copy"}
@@ -248,8 +254,30 @@ class Mirror:
     # --- recordings -----------------------------------------------------------------------------------------------------
     def _each(self, look: bool) -> list[Unit]:
         """Those that are finished, and have changed, or with `look` all of them."""
+        days = self.db.execute("SELECT name, base FROM shelf WHERE name LIKE 'history/%' AND (dirty OR ?) ORDER BY name DESC", (look,)).fetchall()
+        here = history.there(self.home) if history.ROOT in self.trouble else {}
         rows, busy = self.db.execute("SELECT name, path FROM shelf WHERE name LIKE 'recordings/%' AND (dirty OR ?)", (look,)).fetchall(), self.busy()
-        return [Recording(self.home, self.store, n, r["path"]) for r in rows if (n := int(r["name"].split("/")[1])) not in busy and ((self.home / r["path"]).is_dir() if r["path"] else not self.waiting)]
+        return [Day(self.home, self.store, r["name"].split("/")[1], self.learn) for r in days if history.ROOT not in self.trouble or r["base"] == "{}" or r["name"] in here] + [
+            Recording(self.home, self.store, n, r["path"]) for r in rows if (n := int(r["name"].split("/")[1])) not in busy and ((self.home / r["path"]).is_dir() if r["path"] else not self.waiting)]
+
+    def _days(self) -> None:
+        """Which days have come with the folder, and which were deleted there?"""
+        rows = {r["name"]: r["base"] != "{}" for r in self.db.execute("SELECT name, base FROM shelf WHERE name LIKE 'history/%'")}
+        here = history.there(self.home)
+        with self.db:
+            self.db.executemany("INSERT INTO shelf(name) VALUES(?)", [(name,) for name in here if name not in rows])
+        self._few([name for name, was in rows.items() if was and name not in here], len(here), history.ROOT, "days")
+
+    def _few(self, lost: list[str], left: int, root: str, what: str) -> bool:
+        """Were these deleted by somebody who meant it?"""
+        self.trouble.pop(root, None)
+        if len(lost) <= FEW or len(lost) <= left:
+            return True
+        if self._meta(f"let go {root}"):
+            self._set(f"let go {root}", "")
+            return True
+        self.trouble[root] = f"{short(self.home / root)}: {len(lost)} of your {what} are suddenly missing from it, so nothing has been deleted"
+        return False
 
     def _remove(self) -> None:
         """Folders of recordings that were deleted in Sotto."""
@@ -288,11 +316,7 @@ class Mirror:
                 self.db.execute("UPDATE shelf SET base=CASE path WHEN '' THEN '{}' ELSE base END, path=?, look='' WHERE name=?", (path, name))
             rows[name] = path
         lost = [n for n, path in rows.items() if path and path not in here]
-        if len(lost) > FEW and len(lost) > len(here) and not self._meta(f"let go {recordings.ROOT}"):
-            self.trouble[recordings.ROOT] = f"{short(self.home / recordings.ROOT)}: {len(lost)} of your recordings are suddenly missing from it, so nothing has been deleted"
-            return
-        self._set(f"let go {recordings.ROOT}", "") if lost else None
-        for name in lost:
+        for name in lost if self._few(lost, len(here), recordings.ROOT, "recordings") else []:
             with self.db:
                 self.db.execute("DELETE FROM shelf WHERE name=?", (name,))
             self.store.delete_note(int(name.split("/")[1]))
@@ -323,11 +347,12 @@ class Mirror:
         return self.db.execute("SELECT COUNT(*) FROM shelf WHERE dirty").fetchone()[0]
 
     def watched(self) -> list[Path]:
-        """What to keep an eye on: the folders, for what comes and goes, and the files, for editors that write into them."""
-        out = [self.home, *(self.home / d for d in ("styles", "snippets", recordings.ROOT))]
+        """What to keep an eye on: the folders, for what comes and goes, and the files, for editors that write into them. The oldest are left to the look every few minutes."""
+        out = [self.home, *(self.home / d for d in ("styles", "snippets", recordings.ROOT, history.ROOT))]
         for u in self.units:
             if not u.quiet:
                 out += u.paths()
-        for path in recordings.there(self.home).values():
+        out += [path for _, path in sorted(history.there(self.home).items(), reverse=True)[:WATCHED]]
+        for _, path in sorted(recordings.there(self.home).items(), reverse=True)[:WATCHED]:
             out += [path, path / tapes.TRANSCRIPT, path / tapes.NOTES]
         return [p for p in out if p.exists()]

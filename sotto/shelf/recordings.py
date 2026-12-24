@@ -33,10 +33,6 @@ TRIGGERS = [f"CREATE TRIGGER IF NOT EXISTS shelf_{name} AFTER {when} BEGIN {do} 
     ("slides_insert", "INSERT ON slides", _dirty("NEW.note")), ("slides_update", "UPDATE OF start, text ON slides", _dirty("NEW.note")), ("slides_delete", "DELETE ON slides", _dirty("OLD.note")))]
 
 
-def _tidy(text: str) -> str:
-    return "\n".join(line.rstrip() for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")).strip()
-
-
 class Recording(Unit):
     """Its content: title, kind, private and notes, and "0:12 You" for what was said then."""
     kind, many = "paragraphs", True
@@ -95,7 +91,7 @@ class Recording(Unit):
         if not info:
             return {}
         said = {"title": " ".join(info["title"].split()), "kind": info["kind"], "private": bool(info["private"]), "notes": tapes.plain(info["written"])}
-        return {k: v for k, v in said.items() if v} | {k: _tidy(r["text"]) for k, (_, _, r) in self._entries().items()}
+        return {k: v for k, v in said.items() if v} | {k: tapes.tidy(r["text"]) for k, (_, _, r) in self._entries().items()}
 
     def take(self, changes: dict, clashes: dict) -> None:
         here = self._entries()

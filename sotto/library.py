@@ -17,7 +17,7 @@ class Library:
     """A part of Door (door.py), which has the socket, `store`, `notes` and the rest."""
 
     def _dictations(self, q: dict) -> list[dict]:
-        return [h for h in self.store.history(str(q.get("query", "")), max(1, min(200, int(q.get("limit") or 20)))) if h["text"]]
+        return [h for h in self.store.history(str(q.get("query", "")), max(1, min(200, int(q.get("limit") or 20))), private=False) if h["text"]]
 
     def do_search_dictations(self, q: dict, reply: Reply) -> None:
         reply({"dictations": [{"when": f"{h['day']}, {h['time']}", "app": h["app"], "text": h["text"], **({"device": h["from"]} if h["from"] and q.get("protocol", 1) > 1 else {})} for h in self._dictations(q)]})
