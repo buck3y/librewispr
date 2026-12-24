@@ -19,9 +19,21 @@ private val OPENER = Regex(
 private fun String.capital() = take(1).uppercase() + drop(1)
 private fun String.isBig() = firstOrNull()?.isUpperCase() == true
 
+/** Both words together are never more than a run-up: "Right, so quarterly numbers for Q3". A single "okay" or "right" can be an answer. */
+private val RUN_UP = Regex(
+    "^(?:(?:um+|uh+),? )*+(?:ok(?:ay)?|alright|all right|right|well),? (?:ok(?:ay)?,? )?so,? $SO_MEANS(?=[$W])|^so,? (?=(?:good news|bad news|(?:a )?quick (?:update|note|question|heads))$END)",
+    RegexOption.IGNORE_CASE,
+)
+
+/** "Okay, so machen wir das" means something, so be sure that it's English. */
+private fun runUp(t: String) = RUN_UP.find(t)?.takeIf { m ->
+    val rest = t.substring(m.range.last + 1).words().take(12)
+    rest.size > 2 && isEnglish(rest.joinToString(" ")) && rest.any { it.lowercase() in ENGLISH }
+}
+
 /** "Okay, so can you…" -> "Can you…". Only at the very start, and only before words that can begin the sentence by themselves. */
 fun dropOpener(t: String): String {
-    val m = OPENER.find(t) ?: return t
+    val m = OPENER.find(t) ?: runUp(t) ?: return t
     val rest = t.substring(m.range.last + 1)
     return if (t.isBig()) rest.capital() else rest
 }
@@ -270,12 +282,13 @@ fun invented(raw: String, clean: String): List<String> {
     val typed = writeNumbers(raw)
     if (!isEnglish(raw) || ROUGHLY.containsMatchIn(typed)) return emptyList() // "half past three", "a dozen": there's too much to work out
     val said = saidNumbers(typed)
+    val days = saidDays(raw)
     val row = said.joinToString("")
     val toTheHour = TO_THE_HOUR.containsMatchIn(raw)
     return FIGURE.each(clean).map { it.text }.filter { n ->
         val d = n.removeSuffix(":00").filter(Character::isDigit)
         !(toTheHour && ':' in n) && // "ten to six" is 5:50
-            d.length > 1 && d !in row && !(d.endsWith("000") && d.dropLast(3) in said) // "a budget of 58", after two sums in thousands, may well be 58,000
+            d.length > 1 && d !in row && d !in days && !(d.endsWith("000") && d.dropLast(3) in said) // "a budget of 58", after two sums in thousands, may well be 58,000
     }.map { it.trimEnd('.', ',', ':') }
 }
 

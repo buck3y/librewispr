@@ -38,6 +38,12 @@ private val LITTLE = set(
 )
 private val DOLLAR_THINGS = set("store stores tree general menu bill bills sign signs amount value figure figures")
 private val DAY = set("weekend morning afternoon evening night deadline")
+/** After a day with its month, more is safe: "June seventeenth due to delays". Not "June third quarter" or "June tenth anniversary". */
+private val DAY_OF_MONTH = DAY + set(
+    "due this these those just like about what there their its his her my your our how why where also now into here while since between during without against near via per except " +
+        "does did do don't doesn't didn't can't won't isn't wasn't i'm i'll i've i'd we're we'll we've it's it'll that's there's he's she's they're they'll you're you'll let let's make makes need needs work works sounds looks seems means gives " +
+        "falls came comes went goes going starting beginning ending sharp latest actually maybe probably hopefully ideally unless whether although though either already even still only too everyone everybody someone somebody nobody all",
+)
 private val NOT_A_PHONE = set("account order id ticket invoice serial tracking confirmation case")
 private val PIECE = Regex("[A-Za-z]+(?:['’][a-z]+)?|\\p{Nd}[\\p{Nd},]*(?:\\.\\p{Nd}+)?|[^\\s\\p{Z}A-Za-z\\p{Nd}]+|[\\s\\p{Z}]+")
 private val A_YEAR = Regex("(?:19|20)\\p{Nd}\\p{Nd}")
@@ -145,13 +151,14 @@ private class Words(val text: String) {
     fun ordinal(i: Int): Read? {
         val before = prev(i)
         val month = before in MONTHS && (at[i - 1].text[0].isUpperCase() || before != "may" && before != "march")
+        val day = if (month) DAY_OF_MONTH else DAY
         val a = get(i, false)
         val tens = TENS[a]
         val last = FIRST[get(i + 1)]
-        if (tens != null && last != null && last < 10 && (month || before == "the") && free(i + 2, DAY)) return Read(suffixed(tens + last), i + 2)
+        if (tens != null && last != null && last < 10 && (month || before == "the") && free(i + 2, day)) return Read(suffixed(tens + last), i + 2)
         val first = FIRST[a] ?: return null
         val soFar = month && !(first == 1 && (get(i + 1) == "of" || get(i + 1) == "and")) // "in May first of all"
-        return if ((soFar || before == "the" && first >= 10) && free(i + 1, DAY)) Read(suffixed(first), i + 1) else null
+        return if ((soFar || before == "the" && first >= 10) && free(i + 1, day)) Read(suffixed(first), i + 1) else null
     }
 
     /** "one ninety two dot one sixty eight dot zero dot one" -> 192.168.0.1 */
@@ -367,6 +374,12 @@ internal fun saidNumbers(text: String): List<String> {
         i = maxOf(j, i + 1)
     }
     return out.filter(String::isNotEmpty)
+}
+
+/** Every "seventeenth" and "twenty first" in a text as digits, whatever it may mean there. */
+internal fun saidDays(text: String): Set<String> {
+    val w = Words(text)
+    return w.at.indices.flatMap { i -> FIRST[w.get(i, false)]?.let { listOf("$it", "${(TENS[w.prev(i)] ?: 0) + it}") }.orEmpty() }.toSet()
 }
 
 private val HAS_A_LETTER = Regex("[a-z]", RegexOption.IGNORE_CASE)

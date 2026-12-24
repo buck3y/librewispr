@@ -18,7 +18,7 @@ private val LETTERS = Regex("\\p{L}+")
 private val SPACES = Regex("[ \\t]+")
 private val SPACE_BEFORE_STOP = Regex("[\\s\\p{Z}]+([,.?!])(?![$W])") // but "the .env file"
 
-private val ENGLISH = (
+internal val ENGLISH = (
     "the a an and is are was i you we it that this to of in on for my your with have do can be not at so if but what how"
     ).split(" ").toSet()
 
