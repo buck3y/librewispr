@@ -19,7 +19,7 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from sotto_cli import project as names
 from sotto_cli.wire import PROTOCOL
 
-from . import audio, checkup, locallm, localstt, project, settings, text
+from . import audio, bring, checkup, locallm, localstt, project, settings, text
 from .client import ServerError
 
 SOCKET = f"sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '')}"  # one for each display
@@ -75,9 +75,14 @@ class Door(QObject):
         c.disconnectFromServer()
         if cmd.startswith(("press", "release")):
             return self._bound_key(*cmd.split(" ")[:2])
-        fn = {"show": self.core.show, "toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "quit": self.core.qt.quit}.get(cmd)
+        fn = {"show": self.core.show, "toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "words": self._reread, "quit": self.core.qt.quit}.get(cmd)
         if fn:
             fn()
+
+    def _reread(self) -> None:
+        """An older `sotto words` has written to the dictionary from outside."""
+        self.store.reread()
+        self.core.changed()
 
     def _bound_key(self, what: str, at: str = "") -> None:
         """`sotto press` and `sotto release`, run by a desktop's key bindings. Each is a program of its own, so after a quick tap
@@ -167,8 +172,34 @@ class Door(QObject):
         info = self.store.note(notes.current) if notes.active else None
         reply({"text": f"Recording to {info['file']}" if info["file"] else "Recording"} if info else {"error": "Can't open the microphone"})
 
+    def _heard(self, pcm: bytes, personal, snippets: list[dict]) -> dict:
+        """The same models, dictionary and clean-up as for a dictation. Runs in a thread, so what comes from the database is handed in."""
+        self.client.check(warm=True)
+        raw = self.client.transcribe(pcm)
+        out = self.client.clean(raw, "prompts", self.config["styles"]["prompts"], personal)[0] if raw else ""
+        return {"text": text.expand_snippets(out, snippets), "raw": raw}
+
+    def do_transcribe(self, q: dict, reply: Reply) -> None:
+        """Any audio or video file, of any length. The text comes piece by piece, as it is ready."""
+        personal, snippets, stopped = self.store.personal(), self.store.snippets(), threading.Event()
+        reply.gone(stopped.set)
+
+        def work() -> dict:
+            if not Path(str(q["path"])).is_file():
+                return {"error": "No such file"}
+            try:
+                for start, pcm in audio.pieces(audio.FileSource(str(q["path"]))):
+                    if stopped.is_set():
+                        break
+                    if got := self._heard(pcm, personal, snippets)["text"]:
+                        reply({"at": round(start, 1), "said": got}, False)
+            except RuntimeError as e:
+                return {"error": str(e)}
+            return {"text": ""}
+        self._later(reply, work)
+
     def _transcribe(self, key: int, path: str) -> None:
-        """`sotto transcribe file.wav`: the same models, dictionary and clean-up for other programs."""
+        """The plain command: one short WAV file. Commands from before the protocol had a version cut longer ones into pieces themselves."""
         personal, snippets = self.store.personal(), self.store.snippets()
 
         def work() -> dict:
@@ -179,10 +210,7 @@ class Door(QObject):
                     pcm = f.readframes(f.getnframes())
             except (OSError, EOFError, ValueError, wave.Error):
                 return {"error": "Needs a 16 kHz mono 16-bit WAV file"}
-            self.client.check(warm=True)
-            raw = self.client.transcribe(pcm)
-            out = self.client.clean(raw, "prompts", self.config["styles"]["prompts"], personal)[0] if raw else ""
-            return {"text": text.expand_snippets(out, snippets), "raw": raw}
+            return self._heard(pcm, personal, snippets)
         self._later(lambda answer: self._said.emit(key, json.dumps(answer), True), work)
 
     # --- coding agents ------------------------------------------------------------------------------------------
@@ -249,6 +277,12 @@ class Door(QObject):
         reply({"text": f"Added {len(words)} words"})
 
     def do_words(self, q: dict, reply: Reply) -> None:
+        if "bring" in q:  # a list, for example from another dictation app
+            found = self.store.bring(str(q["bring"]))
+            self.core.changed()
+            return reply({"text": f"Added {found}"} if found.words or found.snippets else {"error": "There are no words or snippets in that"})
+        if q.get("save"):
+            return reply({"csv": bring.write(self.store.words(), self.store.snippets()), "says": str(bring.Found(self.store.words(), self.store.snippets()))})
         known = {w["word"].lower(): w["id"] for w in self.store.words()}
         if missing := [w for w in q.get("remove", []) if str(w).lower() not in known]:
             return reply({"error": f"Not in the dictionary: {', '.join(map(str, missing))}"})

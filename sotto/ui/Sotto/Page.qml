@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import QtQuick.Window
 
 // A scrolling page with a serif title. Children go into a column.
 Flickable {
@@ -11,6 +12,22 @@ Flickable {
     contentHeight: column.implicitHeight + 72
     clip: true
     boundsBehavior: Flickable.StopAtBounds
+    function back() { return false }  // Escape was pressed: undo, clear or leave something, and say so
+    function find() {}                // Ctrl+F was pressed
+    // Moving through the page with the keyboard brings what is reached into view.
+    Connections {
+        target: root.Window.window
+        function onActiveFocusItemChanged() {
+            const item = root.Window.window.activeFocusItem
+            if (!item || !(item.visualFocus || [Qt.TabFocusReason, Qt.BacktabFocusReason].includes(item.focusReason))) return
+            let up = item
+            while (up && up !== column) up = up.parent
+            if (!up || item.height > root.height) return
+            const top = item.mapToItem(root.contentItem, 0, 0).y - 32, bottom = top + item.height + 64
+            if (top < root.contentY) root.contentY = Math.max(0, top)
+            else if (bottom > root.contentY + root.height) root.contentY = Math.min(root.contentHeight, bottom) - root.height
+        }
+    }
     ScrollBar.vertical: ScrollBar { width: 8 }
     ColumnLayout {
         id: column

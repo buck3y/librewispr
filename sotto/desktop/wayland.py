@@ -229,7 +229,7 @@ def permission() -> str:
     if keys and keys.state == "refused":
         return "Choose the keys for dictation. Your desktop opens a window for it."
     if desktop and not desktop.can_type and desktop._remote:
-        return "Let Sotto press the paste keys for you. Your desktop asks once, and calls it remote control."
+        return "Let Sotto type into your other apps. Your computer will ask once, and calls it remote control."
     return ""
 
 

@@ -86,7 +86,6 @@ def models(config: Config) -> list[dict]:
                "used": config["stt_source"] == "builtin" and config["stt_local"] == k} for k, m in localstt.MODELS.items() if k in localstt.available()]
     if not locallm.available():
         return speech
-    best = "text-edit-2b" if system.memory_gb() > 10 else "text-edit-0.8b"
-    return speech + [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "for": kind, "installed": locallm.installed(k), "best": k == best if kind == "cleanup" else False,
+    return speech + [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "for": kind, "installed": locallm.installed(k), "best": kind == "cleanup" and k == locallm.recommended(),
                       "used": config["cleanup"] and config["llm_source"] == "builtin" and config["llm_local"] == k if kind == "cleanup" else locallm.installed(k)}
                      for kind, rows in (("cleanup", locallm.MODELS), ("notes", locallm.NOTES_MODELS)) for k, m in rows.items()]

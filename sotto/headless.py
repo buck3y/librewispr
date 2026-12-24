@@ -24,6 +24,7 @@ class Headless(Core):
         self.notifier.shown.connect(self._told)
         self.cards.strict = True
         self.engine.buttons_shown = False
+        self.engine.unready.connect(lambda: self.engine.tell("There is no speech model yet. Run: sotto setup"))
         self.notes.written.connect(lambda note: self.engine.tell("Your notes are ready"))
         self.cards.changed.connect(self._news)
         self._announced: dict[tuple, object] = {}  # what a notification is up for

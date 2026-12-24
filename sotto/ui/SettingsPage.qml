@@ -6,12 +6,13 @@ Page {
     id: page
     title: "Settings"
     readonly property var s: hub.settings
+    Component.onCompleted: hub.findMicrophones()
 
-    component Heading: Text { font.family: Theme.serif; font.pixelSize: 25; color: Theme.ink; Layout.topMargin: 30; Layout.bottomMargin: 4 }
+    component Heading: Text { font.family: Theme.serif; font.pixelSize: 27; color: Theme.ink; Layout.topMargin: 30; Layout.bottomMargin: 4 }
 
     Heading { text: "Dictation" }
     SettingRow { title: "Dictation key"; detail: "Hold to talk, double-tap for hands-free. With Space it starts a long recording, and with Shift it edits the text you've selected."; Dropdown { model: hub.hotkeys; value: page.s.hotkey; onPicked: v => hub.set("hotkey", v) } }
-    SettingRow { title: "Microphone"; Dropdown { model: hub.microphones(); value: page.s.mic; onPicked: v => hub.set("mic", v) } }
+    SettingRow { title: "Microphone"; Dropdown { model: hub.mics; value: page.s.mic; onPicked: v => hub.set("mic", v) } }
     SettingRow {
         title: "Language"; detail: "Choosing one helps with very short dictations. Used by Cohere Transcribe and by servers that support it."
         Dropdown { model: [["", "Work it out"], ["en", "English"], ["ar", "Arabic"], ["zh", "Chinese"], ["nl", "Dutch"], ["fr", "French"], ["de", "German"], ["el", "Greek"], ["it", "Italian"], ["ja", "Japanese"], ["ko", "Korean"], ["pl", "Polish"], ["pt", "Portuguese"], ["es", "Spanish"], ["vi", "Vietnamese"]].map(l => ({ value: l[0], label: l[1] })); value: page.s.language; onPicked: v => hub.set("language", v) }
@@ -19,7 +20,7 @@ Page {
     SettingRow { title: "Type long recordings too"; detail: "When one ends, its text goes into the window you started it in, if that's still in front. Always saved to Recordings as well."; Toggle { checked: page.s.paste_long; onClicked: hub.set("paste_long", checked) } }
     SettingRow { title: "Say \"press enter\" to send"; detail: "At the end of a dictation, it presses Enter instead of typing the words."; Toggle { checked: page.s.press_enter; onClicked: hub.set("press_enter", checked) } }
     SettingRow { title: "Sound"; detail: "When recording starts and stops. Choose one to hear it."; Dropdown { width: 200; model: hub.sounds; value: page.s.sound; onPicked: v => { hub.set("sound", v); hub.hear(v) } } }
-    SettingRow { last: true; title: "Always show the pill"; detail: "Off hides it until you start dictating. In a terminal with a connected coding agent it makes room for the mark there."; Toggle { checked: page.s.idle_pill; onClicked: hub.set("idle_pill", checked) } }
+    SettingRow { last: true; title: "Always show the pill"; detail: engine.hiddenUntil ? "Hidden until " + engine.hiddenUntil + ", except while you dictate." : "Off hides it until you start dictating. In a terminal with a connected coding agent it makes room for the mark there."; Toggle { checked: page.s.idle_pill && !engine.hiddenUntil; onClicked: hub.set("idle_pill", checked) } }
 
     Heading { text: "App" }
     SettingRow { title: "Appearance"; Segments { value: page.s.theme; options: [{ value: "system", label: "Match my system" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]; onPicked: v => hub.set("theme", v) } }
@@ -35,7 +36,7 @@ Page {
     }
     SettingRow { title: "Keep the sound of long recordings"; detail: "Off deletes each piece of audio once it's been turned into text. On uses about 115 MB an hour."; Toggle { checked: page.s.keep_audio; onClicked: hub.set("keep_audio", checked) } }
     SettingRow {
-        title: "Delete history"; detail: "Removes every dictation. Long recordings, your word count and streak stay."
+        title: "Delete history"; detail: "Removes every dictation. Long recordings and your word count stay."
         Btn { property bool sure: false; danger: true; text: sure ? "Really delete everything" : "Delete history"; onClicked: { if (sure) hub.clearHistory(); sure = !sure } }
     }
     SettingRow {

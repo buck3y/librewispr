@@ -202,6 +202,7 @@ class Recognizer:
         self._pipe = None
         self._idle: threading.Timer | None = None
         self._big = None  # llama.cpp's server, for the models it runs
+        self._closed = False
 
     def _start(self) -> None:
         key = os.urandom(24)
@@ -243,6 +244,15 @@ class Recognizer:
         if self._big:
             self._big.stop()
 
+    def close(self) -> None:
+        """Sotto is quitting. Whatever is being listened to is still on disk, so don't wait for it."""
+        self._closed = True
+        if proc := self._proc:
+            proc.kill()
+        if self._big:
+            self._big.close()
+        self.stop()
+
     def _server(self, name: str):
         from . import locallm
         if not self._big:
@@ -267,7 +277,7 @@ class Recognizer:
                     break
                 except (httpx.HTTPError, ValueError, KeyError):
                     s.stop()
-                    if attempt == 2:
+                    if attempt == 2 or self._closed:
                         raise SpeechError("The speech model stopped working") from None
         return " ".join(filter(None, out))
 
@@ -289,7 +299,7 @@ class Recognizer:
                         break
                     except (OSError, EOFError):
                         self._end()
-                        if attempt == 2:
+                        if attempt == 2 or self._closed:
                             raise SpeechError("The speech model stopped working") from None
             finally:
                 self._idle = threading.Timer(IDLE_S, self.stop)

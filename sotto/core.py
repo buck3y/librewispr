@@ -114,7 +114,6 @@ class Core(QObject):
         presence.gone()
         self.notes.shutdown()
         self.engine.shutdown()
-        self.client.local.stop()
-        self.client.local_llm.stop()
-        self.client.local_big.stop()
+        for model in (self.client.local, self.client.local_llm, self.client.local_big):
+            model.close()
         return code

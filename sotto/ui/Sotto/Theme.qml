@@ -20,5 +20,9 @@ QtObject {
     readonly property color bad: dark ? "#F08A72" : "#B93F28"
     readonly property string sans: "Figtree"
     readonly property string serif: "EB Garamond"
-    readonly property int quick: 140
+    property bool still: false      // this computer has been asked for less movement
+    function ms(n) { return still ? 0 : n }  // how long a movement takes
+    function dim(hovered) { return hovered && !dark ? soft : faint }  // the quietest text, which needs more ink on a light row's plate
+    function saidLine(size) { return ({ 14: 20, 15: 22, 16: 25 })[size] }  // the line height of people's own words
+    readonly property int quick: ms(140)
 }

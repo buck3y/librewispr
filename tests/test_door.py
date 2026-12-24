@@ -86,6 +86,27 @@ def test_words(core):
     assert "Not in" in add(remove=["Kwen"])["error"] and add(remove=["qwen"]) == {"words": []}
 
 
+def test_lists_of_words(core):
+    ask = lambda **q: core.ask(lambda: wire.ask({"do": "words", **q}))
+    assert ask(bring="Qwen\nKubernetes\n") == {"text": "Added 2 words"} and "error" in ask(bring="")
+    got = ask(save=True)
+    assert "Qwen" in got["csv"] and got["says"] == "2 words"
+
+
+def test_a_file_comes_piece_by_piece(core, tmp_path, monkeypatch):
+    path = tmp_path / "talk.mp4"
+    path.write_bytes(b"x")
+    monkeypatch.setattr(door.audio, "FileSource", lambda path: path)
+    monkeypatch.setattr(door.audio, "pieces", lambda source: [(0.0, b"one"), (61.24, b"two")])
+    monkeypatch.setattr(core.client, "check", lambda warm=False: {})
+    monkeypatch.setattr(core.client, "transcribe", lambda pcm: pcm.decode())
+    monkeypatch.setattr(core.client, "clean", lambda raw, *a: (raw.capitalize() + ".", True))
+    steps = []
+    assert core.ask(lambda: wire.ask({"do": "transcribe", "path": str(path)}, 10, step=steps.append)) == {"text": ""}
+    assert steps == [{"at": 0.0, "said": "One."}, {"at": 61.2, "said": "Two."}]
+    assert "No such file" in core.ask(lambda: wire.ask({"do": "transcribe", "path": "/nowhere"}, 10))["error"]
+
+
 def test_history(core):
     core.store.add("raw", "Open engine.py", "", 1, 1, True, True)
     ask = lambda **q: core.ask(lambda: wire.ask({"do": "history", **q}))

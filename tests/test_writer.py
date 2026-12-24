@@ -37,3 +37,14 @@ def test_weekdays_nobody_said_are_removed():
     assert fix("Midterm on October 23 (Wednesday), in class") == "Midterm on October 23, in class"
     for right in ("Due Tuesday, October 14 at 11:59", "Break from Thursday, November 26", "Office hours Wednesday at 2", "Due October 14, Tuesday night", "October 23, 75 minutes"):
         assert fix(right) == right
+
+
+def test_lists_are_understood_in_both_ways_models_write_them():
+    d = writer.Draft(1, "meeting")
+    d.add("### Budget (0:10)\n- fine", "**TODO:**\n\nTODO: Sam: new quote, Wednesday\n\n**Deadlines:**\n- Quote: Wednesday\n\n**DECIDED:**\n\n- Budget is 12,000\n- No blog\n\nOPEN:\n1. Who writes the texts?\n- none")
+    assert d.todo == ["Sam: new quote, Wednesday"] and d.decided == ["Budget is 12,000", "No blog"] and d.open == ["Who writes the texts?"]
+    d.merge("DECIDED: Budget is 12,000, no blog\nTODO: Sam: new quote, Wednesday\nOPEN: Who writes the texts?")
+    assert d.decided == ["Budget is 12,000, no blog"]
+    d.merge("DECIDED: Budget agreed\nTODO: Sam: new quote, Wednesday\nOPEN: Who writes the texts?")
+    assert d.decided == ["Budget is 12,000, no blog"], "a tidy list that lost a number isn't used"
+    assert "**Still open**\n\n- Who writes the texts?" in d.finish("TITLE: x\nSUMMARY: y")[1]

@@ -175,6 +175,66 @@ class KeyWatcher(threading.Thread):
                             else "shift" if code in shifts else "other", now)
 
 
+_PICTURES = ("audio/x-riff", "application/ico", "text/ico")  # what GTK also calls a WebP and an icon
+
+
+def _worth_keeping(names: list[str]) -> list[str]:
+    """What apps say they can give, most important first, without the many other forms of the same text or picture."""
+    text = next((n for n in ("UTF8_STRING", "text/plain;charset=utf-8", "text/plain", "STRING") if n in names), None)
+    picture = next((n for n in ("image/png", *names) if n in names and n.startswith("image/") and "svg" not in n), None)
+    rest = [n for n in names if ("/" in n or n == "x-kde-passwordManagerHint") and not n.startswith("text/plain") and (not n.startswith("image/") or "svg" in n)
+            and n not in _PICTURES]
+    return [n for n in (text, *sorted(rest, key=lambda n: n not in ("x-kde-passwordManagerHint", "text/uri-list", "text/html")), picture) if n]
+
+
+def read_clipboard(found: dict[str, bytes], until: float) -> bool:
+    """Fill `found` with what the user has copied, until that moment. True if that was all of it.
+
+    The app it was copied in hands it over piece by piece, when asked. Some take seconds over a large picture, and one that hangs never
+    answers, so this has a connection of its own and is run in a thread."""
+    d = display.Display()
+    try:
+        w = d.screen().root.create_window(-9, -9, 1, 1, 0, X.CopyFromParent, event_mask=X.PropertyChangeMask)
+        board, slot, bit_by_bit = (d.intern_atom(n) for n in ("CLIPBOARD", "SOTTO", "INCR"))
+
+        def wait(kind: int):
+            while True:
+                while d.pending_events():
+                    ev = d.next_event()
+                    if ev.type == kind and (kind == X.SelectionNotify or ev.state == X.PropertyNewValue):
+                        return ev
+                left = until - time.monotonic()
+                if left <= 0 or not select.select([d.fileno()], [], [], left)[0]:
+                    raise TimeoutError
+
+        def take():
+            p = w.get_full_property(slot, X.AnyPropertyType, 1 << 18)
+            w.delete_property(slot)
+            d.flush()
+            return p
+
+        def ask(name: str):
+            w.convert_selection(board, d.intern_atom(name), slot, X.CurrentTime)
+            d.flush()
+            p = take() if wait(X.SelectionNotify).property else None
+            if p is None or p.property_type != bit_by_bit:
+                return p.value if p else b""
+            parts = []
+            while wait(X.PropertyNotify) and (p := take()) is not None and len(p.value):
+                parts.append(bytes(p.value))
+            return b"".join(parts)
+
+        for name in _worth_keeping([d.get_atom_name(a) for a in ask("TARGETS")]):
+            value = ask(name)
+            if isinstance(value, bytes) and value:
+                found[name] = value
+        return True
+    except (TimeoutError, error.XError, error.ConnectionClosedError, OSError):
+        return False
+    finally:
+        d.close()
+
+
 class Desktop:
     """Focus queries and synthetic paste. Use from one thread."""
 
@@ -250,6 +310,8 @@ class Desktop:
     def key_down(self, name: str) -> bool:
         code = keycode(self.d, name)
         return bool(self.d.query_keymap()[code // 8] & (1 << (code % 8)))
+
+    read_clipboard = staticmethod(read_clipboard)
 
     def clipboard_serial(self) -> int:
         return 0  # X11 has no counter; Qt knows who owns the clipboard

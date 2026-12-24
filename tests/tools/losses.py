@@ -79,6 +79,35 @@ n = len(box.read_text())
 subprocess.run([SOTTO, "paste"], env=env)
 expect(wait(lambda: box.read_text().count("report") == 2, 4), "`sotto paste` types it again")
 
+def copied(words):
+    """Another app that holds what the user copied."""
+    p = subprocess.Popen(["xclip", "-selection", "clipboard", "-quiet"], stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    p.stdin.write(words)
+    p.stdin.close()
+    time.sleep(0.5)
+    return p
+
+
+time.sleep(8)  # until the clipboard is as it was
+other = copied(b"KEPT")
+for time_ in ("first", "second"):  # by then the clipboard is Sotto's own copy
+    n = len(box.read_text())
+    key("Control_R", True)
+    time.sleep(4.6)
+    key("Control_R", False)
+    expect(wait(lambda: len(box.read_text()) > n + 15, 8) and wait(lambda: subprocess.run(["xclip", "-selection", "clipboard", "-o"], capture_output=True).stdout == b"KEPT", 10),
+           f"what was copied before is back on the clipboard afterwards, the {time_} time")
+other.kill()
+other = copied(b"STUCK")
+other.send_signal(signal.SIGSTOP)  # an app that hangs can't hand over what was copied in it
+n = len(box.read_text())
+key("Control_R", True)
+time.sleep(4.6)
+key("Control_R", False)
+begun = time.monotonic()
+expect(wait(lambda: len(box.read_text()) > n + 15, 12), f"an app that hangs doesn't hold it up: {time.monotonic() - begun:.1f} s")
+other.kill()
+
 key("Control_R", True)
 time.sleep(4)
 app.send_signal(signal.SIGKILL)
