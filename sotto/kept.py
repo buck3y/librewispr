@@ -69,8 +69,10 @@ class Kept:
             f"{table}_add AFTER INSERT ON {table}": f"INSERT INTO sync_items(id, kind, local) SELECT randomblob(16), '{kind}', {new} WHERE NOT EXISTS ({known}{new});"
                                                     f"UPDATE sync_items SET dirty=dirty|1 WHERE kind='{kind}' AND local={new};",
             f"{table}_set AFTER UPDATE ON {table}": f"UPDATE sync_items SET dirty=dirty|1, local={new} WHERE kind='{kind}' AND local={old};",
+            # What came from another device is only hidden on this one: something tidied up here, perhaps an earlier Sotto that knows nothing of sync. When the user deletes it, Store says so first.
             f"{table}_del AFTER DELETE ON {table}": f"DELETE FROM sync_items WHERE kind='{kind}' AND local={old} AND version=0 AND sent IS NULL;"
-                                                    f"UPDATE sync_items SET state='gone', local=NULL, dirty=1 WHERE kind='{kind}' AND local={old};"}
+                                                    + f"UPDATE sync_items SET state='hidden', local=NULL, dirty=0 WHERE kind='{kind}' AND local={old} AND OLD.device<>'';" * (kind in ("history", "note", "speakers"))
+                                                    + f"UPDATE sync_items SET state='gone', local=NULL, dirty=1 WHERE kind='{kind}' AND local={old};"}
         if kind == "note":
             for t in ("parts", "slides"):
                 for what, row in (("INSERT", "NEW"), ("UPDATE", "NEW"), ("DELETE", "OLD")):
@@ -190,9 +192,10 @@ class Kept:
         elif kind == "ignored":
             self.db.execute("DELETE FROM ignored WHERE word=?", (local,))
         else:
-            self.db.execute(f"DELETE FROM {KINDS[kind][0]} WHERE id=?", (local,))
-            if kind == "note":
+            if kind == "note":  # who speaks in it goes with it, by a trigger in store.py, and that counts for all devices
+                self.db.execute("UPDATE sync_items SET state='gone', local=NULL, dirty=1 WHERE kind='speakers' AND local=CAST((SELECT s.id FROM speakers s JOIN notes n USING(started) WHERE n.id=?) AS TEXT)", (local,))
                 self.notes_gone.append(int(local))
+            self.db.execute(f"DELETE FROM {KINDS[kind][0]} WHERE id=?", (local,))
 
     def free_name(self, trigger: str) -> str:
         name, n = f"{trigger} ({self.name})", 1

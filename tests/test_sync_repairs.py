@@ -1,4 +1,6 @@
 """Things that go wrong between devices and server, and what is left of the user's changes afterwards. Two devices, and the real server without a network."""
+import time
+
 import pytest
 
 from sotto import sync
@@ -301,3 +303,28 @@ def test_deleted_there_while_it_is_changed_and_worked_on_here(two):
     desktop.round()
     laptop.round()
     assert laptop.store.note(n)["written"] == "My own corrections", "a change made by a person stays"
+
+
+# --- an earlier Sotto on the same database ------------------------------------------------------------------------
+def test_what_an_earlier_sotto_tidies_up_stays_on_the_others(two):
+    """It has "Keep for" too, but knows nothing of sync: it just deletes what is old, whoever said it."""
+    laptop, desktop = two
+    desktop.say("Said on the desktop")
+    laptop.say("Said on the laptop")
+    n = desktop.store.new_note()
+    desktop.store.add_part(n, 0, 0, "", "Recorded on the desktop")
+    desktop.store.set_note(n, title="Theirs", seconds=9)
+    settle(desktop, laptop)
+    db = laptop.store.db
+    db.execute("DELETE FROM history WHERE ts<?", (time.time() + 1,))
+    db.execute("DELETE FROM notes")
+    db.commit()
+    laptop.again()
+    settle(laptop, desktop)
+    assert desktop.said() == ["Said on the desktop"] and [x["title"] for x in desktop.store.notes()] == ["Theirs"], "only what came from the laptop itself is gone everywhere"
+    assert laptop.said() == [] and laptop.store.notes() == []
+    desktop.say("One more")
+    settle(desktop, laptop)
+    laptop.store.delete_history(laptop.store.history()[0]["id"])
+    settle(laptop, desktop)
+    assert desktop.said() == ["Said on the desktop"], "and what the user deletes in this one goes everywhere"

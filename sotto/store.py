@@ -214,8 +214,14 @@ class Store:
             prev = r["day"]
         return rows
 
+    def _everywhere(self, kind: str, table: str, which: str, *a) -> None:
+        """The user is about to delete these, so they go from the other devices as well. Anything else that takes them away here only hides what came from another device, see Kept.watch."""
+        if self.db.execute("SELECT 1 FROM sqlite_master WHERE name='sync_items'").fetchone():
+            self.db.execute(f"UPDATE sync_items SET state='gone', local=NULL, dirty=1 WHERE kind=? AND local IN (SELECT CAST(id AS TEXT) FROM {table} WHERE {which})", (kind, *a))
+
     def delete_history(self, id_: int | None = None) -> None:
         with self.db:
+            self._everywhere("history", "history", "1" if id_ is None else "id=?", *([] if id_ is None else [id_]))
             if id_ is None:
                 self.db.execute("DELETE FROM history")
             else:
@@ -347,6 +353,8 @@ class Store:
 
     def delete_note(self, note: int) -> None:
         with self.db:
+            self._everywhere("note", "notes", "id=?", note)
+            self._everywhere("speakers", "speakers", "started=(SELECT started FROM notes WHERE id=?)", note)
             self.db.execute("DELETE FROM notes WHERE id=?", (note,))
 
     def prune(self, days: int, skip: int = 0) -> list[int]:
@@ -355,11 +363,7 @@ class Store:
             return []
         before = time.time() - days * 86400
         gone = [r["id"] for r in self._all("SELECT id FROM notes WHERE started<? AND id<>?", before, skip)]
-        with self.db:
-            if self.db.execute("SELECT 1 FROM sqlite_master WHERE name='sync_items'").fetchone():
-                # What came from another device is too old for this one only. That device has its own rule, so don't delete it everywhere.
-                for kind, table, at in (("history", "history", "ts"), ("note", "notes", "started"), ("speakers", "speakers", "started")):
-                    self.db.execute(f"UPDATE sync_items SET state='hidden', local=NULL, dirty=0 WHERE kind=? AND local IN (SELECT CAST(id AS TEXT) FROM {table} WHERE {at}<? AND device<>'')", (kind, before))
+        with self.db:  # what came from another device is only too old for this one: that device has its own rule
             self.db.execute("DELETE FROM history WHERE ts<?", (before,))
             self.db.executemany("DELETE FROM notes WHERE id=?", [(g,) for g in gone])
         return gone
