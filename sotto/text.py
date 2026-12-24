@@ -158,6 +158,20 @@ def tidy_edit(out: str, selection: str) -> str:
     return lead + t.strip() + trail if selection.strip() else t.strip()
 
 
+def in_parts(words: str, limit: int = 700, lines: int = 2) -> list[str]:
+    """Split a long text for pasting into a terminal. Claude Code and other agents hide a long paste behind "[Pasted text]";
+    several short ones stay readable. Joined together, the parts are exactly the original."""
+    parts, now, breaks = [], "", 0
+    for piece in re.findall(r"\S+\s*|\s+", words):
+        n = piece.count("\n")
+        if now and (len(now) + len(piece) > limit or breaks + n > lines):
+            parts.append(now)
+            now, breaks = "", 0
+        now += piece
+        breaks += n
+    return [*parts, now] if now else parts
+
+
 _ENTER = re.compile(r"[\s,.;]*\bpress enter\W*$", re.I)
 
 

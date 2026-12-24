@@ -70,7 +70,7 @@ def _files(folder: Path) -> list[Path]:
 
 # How the ends of file names are said, or misheard.
 _ENDS = {"py": "py|p y|pie|pi|pai", "js": "js|j s|jay ?ess", "ts": "ts|t s", "tsx": "tsx|t s x", "jsx": "jsx|j s x", "md": "md|m d", "rs": "rs|r s", "go": "go", "qml": "qml|q m l",
-         "yml": "yml|y m l|yaml", "yaml": "yaml|yammel", "json": "json|jason|j son", "toml": "toml|tom l|tomal|tommel", "sh": "sh|s h", "css": "css|c s s", "html": "html|h t m l",
+         "yml": "yml|y m l|yaml|iml|y ml|wml", "yaml": "yaml|yammel", "json": "json|jason|j son", "toml": "toml|tom l|tomal|tommel", "sh": "sh|s h", "css": "css|c s s", "html": "html|h t m l",
          "txt": "txt|t x t|text", "c": "c|see", "h": "h|aitch", "cpp": "cpp|c p p|c plus plus", "java": "java", "kt": "kt|k t", "rb": "rb|r b", "php": "php|p h p", "sql": "sql|s q l|sequel",
          "lock": "lock", "env": "env|e n v", "cfg": "cfg|c f g|config", "conf": "conf", "ini": "ini|i n i", "spec": "spec", "vue": "vue|view", "svelte": "svelte", "swift": "swift", "lua": "lua"}
 _CUE = r"function|method|class|variable|component|struct|type|interface|hook|module|test|constant"
@@ -97,8 +97,8 @@ class Project:
             rx = re.compile(rf"((?:[\w'-]+ ){{0,3}}[\w'-]+)(?: dot |\. ?)(?:{_ENDS.get(end, re.escape(end))})\b", re.I)
             said = rx.sub(lambda m: self._file(m, stems), said)
         if self.names:
-            said = re.sub(rf"\b({_CUE}) (?:called |named )?((?:[\w']+ ){{0,3}}[\w']+)", lambda m: self._after(m), said, flags=re.I)
-            said = re.sub(rf"((?:[\w']+ ){{1,4}})({_CUE})\b", lambda m: self._before(m), said, flags=re.I)
+            said = re.sub(rf"\b({_CUE}) (?:called |named )?((?:[\w'-]+ ){{0,3}}[\w'-]+)", lambda m: self._after(m), said, flags=re.I)
+            said = re.sub(rf"((?:[\w'-]+ ){{1,4}})({_CUE})\b", lambda m: self._before(m), said, flags=re.I)
             said = self._long(said)
         return said
 
@@ -114,14 +114,14 @@ class Project:
 
     def _after(self, m: re.Match) -> str:
         words = m[2].split(" ")
-        for n in range(len(words), 1, -1):
+        for n in range(len(words), 0, -1):  # one word is enough: only names made of several are listed, and models often join them
             if name := self.names.get(_letters("".join(words[:n]))):
                 return m[0][:m.start(2) - m.start()] + " ".join([name, *words[n:]])
         return m[0]
 
     def _before(self, m: re.Match) -> str:
         words = m[1].split()
-        for i in range(len(words) - 1):
+        for i in range(len(words)):
             if name := self.names.get(_letters("".join(words[i:]))):
                 return " ".join([*words[:i], name, m[2]])
         return m[0]

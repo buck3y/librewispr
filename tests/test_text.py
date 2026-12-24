@@ -66,3 +66,11 @@ def test_edits_keep_what_surrounds_the_selection():
     assert text.tidy_edit('"Short version"', "A long version") == "Short version"
     assert text.tidy_edit("Hello there", "") == "Hello there"
     assert text.tidy_edit("```js\nx\n```", "```js\ny\n```") == "```js\nx\n```"
+
+
+def test_long_texts_are_split_for_terminals_without_losing_anything():
+    long = "One sentence with a few words in it. " * 60 + "\n1. First\n2. Second\n3. Third\n4. Fourth"
+    parts = text.in_parts(long)
+    assert "".join(parts) == long and len(parts) > 3
+    assert all(len(p) <= 700 and p.count("\n") <= 2 for p in parts)
+    assert text.in_parts("Short.") == ["Short."] and text.in_parts("") == []

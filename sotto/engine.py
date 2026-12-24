@@ -177,6 +177,7 @@ class Engine(QObject):
         self._ours: ClipboardText | None = None
         self._pasting = self._enter_after = False
         self._last_text = ""
+        self._parts: list[str] = []  # what is left of a long text being pasted in pieces
         self._question = ""  # asked by an agent, shown above the pill
         self._offer = None  # what the notice's button does, when it isn't Undo or Retry
         self._recover()
@@ -593,6 +594,8 @@ class Engine(QObject):
 
     def _paste(self, out: str, target: dict, waited: int = 0) -> None:
         self._pasting = True
+        if target.get("terminal") and not self._parts:
+            out, *self._parts = text.in_parts(out) or [out]
         if self.desktop.modifiers_down() and waited < 800:
             QTimer.singleShot(15, lambda: self._paste(out, target, waited + 15))
             return
@@ -615,20 +618,23 @@ class Engine(QObject):
             return
         self.keys.ignore_for(0.25)
         if self.desktop.paste({**target, "text": mine.text()}) is False:  # not allowed to press keys: leave it ready to paste by hand
-            self._pasting, self._ours, self._saved = False, None, None
+            self._pasting, self._ours, self._saved, self._parts = False, None, None, []
+            QGuiApplication.clipboard().setText(self._last_text or mine.text())
             return self._set("notice", "Copied. Press Ctrl+V to paste it")
         log("paste: keys sent")
         now = time.monotonic()
         self._caret = (target["class"], now)
-        self._restore(mine, now)
+        self._restore(mine, now, target)
 
-    def _restore(self, mine: ClipboardText, since: float) -> None:
+    def _restore(self, mine: ClipboardText, since: float, target: dict) -> None:
         def step():
             if self._ours is not mine:
                 return  # a newer paste took over
             board = QGuiApplication.clipboard()
             now = time.monotonic()
             if self._pasting and (mine.served > since or now - since > 0.4):
+                if self._parts:  # the rest of a long text
+                    return QTimer.singleShot(120, lambda: self._paste(self._parts.pop(0), target))
                 self._pasting = False
                 if self._enter_after:
                     self._enter_after = False

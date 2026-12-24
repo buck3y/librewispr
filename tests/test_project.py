@@ -31,6 +31,7 @@ def test_functions_and_classes_need_a_cue_or_length(here):
     for said, want in {
         "the read selection function is slow": "the read_selection function is slow", "rename the class local server to something": "rename the class LocalServer to something",
         "call load user settings first": "call load_user_settings first", "the method called warm up blocks": "the method called warm_up blocks",
+        "why does the warm-up method block": "why does the warm_up method block", "the function readselection is slow": "the function read_selection is slow",
     }.items():
         assert here.fix(said) == want
 
