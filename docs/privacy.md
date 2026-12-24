@@ -41,7 +41,7 @@ stops halfway, that copy stays so you can try again from the history, until you 
 
 **The text it typed.** When you [put the last one right](editing.md#put-the-last-one-right), LibreWispr highlights its own words again, compares them with what it typed, and replaces them. It reads nothing else there: if the last character isn't its own, it stops.
 
-**Other windows.** LibreWispr looks at another window only while you take notes of it or keep its slides, and only at that one. A lavender outline is around it for that time, on every system, and the pill shows that notes are being taken, also while you're on another workspace. Pictures of slides are kept with the recording and
+**Other windows.** LibreWispr looks at another window only while you take notes of it or keep its slides, and only at that one. A gold outline is around it for that time, on every system, and the pill shows that notes are being taken, also while you're on another workspace. Pictures of slides are kept with the recording and
 go only to the model that writes your notes. Nothing starts by itself. If you turn on the offer for calls, LibreWispr checks the titles of your windows every few seconds for a call; it doesn't keep them or look inside.
 
 **Voices.** To [tell speakers apart](recordings.md#who-said-what) in a recording, LibreWispr compares the voices in it with each other, on this computer. What it needs for that stays in memory while the recording runs, and is gone afterwards.

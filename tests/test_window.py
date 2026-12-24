@@ -273,7 +273,7 @@ def test_the_key_on_home_lights_up_while_it_is_held(window):
     assert banner.property("key").name() == "#fdfcf0"
     w.engine._set("recording")
     w.wait(seconds=0.2)
-    assert banner.property("key").name() == "#e6cffb" and any("#e6cffb" in str(c.property("text")) and "</font></i> and say it" in str(c.property("text")) for c in w.items())
+    assert banner.property("key").name() == "#ffdb80" and any("#ffdb80" in str(c.property("text")) and "</font></i> and say it" in str(c.property("text")) for c in w.items())
     w.engine._set("idle")
 
 

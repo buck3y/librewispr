@@ -25,7 +25,7 @@ A lecture video, a Zoom call, a webinar: one move turns it into a transcript and
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/capture-dark.webp">
-  <img src="images/capture-light.webp" width="100%" alt="A lecture video in a browser window, with a thin lavender outline around the window. A label at its top edge says: LibreWispr is taking notes, 0:12, Change.">
+  <img src="images/capture-light.webp" width="100%" alt="A lecture video in a browser window, with a thin gold outline around the window. A label at its top edge says: LibreWispr is taking notes, 0:12, Change.">
 </picture>
 
 **Hold the dictation key and press N** (Right Ctrl + N, or Right Option + N on a Mac). LibreWispr starts at once with the window in front: what it plays, the slides it shows, and in calls your
@@ -41,7 +41,7 @@ will be on the exam, and then the topics with their times and the slides beside 
 Then point at it like in a screenshot tool and click. At the bottom you can switch between **Screen**, **Window** and **Selection**, where you drag a rectangle, for example around a video in a web page.
 Tab goes through the windows and Enter chooses, 1, 2 and 3 switch, Escape leaves.
 
-**The lavender outline** is around whatever LibreWispr is looking at, for as long as it does. It follows the window, turns grey while you pause, and goes when you stop or close the window, which
+**The gold outline** is around whatever LibreWispr is looking at, for as long as it does. It follows the window, turns grey while you pause, and goes when you stop or close the window, which
 ends the notes too. There is no way to capture a window without it.
 
 **It stays with the window you chose,** whatever you do meanwhile. Switch to another app, cover the window or move it: the pictures come from that window alone, and nothing that lies on top of it gets in.
@@ -141,7 +141,7 @@ librewispr record --stop
 [Take notes of a window](#take-notes-of-a-window) does this by itself. You can also add a window to a recording that is already running: choose it under **Keep the slides** on the Recordings page, such as the Zoom call or the browser. LibreWispr then looks at that window, keeps a picture of each new slide with its time,
 and reads its text with the same model that writes the notes. Bullets that appear one by one count as one slide, and a speaker in the corner or in front of the slide is ignored.
 
-- **Only that window, only during that recording,** with the lavender outline around it. Nothing else on your screen is looked at, and it's off again next time.
+- **Only that window, only during that recording,** with the gold outline around it. Nothing else on your screen is looked at, and it's off again next time.
 - With a file, the pictures go into a folder next to it. From a terminal: `librewispr record --to notes.md --slides Zoom`.
 - It works on Windows, macOS and Linux with X11. On Wayland it can't see other windows. macOS asks for the Screen Recording permission.
 

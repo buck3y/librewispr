@@ -21,7 +21,7 @@ Window {
         contentItem: Row {
             spacing: 9; opacity: option.enabled ? 1 : 0.55
             Rectangle {
-                width: 30; height: 18; radius: 9; anchors.verticalCenter: parent.verticalCenter; color: option.on ? "#C9A9EE" : "transparent"; border.width: option.on ? 0 : 1.5; border.color: "#8F8D80"
+                width: 30; height: 18; radius: 9; anchors.verticalCenter: parent.verticalCenter; color: option.on ? "#F2B93B" : "transparent"; border.width: option.on ? 0 : 1.5; border.color: "#8F8D80"
                 Rectangle { width: 12; height: 12; radius: 6; y: 3; x: option.on ? 15 : 3; color: option.on ? "#161613" : "#8F8D80" }
             }
             Words { text: option.text; font.pixelSize: 13; color: "#B9B7A8"; anchors.verticalCenter: parent.verticalCenter }
@@ -47,7 +47,7 @@ Window {
                         width: 112; height: 64; focusPolicy: Qt.NoFocus
                         Accessible.role: Accessible.RadioButton; Accessible.checked: on; Accessible.name: modelData.label + ", key " + (index + 1)
                         onClicked: capture.setArea(modelData.value)
-                        background: Rectangle { radius: 11; color: one.on ? "#E6CFFB" : one.hovered ? "#2C2C27" : "#22221E" }
+                        background: Rectangle { radius: 11; color: one.on ? "#FFDB80" : one.hovered ? "#2C2C27" : "#22221E" }
                         contentItem: Item {
                             Icon { name: one.modelData.value; size: 21; stroke: 1.8; color: one.on ? "#1A1A1A" : "#FDFCF0"; anchors.horizontalCenter: parent.horizontalCenter; y: 7 }
                             Words { text: one.modelData.label; color: one.on ? "#1A1A1A" : "#FDFCF0"; font.weight: one.on ? Font.DemiBold : Font.Medium; anchors.horizontalCenter: parent.horizontalCenter; y: 34 }

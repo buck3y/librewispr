@@ -14,7 +14,7 @@ ColumnLayout {
 
     component Body: TextEdit {
         readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap; Layout.fillWidth: true
-        font.family: Theme.sans; font.pixelSize: 16; color: Theme.ink; selectionColor: Theme.lavender; selectedTextColor: Theme.lavenderInk
+        font.family: Theme.sans; font.pixelSize: 16; color: Theme.ink; selectionColor: Theme.accent; selectedTextColor: Theme.accentInk
     }
     Body {
         visible: text !== ""; text: root.sheet.summary; textFormat: TextEdit.PlainText; font.family: Theme.serif; font.pixelSize: 23; font.weight: Font.Medium
@@ -46,7 +46,7 @@ ColumnLayout {
                             Rectangle {
                                 visible: item.modelData.term === ""; Layout.alignment: Qt.AlignTop; Layout.topMargin: list.modelData.title === "To do" ? 3 : 8
                                 implicitWidth: list.modelData.title === "To do" ? 15 : 6; implicitHeight: implicitWidth; radius: list.modelData.title === "To do" ? 4 : 3
-                                color: list.modelData.title === "To do" ? "transparent" : list.modelData.title === "Decided" ? Theme.good : Qt.darker(Theme.lavender, Theme.dark ? 1 : 1.25)
+                                color: list.modelData.title === "To do" ? "transparent" : list.modelData.title === "Decided" ? Theme.good : Qt.darker(Theme.accent, Theme.dark ? 1 : 1.25)
                                 border.width: list.modelData.title === "To do" ? 1.5 : 0; border.color: Theme.faint
                             }
                             Body {

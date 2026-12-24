@@ -8,7 +8,7 @@ Rectangle {
     property url card
     property url pill
     readonly property real zoom: 2.1
-    width: 1280; height: shot.height + 60 * zoom + 56; radius: 28; color: Theme.dark ? "#143F39" : "#EADCF6"
+    width: 1280; height: shot.height + 60 * zoom + 56; radius: 28; color: Theme.dark ? "#143F39" : "#F6E7BF"
     Image {
         id: shot
         source: root.card; smooth: true; mipmap: true

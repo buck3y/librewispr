@@ -6,7 +6,7 @@ Rectangle {
     id: root
     property var wave: []        // loudness of tests/data/speech.wav, bar by bar
     property bool card: false    // the link preview: taller, and square-cornered because sites round it themselves
-    readonly property color onGreen: "#E6CFFB"
+    readonly property color onGreen: "#FFDB80"
     readonly property color offGreen: Theme.dark ? "#3D7A70" : Theme.green
     width: 1280; height: card ? 640 : 460
     radius: card ? 0 : 32; color: Theme.dark ? Theme.paper : Theme.base

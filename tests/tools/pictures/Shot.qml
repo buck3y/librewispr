@@ -8,7 +8,7 @@ Rectangle {
     property url image
     property real shown: 0.8     // how much of the window's height fits
     width: 1280; height: 60 + shot.height * shown + (shown < 1 ? 0 : 60)
-    radius: 28; color: Theme.dark ? "#143F39" : "#EADCF6"
+    radius: 28; color: Theme.dark ? "#143F39" : "#F6E7BF"
     clip: true
     Item {
         id: clipped

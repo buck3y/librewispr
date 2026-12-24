@@ -36,7 +36,7 @@ Rectangle {
         Rectangle { anchors.fill: parent; radius: 10; color: "#2C2C27"; visible: over.containsMouse }
         Icon { visible: row.glyph !== ""; name: row.glyph; size: 15; color: "#B9B7A8"; x: 11; anchors.verticalCenter: parent.verticalCenter }
         Text { x: row.glyph ? 36 : 14; width: parent.width - x - (row.after ? 34 : 12); anchors.verticalCenter: parent.verticalCenter; text: row.text; textFormat: Text.PlainText; elide: Text.ElideRight; color: "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 14 }
-        Icon { visible: row.after !== ""; name: row.after; size: 14; stroke: 2.2; color: row.after === "check" ? "#E6CFFB" : "#8F8D80"; anchors { right: parent.right; rightMargin: 11; verticalCenter: parent.verticalCenter } }
+        Icon { visible: row.after !== ""; name: row.after; size: 14; stroke: 2.2; color: row.after === "check" ? "#FFDB80" : "#8F8D80"; anchors { right: parent.right; rightMargin: 11; verticalCenter: parent.verticalCenter } }
         MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: row.picked() }
     }
     Column {

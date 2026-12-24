@@ -71,9 +71,9 @@ Window {
             Row {
                 id: hint
                 x: 15; anchors.verticalCenter: parent.verticalCenter; spacing: 5
-                Text { visible: cards.aside; text: cards.aside; textFormat: Text.PlainText; color: "#E6CFFB"; font.family: Theme.sans; font.pixelSize: 13 }
+                Text { visible: cards.aside; text: cards.aside; textFormat: Text.PlainText; color: "#FFDB80"; font.family: Theme.sans; font.pixelSize: 13 }
                 Text { visible: !cards.aside; text: "Hold"; color: "#B9B7A8"; font.family: Theme.sans; font.pixelSize: 13 }
-                Text { visible: !cards.aside; text: engine.hotkeyLabel; color: "#E6CFFB"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold }
+                Text { visible: !cards.aside; text: engine.hotkeyLabel; color: "#FFDB80"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold }
                 Text { visible: !cards.aside; text: "or click to dictate"; color: "#B9B7A8"; font.family: Theme.sans; font.pixelSize: 13 }
             }
             Round { anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter } color: "#3A3A35"; glyph: "more"; label: "More"; onClicked: menu.toggle() }
@@ -84,13 +84,13 @@ Window {
             Bars {
                 anchors { centerIn: parent; horizontalCenterOffset: engine.editing || engine.asking && !engine.buttons ? 11 : 0 }
                 count: 9; maxHeight: 18; bands: engine.bands; thinking: win.mode === "processing"; live: engine.live
-                color: thinking || engine.editing || engine.asking ? "#E6CFFB" : "#FDFCF0"
+                color: thinking || engine.editing || engine.asking ? "#FFDB80" : "#FDFCF0"
             }
-            Icon { visible: engine.editing || engine.asking && !engine.buttons; name: engine.editing ? "pen" : "search"; size: 14; stroke: 2; color: "#E6CFFB"; x: 14; anchors.verticalCenter: parent.verticalCenter }
+            Icon { visible: engine.editing || engine.asking && !engine.buttons; name: engine.editing ? "pen" : "search"; size: 14; stroke: 2; color: "#FFDB80"; x: 14; anchors.verticalCenter: parent.verticalCenter }
         }
         Face {
             on: win.note
-            Round { x: 4; anchors.verticalCenter: parent.verticalCenter; color: notes.paused ? "#7A5AA6" : "#3A3A35"; glyph: notes.paused ? "mic" : "pause"; label: notes.paused ? "Resume" : "Pause"; onClicked: notes.pause() }
+            Round { x: 4; anchors.verticalCenter: parent.verticalCenter; color: notes.paused ? "#8A6414" : "#3A3A35"; glyph: notes.paused ? "mic" : "pause"; label: notes.paused ? "Resume" : "Pause"; onClicked: notes.pause() }
             Round { visible: capture.running; anchors { right: parent.right; rightMargin: 30; verticalCenter: parent.verticalCenter } color: "#3A3A35"; glyph: "sliders"; label: "Change what LibreWispr takes notes of"; onClicked: capture.change() }
             Row {
                 id: noteRow
@@ -106,7 +106,7 @@ Window {
             Round { anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter } color: "#D8513A"; glyph: "stop"; label: "Stop and insert"; onClicked: engine.stop() }
         }
         // An agent's question was set aside, and is still open in its terminal.
-        Rectangle { visible: cards.aside && win.resting && !win.open && !win.note; anchors.centerIn: parent; width: 13; height: 2; radius: 1; color: "#E6CFFB" }
+        Rectangle { visible: cards.aside && win.resting && !win.open && !win.note; anchors.centerIn: parent; width: 13; height: 2; radius: 1; color: "#FFDB80" }
         HoverHandler { id: hover }
         Timer { interval: hover.hovered ? 80 : 220; running: hover.hovered !== win.near; onTriggered: win.near = hover.hovered }  // passing over it does nothing
     }

@@ -13,7 +13,7 @@ Rectangle {
         TextEdit {
             objectName: "homeAnswer"
             visible: text !== ""; Layout.fillWidth: true; readOnly: true; selectByMouse: true; textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap; text: root.v.text
-            font.family: Theme.sans; font.pixelSize: 17; color: Theme.ink; selectionColor: Theme.lavender; selectedTextColor: Theme.lavenderInk
+            font.family: Theme.sans; font.pixelSize: 17; color: Theme.ink; selectionColor: Theme.accent; selectedTextColor: Theme.accentInk
         }
         Words { visible: text !== ""; text: root.v.stage === "looking" && !root.v.sources.length ? "Looking\u2026" : root.v.stage === "looking" ? "Reading. " + root.v.note : root.v.note }
         ColumnLayout {

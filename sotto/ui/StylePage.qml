@@ -64,15 +64,15 @@ Page {
                 Accessible.name: modelData[1]
                 background: Rectangle {
                     radius: 18; color: Theme.raised; border.width: card.visualFocus ? 3 : card.on ? 2 : 1; border.color: card.on || card.visualFocus ? Theme.ink : card.hovered ? Theme.faint : Theme.line
-                    Rectangle { visible: card.on; anchors { right: parent.right; top: parent.top; margins: 14 } width: 24; height: 24; radius: 12; color: Theme.lavender; Icon { anchors.centerIn: parent; name: "check"; size: 13; stroke: 2.6; color: Theme.lavenderInk } }
+                    Rectangle { visible: card.on; anchors { right: parent.right; top: parent.top; margins: 14 } width: 24; height: 24; radius: 12; color: Theme.accent; Icon { anchors.centerIn: parent; name: "check"; size: 13; stroke: 2.6; color: Theme.accentInk } }
                 }
                 contentItem: Item {
                     Text { id: head; x: 6; y: 2; text: card.modelData[1]; font.family: Theme.serif; font.pixelSize: 27; color: Theme.ink }
                     Text { id: sub; x: 6; anchors.top: head.bottom; anchors.topMargin: 2; width: parent.width - 16; wrapMode: Text.Wrap; text: card.modelData[2]; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
                     Rectangle {
-                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 0 } height: cards.tallest; radius: 14; color: card.on ? Theme.lavender : Theme.hover
+                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 0 } height: cards.tallest; radius: 14; color: card.on ? Theme.accent : Theme.hover
                         Behavior on color { ColorAnimation { duration: Theme.quick } }
-                        Text { id: sample; x: 14; y: 14; width: parent.width - 28; wrapMode: Text.Wrap; lineHeight: 1.3; text: page.kind.samples[card.index]; font.family: Theme.sans; font.pixelSize: 14; color: card.on ? Theme.lavenderInk : Theme.ink }
+                        Text { id: sample; x: 14; y: 14; width: parent.width - 28; wrapMode: Text.Wrap; lineHeight: 1.3; text: page.kind.samples[card.index]; font.family: Theme.sans; font.pixelSize: 14; color: card.on ? Theme.accentInk : Theme.ink }
                     }
                 }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }

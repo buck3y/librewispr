@@ -46,7 +46,7 @@ Window {
     Rectangle {
         id: card
         width: root.width; height: col.implicitHeight + 32
-        radius: 16; color: "#161614"; border.color: root.v.sending ? "#E6CFFB" : "#3DFDFCF0"
+        radius: 16; color: "#161614"; border.color: root.v.sending ? "#FFDB80" : "#3DFDFCF0"
         NumberAnimation on y { id: rise; from: 6; to: 0; duration: 120; easing.type: Easing.OutCubic; running: false }
         Accessible.role: Accessible.AlertMessage
         Accessible.name: root.v.who + " " + root.v.verb + ": " + root.v.text
@@ -59,7 +59,7 @@ Window {
                 Row {
                     id: title
                     spacing: 4; width: parent.width - side.width - 10
-                    Words { id: who; width: Math.min(implicitWidth, parent.width - (verb.text ? verb.implicitWidth + 4 : 0)); text: root.v.who; font.pixelSize: 13; font.weight: Font.DemiBold; color: "#E6CFFB" }
+                    Words { id: who; width: Math.min(implicitWidth, parent.width - (verb.text ? verb.implicitWidth + 4 : 0)); text: root.v.who; font.pixelSize: 13; font.weight: Font.DemiBold; color: "#FFDB80" }
                     Words { id: verb; text: root.v.verb; font.pixelSize: 13; color: "#B9B7A8"; width: Math.min(implicitWidth, title.width) }
                 }
                 Row {
@@ -97,7 +97,7 @@ Window {
                         Row {
                             id: row
                             x: 14; height: parent.height; spacing: 7
-                            Words { visible: choice.numbered; text: choice.index + 1; color: "#E6CFFB"; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
+                            Words { visible: choice.numbered; text: choice.index + 1; color: "#FFDB80"; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
                             Words { text: choice.modelData; width: Math.min(implicitWidth, col.width - 46); wrapMode: Text.NoWrap; elide: Text.ElideRight; anchors.verticalCenter: parent.verticalCenter }
                         }
                         MouseArea { id: tap; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: cards.pick(choice.index) }
@@ -107,7 +107,7 @@ Window {
             Rectangle {
                 id: time
                 property real share: 1
-                visible: root.v.sending > 0; height: 3; radius: 1.5; color: "#E6CFFB"; width: col.width * share
+                visible: root.v.sending > 0; height: 3; radius: 1.5; color: "#FFDB80"; width: col.width * share
                 NumberAnimation { id: shrink; target: time; property: "share"; from: 1; to: 0; duration: Math.max(1, root.v.sending) }
             }
             Item {
@@ -124,7 +124,7 @@ Window {
                 }
                 Rectangle {
                     id: answer
-                    visible: root.v.talk; anchors.right: parent.right; width: label.implicitWidth + 28; height: 32; radius: 16; color: press.containsMouse ? "#F1E3FD" : "#E6CFFB"
+                    visible: root.v.talk; anchors.right: parent.right; width: label.implicitWidth + 28; height: 32; radius: 16; color: press.containsMouse ? "#FFEBB8" : "#FFDB80"
                     Accessible.role: Accessible.Button; Accessible.name: "Answer by voice"; Accessible.onPressAction: cards.talk()
                     Text { id: label; anchors.centerIn: parent; text: "Answer"; color: "#1A1A1A"; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold }
                     MouseArea { id: press; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: cards.talk() }

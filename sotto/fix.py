@@ -80,7 +80,7 @@ class _Marks(QSyntaxHighlighter):
     def __init__(self, document):
         super().__init__(document)
         self.look = QTextCharFormat()
-        self.look.setForeground(QColor("#E6CFFB"))
+        self.look.setForeground(QColor("#FFDB80"))
         self.look.setFontUnderline(True)
 
     def highlightBlock(self, line: str) -> None:

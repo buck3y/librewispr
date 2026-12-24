@@ -18,7 +18,7 @@ Page {
                     id: body
                     placeholderText: "Type this"; Accessible.name: placeholderText; wrapMode: TextEdit.Wrap; padding: 13; textFormat: TextEdit.PlainText
                     font.family: Theme.sans; font.pixelSize: 14; color: Theme.ink; placeholderTextColor: Theme.faint
-                    selectionColor: Theme.lavender; selectedTextColor: Theme.lavenderInk
+                    selectionColor: Theme.accent; selectedTextColor: Theme.accentInk
                     KeyNavigation.priority: KeyNavigation.BeforeItem; KeyNavigation.tab: save
                     background: Rectangle { radius: 11; color: Theme.well; border.color: body.activeFocus ? Theme.ink : Theme.line }
                 }

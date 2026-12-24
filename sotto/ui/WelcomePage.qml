@@ -41,11 +41,11 @@ Page {
     Timer { id: landing; interval: 1500; onTriggered: said.draw() }  // or when the text lands in the box
 
     Rectangle {
-        visible: hub.permission !== "" && (page.busy || page.ready); Layout.fillWidth: true; Layout.bottomMargin: 14; implicitHeight: ask.implicitHeight + 32; radius: 16; color: Theme.lavender
+        visible: hub.permission !== "" && (page.busy || page.ready); Layout.fillWidth: true; Layout.bottomMargin: 14; implicitHeight: ask.implicitHeight + 32; radius: 16; color: Theme.accent
         RowLayout {
             id: ask
             anchors { left: parent.left; right: parent.right; margins: 20; verticalCenter: parent.verticalCenter } spacing: 16
-            Text { text: hub.permission; Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.lavenderInk }
+            Text { text: hub.permission; Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.accentInk }
             Btn { visible: hub.canAsk; text: Qt.platform.os === "osx" ? "Open settings" : "Allow"; onClicked: hub.askPermission() }
         }
     }
@@ -96,23 +96,23 @@ Page {
                     implicitWidth: cap.implicitWidth + 30; implicitHeight: 42; radius: 11; color: "#08302B"
                     Rectangle {
                         width: parent.width; height: parent.height - 4; radius: 11; y: stage.held ? 4 : 0
-                        color: stage.held ? "#E6CFFB" : "#FDFCF0"
+                        color: stage.held ? "#FFDB80" : "#FDFCF0"
                         Behavior on y { NumberAnimation { duration: Theme.ms(60) } }
                         Behavior on color { ColorAnimation { duration: Theme.ms(80) } }
                         Text { id: cap; anchors.centerIn: parent; text: engine.hotkeyLabel; font.family: Theme.sans; font.pixelSize: 16; font.weight: Font.DemiBold; color: "#1A1A1A" }
                     }
                 }
                 Big { text: "and talk"; Layout.fillWidth: true }
-                Bars { visible: inside.width > 400; Layout.rightMargin: 6; count: 9; maxHeight: 30; bands: engine.bands; live: engine.live; color: "#E6CFFB" }
+                Bars { visible: inside.width > 400; Layout.rightMargin: 6; count: 9; maxHeight: 30; bands: engine.bands; live: engine.live; color: "#FFDB80" }
             }
             Rectangle {
                 Layout.fillWidth: true; implicitHeight: Math.max(108, box.implicitHeight); radius: 14; color: Theme.raised
-                border.width: 2; border.color: box.activeFocus ? "#C9A9EE" : "transparent"
+                border.width: 2; border.color: box.activeFocus ? "#F2B93B" : "transparent"
                 TextArea {
                     id: box
                     anchors.fill: parent; padding: 16; wrapMode: TextArea.Wrap; textFormat: TextArea.PlainText; background: null
                     font.family: Theme.sans; font.pixelSize: 17; color: Theme.ink; placeholderTextColor: Theme.soft
-                    selectionColor: Theme.lavender; selectedTextColor: Theme.lavenderInk; Accessible.name: "A place to try it"
+                    selectionColor: Theme.accent; selectedTextColor: Theme.accentInk; Accessible.name: "A place to try it"
                     onTextChanged: if (landing.running) { landing.stop(); said.draw() }
                     placeholderText: page.ready ? (hub.server.llm ? "Say: \"Um, let's meet on Tuesday, no wait, Wednesday at three.\"" : "Say: \"Um, this is me talking instead of typing.\"")
                         : page.heard ? (page.busy ? "I can hear you. Your words will land here after the download." : "I can hear you. Now press Download above.")

@@ -16,7 +16,6 @@ uv run sotto             # SOTTO_DEBUG=1 prints state changes and timings, never
 | `sotto/text.py` | The clean-up prompt, and the checks on what comes back |
 | `sotto/learn.py` | Learning and correcting personal words |
 | `sotto/notes.py` | Long recordings |
-| `site/` | The website: a front page, and the guides from `docs/`. `site/build.py` says how to build it, and finds links that lead nowhere |
 | `sotto/capture.py`, `outline.py`, `pick.py` | Taking notes of a window: which one, the outline around it, and pointing at it |
 | `sotto/playing/` | One file per operating system: the sound of one app, or of the computer |
 | `sotto/shared.py`, `slides.py` | Finding the slide in a window, and telling slides apart |

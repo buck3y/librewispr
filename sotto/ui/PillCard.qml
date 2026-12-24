@@ -44,7 +44,7 @@ Rectangle {
         id: button
         visible: root.shown.action !== ""; width: label.implicitWidth + 28; height: 30; radius: 15
         anchors { right: parent.right; rightMargin: root.closable ? 38 : 12; verticalCenter: parent.verticalCenter }
-        color: tap.containsMouse ? "#F1E3FD" : "#E6CFFB"; scale: tap.pressed ? 0.95 : 1
+        color: tap.containsMouse ? "#FFEBB8" : "#FFDB80"; scale: tap.pressed ? 0.95 : 1
         Accessible.role: Accessible.Button; Accessible.name: label.text; Accessible.onPressAction: root.acted()
         Text { id: label; anchors.centerIn: parent; text: root.shown.action; color: "#1A1A1A"; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold }
         MouseArea { id: tap; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.acted() }

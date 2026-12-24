@@ -37,9 +37,9 @@ ColumnLayout {
         model: root.s.notices
         Rectangle {
             required property string modelData
-            Layout.fillWidth: true; Layout.topMargin: 6; Layout.bottomMargin: 8; implicitHeight: Math.max(note.implicitHeight, 32) + 28; radius: 14; color: Theme.lavender
+            Layout.fillWidth: true; Layout.topMargin: 6; Layout.bottomMargin: 8; implicitHeight: Math.max(note.implicitHeight, 32) + 28; radius: 14; color: Theme.accent
             Btn { id: ok; anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } text: "OK"; implicitHeight: 32; onClicked: devices.noticed() }
-            Text { textFormat: Text.PlainText; id: note; anchors { left: parent.left; right: ok.left; margins: 16; verticalCenter: parent.verticalCenter } text: parent.modelData; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.lavenderInk }
+            Text { textFormat: Text.PlainText; id: note; anchors { left: parent.left; right: ok.left; margins: 16; verticalCenter: parent.verticalCenter } text: parent.modelData; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.accentInk }
         }
     }
     Text { textFormat: Text.PlainText; visible: root.s.error !== ""; text: root.s.error; Layout.fillWidth: true; Layout.topMargin: 2; Layout.bottomMargin: 10; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.bad; Accessible.role: Accessible.AlertMessage }
@@ -133,9 +133,9 @@ ColumnLayout {
         visible: root.s.on && root.s.stage === ""; Layout.fillWidth: true; spacing: 0
         Rectangle {
             visible: root.s.unwritten
-            Layout.fillWidth: true; Layout.topMargin: 6; Layout.bottomMargin: 8; implicitHeight: Math.max(reminder.implicitHeight, 32) + 28; radius: 14; color: Theme.lavender
+            Layout.fillWidth: true; Layout.topMargin: 6; Layout.bottomMargin: 8; implicitHeight: Math.max(reminder.implicitHeight, 32) + 28; radius: 14; color: Theme.accent
             Btn { id: again; anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } text: "Show me new ones"; implicitHeight: 32; enabled: !root.s.busy; onClicked: devices.newPhrase() }
-            Text { textFormat: Text.PlainText; id: reminder; anchors { left: parent.left; right: again.left; margins: 16; verticalCenter: parent.verticalCenter } text: "You haven't written down your 12 words yet. Without them, nobody can get your things back if you lose your devices."; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.lavenderInk }
+            Text { textFormat: Text.PlainText; id: reminder; anchors { left: parent.left; right: again.left; margins: 16; verticalCenter: parent.verticalCenter } text: "You haven't written down your 12 words yet. Without them, nobody can get your things back if you lose your devices."; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.accentInk }
         }
         Repeater {
             model: root.s.devices

@@ -6,7 +6,7 @@ Rectangle {
     id: root
     property var pills: []       // [picture, what it means, width and height of what can be seen]
     readonly property real zoom: 2.3
-    width: 1280; height: 500; radius: 28; color: Theme.dark ? "#143F39" : "#EADCF6"
+    width: 1280; height: 500; radius: 28; color: Theme.dark ? "#143F39" : "#F6E7BF"
     Column {
         anchors.centerIn: parent; spacing: 30
         Repeater {

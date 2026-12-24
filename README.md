@@ -93,7 +93,7 @@ Anything that deletes, publishes or spends still needs you to press a key, your 
 Record a lecture, a meeting, or a long thought, for hours if you need to. LibreWispr will write a summary, a to-do list with the deadlines, and the topics with their key terms. It can fill a Markdown file while people are still talking.
 A larger model that you can download in the app does all of it on your own computer, without internet.
 
-Is it a video, a webinar or a call? Hold the dictation key and press N. LibreWispr takes notes of that window, with its sound and its slides, and draws a lavender outline around it for as long as it does.
+Is it a video, a webinar or a call? Hold the dictation key and press N. LibreWispr takes notes of that window, with its sound and its slides, and draws a gold outline around it for as long as it does.
 
 ```sh
 librewispr capture Zoom --to notes.md

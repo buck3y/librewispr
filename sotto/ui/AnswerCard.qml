@@ -34,7 +34,7 @@ Window {
         property string text
         property bool strong
         signal clicked()
-        width: name.implicitWidth + 28; height: 32; radius: 16; color: strong ? (over.containsMouse ? "#F1E3FD" : "#E6CFFB") : (over.containsMouse ? "#4A4A43" : "#3A3A35")
+        width: name.implicitWidth + 28; height: 32; radius: 16; color: strong ? (over.containsMouse ? "#FFEBB8" : "#FFDB80") : (over.containsMouse ? "#4A4A43" : "#3A3A35")
         Accessible.role: Accessible.Button; Accessible.name: text; Accessible.onPressAction: clicked()
         Text { id: name; anchors.centerIn: parent; text: button.text; color: button.strong ? "#1A1A1A" : "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold }
         MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: button.clicked() }
@@ -55,7 +55,7 @@ Window {
             x: 18; y: 16; width: parent.width - 36; spacing: 12
             Item {
                 width: parent.width; height: Math.max(18, title.height)
-                Words { id: title; width: parent.width - 30; text: root.listening ? "Ask about anything you've said" : root.v.question; font.pixelSize: 13; font.weight: Font.DemiBold; color: "#E6CFFB"; maximumLineCount: 2; elide: Text.ElideRight }
+                Words { id: title; width: parent.width - 30; text: root.listening ? "Ask about anything you've said" : root.v.question; font.pixelSize: 13; font.weight: Font.DemiBold; color: "#FFDB80"; maximumLineCount: 2; elide: Text.ElideRight }
                 Icon {
                     anchors.right: parent.right; y: 3; name: "x"; size: 13; stroke: 2.2; color: away.containsMouse ? "#FDFCF0" : "#B9B7A8"
                     Accessible.role: Accessible.Button; Accessible.name: "Close"; Accessible.onPressAction: asking.close()
@@ -78,7 +78,7 @@ Window {
                         Column {
                             id: about
                             x: 8; y: 6; width: parent.width - 16; spacing: 2
-                            Words { width: parent.width; text: source.modelData.label; font.pixelSize: 13; font.underline: tap.containsMouse; color: "#E6CFFB"; wrapMode: Text.NoWrap; elide: Text.ElideRight }
+                            Words { width: parent.width; text: source.modelData.label; font.pixelSize: 13; font.underline: tap.containsMouse; color: "#FFDB80"; wrapMode: Text.NoWrap; elide: Text.ElideRight }
                             Words { width: parent.width; text: source.modelData.words; font.pixelSize: 13; lineHeight: 1.25; color: "#B9B7A8"; maximumLineCount: root.v.text ? 1 : 3; elide: Text.ElideRight }
                         }
                         MouseArea { id: tap; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: asking.open(true, source.index) }
@@ -88,7 +88,7 @@ Window {
             Words { visible: text !== ""; width: parent.width; text: root.v.by; font.pixelSize: 13; color: "#9C9A8B" }
             Words {
                 objectName: "waiting"
-                visible: deck.waiting !== ""; width: parent.width; text: deck.waiting + " is waiting for you"; font.pixelSize: 13; font.underline: see.containsMouse; color: "#E6CFFB"; elide: Text.ElideRight; wrapMode: Text.NoWrap
+                visible: deck.waiting !== ""; width: parent.width; text: deck.waiting + " is waiting for you"; font.pixelSize: 13; font.underline: see.containsMouse; color: "#FFDB80"; elide: Text.ElideRight; wrapMode: Text.NoWrap
                 Accessible.role: Accessible.Button; Accessible.name: text; Accessible.onPressAction: deck.showAgent()
                 MouseArea { id: see; anchors.fill: parent; anchors.margins: -5; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: deck.showAgent() }
             }

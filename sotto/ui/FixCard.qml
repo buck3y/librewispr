@@ -82,7 +82,7 @@ Window {
                         objectName: "edit"
                         textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap; selectByMouse: true
                         font.family: Theme.sans; font.pixelSize: 16; color: win.cream
-                        selectionColor: "#E6CFFB"; selectedTextColor: "#1A1A1A"
+                        selectionColor: "#FFDB80"; selectedTextColor: "#1A1A1A"
                         leftPadding: 13; rightPadding: 13; topPadding: 11; bottomPadding: 11
                         background: null
                         Accessible.name: "The last text"; Accessible.description: "Enter saves, Escape closes"
@@ -112,7 +112,7 @@ Window {
                 AbstractButton {
                     id: ok
                     anchors.right: parent.right; height: 34; leftPadding: 16; rightPadding: 16; focusPolicy: Qt.NoFocus; text: "Save"
-                    background: Rectangle { radius: 17; color: ok.hovered ? "#F1E3FD" : "#E6CFFB"; scale: ok.pressed ? 0.96 : 1 }
+                    background: Rectangle { radius: 17; color: ok.hovered ? "#FFEBB8" : "#FFDB80"; scale: ok.pressed ? 0.96 : 1 }
                     contentItem: Words { text: ok.text; color: "#1A1A1A"; font.weight: Font.DemiBold; verticalAlignment: Text.AlignVCenter }
                     onClicked: { win.save(); fix.close() }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }

@@ -15,6 +15,7 @@ from datetime import time as dtime
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
+made = []  # the apps that were started
 out = Path(os.environ["OUT"])
 stage = sys.argv[1]
 tmp = Path(tempfile.mkdtemp(prefix="sotto-pictures-"))
@@ -43,6 +44,7 @@ def demo(theme: str) -> None:
              ("Friday,", 2.32, 1), ("no", 3.04, 1), ("wait,", 3.2, 1), ("Thursday,", 3.6, 0), ("end", 4.16, 0), ("of", 4.32, 0), ("day", 4.48, 0)]
     d = display.Display()
     a = app.App(sys.argv[:1], hidden=True)
+    made.append(a)
     a.qml.load(QUrl.fromLocalFile(str(here / "pictures/Demo.qml")))
     win = a.qml.rootObjects()[-1]
     win.setProperty("words", [[w, bool(x)] for w, _, x in words])
@@ -117,6 +119,7 @@ def pages() -> None:
     from sotto import app
     app.Client.check = lambda self, warm=False: {"ok": True, "llm": True, "message": "", "clean": ""}
     a = app.App(sys.argv[:1])
+    made.append(a)
     s, now = a.store, time.time()
     for ago, text in [  # all of them real answers from Text Edit 2B
         (9200, "Open /etc/hosts and add a line for the new server"),
@@ -300,8 +303,9 @@ def scenes() -> None:
     app.Client.check = lambda self, warm=False: {"ok": True, "llm": True, "message": "", "clean": ""}
     app.Client.writer = property(lambda c: "server")
     a = app.App(sys.argv[:1], hidden=True)
+    made.append(a)
     a.hub.poll.stop()
-    a.config.data.update(name="Sam", setup_done=True, stt_source="builtin", sound="off", capture_known=["lecture", "meeting"], capture={"meeting": {"screen": True, "sound": True, "voice": False}},
+    a.config.data.update(name="Sam", setup_done=True, stt_source="builtin", sound="off", capture_known=["lecture", "meeting"], notes_write=False, capture={"meeting": {"screen": True, "sound": True, "voice": False}},
                          capture_folder="")
 
     def pump(seconds):
@@ -315,7 +319,7 @@ def scenes() -> None:
 
         def paintEvent(self, _):
             g = QLinearGradient(QPointF(0, 0), QPointF(self.width(), self.height()))
-            for at, light, dark in ((0, "#E6DAF6", "#2E2440"), (1, "#EFE9DA", "#17231F")):
+            for at, light, dark in ((0, "#F8E8BE", "#33290F"), (1, "#EFE9DA", "#17231F")):
                 g.setColorAt(at, QColor(dark if self.dark else light))
             q = QPainter(self)
             q.fillRect(self.rect(), g)
@@ -411,5 +415,7 @@ def art() -> None:
 
 
 {"demo": demo, "pages": pages, "scenes": lambda *a: scenes(), "art": art}[stage](*sys.argv[2:])
+for app_ in made:  # the model servers don't end by themselves when this does
+    app_.client.local.close(), app_.client.local_llm.stop(), app_.client.local_big.stop()
 sys.stdout.flush()
 os._exit(0)

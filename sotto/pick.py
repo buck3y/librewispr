@@ -1,6 +1,6 @@
 """Pick mode: point at what LibreWispr should take notes of, as in a screenshot tool.
 
-One see-through window covers each screen. It dims everything a little except for what is under the pointer, which gets the lavender outline
+One see-through window covers each screen. It dims everything a little except for what is under the pointer, which gets the gold outline
 and its name. A click starts, and since the click lands on that cover, the app underneath never notices. For the keyboard: Tab and the arrows
 go through the windows, 1, 2 and 3 choose window, screen or selection, Enter starts, Escape leaves."""
 from __future__ import annotations
@@ -8,7 +8,7 @@ from __future__ import annotations
 from PySide6.QtCore import QEasingCurve, QObject, QPointF, QRect, QRectF, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QCursor, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QRasterWindow, QRegion, QSurfaceFormat
 
-from .outline import INK, LAVENDER, TALL, THICK, tag_font
+from .outline import INK, GOLD, TALL, THICK, tag_font
 from .system import MAC
 
 DIM = QColor(12, 12, 10, 92)
@@ -75,7 +75,7 @@ class _Cover(QRasterWindow):
         frame = hole.adjusted(-THICK, -THICK, THICK, THICK) & all_
         p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
         for r in QRegion(frame).subtracted(QRegion(frame.adjusted(THICK, THICK, -THICK, -THICK))):
-            p.fillRect(r, QColor(LAVENDER))
+            p.fillRect(r, QColor(GOLD))
         font, words = tag_font(), self.picker.words
         wide = min(QFontMetrics(font).horizontalAdvance(words) + 22, self.width())
         up = frame.y() - TALL + THICK >= 0
@@ -84,7 +84,7 @@ class _Cover(QRasterWindow):
         shape = QPainterPath()
         shape.addRoundedRect(QRectF(tag.x(), tag.y() - (0 if up else 8), tag.width(), TALL + 8), 8, 8)
         p.setClipRegion(QRegion(tag) & e.region())
-        p.fillPath(shape, QColor(LAVENDER))
+        p.fillPath(shape, QColor(GOLD))
         p.setFont(font)
         p.setPen(QColor(INK))
         p.drawText(tag, Qt.AlignmentFlag.AlignCenter, words)

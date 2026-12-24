@@ -305,7 +305,7 @@ if "lecture" in wanted:
     picture = shoot("outline")
     x, y, a, b = outline()
     colours = {picture.pixelColor(*p).name() for p in ((x + 1, y + b // 2), (x + a - 2, y + b // 2), (x + 60, y + 1), (x + a // 2, y + b - 2))}
-    expect(colours == {"#c9a9ee"}, f"all four sides are lavender: {colours}")
+    expect(colours == {"#f2b93b"}, f"all four sides are gold: {colours}")
     focus = d.get_input_focus().focus
     late = []
     for i in range(12):  # drag it about
@@ -358,10 +358,10 @@ if "lecture" in wanted:
     seen = [stand_in.which(p.read_bytes()) for p in pictures]
     expect(len(seen) >= 4 and sorted({s for s in seen if s is not None}) == [0, 1, 2, 3] and len(seen) == len(set(seen)), f"each slide is there once: {[(p.name, s) for p, s in zip(pictures, seen)]}")
 
-    def lavender(p):  # any of the outline in it?
+    def gold(p):  # any of the outline in it?
         a = shared.pixels(QImage(str(p)), 1)  # blue, green, red
-        return float((np.abs(a - np.array([0xEE, 0xA9, 0xC9])).sum(2) < 40).mean())
-    expect(all(lavender(p) < 0.0005 for p in pictures), "and the outline is in none of the pictures")
+        return float((np.abs(a - np.array([0x3B, 0xB9, 0xF2])).sum(2) < 40).mean())
+    expect(all(gold(p) < 0.0005 for p in pictures), "and the outline is in none of the pictures")
     kept = sorted((tmp / "sotto/recordings").glob("*/slides/*.jpg"))
     print("     kept in LibreWispr:", [(p.name, stand_in.which(p.read_bytes()), QImage(str(p)).size().toTuple()) for p in kept])
     expect("![Slide at" in body.split("## Transcript")[0], "the slides are with their topics in the notes")
@@ -462,7 +462,7 @@ if "pick" in wanted:
     time.sleep(0.4)
     picture = shoot("pick-call")
     edge = {picture.pixelColor(*p).name() for p in ((x - 2, y + b // 2), (x + a + 1, y + b // 2), (x + 60, y + b + 1))}
-    expect(edge == {"#c9a9ee"}, f"the window under the pointer has the outline: {edge}")
+    expect(edge == {"#f2b93b"}, f"the window under the pointer has the outline: {edge}")
     expect(not outline(), "but nothing is captured yet")
     pointer(5, 5)
     time.sleep(0.4)
@@ -501,7 +501,7 @@ if "pick" in wanted:
         time.sleep(0.25)
         if picture := shoot("pick-keys"):
             x, y, a, b = with_frame(w)
-            if picture.pixelColor(x - 2, y + b // 2).name() == "#c9a9ee":
+            if picture.pixelColor(x - 2, y + b // 2).name() == "#f2b93b":
                 break
     tap("Return")
     expect(wait(lambda: outline() == around(w), 3), "Tab and Enter choose one too")
@@ -538,7 +538,7 @@ if "screen" in wanted:
     pictures = sorted((docs / f"{file.stem} slides").glob("*.jpg")) if file else []
     seen = [stand_in.which(p.read_bytes()) for p in pictures]
     expect(sorted({s for s in seen if s is not None}) == [0, 1, 2, 3] and len(seen) == len(set(seen)), f"each slide once: {[(p.name, s) for p, s in zip(pictures, seen)]}")
-    ours = [float((np.abs(shared.pixels(QImage(str(p)), 1) - np.array([0xEE, 0xA9, 0xC9])).sum(2) < 40).mean()) for p in pictures]
+    ours = [float((np.abs(shared.pixels(QImage(str(p)), 1) - np.array([0x3B, 0xB9, 0xF2])).sum(2) < 40).mean()) for p in pictures]
     expect(max(ours, default=1) < 0.0005, f"without the outline: {ours}")
     if pictures:
         shutil.copy(pictures[0], shots / "screen-slide.jpg")

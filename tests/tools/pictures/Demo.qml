@@ -37,7 +37,7 @@ Window {
         TextArea {
             id: box
             x: 18; y: 60; width: parent.width - 36; height: 60; padding: 0; focus: true; wrapMode: TextArea.Wrap; background: null
-            font.family: Theme.sans; font.pixelSize: 17; color: Theme.ink; selectionColor: Theme.lavender
+            font.family: Theme.sans; font.pixelSize: 17; color: Theme.ink; selectionColor: Theme.accent
             cursorDelegate: Rectangle { width: 1.5; color: Theme.ink; visible: box.cursorVisible }
         }
     }
@@ -76,10 +76,10 @@ Window {
         color: Theme.dark ? "#0C0C0A" : "#D9D5BF"
         Rectangle {
             width: parent.width; height: parent.height; radius: 9; y: win.held ? 0 : -4
-            color: win.held ? Theme.lavender : Theme.control; border.color: win.held ? Qt.darker(Theme.lavender, 1.15) : Theme.dark ? "#4A4A40" : "#D9D5BF"
+            color: win.held ? Theme.accent : Theme.control; border.color: win.held ? Qt.darker(Theme.accent, 1.15) : Theme.dark ? "#4A4A40" : "#D9D5BF"
             Behavior on y { NumberAnimation { duration: 70 } }
             Behavior on color { ColorAnimation { duration: 90 } }
-            Text { anchors.centerIn: parent; text: "Right Ctrl"; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; color: win.held ? Theme.lavenderInk : Theme.ink }
+            Text { anchors.centerIn: parent; text: "Right Ctrl"; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; color: win.held ? Theme.accentInk : Theme.ink }
         }
     }
     Text {

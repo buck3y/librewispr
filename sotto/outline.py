@@ -12,7 +12,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QPainter
 from .system import MAC
 
 THICK, TALL = 3, 24
-LAVENDER, GREY, INK, EDGE = "#C9A9EE", "#A3A194", "#1A1A1A", "#59407A"
+GOLD, GREY, INK, EDGE = "#F2B93B", "#A3A194", "#1A1A1A", "#6B4E0F"
 _FLAGS = (Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.WindowDoesNotAcceptFocus
           | Qt.WindowType.X11BypassWindowManagerHint | Qt.WindowType.NoDropShadowWindowHint)
 
@@ -63,7 +63,7 @@ class _Side(QRasterWindow):
         super().__init__()
         self.setFlags(_FLAGS if clicks else _FLAGS | Qt.WindowType.WindowTransparentForInput)
         self.setTitle(title)
-        self.color = LAVENDER
+        self.color = GOLD
         f = QSurfaceFormat()  # see-through where it isn't painted, and window managers draw no shadow around such windows
         f.setAlphaBufferSize(8)
         self.setFormat(f)
@@ -96,7 +96,7 @@ class _Tag(_Side):
         shape.addRoundedRect(0, 0 if self.up else -8, w, h + 8, 8, 8)
         p.fillPath(shape, QColor(INK if self.on_click else self.color))
         p.setFont(self.font)
-        p.setPen(QColor("#E6CFFB" if self.on_click else INK))
+        p.setPen(QColor("#FFDB80" if self.on_click else INK))
         p.drawText(QRect(0, 0, w, h), Qt.AlignmentFlag.AlignCenter, self.text)
 
     def mouseReleaseEvent(self, e) -> None:
@@ -132,7 +132,7 @@ class Outline(QObject):
         if paused != self.paused:
             self.paused = paused
             for w in self.windows:
-                w.color = GREY if paused else LAVENDER
+                w.color = GREY if paused else GOLD
                 w.update()
         window, room = on_screen(rect)
         label = self._label

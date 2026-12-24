@@ -59,7 +59,7 @@ Notes of any window, who said what, and the same LibreWispr on all your computer
 
 ## New
 
-- **Take notes of a window.** Hold your key and press N, and LibreWispr writes down the lecture, webinar or call in front of you: what is said, the slides, and in calls your own voice too. A lavender outline shows what it's looking at, for as long as it does.
+- **Take notes of a window.** Hold your key and press N, and LibreWispr writes down the lecture, webinar or call in front of you: what is said, the slides, and in calls your own voice too. A gold outline shows what it's looking at, for as long as it does.
   With Shift you choose a window, a screen or an area, like in a screenshot tool. LibreWispr doesn't join the call, so [tell the others](https://github.com/librewispr-org/librewispr-app/blob/main/docs/recordings.md#the-others-arent-told).
 - **Who said what.** Conversations are split up by speaker, on your own computer. Click "Speaker 2" and type a name, and it's right in the transcript, the notes and the file. LibreWispr forgets the voices afterwards and recognises nobody.
 - **From a call to work.** Open a recording and press **Start working on this**: your coding agent gets the notes and the full text, says what it would start with, and asks before anything that can't be undone.

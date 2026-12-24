@@ -25,18 +25,18 @@ Page {
         }
     }
     Rectangle {
-        visible: hub.permission !== ""; Layout.fillWidth: true; Layout.bottomMargin: 16; implicitHeight: ask.implicitHeight + 32; radius: 16; color: Theme.lavender
+        visible: hub.permission !== ""; Layout.fillWidth: true; Layout.bottomMargin: 16; implicitHeight: ask.implicitHeight + 32; radius: 16; color: Theme.accent
         RowLayout {
             id: ask
             anchors { left: parent.left; right: parent.right; margins: 20; verticalCenter: parent.verticalCenter } spacing: 16
-            Text { text: hub.permission; Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.lavenderInk }
+            Text { text: hub.permission; Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.accentInk }
             Btn { visible: hub.canAsk; text: Qt.platform.os === "osx" ? "Open settings" : "Allow"; onClicked: hub.askPermission() }
         }
     }
     Rectangle {
         id: banner
         readonly property bool known: page.words >= 500  // someone who has said this much knows how it works
-        property color key: engine.state === "recording" ? "#E6CFFB" : "#FDFCF0"
+        property color key: engine.state === "recording" ? "#FFDB80" : "#FDFCF0"
         Behavior on key { ColorAnimation { duration: Theme.ms(80) } }
         Layout.fillWidth: true; Layout.bottomMargin: 24; implicitHeight: Math.max(known ? 112 : 176, pitch.implicitHeight + (known ? 34 : 56)); radius: 20; color: Theme.green; clip: true
         Column {
@@ -54,7 +54,7 @@ Page {
         Bars {
             id: wave
             anchors { right: parent.right; rightMargin: 32; verticalCenter: parent.verticalCenter }
-            scale: Math.min(banner.known ? 1.6 : 2.1, banner.width / 330); transformOrigin: Item.Right; count: 11; maxHeight: 40; color: "#E6CFFB"
+            scale: Math.min(banner.known ? 1.6 : 2.1, banner.width / 330); transformOrigin: Item.Right; count: 11; maxHeight: 40; color: "#FFDB80"
             bands: engine.state === "recording" ? engine.bands : [0.92, 0.6, 0.78, 0.36, 0.5, 0.16]
         }
     }
@@ -163,7 +163,7 @@ Page {
             Rectangle {
                 Layout.fillWidth: true; Layout.leftMargin: -14; Layout.rightMargin: -14; implicitHeight: Math.max(entry.modelData.from ? 60 : 46, entry.modelData.failed ? failed.implicitHeight + 14 : words.implicitHeight + (heard.item ? heard.item.implicitHeight + 6 : 0) + 24); radius: 12
                 color: over.hovered ? Theme.hover : "transparent"
-                Rectangle { visible: entry.here; anchors.fill: parent; radius: 12; color: Theme.lavender; opacity: Theme.dark ? 0.22 : 0.45 }
+                Rectangle { visible: entry.here; anchors.fill: parent; radius: 12; color: Theme.accent; opacity: Theme.dark ? 0.22 : 0.45 }
                 HoverHandler { id: over }
                 Text { x: 14; y: 17; text: entry.modelData.time; font.family: Theme.sans; font.pixelSize: 13; color: Theme.dim(over.hovered) }
                 Text { textFormat: Text.PlainText; visible: text !== ""; x: 14; y: 35; width: 72; elide: Text.ElideRight; text: entry.modelData.from; font.family: Theme.sans; font.pixelSize: 11; color: Theme.dim(over.hovered) }

@@ -10,7 +10,7 @@ TextField {
     leftPadding: icon ? 38 : 14; rightPadding: 14
     font.family: Theme.sans; font.pixelSize: 14
     color: Theme.ink; placeholderTextColor: Theme.faint
-    selectionColor: Theme.lavender; selectedTextColor: Theme.lavenderInk
+    selectionColor: Theme.accent; selectedTextColor: Theme.accentInk
     selectByMouse: true
     background: Rectangle {
         radius: 11; color: Theme.well; border.width: 1

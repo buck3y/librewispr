@@ -40,8 +40,8 @@ Window {
         Component.onCompleted: sync()
         onActivated: { picked(currentValue); sync() }
         Accessible.name: says + ": " + displayText
-        background: Rectangle { radius: 11; color: win.raised; border.width: pick.visualFocus ? 2 : 1; border.color: pick.visualFocus ? "#E6CFFB" : win.line }
-        contentItem: Words { leftPadding: 14; rightPadding: 34; text: pick.currentIndex < 0 ? "Choose a window" : pick.displayText; color: pick.currentIndex < 0 ? "#E6CFFB" : win.cream; elide: Text.ElideRight; wrapMode: Text.NoWrap; verticalAlignment: Text.AlignVCenter }
+        background: Rectangle { radius: 11; color: win.raised; border.width: pick.visualFocus ? 2 : 1; border.color: pick.visualFocus ? "#FFDB80" : win.line }
+        contentItem: Words { leftPadding: 14; rightPadding: 34; text: pick.currentIndex < 0 ? "Choose a window" : pick.displayText; color: pick.currentIndex < 0 ? "#FFDB80" : win.cream; elide: Text.ElideRight; wrapMode: Text.NoWrap; verticalAlignment: Text.AlignVCenter }
         indicator: Icon { name: "down"; size: 15; color: win.soft; x: pick.width - 28; anchors.verticalCenter: parent.verticalCenter }
         delegate: ItemDelegate {
             id: row
@@ -63,7 +63,7 @@ Window {
         property string detail
         checkable: true; width: parent.width; height: 44; focusPolicy: Qt.StrongFocus
         Accessible.role: Accessible.CheckBox; Accessible.name: text + ". " + detail; Accessible.checked: checked
-        background: Rectangle { radius: 11; color: take.hovered && take.enabled ? "#22221E" : "transparent"; border.width: take.visualFocus ? 2 : 0; border.color: "#E6CFFB" }
+        background: Rectangle { radius: 11; color: take.hovered && take.enabled ? "#22221E" : "transparent"; border.width: take.visualFocus ? 2 : 0; border.color: "#FFDB80" }
         contentItem: Item {
             opacity: take.enabled ? 1 : 0.5
             Column {
@@ -73,7 +73,7 @@ Window {
             }
             Rectangle {
                 width: 40; height: 24; radius: 12; anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                color: take.checked ? "#C9A9EE" : "transparent"; border.width: take.checked ? 0 : 1.5; border.color: "#8F8D80"
+                color: take.checked ? "#F2B93B" : "transparent"; border.width: take.checked ? 0 : 1.5; border.color: "#8F8D80"
                 Rectangle { width: 18; height: 18; radius: 9; y: 3; x: take.checked ? 19 : 3; color: take.checked ? "#161613" : "#8F8D80" }
             }
         }
@@ -95,7 +95,7 @@ Window {
                 Accessible.role: Accessible.RadioButton; Accessible.name: modelData.label; Accessible.checked: on
                 Keys.onPressed: e => { if (e.key === Qt.Key_Left || e.key === Qt.Key_Right) { win.step(e.key === Qt.Key_Right); e.accepted = true } }
                 onClicked: either.picked(modelData.value)
-                background: Rectangle { radius: 11; color: one.on ? "#3A3A35" : "transparent"; border.width: one.visualFocus ? 2 : 1; border.color: one.visualFocus ? "#E6CFFB" : win.line }
+                background: Rectangle { radius: 11; color: one.on ? "#3A3A35" : "transparent"; border.width: one.visualFocus ? 2 : 1; border.color: one.visualFocus ? "#FFDB80" : win.line }
                 contentItem: Words { text: one.modelData.label; font.weight: one.on ? Font.DemiBold : Font.Normal; color: one.on ? win.cream : win.soft; elide: Text.ElideRight; wrapMode: Text.NoWrap; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
             }
@@ -107,7 +107,7 @@ Window {
         height: 40; leftPadding: 18; rightPadding: 18; focusPolicy: Qt.StrongFocus
         Accessible.name: text
         background: Rectangle {
-            radius: 11; color: !press.enabled ? win.raised : press.primary ? (press.hovered ? "#F1E3FD" : "#E6CFFB") : (press.hovered ? "#4A4A43" : "#3A3A35")
+            radius: 11; color: !press.enabled ? win.raised : press.primary ? (press.hovered ? "#FFEBB8" : "#FFDB80") : (press.hovered ? "#4A4A43" : "#3A3A35")
             border.width: press.visualFocus && !press.primary || press.activeFocus && press.visualFocus ? 2 : 0; border.color: win.cream
         }
         contentItem: Words { text: press.text; font.weight: Font.DemiBold; wrapMode: Text.NoWrap; color: !press.enabled ? "#8F8D80" : press.primary ? "#1A1A1A" : win.cream; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
@@ -126,7 +126,7 @@ Window {
                 AbstractButton {
                     id: shut
                     width: 28; height: 28; anchors { right: parent.right; rightMargin: -6; verticalCenter: parent.verticalCenter } focusPolicy: Qt.TabFocus; Accessible.name: "Close"
-                    background: Rectangle { radius: 8; color: "transparent"; border.width: shut.visualFocus ? 2 : 0; border.color: "#E6CFFB" }
+                    background: Rectangle { radius: 8; color: "transparent"; border.width: shut.visualFocus ? 2 : 0; border.color: "#FFDB80" }
                     contentItem: Item { Icon { anchors.centerIn: parent; name: "x"; size: 14; stroke: 2.2; color: shut.hovered ? win.cream : "#8F8D80" } }
                     onClicked: capture.close()
                 }

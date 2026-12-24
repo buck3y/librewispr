@@ -35,7 +35,7 @@ Page {
             id: name
             Layout.fillWidth: true; Layout.topMargin: 18; text: page.open ? page.open.name : ""; font.family: Theme.serif; font.pixelSize: 40; color: Theme.ink; wrapMode: TextEdit.Wrap; textFormat: TextEdit.PlainText
             Keys.onReturnPressed: page.forceActiveFocus()
-            selectByMouse: true; selectionColor: Theme.lavender; selectedTextColor: Theme.lavenderInk; Accessible.name: "Title"
+            selectByMouse: true; selectionColor: Theme.accent; selectedTextColor: Theme.accentInk; Accessible.name: "Title"
             onActiveFocusChanged: if (!activeFocus && page.open && text !== page.open.name) hub.renameRecording(page.open.id, text)
             HoverHandler { cursorShape: Qt.IBeamCursor }
         }
@@ -136,7 +136,7 @@ Page {
                     }
                     Said {
                         size: 16; text: part.modelData.text; Layout.fillWidth: true
-                        Rectangle { visible: part.here; z: -1; anchors { fill: parent; margins: -8 } radius: 9; color: Theme.lavender; opacity: Theme.dark ? 0.22 : 0.45 }
+                        Rectangle { visible: part.here; z: -1; anchors { fill: parent; margins: -8 } radius: 9; color: Theme.accent; opacity: Theme.dark ? 0.22 : 0.45 }
                     }
                 }
             }
@@ -150,7 +150,7 @@ Page {
         RowLayout {
             id: panel
             anchors { left: parent.left; right: parent.right; margins: 32; verticalCenter: parent.verticalCenter } spacing: 18
-            Bars { visible: notes.active; count: 9; maxHeight: 40; bands: notes.bands; live: !notes.paused; color: "#E6CFFB" }
+            Bars { visible: notes.active; count: 9; maxHeight: 40; bands: notes.bands; live: !notes.paused; color: "#FFDB80" }
             ColumnLayout {
                 spacing: 4
                 Text { text: notes.active ? (notes.paused ? "Paused at " : "") + notes.elapsed : "Start a long recording"; font.family: Theme.serif; font.pixelSize: 34; color: "#FDFCF0" }
