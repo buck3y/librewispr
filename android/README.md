@@ -47,6 +47,8 @@ The phone can join the devices that your desktop Sotto [syncs](../docs/sync.md) 
 2. On the phone: **Settings > Your other devices > Connect > Scan the code**. Or type it in.
 3. Both show a number. If it's the same, say yes on both.
 
+<img src="pictures/devices.webp" width="100%" alt="Comparing the number, a history with a dictation from the laptop, a recording to read, and the list of devices.">
+
 | | |
 | --- | --- |
 | Words with what Sotto has learned, snippets, and the style for each kind of app | Always, in both directions, a few seconds after a change |
