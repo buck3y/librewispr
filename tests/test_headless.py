@@ -75,3 +75,24 @@ def test_it_ends_when_nobody_needs_it(h, monkeypatch):
     h.stay = False
     h._rest()
     assert h.ended
+
+
+def test_the_pill_makes_room_for_the_mark(window, monkeypatch):
+    """With a window: the terminal in front has a connected agent, so what the pill shows is there already."""
+    from sotto import app
+    w = window(idle_pill=True)
+    front, seen = {"terminal": True, "pid": 7}, []
+    w.engine.desktop.focused = lambda: front
+    monkeypatch.setattr(project, "live", lambda *a: True)
+    monkeypatch.setattr(project, "agent_in_front", lambda pid, terminal="": seen.append(pid) or True)
+    look = lambda: app.App._look(w)
+    assert w.engine.idlePill
+    look()
+    assert not w.engine.idlePill and seen == [7]
+    front["terminal"] = False
+    look()
+    assert w.engine.idlePill
+    front["terminal"] = True
+    monkeypatch.setattr(project, "live", lambda *a: False)
+    look()
+    assert w.engine.idlePill  # no agent is connected, so there is no mark
