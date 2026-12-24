@@ -42,6 +42,7 @@ DEFAULTS: dict = {
     "history": True,
     "project_names": True,  # in terminals: spell file and function names the way the open project does
     "learn": True,         # pick up the user's words from their dictations and corrections
+    "overnight": False,    # go over the corrections while the computer is idle, and learn how the user likes things written
     "keep_days": 0,        # delete history and recordings after this many days; 0 = keep forever
     "computer_sound": False,  # long recordings also hear what the computer plays (Linux)
     "keep_audio": False,   # keep the sound of long recordings, not just their text
@@ -53,6 +54,7 @@ DEFAULTS: dict = {
     "theme": "system",  # system | light | dark
     "name": "",
     "setup_done": False,
+    "night_seen": 0,       # when the news about what was learned was last put away
     "style_notes": {},     # the user's own instructions for each kind of app
     "styles": {"chat": "casual", "work": "casual", "email": "formal", "prompts": "casual", "other": "formal"},
 }

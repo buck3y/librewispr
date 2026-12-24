@@ -41,6 +41,11 @@ Page {
     Words { heading: "Learned from your corrections"; words: hub.words.filter(w => w.source === "fixed") }
     Words { heading: "Learned from how you talk"; words: hub.words.filter(w => w.source === "used") }
     Words { heading: "Learned from your notes"; words: hub.words.filter(w => w.source === "notes") }
+    ColumnLayout {
+        visible: hub.habits.length > 0; Layout.fillWidth: true; Layout.bottomMargin: 18; spacing: 0
+        Text { text: "How you like things written, learned overnight"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.faint; Layout.bottomMargin: 6 }
+        HabitList { Layout.fillWidth: true; habits: hub.habits }
+    }
     Card {
         Layout.topMargin: 6
         RowLayout {

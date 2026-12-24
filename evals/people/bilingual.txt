@@ -1,0 +1,173 @@
+# Svenja, in marketing in Hamburg. Invented. German with a lot of English in it, some messages all in English.
+== week 1
+work | {Ähm, |}{kannst|kannst} du das Deck für den Kickoff bis Donnerstag fertig machen?
+email | Hallo Jörn, anbei die neue Roadmap für Elbgold. Bitte schau dir vor allem das zweite Quartal an. {Liebe Grüße|LG} Svenja
+work | Das Briefing für die Nordlicht-Kampagne ist noch nicht final.
+chat | {Ja, |Ja, }ich bin um {sieben|7} da, {nein, acht|}{|8}.
+work | Hi Kjell, can you send me the Figma file for the landing page?
+other | Meeting Notes. Elbgold will im {dritten Quartal|Q3} launchen, Budget sind {zwanzigtausend Euro|20.000 €}.
+work | Wir müssen den Churn bis Ende des Jahres um {zehn Prozent|10 %} senken.
+email | Hallo Thea, das Meeting mit Elbgold ist am Montag um {fünfzehn Uhr dreißig|15:30 Uhr}. {Liebe Grüße|LG} Svenja
+work | {Also |}die Stakeholder wollen {zum Beispiel|z. B.} mehr Case Studies sehen.
+chat | Hast du schon gegessen?
+work | Ich hab die Slides in Miro gepackt, bitte kommentiert direkt da.
+work | The rebrand is approved, we can start with the social media templates.
+other | To do. Urlaub in Personio eintragen, Pitch vorbereiten, Jörn wegen des Budgets anrufen.
+email | Hi Kjell, thank you for the draft. The client loves the new colours. Best, Svenja
+work | {Ähm |}die Open Rate vom Newsletter liegt bei {vierundzwanzig Prozent|24 %}.
+work | Thea ist heute im Homeoffice, sie ist aber im Call dabei.
+chat | Bin gleich da, die Bahn hat Verspätung.
+work | Können wir den Launch {gegebenenfalls|ggf.} um eine Woche schieben?
+other | Ideen für Nordlicht. Podcast, Plakate an der Alster, Kooperation mit Cafés {und so weiter|usw.}
+email | Hallo Frau Petersen, vielen Dank für Ihr Feedback zum Pitch. Wir melden uns bis Freitag. Viele Grüße, Svenja Albers
+work | Das Tracking in HubSpot ist kaputt, seit gestern kommen keine Leads mehr rein.
+work | {So |}the kickoff with Elbgold is on Tuesday, please read the briefing first.
+chat | {Oh |Oh, }wie süß, danke dir!
+work | Der Workshop dauert {zwei Stunden|2 Stunden}, {ähm, |}Mittagessen ist dabei.
+other | Zielgruppe Elbgold, {dreißig bis fünfundvierzig|30 bis 45} Jahre, wohnt in Altona oder Eimsbüttel.
+work | Kjell, das Banner braucht mehr Kontrast, sonst kann man den Claim nicht lesen.
+email | Hallo Jörn, die Agentur möchte {dreitausend Euro|3.000 €} mehr für das Shooting. Was meinst du? {Liebe Grüße|LG} Svenja
+work | Bitte tragt eure Stunden in Personio ein, {heute, |heute, }spätestens morgen.
+chat | Do you want to go to the Christmas market later?
+work | Der Call mit Zürich ist auf {vierzehn Uhr|14 Uhr} verschoben.
+== week 2
+work | {Ähm, |}wer macht die Präsi für das Nordlicht-Meeting?
+work | Die Conversion Rate ist {zum Beispiel|z. B.} auf der Landingpage von Elbgold viel besser.
+email | Hallo Thea, kannst du bitte die Zahlen aus HubSpot exportieren? Ich brauche sie für den Report. {Liebe Grüße|LG} Svenja
+other | Retro. Gut war das Teamwork, schlecht war das Timing mit der Agentur.
+work | Jörn wants the budget split by channel, can you update the sheet?
+chat | {Ja |Ja, }Samstag passt super.
+work | Der Claim ist mir zu generisch, {gegebenenfalls|ggf.} testen wir zwei Varianten.
+work | Wir haben {fünfzig Prozent|50 %} vom Budget schon ausgegeben.
+email | Hi Kjell, could you export the Figma frames as PNG? I need them by {three p m|3 PM}. Best, Svenja
+work | Das Onboarding in Personio ist für neue Leute echt verwirrend.
+other | Kickoff Elbgold. Teilnehmer sind Jörn, Thea, Kjell und Frau Petersen. Nächster Termin am {zwölften|12.} Februar.
+chat | Ich hab den Schlüssel vergessen, bist du zu Hause?
+work | {Also |}der Pitch lief gut, aber Frau Petersen will noch mal über den Preis reden.
+work | Die Stakeholder sind happy mit dem Rebrand.
+email | Hallo Frau Petersen, anbei unser Angebot über {zwölftausendfünfhundert Euro|12.500 €}. Viele Grüße, Svenja Albers
+work | {Uh, |}the Miro board is a mess, who can clean it up?
+work | Bitte keine internen Kommentare in Figma, der Kunde liest mit.
+chat | Wie war dein Date?
+work | Kjell ist OOO bis Mittwoch, Thea übernimmt.
+other | Newsletter Dezember. Betreff testen, Launch ankündigen, Gewinnspiel {und so weiter|usw.}
+work | Der Churn ist im {vierten Quartal|Q4} auf {sechs Prozent|6 %} gesunken.
+email | Hallo Jörn, der Vertrag mit der Agentur läuft am {einunddreißigsten|31.} März aus. Sollen wir verlängern? {Liebe Grüße|LG} Svenja
+work | {Das das |Das }Mockup ist super, nur das Logo ist zu klein.
+work | Können wir das Daily auf {neun Uhr fünfzehn|9:15 Uhr} legen?
+chat | I'm so full, that was amazing.
+work | Nordlicht braucht ein eigenes Dashboard in HubSpot.
+other | Personas. Lena, {zweiunddreißig|32}, arbeitet in der HafenCity und kauft {zum Beispiel|z. B.} gern regional.
+work | {Ähm, |}haben wir für das Shooting schon eine Location in Altona?
+email | Hallo zusammen, das Sommerfest ist am {vierten|4.} Juli an der Elbe. Bitte sagt mir bis Freitag Bescheid. {Liebe Grüße|LG} Svenja
+work | Die Deadline ist {Dienstag, nein, |}Mittwoch.
+== week 3
+work | {Also |}ich finde, der Launch von Elbgold war richtig stark.
+work | Thea, kannst du die Roadmap in Miro updaten?
+email | Hallo Kjell, die Icons sind noch in den alten Farben. Kannst du das bis morgen fixen? {Liebe Grüße|LG} Svenja
+work | Die Klickrate liegt bei {drei Komma fünf Prozent|3,5 %}, das ist über dem Benchmark.
+chat | {Ähm, |}wann fängt der Film an?
+other | Budget Nordlicht. Social {achttausend Euro|8.000 €}, Print {viertausend Euro|4.000 €}, Rest Reserve.
+work | We need a new case study for the website, Elbgold would be perfect.
+work | Jörn ist {gegebenenfalls|ggf.} erst ab {elf Uhr|11 Uhr} da.
+email | Hallo Frau Petersen, der Termin am {neunten|9.} Februar passt uns gut. Viele Grüße, Svenja Albers
+work | Das Briefing für das Shooting liegt im Ordner Elbgold.
+work | {Uh |}did anyone book the room for the workshop?
+chat | Guten Morgen, gut geschlafen?
+work | Wir brauchen mehr User Interviews, {zum Beispiel|z. B.} mit Leuten aus Eimsbüttel.
+other | Learnings. Früher testen, weniger Text, Stakeholder eher einbinden {und so weiter|usw.}
+work | Personio zeigt mir {drei Tage|3 Tage} Resturlaub an, das kann nicht stimmen.
+email | Hi Thea, the final Figma link is in the briefing. Please don't share it yet. Best, Svenja
+work | HubSpot kostet uns ab Januar {neunhundert Euro|900 €} im Monat.
+work | {Ähm |}Kjell hat drei Entwürfe für das Plakat, der zweite ist der beste.
+chat | Kannst du mir das Rezept schicken?
+work | Der Rebrand geht am {fünfzehnten|15.} live.
+email | Hallo Jörn, hier die Zahlen vom {ersten Quartal|Q1}. Der Churn ist stabil. {Liebe Grüße|LG} Svenja
+work | Die Agentur in Zürich hat das falsche Logo benutzt.
+other | Agenda Workshop. Intro, Personas, Mittag um {zwölf Uhr dreißig|12:30 Uhr}, Roadmap.
+work | {So |}Jörn, are you fine with the new claim?
+== week 4
+work | {Ähm, |}Thea, kannst du das Deck für Frau Petersen noch mal checken?
+email | Hallo Jörn, das Budget für Nordlicht reicht nicht. Wir brauchen noch {fünftausend Euro|5.000 €}. {Liebe Grüße|LG} Svenja
+work | Der Churn ist um {zwei Prozent|2 %} gestiegen, das müssen wir im Meeting besprechen.
+work | Kjell, please move the Elbgold frames to the new Figma project.
+other | Kickoff Speicherstadt. Kunde will {zum Beispiel|z. B.} Führungen, einen Podcast und eine neue Website.
+chat | {Ja, |Ja, }bring gern Wein mit.
+work | Der Call mit Frau Petersen ist um {sechzehn Uhr|16 Uhr}.
+work | Wir müssen das Tracking {gegebenenfalls|ggf.} neu aufsetzen.
+email | Hallo Thea, trag bitte deinen Urlaub in Personio ein. {Liebe Grüße|LG} Svenja
+work | {Also |}das Mockup ist fertig, aber das Briefing fehlt noch.
+other | Ideen für den Launch. Sticker, Event in der HafenCity, Influencer {und so weiter|usw.}
+work | HubSpot zeigt {vierzig Prozent|40 %} Open Rate, das ist Rekord!
+chat | Did you find your wallet?
+work | Die neue Kollegin heißt Merle und macht Social Media.
+email | Hallo Frau Petersen, im {zweiten Quartal|Q2} starten wir mit der Kampagne. Viele Grüße, Svenja Albers
+work | {Uh, |}the client wants the rebrand live before Easter.
+work | Bitte packt eure Learnings in Miro, {ähm, |}bis morgen Mittag.
+other | Budget Speicherstadt. Website {fünfzehntausend Euro|15.000 €}, Podcast {sechstausend Euro|6.000 €}.
+work | Jörn ist im Pitch, ruf ihn nach {siebzehn Uhr|17 Uhr} an.
+chat | Ich stehe im Stau, fangt ruhig schon an.
+work | {Das das |Das }Onboarding für Merle macht Thea.
+email | Hi Kjell, the banner looks great. Can we try it with the darker blue? Best, Svenja
+work | Der Claim für Nordlicht kommt bei den Stakeholdern gut an.
+other | Retro Elbgold. Launch pünktlich, Budget um {drei Prozent|3 %} überzogen, Kunde happy.
+work | Das Shooting ist am {dritten|3.} März in Altona, {um neun, nein, |}um {zehn Uhr|10 Uhr}.
+work | We're losing leads in the last step, look at the HubSpot funnel.
+chat | Wo bist du?
+email | Hallo zusammen, ab Montag ist das Daily um {neun Uhr dreißig|9:30 Uhr}. {Liebe Grüße|LG} Svenja
+work | {Ähm, |}hat jemand die Roadmap für Speicherstadt gesehen?
+work | Die Landingpage lädt zu langsam, {zum Beispiel|z. B.} auf dem Handy.
+other | Personas Speicherstadt. Touristen, {vierzig bis sechzig|40 bis 60} Jahre, reisen mit der Bahn.
+work | Kjell ist morgen OOO, die Figma-Links sind im Briefing.
+email | Hallo Merle, willkommen im Team! Der Kickoff ist am Dienstag um {zehn Uhr fünfzehn|10:15 Uhr}. {Liebe Grüße|LG} Svenja
+chat | {Oh nein, |Oh nein, }gute Besserung!
+work | Können wir {gegebenenfalls|ggf.} einen zweiten Workshop machen?
+work | The Miro board for Speicherstadt is ready, add your ideas please.
+work | Die Conversion Rate liegt bei {vier Komma zwei Prozent|4,2 %}.
+other | To do. Agentur in Zürich anrufen, Vertrag prüfen, Personas ergänzen {und so weiter|usw.}
+work | Frau Petersen hat das Angebot unterschrieben!
+email | Hallo Jörn, Merle übernimmt den Newsletter ab {ersten|1.} April. {Liebe Grüße|LG} Svenja
+== week 1
+work | Kjell, kannst du das Logo in Figma freistellen?
+work | Das Budget für das Shooting liegt bei {sechstausend Euro|6.000 €}.
+chat | {Ähm, |}soll ich Brötchen mitbringen?
+email | Hallo Thea, der Report ist super geworden. {Liebe Grüße|LG} Svenja
+work | Die Leads aus Hamburg sind {zum Beispiel|z. B.} viel besser als die aus München.
+work | Jörn, der Pitch dauert {zwanzig Minuten|20 Minuten}, nicht länger.
+other | Claims für Nordlicht. Kurz, warm, norddeutsch {und so weiter|usw.}
+work | {So |}Kjell and Thea are doing the rebrand together.
+work | Unser Churn liegt bei {acht Prozent|8 %}.
+work | Frau Petersen ruft um {zehn Uhr dreißig|10:30 Uhr} an.
+== week 2
+work | Das Mockup für Elbgold ist in Miro.
+work | {Ähm, |}können wir das Meeting auf {sechzehn Uhr dreißig|16:30 Uhr} schieben?
+email | Hallo Kjell, das Plakat geht {gegebenenfalls|ggf.} erst nächste Woche in den Druck. {Liebe Grüße|LG} Svenja
+work | HubSpot verschickt den Newsletter {zweimal, |}zweimal, das ist ein Bug.
+chat | Ich bin schon im Bett.
+work | Personio hat meinen Urlaub gelöscht!
+other | Shooting Altona. Fotograf {zweitausend Euro|2.000 €}, Models {tausend Euro|1.000 €}, Catering {fünfhundert Euro|500 €}.
+work | Nordlicht hat {fünfunddreißig Prozent|35 %} mehr Traffic seit dem Launch.
+work | The stakeholders want to see a roadmap, not a wish list.
+== week 3
+work | {Also |}Thea macht den Kickoff, ich mache die Slides.
+email | Hallo Frau Petersen, die Rechnung über {viertausend Euro|4.000 €} liegt bei. Viele Grüße, Svenja Albers
+work | Bitte ladet die Bilder {gegebenenfalls|ggf.} noch mal in Figma hoch.
+chat | Hast du die Tickets?
+work | Der Newsletter geht um {acht Uhr dreißig|8:30 Uhr} raus.
+work | Das Briefing ist {zwei Seiten|2 Seiten} lang, das reicht.
+other | Feedback Elbgold. Farben gut, Claim zu lang, Website zu langsam {und so weiter|usw.}
+work | {Ähm, |}Jörn, hast du den Vertrag mit Zürich?
+work | Der Churn im {dritten Quartal|Q3} war {neun Prozent|9 %}.
+== week 4
+work | Merle, die Zugangsdaten für HubSpot sind in Personio.
+work | {Ähm, |}der Pitch für Speicherstadt ist am {zwanzigsten|20.} März.
+email | Hallo Thea, wir haben das Budget um {zweitausend Euro|2.000 €} gekürzt. {Liebe Grüße|LG} Svenja
+work | Die Stakeholder wollen {zum Beispiel|z. B.} den Claim auf Englisch.
+work | Unsere Klickrate ist bei {fünf Prozent|5 %}.
+chat | Ich melde mich später.
+work | Können wir den Call auf {elf Uhr dreißig|11:30 Uhr} legen?
+other | Agenda Kickoff. Vorstellung, Roadmap, Budget {und so weiter|usw.}
+work | {So |}Merle will write the captions, Kjell does the design.
+work | Das Mockup muss {gegebenenfalls|ggf.} noch mal überarbeitet werden.
+email | Hallo Frau Petersen, das Shooting kostet {siebentausend Euro|7.000 €}. Viele Grüße, Svenja Albers
+work | Der Launch von Speicherstadt ist im {dritten Quartal|Q3}.

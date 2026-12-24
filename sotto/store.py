@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from .config import DATA_DIR
+from .habits import Example, Habit, Habits, dump
 from .learn import WORD, Personal, Term, alike, common, corrections, ordinary, sound, unusual
 
 SCHEMA = """
@@ -28,6 +29,10 @@ CREATE TABLE IF NOT EXISTS parts(note INTEGER NOT NULL REFERENCES notes(id) ON D
   raw TEXT NOT NULL, text TEXT NOT NULL, PRIMARY KEY(note, n));
 CREATE TABLE IF NOT EXISTS slides(note INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, n INTEGER NOT NULL, start REAL NOT NULL,
   picture TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', PRIMARY KEY(note, n));
+-- Each night that changed something, with all the habits there were after it. The last one that wasn't undone counts.
+CREATE TABLE IF NOT EXISTS nights(id INTEGER PRIMARY KEY, ts REAL NOT NULL, habits TEXT NOT NULL, new TEXT NOT NULL, tested INTEGER NOT NULL,
+  before INTEGER NOT NULL, after INTEGER NOT NULL, upto REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS unwanted(said TEXT NOT NULL, typed TEXT NOT NULL, PRIMARY KEY(said, typed));  -- habits the user deleted: don't learn these again
 -- Totals survive deleting history, and work when history is switched off.
 CREATE TABLE IF NOT EXISTS daily(day TEXT PRIMARY KEY, words INTEGER NOT NULL, speech_s REAL NOT NULL, count INTEGER NOT NULL);
 """
@@ -64,7 +69,8 @@ class Store:
                 self.db.execute(f"ALTER TABLE dictionary ADD COLUMN {col} {kind}")
         have = {r["name"] for r in self.db.execute("PRAGMA table_info(history)")}
         # Why it couldn't be transcribed, where its sound is kept until it can, and the project folder it was said in.
-        for col in ("failed", "audio", "folder"):
+        # And for learning overnight: the kind of text, what the clean-up made of it before any habits, and whether the user changed it afterwards.
+        for col in ("failed", "audio", "folder", "kind", "plain", "edited"):
             if col not in have:
                 self.db.execute(f"ALTER TABLE history ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
         have = {r["name"] for r in self.db.execute("PRAGMA table_info(notes)")}
@@ -73,6 +79,7 @@ class Store:
             if col not in have:
                 self.db.execute(f"ALTER TABLE notes ADD COLUMN {col} {kind}")
         self._personal: Personal | None = None
+        self._habits: Habits | None = None
         if str(path) != ":memory:":
             self.db.execute("PRAGMA journal_mode=WAL")
             Path(path).chmod(0o600)
@@ -81,7 +88,7 @@ class Store:
         return [dict(r) for r in self.db.execute(q, a)]
 
     # history -----------------------------------------------------------------
-    def add(self, raw: str, text: str, app: str, speech_s: float, latency_ms: int, polished: bool, keep: bool, folder: str = "") -> None:
+    def add(self, raw: str, text: str, app: str, speech_s: float, latency_ms: int, polished: bool, keep: bool, folder: str = "", kind: str = "", plain: str = "") -> None:
         words = len(text.split())
         day = date.today().isoformat()
         with self.db:
@@ -90,8 +97,8 @@ class Store:
                 " speech_s=speech_s+excluded.speech_s, count=count+1", (day, words, speech_s))
             if keep:
                 self.db.execute(
-                    "INSERT INTO history(ts,raw,text,app,words,speech_s,latency_ms,polished,folder) VALUES(?,?,?,?,?,?,?,?,?)",
-                    (time.time(), raw, text, app, words, speech_s, latency_ms, int(polished), folder))
+                    "INSERT INTO history(ts,raw,text,app,words,speech_s,latency_ms,polished,folder,kind,plain) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                    (time.time(), raw, text, app, words, speech_s, latency_ms, int(polished), folder, kind, plain))
 
     def sessions(self, folder: str = "", limit: int = 40) -> list[dict]:
         """What was dictated into one project without a long break, newest first: the prompts of a working session."""
@@ -322,16 +329,16 @@ class Store:
     def forget_learned(self) -> None:
         with self.db:
             self.db.execute("DELETE FROM dictionary WHERE source<>'you'")
-            for t in ("confusions", "seen", "ignored"):
+            for t in ("confusions", "seen", "ignored", "nights", "unwanted"):
                 self.db.execute(f"DELETE FROM {t}")
-        self._personal = None
+        self._personal = self._habits = None
 
     def edit_history(self, id_: int, text: str, learn: bool = True) -> list[str]:
         row = self.db.execute("SELECT text FROM history WHERE id=?", (id_,)).fetchone()
         if not row or not text.strip() or row["text"] == text:
             return []
         with self.db:
-            self.db.execute("UPDATE history SET text=? WHERE id=?", (text, id_))
+            self.db.execute("UPDATE history SET text=?, edited='1' WHERE id=?", (text, id_))
         return self.learn_correction(row["text"], text) if learn else []
 
     def snippets(self) -> list[dict]:
@@ -346,3 +353,54 @@ class Store:
     def delete_snippet(self, id_: int) -> None:
         with self.db:
             self.db.execute("DELETE FROM snippets WHERE id=?", (id_,))
+
+    # learning overnight -------------------------------------------------------------
+    def examples(self) -> tuple[list[Example], int, float]:
+        """What Sotto wrote before any habits and what became of it, oldest first; how many of these the last night had seen; and when the newest was said."""
+        rows = self._all("SELECT ts, kind, plain, text, edited FROM history WHERE plain<>'' AND text<>'' ORDER BY ts, id")
+        upto = (self._night() or {"upto": 0})["upto"]
+        return [Example(r["kind"], r["plain"], r["text"], bool(r["edited"])) for r in rows], sum(r["ts"] <= upto for r in rows), rows[-1]["ts"] if rows else 0
+
+    def _night(self) -> dict | None:
+        return next(iter(self._all("SELECT * FROM nights ORDER BY id DESC LIMIT 1")), None)
+
+    def habits(self) -> Habits:
+        """How this person likes things written, as a snapshot for the worker threads."""
+        if self._habits is None:
+            night = self._night()
+            self._habits = Habits([Habit(h["said"], h["typed"], tuple(h["kinds"]), h["fixed"], h["broke"]) for h in json.loads(night["habits"])] if night else [])
+        return self._habits
+
+    def unwanted(self) -> set[tuple[str, str]]:
+        return {(r["said"], r["typed"]) for r in self._all("SELECT * FROM unwanted")}
+
+    def add_night(self, habits: list[Habit], new: list[Habit], tested: int, before: int, after: int, upto: float) -> None:
+        with self.db:
+            self.db.execute("INSERT INTO nights(ts,habits,new,tested,before,after,upto) VALUES(?,?,?,?,?,?,?)",
+                            (time.time(), json.dumps(dump(habits)), json.dumps([[h.said, h.typed] for h in new]), tested, before, after, upto))
+        self._habits = None
+
+    def last_night(self) -> dict | None:
+        """For showing: when it was, and what was learned that is still there."""
+        night = self._night()
+        if not night:
+            return None
+        new = {tuple(p) for p in json.loads(night["new"])}
+        return {"ts": night["ts"], "tested": night["tested"], "before": night["before"], "after": night["after"], "new": [h for h in self.habits().all if (h.said, h.typed) in new]}
+
+    def undo_night(self) -> None:
+        """Back to how things were the day before. What was learned that night isn't learned again."""
+        if night := self._night():
+            with self.db:
+                self.db.executemany("INSERT OR IGNORE INTO unwanted VALUES(?,?)", json.loads(night["new"]))
+                self.db.execute("DELETE FROM nights WHERE id=?", (night["id"],))
+            self._habits = None
+
+    def delete_habit(self, said: str, typed: str) -> None:
+        """From every version, so that undoing a night doesn't bring it back."""
+        with self.db:
+            for n in self._all("SELECT id, habits FROM nights"):
+                kept = [h for h in json.loads(n["habits"]) if (h["said"], h["typed"]) != (said, typed)]
+                self.db.execute("UPDATE nights SET habits=? WHERE id=?", (json.dumps(kept), n["id"]))
+            self.db.execute("INSERT OR IGNORE INTO unwanted VALUES(?,?)", (said, typed))
+        self._habits = None

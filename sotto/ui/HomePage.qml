@@ -55,6 +55,21 @@ Page {
             bands: engine.state === "recording" ? engine.bands : [0.92, 0.6, 0.78, 0.36, 0.5, 0.16]
         }
     }
+    Rectangle {
+        visible: hub.lastNight.title !== undefined; Layout.fillWidth: true; Layout.bottomMargin: 24; implicitHeight: learned.implicitHeight + 36; radius: 16; color: Theme.raised; border.color: Theme.line
+        ColumnLayout {
+            id: learned
+            anchors { left: parent.left; right: parent.right; margins: 20; verticalCenter: parent.verticalCenter } spacing: 4
+            Text { text: hub.lastNight.title || ""; font.family: Theme.serif; font.pixelSize: 25; color: Theme.ink }
+            Text { Layout.fillWidth: true; Layout.bottomMargin: 8; wrapMode: Text.Wrap; lineHeight: 1.3; text: hub.lastNight.detail || ""; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
+            HabitList { Layout.fillWidth: true; Layout.leftMargin: -14; Layout.rightMargin: -8; habits: hub.lastNight.rows || [] }
+            RowLayout {
+                Layout.topMargin: 8; spacing: 10
+                Btn { text: "Good"; onClicked: hub.nightRead() }
+                Btn { property bool sure: false; text: sure ? "Really undo all of it" : "Undo all"; onClicked: { if (sure) hub.undoNight(); sure = !sure } }
+            }
+        }
+    }
     Field {
         Layout.fillWidth: true; Layout.bottomMargin: 8; icon: "search"; placeholderText: "Search what you've said"
         visible: hub.history.length > 0 || text !== ""; onTextEdited: hub.search(text)

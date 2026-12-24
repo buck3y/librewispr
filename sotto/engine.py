@@ -15,6 +15,7 @@ from . import audio, project, sounds, text
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, Desktop, KeyWatcher
+from .habits import Habits
 from .learn import Personal
 from .store import Store
 from .system import LINUX, WINDOWS
@@ -41,11 +42,11 @@ def log(*what) -> None:
 class Session(threading.Thread):
     """Transcribes and cleans one dictation, starting while it is still being spoken."""
 
-    def __init__(self, client: Client, target: dict | None, personal: Personal, snippets: list[dict], done, editing: bool = False):
+    def __init__(self, client: Client, target: dict | None, personal: Personal, snippets: list[dict], done, editing: bool = False, habits: Habits | None = None):
         super().__init__(name="sotto-session", daemon=True)
         cfg = client.config
         self.client, self.done = client, done
-        self.personal, self.snippets = personal, snippets
+        self.personal, self.snippets, self.habits = personal, snippets, habits or Habits()
         self.target = target or {}
         self.category = text.categorize(self.target.get("class", ""), self.target.get("title", ""))
         self.style = cfg["styles"].get(self.category, "formal")
@@ -80,9 +81,10 @@ class Session(threading.Thread):
         self.abandoned = True
         self._q.put((b"", True))
 
-    def _clean(self, raw: str, before: str) -> tuple[str, bool]:
+    def _clean(self, raw: str, before: str) -> tuple[str, bool, str]:
+        """The text, whether a model tidied it, and how it would have been without this person's habits, which is what new ones are learned from."""
         out, polished = self.client.clean(raw, self.category, self.style, self.personal, before, self.project)
-        return text.expand_snippets(out, self.snippets), polished
+        return text.expand_snippets(self.habits.apply(out, self.category), self.snippets), polished, text.expand_snippets(out, self.snippets)
 
     def _edit(self, instruction: str) -> None:
         self.selected.wait(3)
@@ -90,7 +92,7 @@ class Session(threading.Thread):
         self.done(self, {"raw": instruction, "text": out, "polished": True, "edit": True})
 
     def run(self) -> None:
-        blocks: list[tuple[str, str, bool]] = []  # raw, clean, polished
+        blocks: list[tuple[str, str, bool, str]] = []  # raw, clean, polished, clean without habits
         pending = ""
         enter = False
         try:
@@ -126,7 +128,7 @@ class Session(threading.Thread):
                     pending = ""
             log("session: blocks", len(blocks))
             self.done(self, {"raw": " ".join(b[0] for b in blocks), "text": text.join(b[1] for b in blocks),
-                             "polished": all(b[2] for b in blocks), "enter": enter})
+                             "polished": all(b[2] for b in blocks), "enter": enter, "plain": text.join(b[3] for b in blocks)})
         except ServerError as e:
             self.done(self, {"error": str(e)})
         except Exception as e:  # never leave the pill spinning
@@ -202,6 +204,7 @@ class Engine(QObject):
         self._level.connect(self._on_level)
         self._micError.connect(self._on_mic_error)
         self._allowed.connect(lambda: QTimer.singleShot(600, self.pasteLast))  # once the permission window has gone
+        self.last_input = time.monotonic()  # when someone was last here
         self.keys = KeyWatcher(config["hotkey"], self._key.emit)
         self.keys.start()
         if hasattr(self.desktop, "prepare"):
@@ -247,6 +250,7 @@ class Engine(QObject):
 
     # --- keys -----------------------------------------------------------------------------------------
     def _on_key(self, what: str, at: float) -> None:
+        self.last_input = at
         active = self.recorder is not None
         log("key", what, "recording" if active else "")
         if what == "reply" and active and (self._free or self._tap.isActive()):
@@ -340,7 +344,7 @@ class Engine(QObject):
         session.category, session.style, session.press_enter = "prompts", self.config["styles"]["prompts"], False
 
     def _new_session(self, target: dict | None, editing: bool = False) -> Session:
-        return Session(self.client, target, self.store.personal(), self.store.snippets(), self._done.emit, editing)
+        return Session(self.client, target, self.store.personal(), self.store.snippets(), self._done.emit, editing, self.store.habits() if self.config["overnight"] else None)
 
     def _start(self, free: bool, editing: bool = False, answering: bool = False, to: tuple | None = None) -> None:
         self._free = free
@@ -491,7 +495,7 @@ class Engine(QObject):
                 self._keep_failed(session, result["error"])
             elif result.get("text", "").strip():
                 self.store.add(result["raw"], result["text"], "", session.seconds, 0, result["polished"], self.config["history"],
-                               session.project.folder if session.project and not session.guess else "")
+                               session.project.folder if session.project and not session.guess else "", session.category, result.get("plain", ""))
                 self.delivered.emit()
             show("idle")  # first, because the answer may have something to show
             return session.reply({"error": result["error"]} if "error" in result else {"text": result["text"].strip()})
@@ -512,7 +516,9 @@ class Engine(QObject):
         latency = round((time.monotonic() - session.released) * 1000)
         edit = result.get("edit", False)
         self.store.add(result["raw"], out, (target or {}).get("class", ""), session.seconds, latency,
-                       result["polished"], self.config["history"], session.project.folder if session.project and not session.guess else "")
+                       result["polished"], self.config["history"], session.project.folder if session.project and not session.guess else "",
+                       session.category, "" if edit else result.get("plain", ""))
+        self.last_input = time.monotonic()
         if self.config["learn"] and not edit:
             self.store.learn_use(out)
         self.delivered.emit()

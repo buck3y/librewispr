@@ -1,0 +1,240 @@
+# Mateo, a developer. Invented. Each line: kind of app | what was said, with {spoken|as he wants it written} where the two differ.
+== week 1
+work | {Um, |}can you review my {pull request|PR} for the Tidepool login page?
+prompts | {So |}look at the mangrove-api repo and tell me why the Alembic migration {uh |}hangs on startup.
+work | Priyanka, the {database|DB} on staging is at {ninety two percent|92%} disk, can you take a look?
+prompts | Add a {user underscore id|user_id} column to the sessions table and write the Alembic migration for it.
+chat | I'll be there at {seven thirty|7:30}, {no wait, eight|}{, save me a seat|8, save me a seat}.
+work | The Grafana dashboard for Halcyon shows a spike at {three a m|3 AM}, probably the {backfill|backfill}.
+prompts | Write a Playwright test for the checkout flow in Tidepool.
+work | I moved the pgvector index to its own migration so the deploy doesn't lock the table.
+email | Hi Ingrid, {um, |}the Halcyon release is planned for Thursday. We still need your sign off on the pricing page. Best, Mateo
+prompts | Why does {cube control|kubectl} say the pod is pending when the node has free memory?
+work | {Tadeusz, |Tadeusz, }the Valkey cache is evicting keys too early, it's set to {two hundred fifty six megabytes|256 MB}.
+prompts | Refactor the FastAPI dependency so it uses one Pydantic model for both routes.
+chat | {Yeah |Yeah, }that movie was way too long.
+work | {Uh |}I need another {pair of eyes|pair of eyes} on the Terraform plan before I apply it to {production|prod}.
+prompts | Run {cube control|kubectl} get pods in the halcyon namespace and explain anything that isn't running.
+work | {P ninety five|p95} latency on mangrove-api went from {eighty milliseconds|80 ms} to {three hundred milliseconds|300 ms} after the last deploy.
+other | Standup notes. Finished the Alembic cleanup, started on the pgvector upgrade, blocked by the Hetzner ticket.
+prompts | The Vite build fails with a missing export from zod, {like, |}find out which version we pinned.
+work | Can someone restart Argo CD? It's stuck on {syncing|syncing} for {twenty minutes|20 minutes} now.
+chat | Can you pick up milk and {um |}coffee on the way home?
+work | Sentry is full of timeouts from the Valkey client, {I think |I think }we need a longer connection timeout.
+prompts | Make the retry logic idempotent, it must be safe to run the same job twice.
+email | Hello Ingrid, the invoice from Hetzner went up by {forty euros|€40} because of the new {database|DB} node. Best, Mateo
+work | Priyanka and I will pair on the OpenTelemetry traces {tomorrow, no, |}{on Wednesday|on Wednesday}.
+prompts | Rename {get user by id|get_user_by_id} to {fetch user|fetch_user} everywhere in mangrove-api.
+work | I merged the {pull request|PR}, Argo CD should pick it up in a minute.
+prompts | Explain what the uvicorn worker count does and what we should set it to on a {four core|4 core} machine.
+work | {The the |The }seed script for Tidepool takes {twelve minutes|12 minutes}, that's too slow for CI.
+chat | Happy birthday, have a great day!
+work | We should pin Pydantic before the next release, the new version breaks our validators.
+prompts | Add a shadcn dialog that asks for confirmation before deleting a workspace in Tidepool.
+other | Decision, we keep pgvector and don't add a separate vector {database|DB} until we have {ten million|10 million} rows.
+work | Tadeusz, did you rotate the Hetzner API token?
+prompts | Check the {config|config} for Tilt, it doesn't reload when I change the Dockerfile.
+work | The nightly {backfill|backfill} failed again, {uh, |}the logs are in Grafana.
+email | Hi team, the {production|prod} {database|DB} will be read only on Sunday from {six to seven a m|6 to 7 AM}. Best, Mateo
+prompts | Write a zod schema for the webhook payload and reject unknown keys.
+work | Is the Halcyon feature flag on in {production|prod} or only on staging?
+chat | I'm running late, start without me.
+prompts | Find every place where we call Valkey without a timeout.
+== week 2
+work | {So |}the {pull request|PR} for the pgvector upgrade is ready, it adds an index on {embedding underscore v two|embedding_v2}.
+prompts | Use {cube control|kubectl} to roll back the last mangrove-api deployment.
+work | Priyanka found the bug, the Alembic revision had two heads.
+prompts | Set up OpenTelemetry tracing for the FastAPI app and export it to Grafana.
+work | {Um, |}the {repository|repo} for the design tokens is still private, can you open it up?
+email | Hi Ingrid, Halcyon had {ninety nine point nine percent|99.9%} uptime in November. The full report is attached. Best, Mateo
+prompts | Why is the Tidepool bundle {two megabytes|2 MB} bigger than last week?
+work | Tilt is broken on Tadeusz's laptop, it can't find the local registry.
+chat | Did you see the match last night?
+work | I'd like to move the cron jobs out of mangrove-api and into their own worker.
+prompts | The Playwright tests are flaky on CI, add a wait for the network to be idle before the first click.
+work | The Terraform state is locked, who's running an apply?
+prompts | Make a shell script that dumps the staging {database|DB} and restores it locally.
+other | Retro notes. Went well, the Argo CD rollout. Didn't go well, three hours lost to the Valkey upgrade.
+work | {Uh, |}memory on the Halcyon worker is at {three gigabytes|3 GB}, the limit is {four|4}.
+prompts | Convert this component to shadcn and keep the same props.
+work | Can you approve the {pull request|PR} before lunch? I want to deploy to {production|prod} today.
+chat | Dinner at {seven|7}, {actually make it eight|}{?|8?}
+prompts | Add an idempotency key header to the payments endpoint and store it for {twenty four hours|24 hours}.
+work | Sentry says the zod error comes from an empty string in {account underscore name|account_name}.
+work | The {backfill|backfill} for {account underscore name|account_name} touches {two million|2 million} rows, let's do it in batches of {five thousand|5000}.
+email | Hi Ingrid, could we move our call to {Friday, sorry, |}Monday at {two p m|2 PM}? Best, Mateo
+prompts | Write the uvicorn command with {dash dash reload|--reload} and port {eight thousand|8000}.
+work | Ingrid wants a demo of Tidepool on Tuesday, is the empty state done?
+prompts | Compare Valkey and Postgres for a job queue at about {fifty jobs|50 jobs} a second.
+work | Hetzner has an outage in Falkenstein, mangrove-api is running from the backup region.
+other | To do. Update Vite, delete the old Terraform modules, write the runbook for Argo CD.
+prompts | Look at the Grafana alert rules and tell me which ones never fired.
+work | The {pull request|PR} is {green|green}, {um, |}but I'd still like Priyanka to look at the locking.
+chat | Thanks for yesterday, that was fun.
+prompts | Generate Pydantic models from this JSON and make every field optional.
+work | {P ninety nine|p99} is still bad, about {nine hundred milliseconds|900 ms}.
+work | {I I |I }reverted the Tilt {config|config}, it should work again for everyone.
+prompts | Put the retry settings in the {config|config} file, not in the code.
+email | Hello Tadeusz, please find the postmortem for the Valkey incident attached. I'd like your comments by Wednesday. Best, Mateo
+work | Who owns the {repository|repo} with the Terraform modules?
+prompts | Fix the type error in {use workspace|useWorkspace}, the hook returns undefined on first render.
+work | Tidepool feels faster since we moved to Vite.
+chat | Can you send me the address again?
+prompts | Explain this Alembic error to me like I'm new to Postgres.
+work | We're {ten percent|10%} over budget at Hetzner this month because of the pgvector tests.
+== week 3
+work | {Um, |}Priyanka, can you add me to the Sentry project for Halcyon?
+prompts | Write a FastAPI endpoint that streams the export as CSV.
+work | The {database|DB} migration runs in {forty seconds|40 seconds} on staging, so I think {production|prod} is fine.
+prompts | Check with {cube control|kubectl} whether the mangrove-api secrets are mounted.
+work | {So |}Argo CD is healthy again, it was a bad Helm value.
+email | Hi Ingrid, the security review of Tidepool is done and there were two small findings. Best, Mateo
+prompts | In Tidepool, {use memo|useMemo} is called inside a condition, fix that.
+work | I opened a {pull request|PR} that drops the old {sessions underscore v one|sessions_v1} table.
+chat | {Oh |}I forgot my keys, are you home?
+work | Tadeusz will take over the OpenTelemetry collector from me next week.
+prompts | Add Playwright to the {repository|repo} and run it only on the main branch.
+work | {The |The }Valkey memory limit is now {one gigabyte|1 GB}, evictions are at zero.
+other | Runbook for Halcyon. If the queue is stuck, restart the worker first and check Sentry second.
+prompts | Turn the zod errors into messages a normal person can understand.
+work | We lost {thirty percent|30%} of the traces, the OpenTelemetry sampler was set too low.
+work | Can we do the Terraform upgrade together, {Thursday or, no, |}Friday morning?
+prompts | List all Grafana panels that still query the old metric names.
+email | Hi team, from Monday all deploys to {production|prod} go through Argo CD. Manual deploys are switched off. Best, Mateo
+work | {Uh, |}the {pull request|PR} description is out of date, I'll fix it.
+prompts | Make the pgvector query use cosine distance and return the top {twenty|20}.
+chat | See you at the station.
+work | mangrove-api {two point four|2.4} is out, it has the new idempotency checks.
+prompts | Add {created underscore at|created_at} and {updated underscore at|updated_at} to every Pydantic response model.
+work | The Tilt setup finally works on Windows, thanks Tadeusz.
+work | Latency is back to {ninety milliseconds|90 ms}, the index did it.
+prompts | Why does Vite serve the old file after I rename a component?
+other | Meeting notes. Ingrid wants usage limits in Halcyon by the end of January. Priyanka estimates {two weeks|2 weeks}.
+work | Please don't merge into the {repository|repo} until the Alembic {pull request|PR} is in.
+prompts | Write a {cube control|kubectl} one liner that deletes all finished jobs.
+chat | That was hilarious.
+work | Sentry quota is at {eighty percent|80%}, can we drop the health check errors?
+prompts | Document the {config|config} options for the Valkey client in a table.
+email | Hello Ingrid, the shadcn redesign of the settings page is ready for your feedback. Best, Mateo
+work | {Um, |}uvicorn needs {two workers|2 workers}, not {eight|8}, we were running out of {database|DB} connections.
+prompts | Create a Terraform module for a Hetzner server with a firewall.
+work | The {backfill|backfill} is done, all rows have {embedding underscore v two|embedding_v2} now.
+work | Priyanka, your {pull request|PR} broke the Tidepool build, it's missing a zod import.
+prompts | Give me three names for a function that merges two workspaces.
+chat | I'm at the gym, call you later.
+work | I'll be out on {Tuesday, I mean |}Wednesday, Tadeusz has the pager.
+== week 4
+work | {So |}Priyanka, the {pull request|PR} for the rate limiter needs a second approval.
+prompts | Use {cube control|kubectl} to show me the logs of the last crashed mangrove-api pod.
+work | We're seeing {five hundred milliseconds|500 ms} on the search route, the pgvector index isn't used.
+email | Hi Ingrid, the usage limits for Halcyon are on staging. Could you try them before Friday? Best, Mateo
+prompts | Add a {deleted underscore at|deleted_at} column and filter on it in every FastAPI route.
+work | {Um, |}the {database|DB} is at {seventy percent|70%} CPU, somebody is running a big query.
+chat | {Yeah |Yeah, }let's do Saturday, {no, |}{Sunday works better|Sunday works better}.
+work | Tadeusz, can you bump the Terraform provider and run a plan?
+prompts | Write an Alembic migration that renames {account underscore name|account_name} to {display underscore name|display_name}.
+work | Argo CD wants to delete the Valkey volume, don't sync yet!
+prompts | The Playwright report is {forty megabytes|40 MB}, compress the screenshots.
+work | I'm rolling this out to {production|prod} at {ten a m|10 AM}, {uh, |}watch Grafana please.
+other | Decision. We move the background jobs from Valkey to NATS in February.
+prompts | Write a zod schema for the invite form in Tidepool, the email is required.
+work | The Hetzner bill is {fifteen percent|15%} lower since we removed the old {repository|repo} mirrors.
+email | Hello Priyanka, thank you for the OpenTelemetry talk, it was very clear. Best, Mateo
+work | Can you check Sentry? There's a new error in {use session|useSession}.
+prompts | Why is uvicorn printing every request twice?
+chat | I'll bring dessert.
+work | {The the |The }Tilt cluster eats {six gigabytes|6 GB} of memory on my machine.
+prompts | Make the shadcn table sortable and remember the column in the URL.
+work | Halcyon {three point zero|3.0} ships on {Monday, no wait, |}Tuesday.
+work | Can somebody review the Kustomize overlay for the new region?
+prompts | Add a Pydantic validator that rejects negative amounts.
+email | Hi team, please delete your old branches in the mangrove-api {repository|repo} this week. Best, Mateo
+work | {P ninety five|p95} is {a hundred and twenty milliseconds|120 ms}, that's good enough.
+prompts | Find out why Vite takes {thirty seconds|30 seconds} to start.
+other | Standup notes. Reviewed two {pull requests|PRs}, fixed the zod schema, today I'm on the Halcyon limits.
+work | Ingrid asked whether Tidepool works offline, I said not yet.
+prompts | Explain the difference between a Valkey stream and a list.
+chat | Are you coming to the climbing gym tonight?
+work | The {pull request|PR} is too big, {like, |}can you split it into three?
+prompts | Add an idempotency key to the export job as well.
+work | The {backfill|backfill} needs {eight gigabytes|8 GB} of memory, I'll run it on the big Hetzner machine.
+work | {Uh, |}Tadeusz found a memory leak in the OpenTelemetry exporter.
+prompts | Run the Alembic downgrade on a copy of the {database|DB} and tell me if data is lost.
+email | Hi Ingrid, we had {twelve minutes|12 minutes} of downtime on Saturday. The cause was a certificate that had run out. Best, Mateo
+work | Who changed the Argo CD {config|config} on staging?
+prompts | Replace moment with Temporal in Tidepool.
+work | {Production|Prod} looks fine, error rate is {zero point one percent|0.1%}.
+chat | Sorry, I fell asleep.
+prompts | Write a Terraform output for the {database|DB} URL and mark it as sensitive.
+work | We should put the Grafana dashboards in the {repository|repo} too.
+other | To do. Write the NATS proposal, renew the Sentry plan, call Hetzner about the disk.
+work | Priyanka is on holiday until the {fifth|5th}, so I'll merge her {pull request|PR}.
+prompts | Add a {dash dash dry run|--dry-run} flag to the cleanup script.
+work | {Um, |}Pydantic validation takes {twenty milliseconds|20 ms} per request, is that normal?
+prompts | Make a Playwright test that logs in, creates a workspace and deletes it again.
+work | The mangrove-api {config|config} still points to the old Valkey host.
+email | Hello Ingrid, I'd like to order two more YubiKeys for the team. Best, Mateo
+work | Let's not deploy to {production|prod} on Friday afternoon.
+prompts | Summarise the last ten commits in Tidepool for the changelog.
+chat | Good luck with the interview!
+work | {So |}FastAPI returns a {five hundred|500} when the token is expired, it should be a {four oh one|401}.
+prompts | Check whether {created underscore at|created_at} is indexed on the events table.
+== week 1
+work | The Tidepool preview link is in the {pull request|PR}, {um, |}tell me if the colours look off.
+prompts | Look at this uvicorn traceback and tell me which line is ours.
+work | Priyanka, {production|prod} is slow again, is the {backfill|backfill} still running?
+prompts | Use zod to validate the {config|config} at startup and exit with a clear message.
+other | Note to self. Ask Ingrid about the Halcyon trial length.
+work | The {repository|repo} is {three gigabytes|3 GB}, somebody committed a video.
+prompts | Write a script that rotates the Valkey password without downtime.
+chat | I'll take the {eight fifteen|8:15} train.
+work | {So |}the Alembic check is part of CI now.
+prompts | Give me a {cube control|kubectl} command that copies a file out of a pod.
+email | Hi Tadeusz, thank you for fixing Tilt so quickly. Best, Mateo
+work | {Cube control|kubectl} is timing out for me, is the VPN down?
+== week 2
+prompts | Turn this FastAPI route into a background job and return a {two oh two|202}.
+work | {Um, |}the Grafana alert fired {eleven times|11 times} last night, that's noise.
+prompts | Write a pgvector query that skips rows where {deleted underscore at|deleted_at} is set.
+work | Tadeusz, please review the Argo CD {pull request|PR}, it's only {ten lines|10 lines}.
+chat | {Um, |}I think I left my jacket at your place.
+prompts | Check the Sentry release script, it uploads the wrong source maps.
+work | Halcyon {two point eight|2.8} is out, no errors so far.
+prompts | Use {use memo|useMemo} for the filtered list in the Tidepool sidebar.
+other | Meeting notes. The {database|DB} moves to a bigger Hetzner machine in {two weeks|2 weeks}.
+work | Is it okay if I take the Terraform ticket?
+email | Hi Ingrid, the new pricing page is live in {production|prod}. Best, Mateo
+prompts | Why does Pydantic drop the {time zone|timezone} from {created underscore at|created_at}?
+== week 3
+work | {The the |The }Playwright run takes {nine minutes|9 minutes}, can we shard it?
+prompts | Add an OpenTelemetry span around the Valkey call.
+work | Priyanka, the {config|config} for the mangrove-api worker is wrong, it has {two gigabytes|2 GB}, we need {four|4}.
+prompts | Explain in two sentences what idempotent means, for the docs.
+chat | What are you reading at the moment?
+work | I'll write the {pull request|PR} for the shadcn upgrade {today, no, |}tomorrow.
+prompts | List the Alembic revisions between staging and {production|prod}.
+email | Hello Ingrid, Tidepool will be down for {five minutes|5 minutes} tonight. Best, Mateo
+work | The {database|DB} has {sixty percent|60%} free space again.
+prompts | Write a Tilt extension that seeds the {database|DB}.
+other | To do. Answer Hetzner, update the zod schemas, ask Tadeusz about Sentry.
+work | {Uh, |}the Vite dev server doesn't work over HTTPS.
+prompts | Generate a {cube control|kubectl} patch that sets the memory limit to {two gigabytes|2 GB}.
+== week 4
+work | {Um, |}the {repository|repo} is public now, please check that there are no secrets in it.
+prompts | Write a FastAPI middleware that logs slow requests to Sentry.
+work | Tadeusz and Priyanka will swap pager duty this week.
+prompts | Add a {cube control|kubectl} context for the new Hetzner cluster.
+chat | {Oh |}sorry, wrong chat.
+work | The Halcyon {database|DB} backup takes {fifty minutes|50 minutes} now.
+prompts | Use zod to parse the query string in Tidepool.
+other | Retro notes. The Argo CD rollout was smooth, the pgvector upgrade was not.
+work | Can you look at my {pull request|PR} again? I fixed the Alembic part.
+prompts | Why does {use workspace|useWorkspace} render three times?
+email | Hi Ingrid, Grafana is now open to the whole team, you can log in with your normal account. Best, Mateo
+work | mangrove-api needs {three gigabytes|3 GB} in {production|prod}, not two.
+prompts | Write the Terraform for a private network at Hetzner.
+work | {So |}Valkey is up to date, NATS is next.
+chat | Let's meet at {six thirty|6:30} at the station.
+prompts | Rename the {config|config} key from {cache underscore size|cache_size} to {cache underscore limit|cache_limit}.
+work | The Playwright tests found a real bug for once.
+prompts | Show me how to run uvicorn behind Caddy.

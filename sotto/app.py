@@ -19,7 +19,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
-from . import __version__, audio, connect, locallm, localstt, presence, project, providers, sounds, text
+from . import __version__, audio, connect, locallm, localstt, overnight, presence, project, providers, sounds, text
 from .cards import Cards
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
@@ -32,6 +32,7 @@ from .store import Store
 from .system import LINUX, MAC, desktop_entry, first_name, microphones, prefers_dark, start_at_login, starts_at_login
 
 UI = Path(__file__).parent / "ui"
+KINDS = {"chat": "personal chats", "work": "work chats", "email": "email", "prompts": "terminals and AI", "other": "documents"}
 SOCKET = f"sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '')}"  # one instance per display
 
 
@@ -73,6 +74,7 @@ class Hub(QObject):
     _tried = Signal(dict)
     _studied = Signal(list)
     _retried = Signal(int, str, str, str)
+    _nightDone = Signal(object, float)
     answered = Signal(object, str)
 
     def __init__(self, config: Config, store: Store, client: Client, engine: Engine, notes: Notes):
@@ -96,6 +98,12 @@ class Hub(QObject):
         self._studied.connect(self._set_studied)
         self._retried.connect(self._set_retried)
         self._retrying: set[int] = set()
+        self._nightDone.connect(self._set_night)
+        self._studying = False
+        self._looked = 0.0  # when the corrections were last gone over, whatever came of it
+        self._watch = QTimer(self, interval=120_000)
+        self._watch.timeout.connect(self.nightShift)
+        self._watch.start()
         engine.delivered.connect(self.dataChanged)
         notes.dataChanged.connect(self.dataChanged)
         self.poll = QTimer(self, interval=30000)
@@ -202,6 +210,62 @@ class Hub(QObject):
         learned = self.store.edit_history(id_, value.strip(), learn=self.config["learn"])
         self.dataChanged.emit()
         self.toast.emit("Learned " + ", ".join(learned) if learned else "Saved")
+
+    # --- learning while nobody is here ------------------------------------------------------------------------
+    @Slot()
+    def nightShift(self, now: bool = False) -> None:
+        """Go over the corrections, if this is a good moment."""
+        if self._studying or not self.config["overnight"] or not now and not overnight.good_moment(self.engine.last_input, self._looked):
+            return
+        examples, seen, upto = self.store.examples()
+        habits, never, since = self.store.habits().all, self.store.unwanted(), self.engine.last_input
+        self._studying, self._looked = True, time.time()
+
+        def work():
+            night = None
+            try:
+                night = overnight.study(examples, seen, habits, never, stopped=lambda: self.engine.last_input != since and not now)
+                if self.engine.last_input != since and not now:
+                    self._looked = 0.0  # someone came back: another time
+            finally:
+                self._nightDone.emit(night, upto)
+        self._run(work)
+
+    def _set_night(self, night, upto: float) -> None:
+        self._studying = False
+        if night and night.better and self.config["overnight"]:
+            self.store.add_night(night.habits, night.new, night.tested, night.before, night.after, upto)
+        self.dataChanged.emit()
+
+    def _habit_rows(self, habits: list) -> list[dict]:
+        return [{"said": h.said, "typed": h.typed, "from": h.shown()[0], "to": h.shown()[1], "fixed": h.fixed, "where": ", ".join(KINDS.get(k, k) for k in h.kinds)} for h in habits]
+
+    def _last_night(self) -> dict:
+        night = self.store.last_night() if self.config["overnight"] else None
+        if not night or not night["new"] or time.time() - night["ts"] > 3 * 86400 or night["ts"] <= self.config["night_seen"]:
+            return {}
+        n = len(night["new"])
+        return {"title": f"Sotto learned {n} thing{'s' if n > 1 else ''} last night", "rows": self._habit_rows(night["new"]),
+                "detail": f"Tried on {night['tested']} dictations you had corrected, without having seen them: {night['before']} words to fix before, {night['after']} now."}
+
+    lastNight = Property(dict, _last_night, notify=dataChanged)
+    habits = Property(list, lambda s: s._habit_rows(s.store.habits().all) if s.config["overnight"] else [], notify=dataChanged)
+
+    @Slot()
+    def nightRead(self) -> None:
+        self.configure({"night_seen": time.time()})
+        self.dataChanged.emit()
+
+    @Slot()
+    def undoNight(self) -> None:
+        self.store.undo_night()
+        self.dataChanged.emit()
+        self.toast.emit("Back to how it was the day before")
+
+    @Slot(str, str)
+    def deleteHabit(self, said: str, typed: str) -> None:
+        self.store.delete_habit(said, typed)
+        self.dataChanged.emit()
 
     @Slot()
     def forgetLearned(self) -> None:
