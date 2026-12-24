@@ -4,6 +4,7 @@ import time
 import pytest
 
 from sotto import sealed, sync
+from sotto.sealed import b64
 from sotto.sync import Trouble
 from syncing import Device, directly, let_in, settle
 
@@ -233,6 +234,27 @@ def test_the_only_phrase_was_replaced(three, server, tmp_path):
     laptop.new_phrase()
     settle(desktop, laptop)
     assert len(desktop.sync.page.ways) == 1
+
+
+def test_the_first_words_were_never_written_down(tmp_path, server):
+    laptop, desktop = Device(tmp_path, "Laptop"), Device(tmp_path, "Desktop")
+    words = laptop.sync.set_up("http://localhost", server.store.invite(1), "Laptop")
+    laptop.again()  # Sotto was closed while they were on the screen
+    let_in(laptop, desktop)
+    settle(laptop, desktop)
+    kept = (tmp_path / "Laptop/sync.json").read_text()
+    assert laptop.sync.unwritten and not desktop.sync.unwritten and words not in kept and b64(sealed.entropy_of(words)) not in kept
+    desktop.new_phrase()  # on any device
+    settle(laptop, desktop)
+    assert not laptop.sync.unwritten
+
+
+def test_the_first_words_are_on_paper(tmp_path, server):
+    laptop = Device(tmp_path, "Laptop")
+    laptop.sync.set_up("http://localhost", server.store.invite(1), "Laptop")
+    laptop.sync.written()
+    laptop.again()
+    assert not laptop.sync.unwritten
 
 
 @pytest.mark.parametrize("arrived", [True, False])
