@@ -65,6 +65,11 @@ class Store:
         for col in ("failed", "audio", "folder"):
             if col not in have:
                 self.db.execute(f"ALTER TABLE history ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
+        have = {r["name"] for r in self.db.execute("PRAGMA table_info(notes)")}
+        # What it is, the notes written from it, the Markdown file it goes to, and the last part that is in there.
+        for col, kind in (("kind", "TEXT NOT NULL DEFAULT 'lecture'"), ("written", "TEXT NOT NULL DEFAULT ''"), ("file", "TEXT NOT NULL DEFAULT ''"), ("filed", "INTEGER NOT NULL DEFAULT -1")):
+            if col not in have:
+                self.db.execute(f"ALTER TABLE notes ADD COLUMN {col} {kind}")
         self._personal: Personal | None = None
         if str(path) != ":memory:":
             self.db.execute("PRAGMA journal_mode=WAL")
@@ -159,9 +164,12 @@ class Store:
         return {"words": r["w"], "wpm": round(r["w"] / (r["s"] / 60)) if r["s"] > 5 else 0, "streak": streak}
 
     # long recordings ------------------------------------------------------------
-    def new_note(self) -> int:
+    def new_note(self, kind: str = "lecture") -> int:
         with self.db:
-            return self.db.execute("INSERT INTO notes(started) VALUES(?)", (time.time(),)).lastrowid
+            return self.db.execute("INSERT INTO notes(started, kind) VALUES(?,?)", (time.time(), kind)).lastrowid
+
+    def note(self, note: int) -> dict | None:
+        return next(iter(self._all("SELECT * FROM notes WHERE id=?", note)), None)
 
     def add_part(self, note: int, n: int, start: float, raw: str, text: str) -> None:
         with self.db:
@@ -171,7 +179,7 @@ class Store:
     def set_note(self, note: int, **values) -> None:
         with self.db:
             for k, v in values.items():
-                assert k in ("title", "seconds")
+                assert k in ("title", "seconds", "kind", "written", "file", "filed")
                 self.db.execute(f"UPDATE notes SET {k}=? WHERE id=?", (v, note))
 
     def notes(self) -> list[dict]:

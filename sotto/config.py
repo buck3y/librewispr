@@ -45,6 +45,10 @@ DEFAULTS: dict = {
     "keep_days": 0,        # delete history and recordings after this many days; 0 = keep forever
     "computer_sound": False,  # long recordings also hear what the computer plays (Linux)
     "keep_audio": False,   # keep the sound of long recordings, not just their text
+    "notes_folder": "",    # long recordings are also written here as Markdown, while they run; empty = only in Sotto
+    "notes_kind": "lecture",  # lecture | meeting | talk
+    "notes_write": True,   # write notes from a long recording, if there's a model that can
+    "notes_style": "",     # the user's own instructions for them
     "theme": "system",  # system | light | dark
     "name": "",
     "setup_done": False,
