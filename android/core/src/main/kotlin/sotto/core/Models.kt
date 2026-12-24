@@ -23,9 +23,12 @@ class Model(
     val englishOnly: Boolean = false,
     /** For phones with plenty of memory and a fast processor. */
     val big: Boolean = false,
-)
+) {
+    /** The last file to arrive. Where it is, the whole model is. */
+    internal val last get() = if (archive != null) "tokens.txt" else files.last().name
+}
 
-/** The same models, addresses and checksums as sotto/localstt.py. tools/parity.py compares them. */
+/** The same models, addresses and checksums as sotto/localstt.py and sotto/locallm.py. tools/parity.py compares them. */
 object Models {
     private const val SMALL = "sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8"
     private const val UNIFIED = "sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming"
@@ -58,7 +61,19 @@ object Models {
         ),
     )
 
-    operator fun get(id: String): Model? = all.find { it.id == id }
+    /** Tidies what was heard: "Friday, no wait, Thursday" becomes "Thursday". */
+    val writer = Model(
+        "text-edit-0.8b", "Text Edit 0.8B", "Applies corrections, punctuation and lists.", 529, "openwhispr-text-edit-0.8b", big = true,
+        files = listOf(
+            Piece(
+                "openwhispr-text-edit-0.8b-v1-Q4_K_M.gguf",
+                "https://huggingface.co/OpenWhispr/openwhispr-text-edit-0.8b-GGUF/resolve/10d3c105d746f24f3ea7e18b151fef77ef62a39b/openwhispr-text-edit-0.8b-v1-Q4_K_M.gguf",
+                "ff8c0e370a6be9cc4e0cc7937fe2cc14a3257a657d73e72c688e6de5248733a2",
+            ),
+        ),
+    )
+
+    operator fun get(id: String): Model? = (all + writer).find { it.id == id }
 
     /** The best fit for this phone and the language it is set to. */
     fun recommended(language: String, memoryBytes: Long, cores: Int): Model {
@@ -84,7 +99,10 @@ class ModelStore(val root: File, private val connect: (String) -> HttpURLConnect
 
     fun folder(m: Model) = File(root, m.folder)
 
-    fun installed(m: Model) = File(folder(m), "tokens.txt").exists()
+    fun installed(m: Model) = File(folder(m), m.last).exists()
+
+    /** The file of a model that is only one. */
+    fun file(m: Model) = File(folder(m), m.last)
 
     /** The part of a model named [part], such as "encoder". */
     fun part(m: Model, part: String): File? =
@@ -92,7 +110,7 @@ class ModelStore(val root: File, private val connect: (String) -> HttpURLConnect
 
     fun remove(m: Model) {
         // The file that marks it as complete goes first, so half a model never looks like a whole one.
-        File(folder(m), "tokens.txt").delete()
+        File(folder(m), m.last).delete()
         folder(m).deleteRecursively()
     }
 
@@ -150,7 +168,7 @@ class ModelStore(val root: File, private val connect: (String) -> HttpURLConnect
             }
             ready = tmp
         }
-        if (!File(ready, "tokens.txt").exists()) throw DownloadError("The download is incomplete. Please try again")
+        if (!File(ready, m.last).exists()) throw DownloadError("The download is incomplete. Please try again")
         remove(m)
         if (!ready.renameTo(folder(m))) throw DownloadError("The model couldn't be saved")
         tmp.deleteRecursively()

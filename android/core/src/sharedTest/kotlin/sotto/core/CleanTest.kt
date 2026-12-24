@@ -21,10 +21,11 @@ class CleanTest {
 
     @Test fun theWholeCleanUp() {
         val personal = Personal(listOf(Term("Ghostty", uses = 9)))
-        assertEquals("Open Ghostty and look", clean(" um open Ghosty and and look ", personal))
-        assertEquals("um open Ghostty and and look", clean("um open Ghosty and and look", personal, tidy = false))
-        assertEquals("", clean("  ", personal))
-        assertEquals("", clean("Um.", personal))
+        fun finished(s: String, tidy: Boolean = true) = Finisher(personal, tidy = tidy).finish(s).text
+        assertEquals("Open Ghostty and look", finished(" um open Ghosty and and look "))
+        assertEquals("um open Ghostty and and look", finished("um open Ghosty and and look", tidy = false))
+        assertEquals("", finished("  "))
+        assertEquals("", finished("Um."))
     }
 
     @Test fun textGetsTheSpacesItNeeds() {
@@ -46,7 +47,8 @@ class CleanTest {
     @Test fun strangeInputDoesNoHarm() {
         for (s in listOf("", " ", "\n", "👍", "👍🏽 um 👍🏽", "um", "...", "a", "'", "’", "\u0000", "日本語のテスト", "مرحبا", "e\u0301 e\u0301")) {
             quickClean(s)
-            clean(s, Personal(listOf(Term("Ghostty"), Term(""), Term("👍"), Term("日本"))))
+            Finisher(Personal(listOf(Term("Ghostty"), Term(""), Term("👍"), Term("日本"))), listOf(Snippet("", "x"), Snippet("👍", "y"), Snippet(s, "z"))).finish(s)
+            bring(s)
             fitted(s, s, s)
             corrections(s, "um $s")
             unusual(s)

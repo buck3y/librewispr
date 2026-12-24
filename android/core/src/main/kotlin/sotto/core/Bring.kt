@@ -1,0 +1,134 @@
+package sotto.core
+
+// Ported from sotto/bring.py: words and snippets from another dictation app, a spreadsheet, or typed by hand. And back out
+// again, because they are the user's. Keep the two in step: tools/parity.py compares them.
+
+private val ARROW = Regex("[\\s\\p{Z}]*(?:->|=>|\\u2192|\\u21d2|\t)[\\s\\p{Z}]*|[\\s\\p{Z}]+=[\\s\\p{Z}]+")
+private val BULLET = Regex("^[\\s\\p{Z}]*(?:[-*\\u2022][\\s\\p{Z}]+|\\p{Nd}+[.)][\\s\\p{Z}]+)")
+private val HEARD = setOf("heard", "misheard", "misheard as", "sounds", "sounds like", "from", "original", "phrase", "trigger", "shortcut", "say", "find", "incorrect")
+private val TYPED = setOf("word", "words", "term", "replacement", "replace", "replace with", "to", "typed", "text", "snippet", "expansion", "correct", "value", "content", "dictionary")
+private const val MOST = 5000 // lines; nobody has more words than this, but someone will choose the wrong file
+private val NOT_WORDY = Regex("[^$W]")
+private val WORDY = Regex("[$W]")
+private val DATE_OR_NUMBER = Regex("[\\p{Nd}\\s\\p{Z}:./TZ+-]*")
+private val LINE_END = Regex("\r\n|[\n\r\\u000B\\u000C\\u001C-\\u001E\\u0085\\u2028\\u2029]")
+private val BLANK = Regex("[\\s\\p{Z}]+")
+
+/** @property words the word, and what it is misheard as, comma separated */
+class Found(val words: List<Pair<String, String>>, val snippets: List<Snippet>) {
+    val any get() = words.isNotEmpty() || snippets.isNotEmpty()
+
+    override fun toString() = listOf(words.size to "word", snippets.size to "snippet").filter { it.first > 0 }
+        .joinToString(" and ") { (n, name) -> "$n $name" + if (n == 1) "" else "s" }.ifEmpty { "nothing" }
+}
+
+/** Could [b] be what [a] was misheard as? Then they belong together as a word and not as a snippet. */
+private fun alikeInLetters(a: String, b: String): Boolean {
+    val x = NOT_WORDY.replace(a, "").lowercase()
+    val y = NOT_WORDY.replace(b, "").lowercase()
+    if (x.isEmpty() || y.isEmpty()) return false
+    return x == y || 2.0 * matches(x.toList(), y.toList()).sumOf { it.third } / (x.length + y.length) >= 0.55
+}
+
+/** A spreadsheet's rows, read the way Python's csv module does. */
+internal fun csvRows(text: String): List<List<String>> {
+    val rows = ArrayList<List<String>>()
+    var row = ArrayList<String>()
+    val cell = StringBuilder()
+    var quoted = false // inside quotes
+    var closing = false // just after a quote inside quotes: the end, or half of a doubled one
+    var fresh = true // at the start of a cell
+    fun endCell() {
+        row += cell.toString()
+        cell.clear()
+        fresh = true
+        quoted = false
+        closing = false
+    }
+    fun endRow() {
+        if (!(fresh && row.isEmpty())) endCell()
+        rows += row
+        row = ArrayList()
+    }
+    for ((i, c) in text.withIndex()) {
+        if (quoted && !closing) {
+            if (c == '"') closing = true else cell.append(c)
+            continue
+        }
+        if (closing && c == '"') {
+            cell.append(c)
+            closing = false
+            continue
+        }
+        if (closing) { // what follows a closing quote belongs to the cell as it is
+            quoted = false
+            closing = false
+        }
+        when {
+            c == ',' -> endCell()
+            c == '\n' -> if (i == 0 || text[i - 1] != '\r') endRow()
+            c == '\r' -> endRow()
+            c == '"' && fresh -> { quoted = true; fresh = false }
+            else -> { cell.append(c); fresh = false }
+        }
+    }
+    if (!fresh || row.isNotEmpty()) endRow()
+    return rows
+}
+
+private fun rows(text: String): List<List<String>> {
+    val lines = text.split(LINE_END).filter(String::isNotBlank)
+    fun bare(line: String) = BULLET.replace(line, "").trim()
+    if (lines.any { ARROW.containsMatchIn(bare(it)) }) return lines.map { line -> bare(line).split(ARROW, 2).map { it.trim().trim('"') } }
+    val commas = lines.map { line -> line.count { it == ',' } }
+    val table = '"' in text || lines.size > 1 && commas.min() == commas.max() && commas.max() > 0
+    if (table) return csvRows(text).map { row -> row.map(String::trim) }.filter { row -> row.any(String::isNotEmpty) }
+    if (lines.size == 1 && ',' in text) return text.split(",").map(String::trim).filter(String::isNotEmpty).map(::listOf) // "Priya, Kubernetes, Framework"
+    return lines.map { listOf(bare(it)) }
+}
+
+/** Everything usable in a pasted list or a file. */
+fun bring(text: String): Found {
+    var rows = rows(text.trimStart('\uFEFF').replace("\u0000", "")).take(MOST)
+    val words = LinkedHashMap<String, Pair<String, String>>()
+    val snippets = LinkedHashMap<String, Snippet>()
+    var heard = 0
+    var typed = 1
+    val head = rows.firstOrNull()?.map(String::lowercase)
+    if (!head.isNullOrEmpty() && head.take(2).all { it in HEARD || it in TYPED || it.isEmpty() }) {
+        if (head.size > 1 && head[0] in TYPED && head[1] in HEARD) {
+            heard = 1
+            typed = 0
+        }
+        rows = rows.drop(1)
+    }
+    for (row in rows) {
+        var a = row.getOrElse(heard) { "" }
+        var b = row.getOrElse(typed) { "" }
+        if (a.isEmpty()) {
+            a = b
+            b = ""
+        }
+        if (b.lowercase() in setOf("true", "false", "yes", "no") || DATE_OR_NUMBER.matches(b)) b = "" // some other column: a star, a date
+        if (!WORDY.containsMatchIn(a) || a.length > 200) continue
+        fun size(s: String) = s.split(BLANK).count(String::isNotEmpty)
+        if (b.isEmpty() || a == b) {
+            if (size(a) <= 6) words.putIfAbsent(a.lowercase(), a to "")
+        } else if (size(b) <= 4 && '\n' !in b && '@' !in b && '/' !in b && alikeInLetters(a, b)) {
+            val had = words[b.lowercase()]?.second.orEmpty()
+            words[b.lowercase()] = b to listOf(had, if (a.lowercase() == b.lowercase()) "" else a.replace(",", " ")).filter(String::isNotEmpty).joinToString(", ")
+        } else {
+            snippets[a.lowercase()] = Snippet(a, b.replace("\\n", "\n"))
+        }
+    }
+    return Found(words.values.toList(), snippets.values.toList())
+}
+
+/** All of it as one CSV that [bring] and every spreadsheet understand. */
+fun take(words: List<Pair<String, String>>, snippets: List<Snippet>): String {
+    fun line(a: String, b: String) = listOf(a, b).joinToString(",") { "\"" + it.replace("\"", "\"\"") + "\"" } + "\n"
+    val out = StringBuilder(line("heard", "typed"))
+    for ((word, sounds) in words) sounds.split(",").map(String::trim).filter(String::isNotEmpty).ifEmpty { listOf(word) }.forEach { out.append(line(it, word)) }
+    for (s in snippets) out.append(line(s.trigger, s.text))
+    return out.toString()
+}

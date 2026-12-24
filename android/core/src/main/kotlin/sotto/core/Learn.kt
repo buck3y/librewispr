@@ -136,6 +136,12 @@ class Personal(val terms: List<Term> = emptyList(), private val confusions: Map<
         for ((pair, n) in confusions) known.getOrPut(pair.first) { mutableListOf() } += (words[pair.second] ?: Term(pair.second)) to n
     }
 
+    /** The vocabulary worth mentioning to the clean-up model for this text. */
+    fun relevant(said: String, limit: Int = 40): List<String> {
+        val low = said.lowercase()
+        return terms.sortedWith(compareBy({ it.word.lowercase() !in low }, { !it.trusted }, { -it.uses }, { it.word.lowercase() })).take(limit).map { it.word }
+    }
+
     private fun start(s: String): String {
         val c = s.firstOrNull { it !in VOWELS } ?: return ""
         return when (c) {
@@ -310,10 +316,11 @@ fun unusual(text: String): List<String> {
 
 internal class Op(val equal: Boolean, val i1: Int, val i2: Int, val j1: Int, val j2: Int)
 
-internal fun opcodes(a: List<String>, b: List<String>): List<Op> {
-    val where = HashMap<String, MutableList<Int>>()
+/** The longest stretches that two lists share: where in a, where in b, how long. */
+internal fun <T> matches(a: List<T>, b: List<T>): List<Triple<Int, Int, Int>> {
+    val where = HashMap<T, MutableList<Int>>()
     b.forEachIndexed { j, w -> where.getOrPut(w) { mutableListOf() } += j }
-    val blocks = ArrayList<Triple<Int, Int, Int>>() // where in a, where in b, how long
+    val blocks = ArrayList<Triple<Int, Int, Int>>()
 
     fun longest(alo: Int, ahi: Int, blo: Int, bhi: Int): Triple<Int, Int, Int> {
         var best = Triple(alo, blo, 0)
@@ -340,7 +347,11 @@ internal fun opcodes(a: List<String>, b: List<String>): List<Op> {
         if (i + k < ahi && j + k < bhi) match(i + k, ahi, j + k, bhi)
     }
     match(0, a.size, 0, b.size)
+    return blocks
+}
 
+internal fun opcodes(a: List<String>, b: List<String>): List<Op> {
+    val blocks = matches(a, b)
     val out = ArrayList<Op>()
     var i = 0
     var j = 0

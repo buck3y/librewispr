@@ -15,7 +15,7 @@ class ParityTest {
         val out = StringBuilder()
         var i = 0
         while (i < cell.length) {
-            if (cell[i] == '\\') out.append(when (cell[++i]) { 'n' -> '\n'; 't' -> '\t'; else -> '\\' }) else out.append(cell[i])
+            if (cell[i] == '\\') out.append(when (cell[++i]) { 'n' -> '\n'; 't' -> '\t'; 'r' -> '\r'; '0' -> '\u0000'; else -> '\\' }) else out.append(cell[i])
             i++
         }
         return out.toString()
@@ -35,21 +35,23 @@ class ParityTest {
     @Test fun cleanUp() = each("clean", 300) { (said, want) -> assertEquals(want, quickClean(said)) }
 
     @Test fun dictionary() {
-        val p = Personal(
-            listOf(
-                Term("llama-swap", uses = 6), Term("Ghostty", uses = 9), Term("Qwen", uses = 12), Term("SilverBullet", uses = 4),
+        each("fix", 300) { (said, want, wantHints) ->
+            val (got, hints) = person.fix(said)
+            assertEquals(want, got)
+            assertEquals(wantHints, hints.joinToString("|") { "%s=%s=%.2f".format(Locale.ROOT, it.heard, it.word, it.sure) })
+        }
+        each("relevant", 3) { (said, few, all) -> assertEquals(few to all, person.relevant(said, 6).joinToString("|") to person.relevant(said).joinToString("|")) }
+    }
+
+    private val person = Personal(
+        listOf(
+            Term("llama-swap", uses = 6), Term("Ghostty", uses = 9), Term("Qwen", uses = 12), Term("SilverBullet", uses = 4),
                 Term("Cloudflare", listOf("cloud flair", "club flare"), uses = 8), Term("Jellyfin", uses = 5),
                 Term("Claude Code", uses = 20, near = mapOf("ask" to 6, "terminal" to 4, "refactor" to 3, "tell" to 4)), Term("Kubernetes", uses = 2),
                 Term("Anoushka", uses = 3), Term("Parakeet", uses = 3), Term("Tailscale", uses = 3, trusted = false), Term("GUI", uses = 1), Term("Siobhán", uses = 2),
             ),
             mapOf("gooey" to "GUI" to 2, "lama swap" to "llama-swap" to -2, "chevron" to "Siobhán" to 1),
         )
-        each("fix", 300) { (said, want, wantHints) ->
-            val (got, hints) = p.fix(said)
-            assertEquals(want, got)
-            assertEquals(wantHints, hints.joinToString("|") { "%s=%s=%.2f".format(Locale.ROOT, it.heard, it.word, it.sure) })
-        }
-    }
 
     @Test fun learning() {
         each("unusual", 300) { (said, want) -> assertEquals(want, unusual(said).joinToString("|")) }
@@ -86,5 +88,69 @@ class ParityTest {
             val pieces = m.files + listOfNotNull(m.archive)
             assertEquals(theirs.getValue(m.id).map { it.drop(1) }, pieces.map { listOf(m.folder, m.mb.toString(), it.url, it.sha256) })
         }
+        assertTrue(rows.getValue("writer").contains(Models.writer.let { listOf(it.id, it.mb.toString(), it.files.single().url, it.files.single().sha256) }))
+    }
+
+    // --- finished text ------------------------------------------------------------------------------------------------------
+
+    /** Every wrong answer at once, because one rule can break many. */
+    private fun all(kind: String, atLeast: Int, answer: (List<String>) -> String) {
+        val some = rows.getValue(kind)
+        assertTrue(some.size >= atLeast)
+        val wrong = some.filter { answer(it) != it.last() }
+        assertTrue("$kind: ${wrong.size} of ${some.size} differ\n" + wrong.take(12).joinToString("\n") { "$it, not ${answer(it)}" }, wrong.isEmpty())
+    }
+
+    private fun list(cell: String) = cell.split("|").filter(String::isNotEmpty)
+    private fun yes(it: Boolean) = if (it) "True" else "False"
+
+    @Test fun numbersAsFigures() {
+        all("number", 1500) { (said, keep) -> writeNumbers(said, list(keep)) }
+        all("figures", 30) { (said) -> figures(said) }
+    }
+
+    @Test fun openers() = all("opener", 100) { (said) -> dropOpener(said) }
+
+    private val mine = listOf(
+        "my calendar link" to "https://cal.example/me", "sign off" to "Best,\nSam $1 \\ (she)", "my link" to "x", "..." to "never", "calendar" to "KAL", "e-mail" to "sam@example.com",
+    ).map { (a, b) -> Snippet(a, b) }
+
+    @Test fun snippets() = all("snippets", 10) { (said) -> expandSnippets(said, mine) }
+
+    @Test fun allTheRulesTogether() = all("finish", 200) { (said) -> Finisher(person, mine).finish(said).text }
+
+    @Test fun partsOfALongDictation() {
+        all("needs", 100) { (said) -> yes(needsModel(said)) }
+        all("depends", 100) { (said) -> yes(dependsOnPrevious(said)) }
+        all("blocks", 5) { (said) -> blocks(said).joinToString("|") }
+        all("join", 5) { (parts) -> join(parts.split("|")) }
+    }
+
+    @Test fun whatTheModelIsAsked() = each("request", 6) { row ->
+        val (raw, words, hints, category, style) = row
+        val asked = cleanUpRequest(raw, list(words), list(hints).map { Hint("?", it, 0.5) }, category, style)
+        assertEquals(row.drop(5), asked.map { it.content })
+        assertEquals(listOf("system", "user"), asked.map { it.role })
+    }
+
+    @Test fun whatTheModelMayAnswer() {
+        all("plausible", 200) { (raw, clean) -> yes(plausible(raw, clean, listOf("Cloudflare"))) }
+        all("lost", 200) { (raw, clean) -> lost(raw, clean).joinToString("|") }
+        all("tidy", 30) { (answer, style) -> tidyAnswer(answer, style) }
+    }
+
+    @Test fun wordsFromElsewhere() {
+        fun quoted(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\""
+        fun json(pairs: List<Pair<String, String>>) = pairs.joinToString(", ", "[", "]") { (a, b) -> "[${quoted(a)}, ${quoted(b)}]" }
+        each("bring", 20) { (list, words, snippets, says) ->
+            val got = bring(list)
+            assertEquals(list, words, json(got.words))
+            assertEquals(list, snippets, json(got.snippets.map { it.trigger to it.text }))
+            assertEquals(says, got.toString())
+        }
+        val words = listOf("Kubernetes" to "cooper netties, cuban eighties", "Priya" to "")
+        val snippets = listOf(Snippet("sign off", "Best,\nSam \"the man\""), Snippet("btw", "by the way"))
+        each("take", 1) { (want) -> assertEquals(want, take(words, snippets)) }
+        assertEquals(words, bring(take(words, snippets)).words)
     }
 }

@@ -8,7 +8,7 @@ internal const val L = "\\p{L}\\p{N}"
 internal const val W = "\\p{L}\\p{N}_"
 private const val EDGE = "(?![$W])" // \b, after a word character
 
-private val FILLER = Regex("(?:^|(?<=[\\s,.?!]))(?:u+m+|u+h+|e+r+m*|h+m+|mhm)$EDGE[,.]?\\s*", RegexOption.IGNORE_CASE)
+internal val FILLER = Regex("(?:^|(?<=[\\s,.?!]))(?:u+m+|u+h+|e+r+m*|h+m+|mhm)$EDGE[,.]?\\s*", RegexOption.IGNORE_CASE)
 private val WHOLE_WORD = Regex("[$W]+")
 private val KEEP_DOUBLE = setOf(
     "that", "had", "very", "really", "no", "so", "bye", "ha", "yeah", "knock", "go", "wait", "ok", "okay", "is", "many", "far",
@@ -64,12 +64,6 @@ fun quickClean(raw: String): String {
     var t = FILLER.replace(raw, "")
     t = SPACE_BEFORE_STOP.replace(SPACES.replace(unstutter(t), " "), "$1").trim(' ', ',')
     return t.take(1).uppercase() + t.drop(1)
-}
-
-/** What was heard, as it should be typed. */
-fun clean(raw: String, personal: Personal, tidy: Boolean = true): String {
-    val fixed = personal.fix(raw.trim()).first
-    return if (tidy) personal.fix(quickClean(fixed)).first else fixed
 }
 
 private const val OPENERS = "([{<\"'“‘«¿¡/@#_-–—"

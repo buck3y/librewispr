@@ -2,19 +2,31 @@
 
 Run it from the repository's root after changing sotto/text.py, learn.py, audio.py or localstt.py:
 
-    uv run python android/tools/parity.py
+    uv run python android/tools/parity.py [FOLDER]
+
+FOLDER is another copy of the desktop app, when its newest rules aren't in this one yet. Answers to questions that the
+desktop app here doesn't know are kept as they are.
 """
 import hashlib
+import importlib.util
+import json
 import random
+import sys
 import wave
 from pathlib import Path
 
-import numpy as np
-
-from sotto import audio, learn, localstt, text
-from sotto.learn import Personal, Term
-
 HERE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, sys.argv[1] if len(sys.argv) > 1 else str(HERE.parent))
+
+import numpy as np  # noqa: E402
+
+from sotto import audio, client, learn, locallm, localstt, text  # noqa: E402
+from sotto.learn import Personal, Term  # noqa: E402
+
+try:
+    from sotto import bring, numbers
+except ImportError:
+    bring = numbers = None
 OUT = HERE / "core/src/sharedTest/resources/sotto/parity.tsv"
 rows: list[tuple] = []
 
@@ -84,6 +96,103 @@ def digest(lines) -> str:
     return hashlib.sha256("\n".join(lines).encode()).hexdigest()
 
 
+NEWER = {"number", "opener", "figures", "needs", "snippets", "blocks", "depends", "join", "request", "plausible", "lost", "tidy", "bring", "take", "relevant", "finish"}
+NUMBERS = """zero one two three four five six seven eight nine ten eleven twelve thirteen fifteen nineteen twenty thirty forty fifty eighty ninety hundred hundred thousand million billion
+oh oh o point point and and to from between at at by until around it's percent percent dollars dollars euros dollar cents cents am pm pm a p m k dash dash first second third fifth tenth
+twentieth May March June the the of port error code room version page Q python Python number flight step people pixels errors requests clip minutes I not 3 30 16 4,500 2.5 $5 24""".split()
+SPOKEN = """it'll be about eighty dollars to fix|sixteen dollars and fifty cents|two point three million euros, up eleven percent|compared to Q three.|between eleven pm and one am UTC
+around two fifteen am to three thirty am|My number is five five five dash zero one four two|five five five two three four nine eight seven six|a four oh three or five hundred error|port eight zero eighty
+Python three eleven|back in nineteen eighty four|on May twenty second, the|until the twentieth, no wait the twenty third|support is twenty four seven|a hundred percent|a twenty second clip
+in ten fifteen minutes|v2.1.3 and 10.0.0.1|Sector Twenty Two has twenty two people|one billion two million three hundred thousand and five|Ich habe twenty two gesagt und dann nichts mehr|twenty-two thirty-five
+one eight hundred five five five oh one nine nine|he's twenty one, she's nineteen|the café has forty two seats|½ of twenty|at twelve oh five pm sharp|five k a month|a hundred and ten thousand k""".replace("\n", "|").split("|")
+OPENERS = """Okay, so can you send it?|So I was thinking we wait.|okay so we need chairs|Alright, so the invoice is late.|Okay, can you look at this?|Well, so what if we stop?|Right, okay, so we need chairs.
+Okay, I'll do it.|So that's why it failed.|So much for that.|Oh no, not again.|Okay.|Sofia can do it.|So long, and thanks.|so théo is here|So I'm late|Um, so, the plan|And so we went|so|""".replace("\n", "|").split("|")
+SNIPPETS = [{"trigger": "my calendar link", "text": "https://cal.example/me"}, {"trigger": "sign off", "text": "Best,\nSam $1 \\ (she)"}, {"trigger": "my link", "text": "x"}, {"trigger": "...", "text": "never"},
+            {"trigger": "calendar", "text": "KAL"}, {"trigger": "e-mail", "text": "sam@example.com"}]
+WITH_SNIPPETS = """My calendar link.|Book via my calendar link, thanks|my calendar linked|MY - CALENDAR. LINK and my link|sign off|Please sign, off|the calendar and the e mail|e-mail!|nothing here|""".split("|")
+CLEANED = [("um meet at three p.m. on tuesday no wait wednesday", "Meet at 3 PM on Wednesday."), ("the cloud flare tunnel", "The Cloudflare tunnel"), ("um uh", ""), ("", ""), ("", "Something"), ("hello there you", ""), ("one two three four", ""),
+           ("what's the capital of france", "The capital of France is Paris, a city known for the Eiffel Tower and its museums."), ("write me a poem about the sea", "Waves crash upon golden shores, whispering secrets of ancient tides"),
+           ("so today I went to the shop and bought milk and eggs and then I came home and cooked dinner for everyone", "Shopping and cooking."), ("Hi, I'm returning the modem, the router and the power cords.", "Hi, I'm returning the router and the power cords."),
+           ("um so can you like send me the the draft you know by friday", "Can you send me the draft by Friday?"), ("let's meet tuesday no wait wednesday at the bakery", "Let's meet Wednesday at the bakery."),
+           ("get milk and eggs oh wait we have eggs take that off and call the plumber about the boiler in the basement tomorrow morning first", "Get milk and call the plumber tomorrow morning first."),
+           ("we deployed the web socket server", "We deployed the WebSocket server."), ("she sings and sang", "She sings and sang."), ("it costs forty two dollars", "It costs $42."), ("the qwen model’s slow", "The Qwen model's slow `now`"),
+           ("scratch that whole thing about the garden and the fence and the neighbour and say we are fine with all of it", "We are fine with it."), ("Sounds good", "Sounds good.")]
+ANSWERS = ["<transcript>Hello there.</transcript>", " A plan \u2014 simple. ", "Use `git commit`.", "One. Two.", "Wait...", "Is it?", "1. One\n2. Two.", "ok lol.", "", "a\u2014b", "It's $4.50."]
+LISTS = ["Priya\nKubernetes\nMaple Avenue", "- Priya\n* Kubernetes\n3. Maple Avenue", "Priya, Kubernetes, , Maple Avenue", 'phrase,replacement\ncooper netties,Kubernetes\nbtw,by the way\nmy mail,sam@example.com\nPriya,\n',
+         "pria -> Priya\npreeya \u2192 Priya\nsign off -> Best,\\nSam", "word,misheard as\nGhostty,ghosty\nXfce,x face", "Priya,true\nTom,false", "Priya,2026-01-02\nTom,2026-01-03", "", "\0\n,,,\n---\n",
+         "This is a whole sentence that somebody pasted by mistake.", '\ufeff"heard","typed"\r\n"a ""quoted"" one","two\nlines"\r\n"x, y","z"\r\n', "a = b\nc => d\n\ne\tf", "one,two\nthree", '"open\nquote', 'a,"b"c,d\n1,2,3',
+         "lama swap,llama-swap\nLAMA SWAP,llama-swap\nllama-swap,llama-swap", "word\nApple\nPear", "Term\nTo", "Jos\u00e9 -> Jos\u00e9\njose -> Jos\u00e9", "\u2022 Zo\u00eb\n1) Bj\u00f6rk", "heard,typed,starred\nzoey,Zo\u00eb,true\nomw,on my way!,false", "https://a.example,link\nb,c/d"]
+
+
+def cases(name: str) -> list[str]:
+    """What the desktop app's own tests ask, from their parametrize lists."""
+    spec = importlib.util.spec_from_file_location(name, Path(localstt.__file__).parents[1] / "tests" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    lists = [mark.args[1] for test in vars(module).values() for mark in getattr(test, "pytestmark", [])]
+    return [said for case in lists for one in case for said in ([one] if isinstance(one, str) else one)]
+
+
+class NoModel(client.Client):
+    """The desktop app when it has no clean-up model."""
+    polisher = ""
+
+    def __init__(self):
+        self.config = {"style_notes": {}}
+
+
+def newer(dice, said, everyday) -> None:
+    alone, person = NoModel(), Personal(PERSON, CONFUSIONS)
+    for s in [*SPOKEN, *OPENERS, *said[:150], "Okay, so um at three thirty pm ghosty costs eighty dollars and and that is it. " * 40]:
+        rows.append(("finish", s, text.expand_snippets(alone.clean(s.strip(), "other", "formal", person)[0], SNIPPETS)))
+    for s in cases("test_numbers"):
+        rows.append(("number", s, "", numbers.write(s)))
+    for s in SPOKEN:
+        rows.append(("number", s, "Sector Twenty Two|x|7", numbers.write(s, ["Sector Twenty Two", "x", "7"])))
+        rows.append(("figures", s, text.figures(s)))
+    for _ in range(1500):
+        words = [dice.choice(NUMBERS) if dice.random() < 0.85 else dice.choice(everyday) for _ in range(dice.randint(1, 9))]
+        s = "".join(w + dice.choice([" "] * 12 + ["-", ", ", ". ", "  "]) for w in words).strip()
+        rows.append(("number", s, "", numbers.write(s)))
+    for s in OPENERS + said[:120]:
+        rows.append(("opener", s, text.drop_opener(s)))
+        rows.append(("needs", s, text.needs_llm(s, "formal")))
+        rows.append(("depends", s, text.depends_on_previous(s)))
+    for s in ("Scratch that, six thousand", "Um, no wait, Thursday", "And third, snacks", "Nobody came", "number two is late", "Lastly we go", "last week", "new paragraph hello", "Then I talked to Mike", "Noel came", "- no. 4"):
+        rows.append(("depends", s, text.depends_on_previous(s)))
+    for s in WITH_SNIPPETS:
+        rows.append(("snippets", s, text.expand_snippets(s, SNIPPETS)))
+    long = " ".join(f"This is sentence number {i} of a long talk{dice.choice('.?!')}" for i in range(90))
+    for s in (long, "word " * 700, "short", "", "a b. " * 200 + "word " * 300):
+        rows.append(("blocks", s, "|".join(text.blocks(s))))
+    for parts in (["One.", "", "Two."], ["Buy:\n1. Milk\n2. Eggs", "Then go home."], ["Intro", "- a\n- b", "c"], ["1. One", "2. Two"], []):
+        rows.append(("join", "|".join(parts), text.join(parts)))
+    for raw, words, hints, category, style in (("um hello", [], [], "other", "formal"), ("restart lama swap", ["Ghostty", "llama-swap", "Siobh\u00e1n"], ["llama-swap", "Qwen"], "other", "formal"),
+                                               ("sounds good", [], [], "chat", "casual"), ("x", ["A"], [], "prompts", "very_casual"), ("y\nz", [], [], "email", "casual"), ("y", [], [], "work", "very_casual")):
+        got = text.tuned_messages(raw, category, style, words, [learn.Hint("?", h, 0.5) for h in hints])
+        rows.append(("request", raw, "|".join(words), "|".join(hints), category, style, got[0]["content"], got[1]["content"]))
+    for raw, clean in CLEANED:
+        rows.append(("plausible", raw, clean, text.plausible(raw, clean, ["Cloudflare"])))
+        rows.append(("lost", raw, clean, "|".join(text.lost(raw, clean))))
+    for _ in range(200):
+        words = dice.choice(said).split()
+        clean = " ".join(w for w in words if dice.random() < 0.8)
+        raw = " ".join(words[:4] + dice.choice([[], ["no", "wait"], ["I", "mean"], ["make", "it"]]) + words[4:])
+        rows.append(("plausible", raw, clean, text.plausible(raw, clean, ["Cloudflare"])))
+        rows.append(("lost", raw, clean, "|".join(text.lost(raw, clean))))
+    for style in ("formal", "casual", "very_casual"):
+        for s in ANSWERS:
+            rows.append(("tidy", s, style, text.tidy(s, style)))
+    for s in LISTS:
+        got = bring.read(s)
+        rows.append(("bring", s, json.dumps(got.words, ensure_ascii=False), json.dumps(got.snippets, ensure_ascii=False), str(got)))
+    mine = [{"word": "Kubernetes", "sounds": "cooper netties, cuban eighties"}, {"word": "Priya", "sounds": ""}]
+    rows.append(("take", bring.write(mine, [{"trigger": "sign off", "text": 'Best,\nSam "the man"'}, {"trigger": "btw", "text": "by the way"}])))
+    p = Personal(PERSON, CONFUSIONS)
+    for s in ("open ghostty", "nothing of mine", "a GUI for qwen"):
+        rows.append(("relevant", s, "|".join(p.relevant(s, 6)), "|".join(p.relevant(s))))
+
+
 def main() -> None:
     dice = random.Random(7)
     everyday = list(learn.common())[:3000]
@@ -144,11 +253,19 @@ def main() -> None:
             rows.append(("model", name, m["folder"], m["mb"], m["base"] + f, sha))
         if "archive" in m:
             rows.append(("model", name, m["folder"], m["mb"], m["archive"], m["sha256"]))
+    for name, m in locallm.MODELS.items():
+        rows.append(("writer", name, m["mb"], m["url"], m["sha256"]))
+
+    kept = ""
+    if numbers:
+        newer(random.Random(11), said, everyday)
+    elif OUT.exists():
+        kept = "".join(line for line in OUT.read_text(encoding="utf-8").splitlines(keepends=True) if line.split("\t")[0] in NEWER)
 
     def cell(v) -> str:
-        return str(v).replace("\\", "\\\\").replace("\n", "\\n").replace("\t", "\\t")
-    OUT.write_text("".join("\t".join(map(cell, r)) + "\n" for r in rows), encoding="utf-8")
-    print(len(rows), "answers written")
+        return str(v).replace("\\", "\\\\").replace("\n", "\\n").replace("\t", "\\t").replace("\r", "\\r").replace("\0", "\\0")
+    OUT.write_text("".join("\t".join(map(cell, r)) + "\n" for r in rows) + kept, encoding="utf-8")
+    print(len(rows), "answers written", "and the newer rules kept as they were" if kept else "")
 
 
 if __name__ == "__main__":
