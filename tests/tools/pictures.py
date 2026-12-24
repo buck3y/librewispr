@@ -160,7 +160,7 @@ def pages() -> None:
         e._free, e._quiet, e._live = free, quiet, True
         e._set(state, notice, action)
         e._on_level([0.0] * 7 if quiet else [0.95, 0.7, 0.85, 0.5, 0.6, 0.3, 0.2])
-        pump(0.8)
+        pump(0.4)
         a.pill.grabWindow().save(str(out / f"pill-{name}.png"))
 
 
