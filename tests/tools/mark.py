@@ -1,4 +1,5 @@
 """The pill in a terminal, for real: the app, a recorded voice, and the real Claude Code in Ghostty. nested.sh python mark.py MODELS_FOLDER OUT [COLUMNS]
+TEXT=1: as in a terminal without pictures. LINE='command': with a status line of the user's own.
 Writes what is on the screen ten times a second. Claude Code gets a home of its own and a stand-in for the model, so it needs no login and never sees your settings."""
 import json
 import os
@@ -52,7 +53,7 @@ try:
     print(subprocess.run([sotto, "connect", "claude", "--yes"], env=shared, capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout[-600:])
     mark = tmp / ".claude/skills/sotto/hooks"
     print(subprocess.run([claude, "plugin", "validate", str(mark.parent)], env=env, capture_output=True, text=True).stdout[-1200:], flush=True)
-    terminal = subprocess.Popen(["ghostty", "--gtk-single-instance=false", f"--window-width={columns}", "--window-height=26", "--font-size=15", f"--working-directory={tmp / 'api'}", "-e", claude, "--debug-file", str(out / "debug.txt")],
+    terminal = subprocess.Popen(["ghostty", "--gtk-single-instance=false", f"--window-width={columns}", "--window-height=26", "--font-size=15", f"--working-directory={tmp / 'api'}", "-e", *(["env", "TERM_PROGRAM=other"] if os.environ.get("TEXT") else []), claude, "--debug-file", str(out / "debug.txt")],
                                 env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(8)
     for down in (True, False):  # the question that Claude Code asks at its first start
