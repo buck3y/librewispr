@@ -870,6 +870,7 @@ class App:
         self.menu = QMenu()
         for label, fn in (("Open Sotto", self.show), ("Start or stop dictating", self.engine.toggle),
                           ("Start or stop a long recording", self.notes.toggle),
+                          ("Ask what you've said", self.asking.talk),
                           ("Paste my last dictation", lambda: QTimer.singleShot(300, self.engine.pasteLast)), (None, None), ("Quit", self.qt.quit)):
             if label is None:
                 self.menu.addSeparator()
@@ -1018,6 +1019,9 @@ class App:
                     return reply({"error": f"Recording, but there's no window called \"{q['slides']}\" to read slides from"})
                 info = self.store.note(notes.current) if notes.active else None
                 reply({"text": f"Recording to {info['file']}" if info["file"] else "Recording"} if info else {"error": "Can't open the microphone"})
+            elif what == "ask_aloud":
+                self.asking.talk()
+                reply({"text": ""} if engine.asking else {"error": "The microphone is already in use"})
             elif what in ("recall", "ask_memory"):
                 self._recall(q, reply)
             elif what in ("stop", "cancel"):

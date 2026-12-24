@@ -23,12 +23,13 @@ from .memory import Memory, Moment
 from .recall import Recall
 from .system import WINDOWS
 
-USAGE = """usage: sotto ask [QUESTION] [--voice] [--passages] [--json]
+USAGE = """usage: sotto ask [QUESTION] [--voice | --card] [--passages] [--json]
 
   sotto ask "what did we decide about pricing?"
   sotto ask             a conversation: type a question, or press Enter to ask out loud. Each one may lean on the last: "and who does that?"
                         A number opens that source, with what was said around it
   --voice               ask out loud
+  --card                ask out loud, with the answer on a card in the app. For a key binding of your desktop
   --passages            only what was said, without a model writing an answer
   --json                for programs: the answer, and its sources with date, file and place
 """
@@ -165,10 +166,15 @@ class Terminal:
     def talk(self, voice: bool, write: bool) -> int:
         """Question after question, until an empty one can't be heard or Ctrl+D."""
         last: dict = {}
+        try:
+            import readline  # noqa: F401  arrow keys and earlier questions
+        except ImportError:
+            pass
         print(self._paint("Ask about anything you've said. Type, or press Enter to talk. Ctrl+D ends it.", "2"))
         while True:
             try:
-                typed = "" if voice else input("\n> ").strip()
+                print()
+                typed = "" if voice else input("> ").strip()
                 voice = False
                 if typed.isdigit() and last.get("sources") and 0 < int(typed) <= len(last["sources"]):
                     self.open(last["sources"][int(typed) - 1])
@@ -196,9 +202,19 @@ class Terminal:
 
 def run(args: list[str]) -> int:
     flags, words = {a for a in args if a.startswith("--")}, " ".join(a for a in args if not a.startswith("--")).strip()
-    if flags - {"--voice", "--passages", "--json"}:
+    if flags - {"--voice", "--card", "--passages", "--json"}:
         print(USAGE, file=sys.stderr)
         return 0 if "--help" in flags else 2
+    for stream in (sys.stdout, sys.stderr):  # people speak more languages than some terminals expect
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    if "--card" in flags:
+        try:
+            got = agent.ask({"do": "ask_aloud"})
+        except agent.NotRunning:
+            got = {"error": "Sotto isn't running"}
+        print(got["error"], file=sys.stderr) if "error" in got else None
+        return int("error" in got)
     t = Terminal()
     try:
         if not t.memory.ready:

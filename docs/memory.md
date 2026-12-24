@@ -78,5 +78,5 @@ Dictations, recordings with their transcripts, slides and notes, and what you sa
 - It finds words, and other forms of them, not meanings. If you said "refund" and ask about "getting the money back", it takes a second look with other words that the model knows, and may still miss it.
 - "How often" and "list everything" are beyond it: it reads the best passages, not all of them.
 - A link opens the text at that moment. It doesn't play the sound.
-- **Wayland:** the desktop asks you to choose a shortcut of its own for asking. Where Sotto reads the keyboard directly there's no key, because the app in front would get the **?** too. Use Home or `sotto ask`.
+- **Wayland:** the desktop asks you to choose a shortcut of its own for asking. Where Sotto reads the keyboard directly there's no key, because the app in front would get the **?** too. Use the tray menu, Home or `sotto ask`, or bind `sotto ask --card` to a key in your desktop's settings.
 - **Mac:** the key is where **?** is on a US keyboard.
