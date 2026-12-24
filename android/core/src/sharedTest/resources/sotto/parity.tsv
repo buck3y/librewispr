@@ -971,6 +971,8 @@ rules	It cost one million dollars and twenty five cents.	It cost $1 million and 
 rules	It cost $1 million and 25 cents.	=	=	=	=	=	=	=	=	=	True	False
 rules	From two thousand five to two thousand twelve	From 2005 to 2012	=	=	=	=	=	=	From 2005 to 2012	From 2005 to 2012	True	False
 rules	From 2005 to 2012	=	=	=	=	=	=	=	=	=	True	False
+rules	in one thousand nine hundred and eleven	in 1911	In one thousand nine hundred and eleven	=	=	=	=	=	In 1911	In 1911	True	False
+rules	in 1911	=	In 1911	=	=	=	=	=	In 1911	In 1911	True	False
 rules	He was born in nineteen hundred and eight.	He was born in 1908.	=	=	=	=	=	=	He was born in 1908.	He was born in 1908.	True	False
 rules	He was born in 1908.	=	=	=	=	=	=	=	=	=	True	False
 rules	meet me at six p.m. and bring it	meet me at 6 PM and bring it	Meet me at six p.m. and bring it	=	=	=	=	=	Meet me at 6 PM and bring it	Meet me at 6 PM and bring it	True	False
@@ -1066,7 +1068,7 @@ rules	Okay, so the next one	=	=	The next one	=	The next one	=	=	The next one	The
 rules	put it in guest_list.csv	=	Put it in guest_list.csv	=	=	=	=	=	Put it in guest_list.csv	Put it in guest_list.csv	False	False
 rules	rename main_old_file.py to new.py	=	Rename main_old_file.py to new.py	=	=	=	=	=	Rename main_old_file.py to new.py	Rename main_old_file.py to new.py	True	False
 rules	I want to underscore the point. The red dot goes here.	=	=	=	=	=	=	=	=	=	True	False
-rules	]	=	=	=	=	=	=	=	=	=	False	False
+rules	]	=		=	=	=	=	=			False	False
 rules	I'm returning the modem, the router and the cords.	=	=	=	=	=	=	=	=	=	True	False
 rules	I'm returning the modem and the router.	=	=	=	=	=	=	=	=	=	True	False
 rules	Okay, I'm returning the modem, the router and the cords.	=	=	=	=	=	=	=	=	=	True	False
@@ -1262,7 +1264,7 @@ rules	Cancel the paper, and oh right, book the van.	=	=	Cancel the paper, and bo
 rules	Cancel the paper, and book the van.	=	=	=	=	=	=	=	=	=	True	False
 rules	put it in guest underscore list dot csv	=	Put it in guest underscore list dot csv	=	=	=	put it in guest_list.csv	=	Put it in guest_list.csv	Put it in guest_list.csv	True	False
 rules	rename main underscore old underscore file dot py to new.py	=	Rename main underscore old underscore file dot py to new.py	=	=	=	rename main_old_file.py to new.py	=	Rename main_old_file.py to new.py	Rename main_old_file.py to new.py	True	False
-rules	[	=	=	=	=	=	=	=	=	=	False	False
+rules	[	=		=	=	=	=	=			False	False
 rules	Can you send me the report by Thursday, end of day?	=	=	=	=	=	=	=	=	=	True	False
 rules	[um] can you [uh] send me the report by [Friday? No wait,] Thursday, end of day.	=	=	=	=	=	=	=	=	=	True	False
 rules	Can you send me the draft by Thursday?	=	=	=	=	=	=	=	=	=	True	False
@@ -1298,6 +1300,8 @@ rules	add a verified underscore at column	=	Add a verified underscore at column	
 rules	add a verified_at column	=	Add a verified_at column	=	=	=	=	=	Add a verified_at column	Add a verified_at column	False	False
 rules	call the function read underscore selection	=	Call the function read underscore selection	=	=	=	call the function read_selection	=	Call the function read_selection	Call the function read_selection	True	False
 rules	call the function read_selection	=	Call the function read_selection	=	=	=	=	=	Call the function read_selection	Call the function read_selection	False	False
+rules	Can we join you?	=	=	=	=	=	=	=	=	=	False	False
+rules	Where is it?	=	=	=	=	=	=	=	=	=	False	False
 rules	One.	=	=	=	=	=	=	=	=	=	False	False
 rules	Two.	=	=	=	=	=	=	=	=	=	False	False
 rules	Buy:\n1. Milk\n2. Eggs	=	=	=	=	=	=	=	=	=	True	False
@@ -1314,7 +1318,10 @@ rules	She sings and sang.	=	=	=	=	=	=	=	=	=	False	False
 rules	It's twelve oh five a month.	=	=	=	=	=	=	=	=	=	True	False
 rules	It's 12,050.	=	=	=	=	=	=	=	=	=	True	False
 rules	Sorry, it's 1,205.	=	=	=	=	=	=	=	=	=	True	True
-rules	\n	=	=	=	=	=	=	=			False	False
+rules	Um... can we join you?	=	Can we join you?	=	=	=	=	=	Can we join you?	Can we join you?	True	False
+rules	Uh..., where is it?	=	Where is it?	=	=	=	=	=	Where is it?	Where is it?	True	False
+rules	Hmm?	=		=	=	=	=	=			True	False
+rules	\n	=		=	=	=	=	=			False	False
 rules	word 	=	Word	=	=	=	=	=	Word	Word	False	False
 rules	A rule that always applies may not consist of everyday words only. The exceptions were looked at one by one.	=	=	=	=	=	=	=	=	=	True	False
 rules	Here is my SQL query, can you fix it?	=	=	=	=	=	=	=	=	=	True	False
@@ -1659,7 +1666,7 @@ rules	code pick Mikkelsen Jellyfin train work work pacific suppose suppose, yet 
 rules	o o? wear university, identified, london giving who's erm made wedding lama?	=	=	=	=	=	=	=	=	=	True	False
 rules	fin special minutes tail. investigation went careful qwen qwen drama means the, anyone fire combined combined way	=	Fin special minutes tail. investigation went careful qwen qwen drama means the, anyone fire combined combined way	=	=	=	=	=	Fin special minutes tail. investigation went careful Qwen Qwen drama means the, anyone fire combined combined way	Fin special minutes tail. investigation went careful Qwen Qwen drama means the, anyone fire combined combined way	True	False
 rules	india slow um um hopefully	=	=	=	=	=	=	=	=	=	True	False
-rules	champions champions billion color manage tell cloud jelly scale life us the plenty pain held government lovely goal commander. 7 Um,, the suggest	=	Champions champions billion color manage tell cloud jelly scale life us the plenty pain held government lovely goal commander. 7, the suggest	=	=	=	=	=	Champions champions billion color manage tell cloud jelly scale life us the plenty pain held government lovely goal commander. 7, the suggest	Champions champions billion color manage tell cloud jelly scale life us the plenty pain held government lovely goal commander. 7, the suggest	True	False
+rules	champions champions billion color manage tell cloud jelly scale life us the plenty pain held government lovely goal commander. 7 Um,, the suggest	=	Champions champions billion color manage tell cloud jelly scale life us the plenty pain held government lovely goal commander. 7 the suggest	=	=	=	=	=	Champions champions billion color manage tell cloud jelly scale life us the plenty pain held government lovely goal commander. 7 the suggest	Champions champions billion color manage tell cloud jelly scale life us the plenty pain held government lovely goal commander. 7 the suggest	True	False
 rules	everybody general puts hoping government will defined cases. apparently suffered sometimes qwen qwen require mrs they've driven replace category engine hard parakeet parakeet	=	=	=	=	=	=	=	everybody general puts hoping government will defined cases. apparently suffered sometimes Qwen Qwen require mrs they've driven replace category engine hard Parakeet Parakeet	everybody general puts hoping government will defined cases. apparently suffered sometimes Qwen Qwen require mrs they've driven replace category engine hard Parakeet Parakeet	True	False
 rules	engineer. Quen. childhood hope award award watched lama? message domestic gooey tail american? smoking silver silver road road bbc entry convention convention organized jelly cloudflare license	=	=	=	=	=	=	engineer. Qwen. childhood hope award award watched lama? message domestic gooey tail american? smoking silver silver road road bbc entry convention convention organized jelly cloudflare license	engineer. Qwen. childhood hope award award watched lama? message domestic GUI tail american? smoking silver silver road road bbc entry convention convention organized jelly Cloudflare license	engineer. Qwen. childhood hope award award watched lama? message domestic GUI tail american? smoking silver silver road road bbc entry convention convention organized jelly Cloudflare license	True	False
 rules	golden? battle battle represent child Zorblax members seen necessary principal erm, statement gooey	=	=	=	=	=	=	=	golden? battle battle represent child Zorblax members seen necessary principal erm, statement GUI	golden? battle battle represent child Zorblax members seen necessary principal erm, statement GUI	True	False
@@ -1696,7 +1703,7 @@ rules	scale. sets, mail mail? working job brown parakeet? sending sending, retir
 rules	cities statements code tail silver street introduction football australian, shoes. tailscale ultimate arrest force scale scale? fee link directed	=	=	=	=	=	=	=	cities statements code tail silver street introduction football australian, shoes. Tailscale ultimate arrest force scale scale? fee link directed	cities statements code tail silver street introduction football australian, shoes. Tailscale ultimate arrest force scale scale? fee link directed	True	False
 rules	Zorblax? useful. taxes lady do corner la lies	=	=	=	=	=	=	=	=	=	True	False
 rules	yours life Ghosty cloud payment mind possibility material anushka, combat hoping marriage taken cloudflare central end Jellyfin. articles box	=	=	=	=	=	=	=	yours life Ghostty cloud payment mind possibility material Anoushka, combat hoping marriage taken Cloudflare central end Jellyfin. articles box	yours life Ghostty cloud payment mind possibility material Anoushka, combat hoping marriage taken Cloudflare central end Jellyfin. articles box	True	False
-rules	peter combat. ad we're cloud parakeet bullet sub. yeah most Um,, movement, fin random actor chicken aircraft transfer lines, engaged engaged depression	=	Peter combat. ad we're cloud parakeet bullet sub. yeah most, movement, fin random actor chicken aircraft transfer lines, engaged engaged depression	=	=	=	=	=	Peter combat. ad we're cloud Parakeet bullet sub. yeah most, movement, fin random actor chicken aircraft transfer lines, engaged engaged depression	Peter combat. ad we're cloud Parakeet bullet sub. yeah most, movement, fin random actor chicken aircraft transfer lines, engaged engaged depression	True	False
+rules	peter combat. ad we're cloud parakeet bullet sub. yeah most Um,, movement, fin random actor chicken aircraft transfer lines, engaged engaged depression	=	Peter combat. ad we're cloud parakeet bullet sub. yeah most movement, fin random actor chicken aircraft transfer lines, engaged engaged depression	=	=	=	=	=	Peter combat. ad we're cloud Parakeet bullet sub. yeah most movement, fin random actor chicken aircraft transfer lines, engaged engaged depression	Peter combat. ad we're cloud Parakeet bullet sub. yeah most movement, fin random actor chicken aircraft transfer lines, engaged engaged depression	True	False
 rules	um largest I benefit lights saved Jellyfin? doesn't, stock. scale I fan, stuff Kubernetes regularly	=	Largest I benefit lights saved Jellyfin? doesn't, stock. scale I fan, stuff Kubernetes regularly	=	=	=	=	=	Largest I benefit lights saved Jellyfin? doesn't, stock. scale I fan, stuff Kubernetes regularly	Largest I benefit lights saved Jellyfin? doesn't, stock. scale I fan, stuff Kubernetes regularly	True	False
 rules	beat runs bathroom from, Zorblax months months written written practices night many managed carolina joe grow the qwen lama differences from 7 bread	=	Beat runs bathroom from, Zorblax months months written written practices night many managed carolina joe grow the qwen lama differences from 7 bread	=	=	=	=	=	Beat runs bathroom from, Zorblax months months written written practices night many managed carolina joe grow the Qwen lama differences from 7 bread	Beat runs bathroom from, Zorblax months months written written practices night many managed carolina joe grow the Qwen lama differences from 7 bread	True	False
 rules	relationships swap cloud island much simply, balls	=	=	=	=	=	=	=	=	=	True	False
@@ -1858,12 +1865,12 @@ rules	war dot underscore quick note ben anti underscore route uh-oh	=	=	=	=	=	=	
 rules	oh dot plane much done okay . i mean, suit café laura type script	=	=	=	=	=	=	=	=	=	True	False
 rules	easily item the ! really hmm. people we or	=	Easily item the! really people we or	=	=	=	=	=	Easily item the! really people we or	Easily item the! really people we or	True	False
 rules	reference install chairman shit he pie test sleeping reference laura docker file. today -	=	=	=	=	=	=	reference install chairman shit he pie test sleeping reference laura Dockerfile. today -	=	=	True	False
-rules	good morning seat ? my engine x much quick note uh,, dr	=	Good morning seat? my engine x much quick note, dr	=	=	=	=	=	Good morning seat? my engine x much quick note, dr	Good morning seat? my engine x much quick note, dr	True	False
+rules	good morning seat ? my engine x much quick note uh,, dr	=	Good morning seat? my engine x much quick note dr	=	=	=	=	=	Good morning seat? my engine x much quick note dr	Good morning seat? my engine x much quick note dr	True	False
 rules	list he produce yeah js quick note funding he was so . or.	=	List he produce yeah js quick note funding he was so. or.	=	=	=	=	=	List he produce yeah js quick note funding he was so. or.	List he produce yeah js quick note funding he was so. or.	True	False
 rules	I mean fruit : Okay, .	=	I mean fruit : Okay,.	=	=	=	=	=	I mean fruit : Okay,.	I mean fruit : Okay,.	True	True
 rules	my knows engaged dot iii guest huge	=	My knows engaged dot iii guest huge	=	=	=	=	=	My knows engaged dot iii guest huge	My knows engaged dot iii guest huge	True	False
 rules	finds er pie test good morning	=	=	=	=	=	=	=	=	=	True	False
-rules	? .	=	?.	=	=	=	=	=	?.	?.	False	False
+rules	? .	=		=	=	=	=	=			False	False
 rules	engine x to our named a couple Yeah. . just run install env do	=	Engine x to our named a couple Yeah.. just run install env do	=	=	=	=	=	Engine x to our named a couple Yeah.. just run install env do	Engine x to our named a couple Yeah.. just run install env do	True	False
 rules	hmm. is carbon ? really reached env cube control thing	=	Is carbon? really reached env cube control thing	=	=	=	=	hmm. is carbon ? really reached env kubectl thing	Is carbon? really reached env cube control thing	Is carbon? really reached env kubectl thing	True	False
 rules	fill . js guest engine x james far	=	=	=	=	=	=	=	=	=	True	False
@@ -2448,7 +2455,7 @@ rules	Right, - avoid to contact so, yeah assets list	=	=	=	=	=	=	=	=	=	True	Fals
 rules	yeah er. my list dot quick note three cloud code okay hi it's brazil	=	Yeah my list dot quick note three cloud code okay hi it's brazil	=	=	=	=	=	Yeah my list dot quick note three cloud code okay hi it's brazil	Yeah my list dot quick note three cloud code okay hi it's brazil	True	False
 rules	Hey Tom, first file\nyeah engine x right. ER huge um Quen claims	=	=	=	=	=	=	Hey Tom, first file\nyeah engine x right. ER huge um Qwen claims	Hey Tom, first file\nyeah engine x right. ER huge um Qwen claims	Hey Tom, first file\nyeah engine x right. ER huge um Qwen claims	True	False
 rules	am, hi engine x thing or maybe guide run Hey Tom, uh-oh the Yeah.	=	Am, hi engine x thing or maybe guide run Hey Tom, uh-oh the Yeah.	=	=	=	=	=	Am, hi engine x thing or maybe guide run Hey Tom, uh-oh the Yeah.	Am, hi engine x thing or maybe guide run Hey Tom, uh-oh the Yeah.	True	False
-rules	i mean, hmm., do uh-oh, did iii three yeah config	=	I mean,, do uh-oh, did iii three yeah config	=	=	=	=	=	I mean,, do uh-oh, did iii three yeah config	I mean,, do uh-oh, did iii three yeah config	True	True
+rules	i mean, hmm., do uh-oh, did iii three yeah config	=	I mean, do uh-oh, did iii three yeah config	=	=	=	=	=	I mean, do uh-oh, did iii three yeah config	I mean, do uh-oh, did iii three yeah config	True	True
 rules	I mean so so, yeah about just names	=	=	=	=	=	=	=	=	=	True	True
 rules	? I'm today much config guest. I so cloud code underscore csv months	=	=	=	=	=	=	=	=	=	True	False
 rules	café maybe	=	=	=	=	=	=	=	=	=	False	False
@@ -2699,7 +2706,7 @@ rules	Github uh-oh hmm. for dot much sql much	=	Github uh-oh for dot much sql mu
 rules	they function just made	=	=	=	=	=	=	=	=	=	False	False
 rules	underscore leads upset made a coupleand quick note underscore	=	Underscore leads upset made a coupleand quick note underscore	=	=	=	=	=	Underscore leads upset made a coupleand quick note underscore	Underscore leads upset made a coupleand quick note underscore	True	False
 rules	Yeah. : quick note wow	=	=	=	=	=	=	=	=	=	True	False
-rules	Hey Tom, So ! uh,, focus - dot weather install hmm.	=	Hey Tom, So!, focus - dot weather install	=	=	=	=	=	Hey Tom, So!, focus - dot weather install	Hey Tom, So!, focus - dot weather install	True	False
+rules	Hey Tom, So ! uh,, focus - dot weather install hmm.	=	Hey Tom, So! focus - dot weather install	=	=	=	=	=	Hey Tom, So! focus - dot weather install	Hey Tom, So! focus - dot weather install	True	False
 rules	northern well Github he. um i mean, just I'm yours	=	Northern well Github he. i mean, just I'm yours	=	=	=	=	northern well GitHub he. um i mean, just I'm yours	Northern well Github he. i mean, just I'm yours	Northern well GitHub he. i mean, just I'm yours	True	False
 rules	far cube control list	=	=	=	=	=	=	far kubectl list	=	=	False	False
 rules	people I mean voted function er cube control we well months that	=	People I mean voted function cube control we well months that	=	=	=	=	people I mean voted function er kubectl we well months that	People I mean voted function cube control we well months that	People I mean voted function kubectl we well months that	True	False
@@ -2708,7 +2715,7 @@ rules	ER they willing I'm so underscore financial search	=	=	=	=	=	=	=	=	=	True	
 rules	: Hey Tom,, months cloud code-just the products Right, far	=	=	=	=	=	=	=	=	=	True	False
 rules	regarding takes . pie test	=	=	=	=	=	=	=	=	=	True	False
 rules	using okay er Oh, run-	=	=	=	=	=	=	=	=	=	True	False
-rules	Okay, thing like Quen but uh,. he season ER far my	=	Okay, thing like Quen but. he season ER far my	=	=	=	=	Okay, thing like Qwen but uh,. he season ER far my	Okay, thing like Qwen but. he season ER far my	Okay, thing like Qwen but. he season ER far my	True	False
+rules	Okay, thing like Quen but uh,. he season ER far my	=	Okay, thing like Quen but he season ER far my	=	=	=	=	Okay, thing like Qwen but uh,. he season ER far my	Okay, thing like Qwen but he season ER far my	Okay, thing like Qwen but he season ER far my	True	False
 rules	wall my, far just uh-oh . far I mean Laura	=	Wall my, far just uh-oh. far I mean Laura	=	=	=	=	=	Wall my, far just uh-oh. far I mean Laura	Wall my, far just uh-oh. far I mean Laura	True	False
 rules	js install well ever config pie test um where my cube control	=	Js install well ever config pie test where my cube control	=	=	=	=	js install well ever config pie test um where my kubectl	Js install well ever config pie test where my cube control	Js install well ever config pie test where my kubectl	True	False
 rules	did far	=	Did far	=	=	=	=	=	Did far	Did far	False	False
@@ -3008,7 +3015,7 @@ rules	far my js flow fast thing made oh like, adapter	=	Far my js flow fast thin
 rules	edit so laura. can npm watching. underscore	=	Edit so laura. can npm watching. underscore	=	=	=	=	=	Edit so laura. can npm watching. underscore	Edit so laura. can npm watching. underscore	True	False
 rules	about grand Hey Tom, env	=	=	=	=	=	=	=	=	=	True	False
 rules	run guest like, Yeah.	=	=	=	=	=	=	=	=	=	False	False
-rules	a couple first named hmm. sense uh,. can can engine x	=	A couple first named sense. can can engine x	=	=	=	=	=	A couple first named sense. can can engine x	A couple first named sense. can can engine x	True	False
+rules	a couple first named hmm. sense uh,. can can engine x	=	A couple first named sense can can engine x	=	=	=	=	=	A couple first named sense can can engine x	A couple first named sense can can engine x	True	False
 rules	engine x to Okay, run islands	=	Engine x to Okay, run islands	=	=	=	=	=	Engine x to Okay, run islands	Engine x to Okay, run islands	True	False
 rules	went much sql : owner a Quen do that three engine x names	=	Went much sql : owner a Quen do that three engine x names	=	=	=	=	went much sql : owner a Qwen do that three engine x names	Went much sql : owner a Qwen do that three engine x names	Went much sql : owner a Qwen do that three engine x names	True	False
 rules	right ! config laura, really much I'm adapter that just hmm.	=	Right! config laura, really much I'm adapter that just	=	=	=	=	=	Right! config laura, really much I'm adapter that just	Right! config laura, really much I'm adapter that just	True	False
@@ -3026,7 +3033,7 @@ rules	several people he the so :. my, plane agreement town it's	=	Several people
 rules	Hey Tom, okay like, okay heavy -	=	=	=	=	=	=	=	=	=	True	False
 rules	- install our ER much csv Quen right do	=	=	=	=	=	=	- install our ER much csv Qwen right do	- install our ER much csv Qwen right do	- install our ER much csv Qwen right do	True	False
 rules	run really but sub the ! ireland	=	Run really but sub the! ireland	=	=	=	=	=	Run really but sub the! ireland	Run really but sub the! ireland	True	False
-rules	run I mean first uh,. names dot sounds was Yeah. tradedo.	=	Run I mean first. names dot sounds was Yeah. tradedo.	=	=	=	=	=	Run I mean first. names dot sounds was Yeah. tradedo.	Run I mean first. names dot sounds was Yeah. tradedo.	True	False
+rules	run I mean first uh,. names dot sounds was Yeah. tradedo.	=	Run I mean first names dot sounds was Yeah. tradedo.	=	=	=	=	=	Run I mean first names dot sounds was Yeah. tradedo.	Run I mean first names dot sounds was Yeah. tradedo.	True	False
 rules	so, yeah link	=	So, yeah link	=	=	=	=	=	So, yeah link	So, yeah link	False	False
 rules	the people café\nmonths months Right, : function beat okay	=	=	=	=	=	=	=	=	=	True	False
 rules	env er	=	Env	=	=	=	=	=	Env	Env	True	False
@@ -3116,7 +3123,7 @@ rules	we people a hmm. absolutely Oh,	=	We people a absolutely Oh	=	=	=	=	=	We p
 rules	made today Right, our housing for and, underscore good morning	=	Made today Right, our housing for and, underscore good morning	=	=	=	=	=	Made today Right, our housing for and, underscore good morning	Made today Right, our housing for and, underscore good morning	True	False
 rules	So Oh,	=	So Oh	=	=	=	=	=	So Oh	So Oh	False	False
 rules	pages . first .\nmarine reasonable ! but well	=	Pages. first.\nmarine reasonable! but well	=	=	=	=	=	Pages. first.\nmarine reasonable! but well	Pages. first.\nmarine reasonable! but well	True	False
-rules	um like adapter cube control our he guest the a uh,. cycle	=	Like adapter cube control our he guest the a. cycle	=	=	=	=	um like adapter kubectl our he guest the a uh,. cycle	Like adapter cube control our he guest the a. cycle	Like adapter kubectl our he guest the a. cycle	True	False
+rules	um like adapter cube control our he guest the a uh,. cycle	=	Like adapter cube control our he guest the a cycle	=	=	=	=	um like adapter kubectl our he guest the a uh,. cycle	Like adapter cube control our he guest the a cycle	Like adapter kubectl our he guest the a cycle	True	False
 rules	for ? so city names ! ER underscore-	=	For? so city names! ER underscore-	=	=	=	=	=	For? so city names! ER underscore-	For? so city names! ER underscore-	True	False
 rules	underscore improved unable ., today hi uh-oh cloud code sql	=	=	=	=	=	=	=	underscore improved unable ., today hi Claude Code sql	underscore improved unable ., today hi Claude Code sql	True	False
 rules	I agent edit record so café uh, I'm	=	=	=	=	=	=	=	=	=	True	False
@@ -7535,6 +7542,9 @@ invented	It cost one million dollars and twenty five cents.	It cost $1 million a
 plausible	From two thousand five to two thousand twelve	From 2005 to 2012	True
 lost	From two thousand five to two thousand twelve	From 2005 to 2012	
 invented	From two thousand five to two thousand twelve	From 2005 to 2012	
+plausible	in one thousand nine hundred and eleven	in 1911	True
+lost	in one thousand nine hundred and eleven	in 1911	
+invented	in one thousand nine hundred and eleven	in 1911	
 plausible	He was born in nineteen hundred and eight.	He was born in 1908.	True
 lost	He was born in nineteen hundred and eight.	He was born in 1908.	
 invented	He was born in nineteen hundred and eight.	He was born in 1908.	
@@ -8659,7 +8669,7 @@ tidy	ok lol.	very_casual	ok lol
 tidy		very_casual	
 tidy	a—b	very_casual	a, b
 tidy	It's $4.50.	very_casual	It's $4.50
-bring	heard,typed,kind\narrow,a -> b,snippet\nequals,x = 1,snippet\nzip,94110,snippet\nanswer,yes,snippet\nprya,Priya,word\n"tab","a\tb","snippet"\n	[["heard,typed,kind", ""], ["zip,94110,snippet", ""], ["answer,yes,snippet", ""], ["prya,Priya,word", ""]]	[["arrow,a", "b,snippet"], ["equals,x", "1,snippet"], ["tab\\",\\"a", "b\\",\\"snippet"]]	4 words and 3 snippets
+bring	heard,typed,kind\narrow,a -> b,snippet\nequals,x = 1,snippet\nzip,94110,snippet\nanswer,yes,snippet\nprya,Priya,word\n"tab","a\tb","snippet"\n	[["Priya", "prya"]]	[["arrow", "a -> b"], ["equals", "x = 1"], ["zip", "94110"], ["answer", "yes"], ["tab", "a\\tb"]]	1 word and 5 snippets
 bring	my phone,+1 555 123 4567\nmy zip code,94110-1234	[]	[["my phone", "+1 555 123 4567"], ["my zip code", "94110-1234"]]	2 snippets
 bring	a,"b\na,"b\na,"b\na,"b\na,"b\n	[]	[["a", "b"]]	1 snippet
 bring	a\rb\rc	[["a", ""], ["b", ""], ["c", ""]]	[]	3 words
@@ -8690,6 +8700,62 @@ bring	José -> José\njose -> José	[["José", "jose"]]	[]	1 word
 bring	• Zoë\n1) Björk	[["Zoë", ""], ["Björk", ""]]	[]	2 words
 bring	heard,typed,starred\nzoey,Zoë,true\nomw,on my way!,false	[["Zoë", "zoey"], ["on my way!", "omw"]]	[]	2 words
 bring	https://a.example,link\nb,c/d	[]	[["https://a.example", "link"], ["b", "c/d"]]	2 snippets
+bring	- Priya\n- Kubernetes\n- Maple Avenue	[["Priya", ""], ["Kubernetes", ""], ["Maple Avenue", ""]]	[]	3 words
+bring	1. Priya\n2. Kubernetes\n3. Maple Avenue	[["Priya", ""], ["Kubernetes", ""], ["Maple Avenue", ""]]	[]	3 words
+bring	Priya, Kubernetes, Maple Avenue	[["Priya", ""], ["Kubernetes", ""], ["Maple Avenue", ""]]	[]	3 words
+bring	2 words and 2 snippets	[["2 words and 2 snippets", ""]]	[]	1 word
+bring	heard,typed,kind\nKubernetes,Kubernetes,word\narrow,a -> b,snippet\nzip,94110,snippet\n	[["Kubernetes", ""]]	[["arrow", "a -> b"], ["zip", "94110"]]	1 word and 2 snippets
+bring	heard;typed;kind\nKubernetes;Kubernetes;word\narrow;a -> b;snippet\nzip;94110;snippet\n	[["Kubernetes", ""]]	[["arrow", "a -> b"], ["zip", "94110"]]	1 word and 2 snippets
+bring	word	[]	[]	nothing
+bring	sounds	[]	[]	nothing
+bring	Kubernetes	[["Kubernetes", ""]]	[]	1 word
+bring	cooper netties, cuban eighties	[["cooper netties", ""], ["cuban eighties", ""]]	[]	2 words
+bring	Priya	[["Priya", ""]]	[]	1 word
+bring	trigger	[]	[]	nothing
+bring	text	[]	[]	nothing
+bring	sign off	[["sign off", ""]]	[]	1 word
+bring	Best,\nSam "the man"	[["Best", ""], ["Sam \\"the man\\"", ""]]	[]	2 words
+bring	btw	[["btw", ""]]	[]	1 word
+bring	by the way	[["by the way", ""]]	[]	1 word
+bring	a	[["a", ""]]	[]	1 word
+bring	x,	[["x", ""]]	[]	1 word
+bring	x	[["x", ""]]	[]	1 word
+bring	a,"b\n	[]	[["a", "b"]]	1 snippet
+bring	cooper netties	[["cooper netties", ""]]	[]	1 word
+bring	my mail	[["my mail", ""]]	[]	1 word
+bring	sam@example.com	[["sam@example.com", ""]]	[]	1 word
+bring	Ghostty	[["Ghostty", ""]]	[]	1 word
+bring	ghosty	[["ghosty", ""]]	[]	1 word
+bring	Xfce	[["Xfce", ""]]	[]	1 word
+bring	x face	[["x face", ""]]	[]	1 word
+bring	y	[["y", ""]]	[]	1 word
+bring	my phone	[["my phone", ""]]	[]	1 word
+bring	+1 555 123 4567	[["+1 555 123 4567", ""]]	[]	1 word
+bring	my zip code	[["my zip code", ""]]	[]	1 word
+bring	94110-1234	[["94110-1234", ""]]	[]	1 word
+bring	door code -> 4711	[]	[["door code", "4711"]]	1 snippet
+bring	door code	[["door code", ""]]	[]	1 word
+bring	4711	[["4711", ""]]	[]	1 word
+bring	"hi, there" -> "hello, my friend"	[]	[["hi, there", "hello, my friend"]]	1 snippet
+bring	hi, there	[["hi", ""], ["there", ""]]	[]	2 words
+bring	hello, my friend	[["hello", ""], ["my friend", ""]]	[]	2 words
+bring	pria, preeya	[["pria", ""], ["preeya", ""]]	[]	2 words
+bring	Best,\nSam	[["Best,", ""], ["Sam", ""]]	[]	2 words
+bring	Tom	[["Tom", ""]]	[]	1 word
+bring	arrow	[["arrow", ""]]	[]	1 word
+bring	a -> b	[]	[["a", "b"]]	1 snippet
+bring	equals	[["equals", ""]]	[]	1 word
+bring	x = 1	[]	[["x", "1"]]	1 snippet
+bring	zip	[["zip", ""]]	[]	1 word
+bring	94110	[["94110", ""]]	[]	1 word
+bring	answer	[["answer", ""]]	[]	1 word
+bring	yes	[["yes", ""]]	[]	1 word
+bring	my address	[["my address", ""]]	[]	1 word
+bring	1 Main St, Springfield	[["1 Main St", ""], ["Springfield", ""]]	[]	2 words
+bring	tab	[["tab", ""]]	[]	1 word
+bring	a\tb	[]	[["a", "b"]]	1 snippet
+bring	 	[]	[]	nothing
+bring	Maple Avenue	[["Maple Avenue", ""]]	[]	1 word
 take	"heard","typed","kind"\n"cooper netties","Kubernetes","word"\n"cuban eighties","Kubernetes","word"\n"Priya","Priya","word"\n"sign off","Best,\nSam ""the man""","snippet"\n"btw","by the way","snippet"\n
 relevant	open ghostty	Ghostty|Claude Code|Qwen|Cloudflare|llama-swap|Jellyfin	Ghostty|Claude Code|Qwen|Cloudflare|llama-swap|Jellyfin|SilverBullet|Anoushka|Parakeet|Kubernetes|Siobhán|GUI|Tailscale
 relevant	nothing of mine	Claude Code|Qwen|Ghostty|Cloudflare|llama-swap|Jellyfin	Claude Code|Qwen|Ghostty|Cloudflare|llama-swap|Jellyfin|SilverBullet|Anoushka|Parakeet|Kubernetes|Siobhán|GUI|Tailscale

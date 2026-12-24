@@ -19,7 +19,7 @@ This is a first version. It has been tested on emulators with Android 9, 15 and 
 ## Try it
 
 Take `sotto-android-debug` from the latest run of the [Android workflow](../.github/workflows/android.yml), unzip it, copy the APK to the phone and open it.
-Android asks whether you trust the place it came from. Then the app takes you through four steps: microphone, keyboard, speech model, and a box to try it in.
+Android asks whether you trust the place it came from. Then the app takes you through its set-up: microphone, keyboard, speech model, the clean-up model if the phone has the memory for it, and a box to try it in.
 
 After that, switch to the Sotto keyboard whenever you'd rather talk. **Hold** the button to talk, or **tap** it for hands-free. Slide onto the cross, or press it,
 to throw a dictation away.

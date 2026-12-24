@@ -258,7 +258,9 @@ private class Words(val text: String) {
         if (after in FIRST || after in PLURALS || (after == "by" || after == "on") && get(j + 1) in PLURALS) return Read("", j) // "a twenty second clip", "the nineteen eighties", "twenty two by fours"
         if (n < 10 && prev in LABEL || n < 5 && prev == "q") return Read("$n", j)
         var figure = if (prev in CODES) "$n" else comma(n)
-        if (n in 1901..2039 && n != 2000L && low.subList(i, minOf(i + 2, low.size)).let { it == listOf("two", "thousand") || it == listOf("nineteen", "hundred") } && prev !in CODES) {
+        val start = low.subList(i, minOf(i + 2, low.size))
+        if (n in 1001..2039 && start == listOf("one", "thousand") && yearComes(i) && free(j)) return Read("$n", j) // "in one thousand nine hundred and eleven"
+        if (n in 1901..2039 && n != 2000L && (start == listOf("two", "thousand") || start == listOf("nineteen", "hundred")) && prev !in CODES) {
             if (yearComes(i) && free(j)) return Read("$n", j) // "in two thousand and eight"
             if (!(after.endsWith("s") || after == "people" || after == "percent")) return Read("", j) // "the two thousand sixteen election"
         }

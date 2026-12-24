@@ -250,7 +250,7 @@ def newer(dice, said, everyday) -> None:
     for style in ("formal", "casual", "very_casual"):
         for s in ANSWERS:
             rows.append(("tidy", s, style, text.tidy(s, style)))
-    for s in LISTS:
+    for s in dict.fromkeys(LISTS + sentences("test_bring")[0]):
         got = bring.read(s)
         rows.append(("bring", s, json.dumps(got.words, ensure_ascii=False), json.dumps(got.snippets, ensure_ascii=False), str(got)))
     mine = [{"word": "Kubernetes", "sounds": "cooper netties, cuban eighties"}, {"word": "Priya", "sounds": ""}]

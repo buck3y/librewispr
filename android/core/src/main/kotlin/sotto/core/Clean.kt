@@ -8,7 +8,7 @@ internal const val L = "\\p{L}\\p{N}"
 internal const val W = "\\p{L}\\p{N}_"
 private const val EDGE = "(?![$W])" // \b, after a word character
 
-internal val FILLER = Regex("(?:^|(?<=[\\s\\p{Z},.?!]))(?:u+m+|u+h+|(?-i:[Ee]r)|e+r+m+|h+m+|mhm)$EDGE(?!-)[,.]?[\\s\\p{Z}]*", RegexOption.IGNORE_CASE) // not the ER, and not uh-oh
+internal val FILLER = Regex("(?:^|(?<=[\\s\\p{Z},.?!]))(?:u+m+|u+h+|(?-i:[Ee]r)|e+r+m+|h+m+|mhm)$EDGE(?!-)[,.\\u2026]*[\\s\\p{Z}]*", RegexOption.IGNORE_CASE) // not the ER, and not uh-oh
 
 /** Only little words that nobody says twice on purpose: "I gave her her book" is right, and so is "if we don't end war, war will end us". */
 private val REPEAT = Regex(
@@ -45,6 +45,7 @@ private fun unstutter(t: String): String = REPEAT.swap(t) { m ->
 fun quickClean(raw: String): String {
     if (!isEnglish(raw)) return raw.trim()
     var t = FILLER.replace(raw, "")
+    if (!WORDY.containsMatchIn(t)) return "" // nothing but "hmm?"
     t = SPACE_BEFORE_STOP.replace(SPACES.replace(unstutter(t), " "), "$1").trim(' ', ',')
     return t.take(1).uppercase() + t.drop(1)
 }

@@ -160,7 +160,7 @@ class ParityTest {
     }
 
     @Test fun wordsFromElsewhere() {
-        fun quoted(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\""
+        fun quoted(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\t", "\\t") + "\""
         fun json(pairs: List<Pair<String, String>>) = pairs.joinToString(", ", "[", "]") { (a, b) -> "[${quoted(a)}, ${quoted(b)}]" }
         each("bring", 20) { (list, words, snippets, says) ->
             val got = bring(list)
