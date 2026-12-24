@@ -47,6 +47,12 @@ jobs:
       - name: Every known way to lose a dictation (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; .venv/bin/python tests/tools/losses.py models'
+      - name: Sync, with the window, the command line and a real server (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; uv run python -u tests/tools/sync_app.py shots/sync'
+      - name: Sync, with the window, the command line and a real server
+        if: runner.os != 'Linux'
+        run: uv run python -u tests/tools/sync_app.py shots/sync
       - name: The whole app, with real keys and a real paste
         if: runner.os != 'Linux'
         run: uv run python tests/tools/platform_e2e.py models

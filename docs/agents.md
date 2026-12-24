@@ -81,6 +81,8 @@ claude "$(sotto recap)"
 That starts a new session with everything you said in the last one, in order, and asks the agent to check what's been done already. `sotto recap 2` goes one session further back. A session ends after an hour and a half
 without dictating. You can also open **Home > By project** and press **Copy for a new session**, or just tell an agent that has Sotto to pick up where you left off.
 
+If you [sync your history](sync.md), it also finds the last session that you had on another computer, in a folder with the same name.
+
 It covers what you dictated, not what you typed or what the agent answered. It needs history to be on, and Sotto has to know the project: on Linux with X11 it always does, on Windows and macOS while an [agent is connected](connect.md). On Wayland
 Sotto can't tell which window your words went to, so it doesn't file them under a project.
 

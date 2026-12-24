@@ -1,6 +1,6 @@
 # Privacy
 
-Sotto has no account, no analytics and no server of its own. What leaves your computer depends only on the models you choose.
+Sotto has no account, no analytics and no server of its own. What leaves your computer depends only on the models you choose, and on whether you use [sync](#sync).
 
 | You choose | What is sent, and where |
 | --- | --- |
@@ -35,3 +35,16 @@ stops halfway, that copy stays so you can try again from the history, until you 
 
 **The clipboard.** Sotto pastes your text through the clipboard, then puts back what you had there. The entry is marked so that clipboard
 managers skip it.
+
+## Sync
+
+Sync is off until you set it up, with a server that you or someone you know runs. Then this is true:
+
+- **Your devices lock everything before it's sent**, each word, snippet and dictation by itself. Only your devices have the key. It's made on your first device and never goes to the server.
+- **What is sent:** your dictionary and what Sotto learned, snippets, styles and your wishes for them, and the names of your devices. History, and the text and notes of recordings, only if you switch them on. Sound, pictures of slides, API keys and other settings are
+  never sent.
+- **What the server can see:** that an account exists, how many devices it has, when each one syncs and from which network address, how many things are stored, when they change, and their size, rounded up. The server program doesn't write down addresses or times, but whoever runs it could.
+- **On each device** the keys are in `sync.json`, next to the database, readable only by your user account and not encrypted, like the database itself. The recovery phrase is shown once and not stored.
+- **Deleting** something deletes it on all your devices and on the server. A backup of the server keeps the sealed copy until the backup is thrown away.
+
+This is new and hasn't been independently audited. [How it works, and what it doesn't protect](sync-protocol.md)

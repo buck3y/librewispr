@@ -66,8 +66,18 @@ def run(args: list[str]) -> int:
         fixed = Personal([Term("Qwen", uses=3)]).fix("why is Quen slow")[0]
         assert fixed == "why is Qwen slow", fixed
 
+    def sync():
+        import segno
+
+        from . import sealed
+        me, key = sealed.new_keys(), sealed.random(32)
+        page = sealed.write_page(me, None, bytes(16), {1: key}, {me.sign: me.box}, {}, 0, b"")
+        assert sealed.content_keys(page, me) == {1: key} and len(sealed.phrase_of(bytes(16)).split()) == 12
+        return f"ok, QR code {segno.make('sotto:join').designator}"
+
     step("sound", sound)
     step("learning", learning)
+    step("sync", sync)
     def runtime():
         from importlib.metadata import version
         from importlib.util import find_spec
