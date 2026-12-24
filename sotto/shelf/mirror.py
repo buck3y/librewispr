@@ -280,6 +280,7 @@ class Mirror:
                     for d in (self.home, *(self.home / d for d in ("styles", "snippets", history.ROOT, ".kept", ".kept/" + history.ROOT)), *(d / x for d in recordings.there(self.home).values() for x in (".", "slides", "sound"))):
                         swap.tidy(d)
                 if look:
+                    self.trouble = {}
                     self._recordings()
                     self._days()
                     self._looked = True
@@ -380,7 +381,7 @@ class Mirror:
                 try:
                     name = f"recordings/{recordings.adopt(self.home, self.store, path)}"
                 except Mistake as e:
-                    self.trouble[path] = f"{short(e.path or folder)}, {e}"
+                    self.trouble[f"new {path}"] = f"{short(e.path or folder)}, {e}"
                     continue
                 self.news(Recording.kind)
             elif rows[name] and tapes.titled(folder.name) != tapes.titled(rows[name].split("/", 1)[1]):  # somebody gave it another name

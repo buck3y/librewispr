@@ -602,3 +602,28 @@ def test_what_a_crash_left_lying_about(desk):
         os.utime(desk.home / name, (time.time() - 100, time.time() - 100))
     desk.open().look()
     assert not list(desk.home.rglob(".sotto-*"))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs permission there")
+def test_a_linked_file_stays_a_link(desk, tmp_path):
+    (tmp_path / "dotfiles").mkdir()
+    for name in ("words.txt", "config.toml"):
+        (desk.home / name).rename(tmp_path / "dotfiles" / name)
+        (desk.home / name).symlink_to(tmp_path / "dotfiles" / name)
+    desk.store.add_word("Zed")
+    desk.config.set("sound", "off")
+    assert desk.look() and all((desk.home / n).is_symlink() for n in ("words.txt", "config.toml")) and "Zed" in (tmp_path / "dotfiles/words.txt").read_text()
+    (tmp_path / "dotfiles/config.toml").write_text('sound = "wood"\n')
+    assert desk.look() and desk.config["sound"] == "wood"
+
+
+def test_trouble_goes_away_with_its_reason(desk):
+    from test_shelf_recordings import folder, record, settled
+    note = record(desk)
+    desk.round()
+    (folder(desk) / "transcript.md").write_text("---\nno end\n")
+    desk.put("recordings/2025-01-01 Bad/transcript.md", "---\nno end\n")
+    assert not settled(desk).look() and len(desk.mirror.trouble) == 2
+    desk.store.delete_note(note)
+    shutil.rmtree(desk.home / "recordings/2025-01-01 Bad")
+    assert desk.look() and desk.mirror.trouble == {}

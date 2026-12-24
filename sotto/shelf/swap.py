@@ -68,6 +68,8 @@ def _exchange(a: Path, b: Path) -> bool:
 
 def write(path: Path, data: bytes, was: bytes | None) -> bytes | None:
     """Put `data` there in one step. `was` is what we think is there. If somebody has saved something else in the meantime, that stays where it is, and is returned."""
+    if path.is_symlink():  # to a folder with dotfiles, for example. It stays a link
+        path = path.resolve()
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     new = path.parent / f"{OURS}{secrets.token_hex(6)}"
     try:

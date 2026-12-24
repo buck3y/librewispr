@@ -156,8 +156,10 @@ def started(folder: Path) -> float:
     for name in (TRANSCRIPT, NOTES):
         try:
             said = front((folder / name).read_bytes())[0]
-        except (OSError, Mistake):
+        except OSError:
             continue
+        except Mistake:  # it's said where, when the rest is read
+            said = {}
         try:
             return datetime.strptime(said.get("started", ""), "%Y-%m-%d %H:%M:%S").timestamp()
         except ValueError:
