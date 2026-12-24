@@ -6,12 +6,14 @@ adapter (LoRA): it is trained against exactly the rounded weights that the engin
   textedit.py check GGUF CONFIG_FOLDER                         does the model still work after the round trip?
   textedit.py train GGUF CONFIG_FOLDER PAIRS.json OUT [--minutes 15] [--epochs 3] [--rank 8] [--rate 2e-4]
         PAIRS: [{"messages": [...], "answer": "..."}]. Saves after every round over the data and carries on from there when started again.
+  It uses an NVIDIA card or Apple's graphics if there is one, and the processor otherwise (--on cpu, cuda or mps to choose).
   then: python llama.cpp/convert_lora_to_gguf.py OUT --base CONFIG_FOLDER --outfile OUT/adapter.gguf --outtype f16
         llama-server --model GGUF --lora OUT/adapter.gguf"""
 import argparse
 import json
 import random
 import resource
+import sys
 import time
 from pathlib import Path
 
@@ -66,6 +68,11 @@ def load(gguf: str, config: str, kind=torch.bfloat16):
     return model.eval(), AutoTokenizer.from_pretrained(config)
 
 
+def place(a) -> tuple[str, torch.dtype]:
+    where = a.on or ("cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu")
+    return where, torch.float32 if where == "mps" else torch.bfloat16
+
+
 def request(tok, messages: list[dict]) -> str:
     return tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, enable_thinking=False)
 
@@ -80,6 +87,12 @@ def check(a) -> None:
         print(repr(tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True)), f"{time.time() - t:.1f} s", flush=True)
 
 
+def peak(where: str) -> float:
+    if where == "cuda":
+        return round(torch.cuda.max_memory_allocated() / 1e9, 1)
+    return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1e9 if sys.platform == "darwin" else 1e6), 1)
+
+
 def train(a) -> None:
     from peft import LoraConfig, PeftModel, get_peft_model
     out = Path(a.out)
@@ -88,7 +101,9 @@ def train(a) -> None:
     if state["epoch"] >= a.epochs:
         return print("already done", state)
     torch.manual_seed(0)
-    model, tok = load(a.gguf, a.config)
+    where, kind = place(a)
+    model, tok = load(a.gguf, a.config, kind)
+    model.to(where)
     if state["epoch"]:
         model = PeftModel.from_pretrained(model, out, is_trainable=True)
     else:
@@ -96,7 +111,7 @@ def train(a) -> None:
     knobs = [p for p in model.parameters() if p.requires_grad]
     for p in knobs:
         p.data = p.data.float()
-    print("training", sum(p.numel() for p in knobs), "of", sum(p.numel() for p in model.parameters()), "numbers", flush=True)
+    print("on", where, "training", sum(p.numel() for p in knobs), "of", sum(p.numel() for p in model.parameters()), "numbers", flush=True)
     pairs = json.loads(Path(a.pairs).read_text())
     rows = []
     for p in pairs:
@@ -118,8 +133,8 @@ def train(a) -> None:
                 g["lr"] = a.rate * min(1, (step + 1) / 10) * (0.1 + 0.9 * (1 - step / steps))
             for j in order[i:i + a.batch]:  # one at a time: no padding, and little memory
                 ask, say = rows[j]
-                ids = torch.tensor([ask + say])
-                with torch.autocast("cpu", torch.bfloat16):
+                ids = torch.tensor([ask + say], device=where)
+                with torch.autocast(where, torch.bfloat16, enabled=where != "mps"):
                     hidden = model.get_base_model().model(input_ids=ids[:, :-1], use_cache=False).last_hidden_state[:, len(ask) - 1:]
                     logits = model.get_base_model().lm_head(hidden)
                 loss = torch.nn.functional.cross_entropy(logits.float()[0], ids[0, len(ask):])
@@ -133,16 +148,15 @@ def train(a) -> None:
         state["log"].append(round(total / len(rows), 4))
         model.save_pretrained(out)
         torch.save(opt.state_dict(), out / "opt.pt")
-        (out / "state.json").write_text(json.dumps({**state, "pairs": len(rows), "peak_gb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6, 1)}))
+        (out / "state.json").write_text(json.dumps({**state, "pairs": len(rows), "peak_gb": peak(where)}))
         print(f"round {epoch + 1}: loss {total / len(rows):.4f}, {time.time() - t0:.0f} s, {(time.time() - t0) / len(rows):.2f} s each", flush=True)
         if time.time() - begun + (time.time() - t0) > a.minutes * 60 and epoch + 1 < a.epochs:
             print("time is up; start me again to carry on", flush=True)
             raise SystemExit(75)
-    print("peak memory", round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6, 1), "GB")
+    print("peak memory", peak(where), "GB")
 
 
 if __name__ == "__main__":
-    import sys
     sys.path.insert(0, str(Path(__file__).parents[2]))
     p = argparse.ArgumentParser()
     p.add_argument("do", choices=["check", "train"])
@@ -155,6 +169,7 @@ if __name__ == "__main__":
     p.add_argument("--rank", type=int, default=8)
     p.add_argument("--batch", type=int, default=4)
     p.add_argument("--rate", type=float, default=2e-4)
+    p.add_argument("--on", default="")
     p.add_argument("--where", default="in_proj_qkv,out_proj,q_proj,v_proj,o_proj,gate_proj,up_proj,down_proj")
     torch.set_num_threads(8)
     a = p.parse_args()

@@ -132,7 +132,7 @@ def train(a) -> None:
     print("training", sum(p.numel() for p in knobs), "of", sum(p.numel() for p in model.parameters()), "numbers", flush=True)
     rows = [r for r in json.loads(Path(a.b).read_text()) if not r.get("test")]
     rows = rows[:a.clips] if a.clips else rows
-    clips = [sound(r["wav"]) for r in rows]
+    clips = [sound(r["wav"])[:16000 * 25] for r in rows]
     opt = torch.optim.AdamW(knobs, lr=a.rate, weight_decay=0.0)
     if (out / "opt.pt").exists():
         opt.load_state_dict(torch.load(out / "opt.pt", weights_only=True))
@@ -148,16 +148,17 @@ def train(a) -> None:
         for i in range(0, len(order), a.batch):
             for g in opt.param_groups:
                 g["lr"] = a.rate * min(1, (step + 1) / 10) * (0.1 + 0.9 * (1 - step / (per * a.epochs)))
-            part = sorted(order[i:i + a.batch], key=lambda j: len(clips[j]))
-            q = proc(audio=[clips[j] for j in part], text=[head + rows[j]["text"] + "<|endoftext|>" for j in part], output_labels=True, sampling_rate=16000)
-            q = {k: v for k, v in q.items() if k in ("input_features", "attention_mask", "decoder_input_ids", "decoder_attention_mask", "labels")}
-            with torch.autocast("cpu", torch.bfloat16):
-                loss = model(**q).loss
-            loss.backward()
+            part = order[i:i + a.batch]
+            for j in part:  # one at a time: a batch of long clips needs more than 6 GB
+                q = proc(audio=[clips[j]], text=[head + rows[j]["text"] + "<|endoftext|>"], output_labels=True, sampling_rate=16000)
+                q = {k: v for k, v in q.items() if k in ("input_features", "attention_mask", "decoder_input_ids", "decoder_attention_mask", "labels")}
+                with torch.autocast("cpu", torch.bfloat16):
+                    loss = model(**q).loss
+                (loss / len(part)).backward()
+                total += loss.item()
             torch.nn.utils.clip_grad_norm_(knobs, 1.0)
             opt.step()
             opt.zero_grad()
-            total += loss.item() * len(part)
             step += 1
         state["epoch"], state["seconds"] = epoch + 1, state["seconds"] + time.time() - t0
         state["log"].append(round(total / len(rows), 4))
