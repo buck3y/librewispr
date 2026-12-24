@@ -94,6 +94,7 @@ class Notes(QObject):
         self._watcher = slides.Watcher()
         self._slide = 0              # the last slide's number
         self._newest: dict[tuple[int, int], int] = {}  # how often each slide was replaced by a fuller version
+        self._filed_slides: dict[int, str] = {}  # the text of those that are
         self._unshown: dict[int, float] = {}  # slides not in the file yet, and since when: more bullets may still be coming
         self._shown: dict[int, dict[int, dict]] = {}  # what was on the screen, for the writer; only its thread uses this
         self._seen.connect(self._set_seen)
@@ -134,10 +135,10 @@ class Notes(QObject):
         self.current = self.store.new_note(kind if kind in writer.KINDS else self.config["notes_kind"])
         if to or self.config["notes_folder"]:
             self.save_to(self.current, to or self.config["notes_folder"])
-        self._watcher, self._slide, self._unshown = slides.Watcher(), 0, {}
+        self._watcher, self._slide, self._unshown, self._filed_slides = slides.Watcher(), 0, {}, {}
         self._take = take = Take(self.current)
         take.target = self.desktop and self.desktop.focused() or {}
-        if take.target.get("class", "").lower() == "sotto":  # started from our own window
+        if take.target.get("class", "").lower() == "sotto" and take.target.get("title") == "Sotto":  # started from our own window
             take.target = {}
         self._said_to[self.current] = take.target
         self._paused = False
@@ -363,7 +364,7 @@ class Notes(QObject):
         if not what:
             return
         note = self.current
-        if what == "more" and self._slide in self._unshown:  # the same slide with another bullet
+        if what == "more" and any(s["n"] == self._slide for s in self.store.slides(note)):  # the same slide with another bullet
             n, start = self._slide, next((s["start"] for s in self.store.slides(note) if s["n"] == self._slide), self._recorder.seconds)
         else:
             self._slide += 1
@@ -406,9 +407,13 @@ class Notes(QObject):
                 folder.mkdir(exist_ok=True)
                 name = f"{s['at'].replace(':', '.')}.jpg"
                 shutil.copyfile(s["picture"], folder / name)
-                quote = "".join(f"> {line}\n" if line.strip() else ">\n" for line in s["text"].splitlines())
+                before, self._filed_slides[s["n"]] = self._filed_slides.get(s["n"]), s["text"]
+                lines = s["text"].splitlines()
+                if before is not None:  # it is in there already, and the picture is now the fuller one: add only the new lines
+                    lines = [line for line in lines if line.strip() and line.strip() not in before]
+                quote = "".join(f"> {line}\n" if line.strip() else ">\n" for line in lines)
                 with open(path, "a", encoding="utf-8", newline="\n") as f:
-                    f.write(f"**{s['at']}** ![Slide]({urlquote(folder.name)}/{name})\n\n" + (quote + "\n" if quote else ""))
+                    f.write(("" if before is not None else f"**{s['at']}** ![Slide]({urlquote(folder.name)}/{name})\n\n") + (quote + "\n" if quote else ""))
             except OSError:
                 pass  # it is kept in Sotto, and the text's own warning has been given
 

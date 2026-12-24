@@ -4,8 +4,11 @@ For lectures, meetings, interviews, or thinking out loud. Press the dictation ke
 Right Option + Space on a Mac) to start, and the same again to stop. You can also use the Recordings page, the tray icon,
 or `sotto record`.
 
-While it runs, the pill at the bottom of the screen shows the sound level and the time, with buttons to pause and stop. When you stop, the text is on the Recordings page, and
-**Paste it** puts all of it where your cursor is.
+While it runs, the pill at the bottom of the screen shows the sound level and the time, with buttons to pause and stop.
+
+When you stop, the text is typed into the window you started in, just like a normal dictation, and it's saved on the Recordings page too. If another window is in front by then,
+the recording ran for more than half an hour, or it's being written to a file, nothing is typed by itself: press **Paste it** on the pill if you want it where your cursor is.
+You can turn this off in Settings. On Wayland, Sotto can't tell which window is in front, so there it always asks.
 
 - **It keeps up as you go.** Speech is cut at natural pauses and turned into text a few seconds later, with the time next to each
   paragraph. There is no length limit.
@@ -14,6 +17,36 @@ While it runs, the pill at the bottom of the screen shows the sound level and th
 - **You can keep working.** Close the window, or dictate into other apps while it runs.
 - **The computer won't fall asleep by itself** while recording. Closing a laptop's lid still suspends it.
 - **Audio is deleted** once it's text, unless you turn on "Keep the sound of long recordings" (about 115 MB an hour).
+
+## Written notes
+
+Sotto can turn a recording into notes: a short summary, what there is to do with its deadlines, and the topics with their key terms, each with the time it came up. Choose **Lecture**, **Meeting** or
+**Voice memo** on the Recordings page before you start. Most of the writing happens during the recording, so the notes are ready soon after you stop.
+
+This needs a general language model. Download **Qwen 3.5 4B** on the Models page (3.4 GB) and everything stays on this computer, or use a larger model on your own server or an API.
+
+**Check what matters.** In our tests, the notes had 34 to 38 of the 38 facts we looked for, but a small model sometimes adds a conclusion that nobody drew. Every topic shows its time, so you can look it up in the transcript.
+
+## Into a file, while you listen
+
+On the Recordings page, open **Options** and choose a folder. Each recording becomes a Markdown file there that fills up as people talk, so you can keep it open in Obsidian, SilverBullet or any editor.
+Type your own remarks above the transcript: they stay, and the written notes pay more attention to what they point at. The notes are added above the transcript at the end.
+
+Or start one from a terminal:
+
+```sh
+sotto record --to notes.md --lecture     # or --meeting, --memo; a folder works too
+sotto record --stop
+```
+
+## Slides
+
+While it records, choose a window under **Keep the slides** on the Recordings page, such as the Zoom call or the browser. Sotto then looks at that window, keeps a picture of each new slide with its time,
+and reads its text with the same model that writes the notes. Bullets that appear one by one count as one slide, and a speaker's camera in the corner is ignored.
+
+- **Only that window, only during that recording.** Nothing else on your screen is looked at, and it's off again next time.
+- With a file, the pictures go into a folder next to it. From a terminal: `sotto record --to notes.md --slides Zoom`.
+- It works on Windows, macOS and Linux with X11. On Wayland it can't see other windows. macOS asks for the Screen Recording permission.
 
 ## Calls and online lectures
 

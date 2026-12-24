@@ -298,3 +298,63 @@ def test_a_recording_is_typed_only_into_the_window_it_was_started_in(qt, tmp_pat
     n._said_to[note] = {"class": "", "title": ""}
     assert not n.belongs_in(note, {"class": "", "title": ""}), "on Wayland the window can't be known"
     n.shutdown()
+
+
+class Screen:
+    """A desktop whose window shows whatever the test says."""
+    def __init__(self):
+        self.now = None
+
+    def focused(self):
+        return None
+
+    def windows(self):
+        return [{"id": 5, "app": "zoom", "title": "Lecture 7 - Zoom Meeting"}]
+
+    def picture(self, window):
+        return self.now
+
+
+def test_slides_are_kept_once_and_grow(qt, tmp_path, monkeypatch):
+    from PySide6.QtGui import QImage
+
+    from sotto import slides
+
+    class Seeing(Writing):
+        text = ""
+
+        def look(self, jpeg, prompt):
+            return self.text
+    client = Seeing()
+    store, n, note = recording(tmp_path, client)
+    path = tmp_path / "week 3.md"
+    n.save_to(note, str(path))
+    n.desktop, n.current = Screen(), note
+    n._recorder = type("R", (), {"seconds": 100.0})()
+    answers = iter(["new", "", "more", "new", "new"])
+    n.desktop.now = QImage(400, 300, QImage.Format.Format_RGB32)
+    n.desktop.now.fill(0xFFFFFF)
+    assert n.watch_named("zoom") == "Lecture 7 - Zoom Meeting" and n.watch_named("teams") == ""
+    n._look.stop()
+    monkeypatch.setattr(slides.Watcher, "look", lambda self, small: next(answers))
+
+    def show(text):
+        client.text = text
+        n._watch()
+        spin(qt, lambda: not store.slides(note) or store.slides(note)[-1]["text"] == text, 2)
+    show("# Rivers\n\n- fast")
+    n._unshown = dict.fromkeys(n._unshown, 0.0)  # a minute passes
+    n._watch()
+    assert path.read_text().count("![Slide](week%203%20slides/1.37.jpg)") == 1 and "> - fast" in path.read_text()
+    n._recorder.seconds = 300.0
+    show("# Rivers\n\n- fast\n- slow")
+    n._recorder.seconds = 400.0
+    show("# Rocks")
+    show("NOTHING")
+    n._recorder = None
+    n._show_slides()
+    body = path.read_text()
+    assert body.count("![Slide]") == 2 and body.count("> - fast") == 1 and body.count("> - slow") == 1 and "> # Rocks" in body
+    assert [s["text"] for s in store.slides(note)] == ["# Rivers\n\n- fast\n- slow", "# Rocks"], "a picture without a slide isn't kept"
+    assert len(list((tmp_path / "week 3 slides").iterdir())) == 2 and "Slide:" in n.as_text(note, markdown=True)
+    n.shutdown()

@@ -49,13 +49,17 @@ class Watcher:
         if last is None:
             return ""
         motion = np.abs(now - last) > _LEVEL
-        self._moving = self._moving * 0.75 + motion * 0.25
-        quiet = self._moving < 0.35  # a change of slide moves everything once; a camera moves its corner every time
+        self._moving = self._moving * 0.85 + motion * 0.15
+        # A change of slide moves everything once. A camera moves its corner nearly every time, so what lies next to that is left out too.
+        busy = self._moving > 0.25
+        around = busy.copy()
+        for shift, axis in ((1, 0), (-1, 0), (1, 1), (-1, 1)):
+            around |= np.roll(busy, shift, axis)
+        quiet = ~around
         if quiet.mean() < 1 - _MOVING:
             self._still = 0
             return ""
         self._still = 0 if (motion & quiet).sum() > _CHANGED * quiet.sum() else self._still + 1
-    
         if self._still < SETTLED or now[quiet].std() < 6:  # not settled, or empty
             return ""
         kept = self._kept
@@ -69,4 +73,4 @@ class Watcher:
         ink = np.abs(kept - paper) > _LEVEL
         self._kept = now
         # Nearly everything that was there still is, so only empty spots were filled. When in doubt it's new: two pictures are better than a lost one.
-        return "more" if (changed & ink).sum() <= 0.02 * (ink & quiet).sum() else "new"
+        return "more" if (changed & ink).sum() <= 0.03 * (ink & quiet).sum() else "new"
