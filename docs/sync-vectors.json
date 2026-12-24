@@ -1,0 +1,1620 @@
+{
+ "about": "Examples for docs/sync-protocol.md. Bytes are base64url without padding. These keys are public: never use them for anything real.",
+ "hash": [
+  {
+   "in": "c290dG8",
+   "out": "QV2Qtm8JtFye6Iiykrb74gnGnc1Bj-81R7TFKM_7ClQ"
+  },
+  {
+   "in": "c290dG8",
+   "key": "3mN99uzeH5nBQ7I4OAKAQuhU7fGD8NthyomU5AgV6Cc",
+   "out": "IkNW5hnIImEf4Sjbfq96baogT6QAx80ywwNnLOnbgW8"
+  }
+ ],
+ "kdf": [
+  {
+   "key": "gP946XAlzNVUKKC989DUfeMU5WgF-S8vLOcb8oa-9Y8",
+   "n": 1,
+   "label": "sottosyn",
+   "out": "O6p2faS2QnqsOBlKyGL9SGYaM292rM9uCfJNMkxDEww"
+  },
+  {
+   "key": "gP946XAlzNVUKKC989DUfeMU5WgF-S8vLOcb8oa-9Y8",
+   "n": 2,
+   "label": "sottosyn",
+   "out": "6zLN9wuwvu21TXlh7sMpimsm8KXi3XeCKYI_uvFIi6M"
+  },
+  {
+   "key": "gP946XAlzNVUKKC989DUfeMU5WgF-S8vLOcb8oa-9Y8",
+   "n": 1,
+   "label": "sottorec",
+   "out": "pv4R2l8erLvhPhqc2zQbKFQoMtaY1VD6SJYDGXzCDuQ"
+  },
+  {
+   "key": "gP946XAlzNVUKKC989DUfeMU5WgF-S8vLOcb8oa-9Y8",
+   "n": 3,
+   "label": "sottojoi",
+   "out": "31JLb3hf0eO19GjGHNphxP8Q1Mj1cDpI_CvHUd73Ecs"
+  }
+ ],
+ "phrase": [
+  {
+   "entropy": "GywZ1ldYMowqItD2tv4R9Q",
+   "words": "brass general intact push lobster ecology possible foam wall retire love twin",
+   "sign_seed": "ITaEYL3xPPS67rwNhoFq3505PP-Vr3JW5-W1l4_XElU",
+   "sign": "C46qGODm7t9keF6CJQDQlCbfgP5wCrvQlOqrln_bzE8",
+   "box_secret": "GV8b4sgXdLD5rWrMoCS4QtNNVCyDgTpmuhKYgqqGNoQ",
+   "box": "T5NGmSZyPZRQ3KwfWBCBOfejK1E5CArca-oaZgYu-xE"
+  },
+  {
+   "entropy": "X1yiSuiaBeZ3Fs0-5ZcHJg",
+   "words": "gap topic naive spell park veteran sword super discover coach scrub error",
+   "sign_seed": "O0EvQHFNmiN8R-9S_HfS8rRxT1Z2MZJni4wHP5wWyhc",
+   "sign": "LUyTZhiLsr2CZ0RNNLGBjEIgqiwviL7xD7DHA63W7bI",
+   "box_secret": "d7RNAbkSHTCP2R_fEccOYq-TRQeRp1o-mqqRo8GnrP8",
+   "box": "0IlnenirqtKnq8-eb9RJlpAxNTdMZVrqcD2ymv9ckAE"
+  }
+ ],
+ "phrase_refused": [
+  "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon ",
+  "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abuot",
+  "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon "
+ ],
+ "padding": [
+  [
+   0,
+   256
+  ],
+  [
+   1,
+   256
+  ],
+  [
+   255,
+   256
+  ],
+  [
+   256,
+   256
+  ],
+  [
+   257,
+   272
+  ],
+  [
+   300,
+   304
+  ],
+  [
+   1000,
+   1024
+  ],
+  [
+   1025,
+   1088
+  ],
+  [
+   5000,
+   5120
+  ],
+  [
+   65537,
+   67584
+  ],
+  [
+   1234567,
+   1245184
+  ]
+ ],
+ "devices": {
+  "laptop": {
+   "sign_seed": "c0oaMj3K3-aDEy-pHLUmJNJCC393yDhYWlp8gvop1kU",
+   "sign": "4kb9s2swXL8rdQ0v8VG3hJF4JAEvZW60tPabYDKOE_Y",
+   "box_secret": "rZv8jCIExW-106OCAvK7p71SAAi4HHnXWDjPxtiBzKw",
+   "box": "EZAzkHsSvq5rWKLzUqdviFoTT8bYikUIXIS9B8V7pSk"
+  },
+  "phone": {
+   "sign_seed": "FfSMjU_i0mrDImFgNvLZlKeyB12PMSsnQj-ddDQfA70",
+   "sign": "cC1Z2SgNaJwZgkejgefG-HN1RZjpLh-Ru91j8O6eB8A",
+   "box_secret": "TuKwk34zltjw0EyUjGX5ObXbIRqfOfOa_kw2_ijvJcU",
+   "box": "ggdqP_97awJlbKVbgD-CturdkInidXfJ_UAiwjdoxgs"
+  }
+ },
+ "account": "merhPJ8qZP0DYHYAocCJ1Q",
+ "content_keys": {
+  "1": "gP946XAlzNVUKKC989DUfeMU5WgF-S8vLOcb8oa-9Y8",
+  "2": "FEZ45ARtYIS6ruYVLZM3tpqxR45Q90OCY-jykP2oufQ",
+  "3": "mV3-NJAuYNBUa94v8isCwgFjOzb3mcmra0Kgy1puP_c"
+ },
+ "envelopes": [
+  {
+   "id": "XV3KdXygORLfjZiZNZmuWA",
+   "version": 3,
+   "epoch": 1,
+   "nonce": "jlwAB6lVRcRXOar52Gse39pr0Kk_NRWx",
+   "item": {
+    "kind": "snippet",
+    "data": {
+     "trigger": "my café",
+     "text": "Zoë’s, 12 Quay St\nask for “Sam” ☕"
+    },
+    "seen": {
+     "4kb9s2sw": 2,
+     "cC1Z2SgN": 1
+    }
+   },
+   "envelope": "AY5cAAepVUXEVzmq-dhrHt_aa9CpPzUVsc-qiyntAfKyq4-y5LtPsbR9bjdXGSfTIxJoswa_0J5uqWuxvsuLl72ybx-wR6Jc63qw_rbjLrrt4ssyh-W1hIUXBEvykcZup866DWMuXdYogfHzTzMUcvx5CmZBPfvsIRnxh34E_oozpT0NYNnX2vTd3GCJ6X39OyMsIRTAeFgjcz4WtyJ2uLxA1D4UDjmXOi48vKpa4UhPlCyUVD8t_edmeZHauhMu1IX5LBJSWNMUnnQDOvspDOgDxrVHlnh1gTOf3NuXXbTBY-g_UTWc569E6Bsh9snKsy4Sh9wJeSmqjta8lgwOBYuxcaVFTg8h2HtLF4BSUjBN0XSvfFW6oCMzzmAhLQHFwjcx3LIBnezr",
+   "mark": "eTSHw-cfmVXJ2bzRuyQ_jjnr_G5qJMfUIsfy2boWhws"
+  },
+  {
+   "id": "X7CIwwNvyTmwK1QJWl81kw",
+   "version": 1,
+   "epoch": 2,
+   "nonce": "Tdx3Mdjnvp6Cljq1hCunN-ZGLssOg8Nj",
+   "item": {
+    "kind": "word",
+    "gone": true,
+    "seen": {
+     "cC1Z2SgN": 1
+    }
+   },
+   "envelope": "AU3cdzHY576egpY6tYQrpzfmRi7LDoPDY6zNjpgxlRmVY4lwl0460i9JUMc8AtBTgjOOV8WsFomDHwTnP5tMzoVriDUId_EMqzwUXeqF_mw7_YMc-mMlwHS0iuvPwjm-rv8ytmOAGiFuH5oT2wBgiO4RHMZY-iH4Fz-OmJKfjSFIXfluBOEvBe78T_6yv73rnr3Ge_qPp542ri-SQKc_Ax5BA1bbBsXOEW2sTLRcEEXDCJFKbtlwFoveZoq2_RoA4XSGnMSFnZpkweH8B5K90JJWi0cCrGzJs4-Oip9I6evZaToaQ3xUG_vExBy8RfkD9BWNyAsx5nDpDxOQcOtLC1W15ZIRgTLvV-0N6FxCl9FEnhVZrgUn9EgFetDS9fNnf7cGpES7Yegb",
+   "mark": "cy4dH5ZJ4QG81Zmm1aWEQkX5hvdR1eOxoGJkpH2H8qw"
+  },
+  {
+   "id": "X7CIwwNvyTmwK1QJWl81kw",
+   "version": 2,
+   "epoch": 2,
+   "nonce": "GCVspXpPqV_4Fk0hut_8nVe0pxrnGmRy",
+   "item": {
+    "kind": "snippet",
+    "data": {
+     "trigger": "long",
+     "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+    },
+    "seen": {
+     "cC1Z2SgN": 2
+    }
+   },
+   "envelope": "ARglbKV6T6lf-BZNIbrf_J1XtKca5xpkckREc9VM1heG1HFkCrriiDFyggoAqd-L3lOEvDOi4bEtosbO-SDy7Acvpb_HU2WQAFrm2xZEU4wIy21pMEZxWGuK8FeLKVcVNLSEUULbMXOJjDJAk3hz2s2lFInwM2ykSzXeec3_AUpFZZQVkeTm0087RqKx_ZLjDTKp2EcAASzOcqRzANQqrQY-606zjhsxIfiLYuIpQQu3zPWaJM0FxAleAP_WDMg1WEpli8BRW4g63bnM2yVD8TTFG3C9gGrzmpztpBWwOXJXmqK-mDlK-TYHn7nGBr85s7FyC-eKTQLD5pxtcPLOXKvLLnhiI0Mxsds4-AQe5m_7JLEkIzEy3IzH-LWofSKeZBEfI5LyBinn-Oa7xuohCsr44a9sU4XNbt9xMTq3k280TcXD7hjm2tPDGVYGIjQrotX15vRwi6jK2r6VUs4sOCg-dP5hFLver0liuUR7fI6EYp0DBzpoUVue1ga8kiw_w9ZySsVV3Bh1jvC-R9HXDSvdGCMALueHvPl0EL79-PaBAj4iz33ORDXOphLP1GbgeUUVCIXOd40z2147gtXx3tIq4P7Gzw5iL0vSShZu_9g3157l25125Aasp9L9mZn1fnXa4lg3aj1LjwiwbxZANtkwHxg08hfPbwA9OCwHBSJuCIaBrHlVCBUaLxXRGoCvVnE3ok6aKTUGvYWVAgxmhWmGJ66oeheK5dMSyyM_jGds2vvhn65HCBZFIeud6uyOn_KrSJHWUMWASpEX0uEU4kpGDstNVgesMwogy56J5iEXilzZWPZ1TZxbRErIiSbwTzmm1iQhvuUzjFS269HwuTlC383fmdOKdQ",
+   "mark": "k1WTJCeHDuzHnlKwNV2AngEUX1KJAA8fO4LN5-otox0"
+  },
+  {
+   "id": "XV3KdXygORLfjZiZNZmuWA",
+   "version": 7,
+   "epoch": 1,
+   "nonce": "AI5EAozGUvsUQXAk8gGzt5cSXmHmFDMc",
+   "item": {
+    "kind": "ignored",
+    "data": {
+     "word": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "seen": {
+     "4kb9s2sw": 1
+    }
+   },
+   "envelope": "AQCORAKMxlL7FEFwJPIBs7eXEl5h5hQzHLZzcdgMAAOit2ZK7x4cWbsEbINaAcNCg9gbA2QWhgQIdPna78iWWaELmyfl9si39MVbDtt6dbA0NORtcmNcjl0On54FU54Kh9Hls_2Rd8EaVd4VRAvXIKpDeN4elvr5D5H1gkdTtRcPl47UmNB3jMQlvh5NTCqXQ9cNgKbCzu_OSReBO0x89cy_s8fKpcQgQcMStZqcIYl9vt8y3asbMs4BgEkhSAIfig79Q6BYDl283CsWj_9AfFT7ymZUphwlQdaereHLm704VjqT-JmE7kl39e1gaB9dO1oyd4HuQIBns5_aYenn-OCDBMs47fAopnWCjCIP_NgcFtcAZSxt98Cv9b87_gOM4-NvZ7xe6zDl",
+   "mark": "cLv5zNt6vGD1KN4RNdsbVxzlzRsoqvs1kS7R8PPzgeM"
+  },
+  {
+   "id": "XV3KdXygORLfjZiZNZmuWA",
+   "version": 7,
+   "epoch": 1,
+   "nonce": "-M3mfIIJCemEy1L2b4Jo8fRidDC-rBNa",
+   "item": {
+    "kind": "ignored",
+    "data": {
+     "word": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "seen": {
+     "4kb9s2sw": 1
+    }
+   },
+   "envelope": "AfjN5nyCCQnphMtS9m-CaPH0YnQwvqwTWqwaEyvEpkmqi7zRfFxucEwExmMdpgwydBjwJuoCT4P4Bc5y3fneAaIvQfRnu2Izq8ZQ-CXwdD4Hq7MtCySfLcaxqVRprBoDGVdYn-jOOfvreyhQTmAY0ojkQAWtJsRJ6CVaKDInNfTjBkjNE5KONIgE8Q-TDIbdtM-mHfziSV2sePEMmjzBKx1rsoh14GoLHlLmn41iqiXW50iv3E96oZjYD5pjJLdM7_hnME6HHcu2x_SDMFhF8ShK8wj3vALJNKgJ-ZdBlXATvAAH4pC4AvS3ByzuU3r2TIjftz5kP-281nxGJXtbiPAyOkCumK55HJHn-jVEy7L8QDPWSGtdovEQkuBpwrUsLVi0RkiN70sE",
+   "mark": "gzQ6tK0n0LavHkvM6oqMrkO1VwZ9mQbSjc4Y6x_a3no"
+  },
+  {
+   "id": "XV3KdXygORLfjZiZNZmuWA",
+   "version": 7,
+   "epoch": 1,
+   "nonce": "HKlZ8nAoX7Oez2TwZ87yr9vJot6OpT2s",
+   "item": {
+    "kind": "ignored",
+    "data": {
+     "word": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "seen": {
+     "4kb9s2sw": 1
+    }
+   },
+   "envelope": "ARypWfJwKF-zns9k8GfO8q_byaLejqU9rFB72ieViLi-Nf7KLe-BQxvdJZq4_dMtbi7XDoMrXMxosMIsO1NnGPqIZrXK1ok03McyOaKTSczhfdNtBLcVszhfiC5Dmigi4UfMiAlOEG6uNQyR_40r0H5Zasz5iSirZQB9kIJoV6IolNX5vtOuN9pQ-aVH01snqhST9l_X-BhT90uEIQp5SNrp4xubvqCaPfmZSMDzARAv44doGDMbxY9HdGrtyitmXi9yYwUamIjd4INUbNDIm9YUDLwXgbYqDFaZ9ymqJB7hXlJWNAEzCcyAtxV9UK4lYtKyatAmf4YR-gi5yjIMjDZB_wYrceAzxT3Rp1-TTZ4Z3detdShtgXcDhYsdgMmCVedUYSQIjckT3_DQmHPA6uCXBUFEgXrq9Q",
+   "mark": "oPiaBPJ_iu-BDrdpX2O8EDC9JiudKJy02B0fytLOVeM"
+  },
+  {
+   "id": "XV3KdXygORLfjZiZNZmuWA",
+   "version": 7,
+   "epoch": 1,
+   "nonce": "vCXHL2rtOI4y6Ty99LIK2qKq8RdhXOP4",
+   "item": {
+    "kind": "ignored",
+    "data": {
+     "word": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "seen": {
+     "4kb9s2sw": 1
+    }
+   },
+   "envelope": "Abwlxy9q7TiOMuk8vfSyCtqiqvEXYVzj-NPFgMugI4LqF5cJHz-wbk7QU9u1lWMFQKI83Z_FmDzjhN4XXztKDpXX_x9cayy0a8euOV8V_cR8ar0lK2HcFlX-_tB_ypduenY0luqdbpQI9S5T5XB1pL_9XHDb1ouR1Mql3zBfBKnVRql2JPK3SC5PKhRn26J_VwtFrmp-dXI5W1IkrqU5fyo7tO2P4Egi0gDcvOPnz3b4-ZvgnyNmFxXHd42aKq6Nw2JHm55-az6nDTF6HNsR_xDegMLZ6-TvXrYyEjxRdo8jj-zL5zIn8FmO6bzbrwqxbqfg-F48QqmXOWPFV6AEiJC9VR8ZTIePXnrzKUOVDzAnqjDjPHXj9WbhghGe6bzn7EWd7_iiwdpvz_6QMNcj71fRKwe_Cl34CQ",
+   "mark": "wI5siohDkyF3w6LXrFqRDTIhJD798-NAkWxufaRORkQ"
+  },
+  {
+   "id": "XV3KdXygORLfjZiZNZmuWA",
+   "version": 7,
+   "epoch": 1,
+   "nonce": "IxrqB41VGGgz1u5iHRHWlJeflaU9Lsj5",
+   "item": {
+    "kind": "ignored",
+    "data": {
+     "word": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "seen": {
+     "4kb9s2sw": 1
+    }
+   },
+   "envelope": "ASMa6geNVRhoM9buYh0R1pSXn5WlPS7I-eMTjKfqGrP-RfvXI5871H9fY0oBMdY-2rDq51St91ZP9Ri_STPOyn7VSsxhz4jZdZeahyrSgYW1y-FcqsArRss5dU7O1P9pV6oSZgkOIjYGj4ple6Relxr9KMkedaGk5__s158rMWWoYcU_rtEkYcb2fp7rCok7cqPzMqZTrRGKKBau468m7ZeLhe5uWS0j47pQc7FTbTpflfzB96NzWh2QKDAaLrqiQlkZ9_xgUsKXY8hWjqV-vAEhrLq8ePznmBw9q1Z6ltCMB1CVGCECY9bsApcz9PNsHuMnvW472fIbj-yqzZH8s2yCyUyeSEmpESf69peu8rP2W7_hAsDMYd7cGmhlnRwhpoy9oXB8NhRV47ELh0QA__HLvDlqEVSMCCj4L5fEQq5x0CxrUf1QYEc",
+   "mark": "INcVcq2gFUZ81wfT9w-wpVW3QxEayepHxcPKqMCZVsI"
+  }
+ ],
+ "envelopes_refused": [
+  {
+   "why": "one bit changed",
+   "id": "XV3KdXygORLfjZiZNZmuWA",
+   "version": 3,
+   "epoch": 1,
+   "envelope": "AY5cAAepVUXEVzmq-dhrHt_aa9CpPzUVsc-qiyntAfKyq4-y5LtPsbV9bjdXGSfTIxJoswa_0J5uqWuxvsuLl72ybx-wR6Jc63qw_rbjLrrt4ssyh-W1hIUXBEvykcZup866DWMuXdYogfHzTzMUcvx5CmZBPfvsIRnxh34E_oozpT0NYNnX2vTd3GCJ6X39OyMsIRTAeFgjcz4WtyJ2uLxA1D4UDjmXOi48vKpa4UhPlCyUVD8t_edmeZHauhMu1IX5LBJSWNMUnnQDOvspDOgDxrVHlnh1gTOf3NuXXbTBY-g_UTWc569E6Bsh9snKsy4Sh9wJeSmqjta8lgwOBYuxcaVFTg8h2HtLF4BSUjBN0XSvfFW6oCMzzmAhLQHFwjcx3LIBnezr"
+  },
+  {
+   "why": "under another id",
+   "id": "X7CIwwNvyTmwK1QJWl81kw",
+   "version": 3,
+   "epoch": 1,
+   "envelope": "AY5cAAepVUXEVzmq-dhrHt_aa9CpPzUVsc-qiyntAfKyq4-y5LtPsbR9bjdXGSfTIxJoswa_0J5uqWuxvsuLl72ybx-wR6Jc63qw_rbjLrrt4ssyh-W1hIUXBEvykcZup866DWMuXdYogfHzTzMUcvx5CmZBPfvsIRnxh34E_oozpT0NYNnX2vTd3GCJ6X39OyMsIRTAeFgjcz4WtyJ2uLxA1D4UDjmXOi48vKpa4UhPlCyUVD8t_edmeZHauhMu1IX5LBJSWNMUnnQDOvspDOgDxrVHlnh1gTOf3NuXXbTBY-g_UTWc569E6Bsh9snKsy4Sh9wJeSmqjta8lgwOBYuxcaVFTg8h2HtLF4BSUjBN0XSvfFW6oCMzzmAhLQHFwjcx3LIBnezr"
+  },
+  {
+   "why": "called a newer version",
+   "id": "XV3KdXygORLfjZiZNZmuWA",
+   "version": 4,
+   "epoch": 1,
+   "envelope": "AY5cAAepVUXEVzmq-dhrHt_aa9CpPzUVsc-qiyntAfKyq4-y5LtPsbR9bjdXGSfTIxJoswa_0J5uqWuxvsuLl72ybx-wR6Jc63qw_rbjLrrt4ssyh-W1hIUXBEvykcZup866DWMuXdYogfHzTzMUcvx5CmZBPfvsIRnxh34E_oozpT0NYNnX2vTd3GCJ6X39OyMsIRTAeFgjcz4WtyJ2uLxA1D4UDjmXOi48vKpa4UhPlCyUVD8t_edmeZHauhMu1IX5LBJSWNMUnnQDOvspDOgDxrVHlnh1gTOf3NuXXbTBY-g_UTWc569E6Bsh9snKsy4Sh9wJeSmqjta8lgwOBYuxcaVFTg8h2HtLF4BSUjBN0XSvfFW6oCMzzmAhLQHFwjcx3LIBnezr"
+  },
+  {
+   "why": "called an older version",
+   "id": "XV3KdXygORLfjZiZNZmuWA",
+   "version": 2,
+   "epoch": 1,
+   "envelope": "AY5cAAepVUXEVzmq-dhrHt_aa9CpPzUVsc-qiyntAfKyq4-y5LtPsbR9bjdXGSfTIxJoswa_0J5uqWuxvsuLl72ybx-wR6Jc63qw_rbjLrrt4ssyh-W1hIUXBEvykcZup866DWMuXdYogfHzTzMUcvx5CmZBPfvsIRnxh34E_oozpT0NYNnX2vTd3GCJ6X39OyMsIRTAeFgjcz4WtyJ2uLxA1D4UDjmXOi48vKpa4UhPlCyUVD8t_edmeZHauhMu1IX5LBJSWNMUnnQDOvspDOgDxrVHlnh1gTOf3NuXXbTBY-g_UTWc569E6Bsh9snKsy4Sh9wJeSmqjta8lgwOBYuxcaVFTg8h2HtLF4BSUjBN0XSvfFW6oCMzzmAhLQHFwjcx3LIBnezr"
+  },
+  {
+   "why": "another epoch",
+   "id": "XV3KdXygORLfjZiZNZmuWA",
+   "version": 3,
+   "epoch": 2,
+   "envelope": "AY5cAAepVUXEVzmq-dhrHt_aa9CpPzUVsc-qiyntAfKyq4-y5LtPsbR9bjdXGSfTIxJoswa_0J5uqWuxvsuLl72ybx-wR6Jc63qw_rbjLrrt4ssyh-W1hIUXBEvykcZup866DWMuXdYogfHzTzMUcvx5CmZBPfvsIRnxh34E_oozpT0NYNnX2vTd3GCJ6X39OyMsIRTAeFgjcz4WtyJ2uLxA1D4UDjmXOi48vKpa4UhPlCyUVD8t_edmeZHauhMu1IX5LBJSWNMUnnQDOvspDOgDxrVHlnh1gTOf3NuXXbTBY-g_UTWc569E6Bsh9snKsy4Sh9wJeSmqjta8lgwOBYuxcaVFTg8h2HtLF4BSUjBN0XSvfFW6oCMzzmAhLQHFwjcx3LIBnezr"
+  },
+  {
+   "why": "cut short",
+   "id": "XV3KdXygORLfjZiZNZmuWA",
+   "version": 3,
+   "epoch": 1,
+   "envelope": "AY5cAAepVUXEVzmq-dhrHt_aa9CpPzUVsc-qiyntAfKyq4-y5LtPsbR9bjdXGSfTIxJoswa_0J5uqWuxvsuLl72ybx-wR6Jc63qw_rbjLrrt4ssyh-W1hIUXBEvykcZup866DWMuXdYogfHzTzMUcvx5CmZBPfvsIRnxh34E_oozpT0NYNnX2vTd3GCJ6X39OyMsIRTAeFgjcz4WtyJ2uLxA1D4UDjmXOi48vKpa4UhPlCyUVD8t_edmeZHauhMu1IX5LBJSWNMUnnQDOvspDOgDxrVHlnh1gTOf3NuXXbTBY-g_UTWc569E6Bsh9snKsy4Sh9wJeSmqjta8lgwOBYuxcaVFTg8h2HtLF4BSUjBN0XSvfFW6oCMzzmAhLQHFwjcx3LIBnew"
+  },
+  {
+   "why": "another format",
+   "id": "XV3KdXygORLfjZiZNZmuWA",
+   "version": 3,
+   "epoch": 1,
+   "envelope": "AI5cAAepVUXEVzmq-dhrHt_aa9CpPzUVsc-qiyntAfKyq4-y5LtPsbR9bjdXGSfTIxJoswa_0J5uqWuxvsuLl72ybx-wR6Jc63qw_rbjLrrt4ssyh-W1hIUXBEvykcZup866DWMuXdYogfHzTzMUcvx5CmZBPfvsIRnxh34E_oozpT0NYNnX2vTd3GCJ6X39OyMsIRTAeFgjcz4WtyJ2uLxA1D4UDjmXOi48vKpa4UhPlCyUVD8t_edmeZHauhMu1IX5LBJSWNMUnnQDOvspDOgDxrVHlnh1gTOf3NuXXbTBY-g_UTWc569E6Bsh9snKsy4Sh9wJeSmqjta8lgwOBYuxcaVFTg8h2HtLF4BSUjBN0XSvfFW6oCMzzmAhLQHFwjcx3LIBnezr"
+  }
+ ],
+ "items_refused": [
+  {
+   "why": "no seen",
+   "item": {
+    "kind": "snippet",
+    "data": {
+     "trigger": "a",
+     "text": "b"
+    }
+   }
+  },
+  {
+   "why": "seen isn't numbers",
+   "item": {
+    "kind": "snippet",
+    "data": {
+     "trigger": "a",
+     "text": "b"
+    },
+    "seen": {
+     "4kb9s2sw": "1"
+    }
+   }
+  },
+  {
+   "why": "seen below zero",
+   "item": {
+    "kind": "snippet",
+    "data": {
+     "trigger": "a",
+     "text": "b"
+    },
+    "seen": {
+     "4kb9s2sw": -1
+    }
+   }
+  },
+  {
+   "why": "no kind",
+   "item": {
+    "data": {
+     "trigger": "a",
+     "text": "b"
+    },
+    "seen": {
+     "4kb9s2sw": 1
+    }
+   }
+  },
+  {
+   "why": "a field is missing",
+   "item": {
+    "kind": "snippet",
+    "data": {
+     "trigger": "a"
+    },
+    "seen": {
+     "4kb9s2sw": 1
+    }
+   }
+  },
+  {
+   "why": "no data, and not deleted either",
+   "item": {
+    "kind": "snippet",
+    "seen": {
+     "4kb9s2sw": 1
+    }
+   }
+  }
+ ],
+ "next_version": [
+  {
+   "newest_seen": 0,
+   "on_the_server": 0,
+   "over": 0,
+   "version": 1
+  },
+  {
+   "newest_seen": 3,
+   "on_the_server": 3,
+   "over": 3,
+   "version": 4
+  },
+  {
+   "newest_seen": 7,
+   "on_the_server": 2,
+   "over": 2,
+   "version": 8
+  },
+  {
+   "newest_seen": 5,
+   "on_the_server": 0,
+   "over": 0,
+   "version": 6
+  }
+ ],
+ "seen": [
+  {
+   "here": {},
+   "there": {
+    "rJfFDzvT": 1
+   },
+   "is": "newer"
+  },
+  {
+   "here": {
+    "rJfFDzvT": 1
+   },
+   "there": {
+    "rJfFDzvT": 1
+   },
+   "is": "the same"
+  },
+  {
+   "here": {
+    "rJfFDzvT": 1
+   },
+   "there": {
+    "rJfFDzvT": 1,
+    "qAjb-1Fo": 2
+   },
+   "is": "newer"
+  },
+  {
+   "here": {
+    "rJfFDzvT": 2,
+    "qAjb-1Fo": 1
+   },
+   "there": {
+    "rJfFDzvT": 1,
+    "qAjb-1Fo": 1
+   },
+   "is": "older"
+  },
+  {
+   "here": {
+    "qAjb-1Fo": 1
+   },
+   "there": {},
+   "is": "older"
+  },
+  {
+   "here": {
+    "rJfFDzvT": 2
+   },
+   "there": {
+    "rJfFDzvT": 1,
+    "qAjb-1Fo": 1
+   },
+   "is": "both"
+  }
+ ],
+ "inventory": {
+  "items": [
+   {
+    "id": "XV3KdXygORLfjZiZNZmuWA",
+    "version": 3,
+    "mark": "eTSHw-cfmVXJ2bzRuyQ_jjnr_G5qJMfUIsfy2boWhws"
+   },
+   {
+    "id": "X7CIwwNvyTmwK1QJWl81kw",
+    "version": 1,
+    "mark": "cy4dH5ZJ4QG81Zmm1aWEQkX5hvdR1eOxoGJkpH2H8qw"
+   }
+  ],
+  "list": "XV3KdXygORLfjZiZNZmuWAAAAAAAAAADeTSHw-cfmVXJ2bzRuyQ_jjnr_G5qJMfUIsfy2boWhwtfsIjDA2_JObArVAlaXzWTAAAAAAAAAAFzLh0flknhAbzVmabVpYRCRfmG91HV47GgYmSkfYfyrA",
+  "hash": "XDPYALTui5Bqh-z_7BtSynk4ecF9z0NByh6seQlpF3Y"
+ },
+ "register": {
+  "pages": [
+   {
+    "body": "eyJ2IjoxLCJhY2NvdW50IjoibWVyaFBKOHFaUDBEWUhZQW9jQ0oxUSIsIm4iOjEsImJlZm9yZSI6IiIsImVwb2NoIjoxLCJkZXZpY2VzIjpbeyJzaWduIjoiNGtiOXMyc3dYTDhyZFEwdjhWRzNoSkY0SkFFdlpXNjB0UGFiWURLT0VfWSIsImJveCI6IkVaQXprSHNTdnE1cldLTHpVcWR2aUZvVFQ4Yllpa1VJWElTOUI4VjdwU2siLCJrZXkiOiJlMDQ1VjlvUl9ibkRlQlY1YmZkT1FDLXhGZHNOZWE0TDA0dV9DYXpqN0QwRHFjTjA3VDVlTXFQUTQ5VmRRTFR0dm5UVkEzYUFLcFcxLUxDRXlQYnF6UlprS09SQTF0ZFllV2p2cC0ta0E5byJ9XSwid2F5cyI6W3sia2luZCI6InBocmFzZSIsInNpZ24iOiJDNDZxR09EbTd0OWtlRjZDSlFEUWxDYmZnUDV3Q3J2UWxPcXJsbl9iekU4IiwiYm94IjoiVDVOR21TWnlQWlJRM0t3ZldCQ0JPZmVqSzFFNUNBcmNhLW9hWmdZdS14RSIsImtleSI6InhQLUllTklkMktxdXJ2OGNXaGVOR0E5QUpwOVdDUjUwT3ZlSGw5WGRxa2t3S0psSnRSeWpiektsR1Vvb0JadEpyR25RX1p1YXhrdERxb2ItTlVLekpRV1VkSjAxbXdMU290OEEyWGlDOWZVIn1dLCJwYXN0IjoiIiwic2VxIjowLCJpbnZlbnRvcnkiOiJEbGRSd0NibFE3TG9xeTZ3WUpuYW9kSGwzMGQzajNlSC1xdEZ6ZkV2NDZnIn0",
+    "by": "4kb9s2swXL8rdQ0v8VG3hJF4JAEvZW60tPabYDKOE_Y",
+    "sig": "gjRz_3hvMa8JJFf092vxybV1eGjLzNtPkHhrV1RAF4WxqyQmDCY9zsGo3hJUgN-pCakIeCqUzSIrKfpJSoFXDQ",
+    "proofs": {
+     "C46qGODm7t9keF6CJQDQlCbfgP5wCrvQlOqrln_bzE8": "8HHb0Z8TF_iseFsrbZD1XNh3pVKq4WzCQxqrsvqfPDyc8CNpfNNKCsCwUEhLqYRDO4r0F_NpqTGUUYt_R47HBg"
+    }
+   },
+   {
+    "body": "eyJ2IjoxLCJhY2NvdW50IjoibWVyaFBKOHFaUDBEWUhZQW9jQ0oxUSIsIm4iOjIsImJlZm9yZSI6IjNMazExOFY0T1I4LVh1QjRyd0p6enQySXZfMTRCaE5sSEliODJMOGx5LUUiLCJlcG9jaCI6MSwiZGV2aWNlcyI6W3sic2lnbiI6IjRrYjlzMnN3WEw4cmRRMHY4VkczaEpGNEpBRXZaVzYwdFBhYllES09FX1kiLCJib3giOiJFWkF6a0hzU3ZxNXJXS0x6VXFkdmlGb1RUOGJZaWtVSVhJUzlCOFY3cFNrIiwia2V5IjoiZTA0NVY5b1JfYm5EZUJWNWJmZE9RQy14RmRzTmVhNEwwNHVfQ2F6ajdEMERxY04wN1Q1ZU1xUFE0OVZkUUxUdHZuVFZBM2FBS3BXMS1MQ0V5UGJxelJaa0tPUkExdGRZZVdqdnAtLWtBOW8ifSx7InNpZ24iOiJjQzFaMlNnTmFKd1pna2VqZ2VmRy1ITjFSWmpwTGgtUnU5MWo4TzZlQjhBIiwiYm94IjoiZ2dkcVBfOTdhd0psYktWYmdELUN0dXJka0luaWRYZkpfVUFpd2pkb3hncyIsImtleSI6IjFRRldoSUZZdURvNm44dDY4UDF6bGR5UTZxbFZRd0gwVE9TcVdMZ2VHeGtOLUJIM09aNFQ1TGdpVFN4Zld2b2xUQm1HMVl6U3Bvc3dhaDU1aVJhMmJkWmFURUZZOG5KSVp3ZU9BMGZvOXlRIn1dLCJ3YXlzIjpbeyJraW5kIjoicGhyYXNlIiwic2lnbiI6IkM0NnFHT0RtN3Q5a2VGNkNKUURRbENiZmdQNXdDcnZRbE9xcmxuX2J6RTgiLCJib3giOiJUNU5HbVNaeVBaUlEzS3dmV0JDQk9mZWpLMUU1Q0FyY2Etb2FaZ1l1LXhFIiwia2V5IjoieFAtSWVOSWQyS3F1cnY4Y1doZU5HQTlBSnA5V0NSNTBPdmVIbDlYZHFra3dLSmxKdFJ5amJ6S2xHVW9vQlp0SnJHblFfWnVheGt0RHFvYi1OVUt6SlFXVWRKMDFtd0xTb3Q4QTJYaUM5ZlUifV0sInBhc3QiOiIiLCJzZXEiOjEsImludmVudG9yeSI6ImdpQzR2UDc4cjd4QmdBLU1wWXZERUgwM2pzcU9BQ2ljNzNXVERJRW1hUncifQ",
+    "by": "4kb9s2swXL8rdQ0v8VG3hJF4JAEvZW60tPabYDKOE_Y",
+    "sig": "MgD3nPWF5Cabwz6mVu0_JAoCpyDNSvbKz2R079FApeUjJTY6xz5MRYCAdSUgzoRnCjXGRLNIKp0Ig5zhATr_Aw",
+    "proofs": {}
+   },
+   {
+    "body": "eyJ2IjoxLCJhY2NvdW50IjoibWVyaFBKOHFaUDBEWUhZQW9jQ0oxUSIsIm4iOjMsImJlZm9yZSI6IlBlZUo4MnJYeDViYnI0Nm12SW1mWTQzVXJjZ3VIY3AyZVQ0cXFUdFB5QXMiLCJlcG9jaCI6MiwiZGV2aWNlcyI6W3sic2lnbiI6ImNDMVoyU2dOYUp3WmdrZWpnZWZHLUhOMVJaanBMaC1SdTkxajhPNmVCOEEiLCJib3giOiJnZ2RxUF85N2F3SmxiS1ZiZ0QtQ3R1cmRrSW5pZFhmSl9VQWl3amRveGdzIiwia2V5IjoiZmZYVUpVVkRUSXU0d1ZRbm1DSU03UUNDYWRSLW0ySWJsYkc0RWlLOW5SLUVGVlpSbVBwU2ZVOGk3RF83OXdrdmpqSHF4N29ST2JXVlNwcjZNeXFORHZPc0tsN0pMLUYtaXFRcEt3eTU0MmsifV0sIndheXMiOlt7ImtpbmQiOiJwaHJhc2UiLCJzaWduIjoiQzQ2cUdPRG03dDlrZUY2Q0pRRFFsQ2JmZ1A1d0NydlFsT3FybG5fYnpFOCIsImJveCI6IlQ1TkdtU1p5UFpSUTNLd2ZXQkNCT2ZlaksxRTVDQXJjYS1vYVpnWXUteEUiLCJrZXkiOiJOdW4yUlhvM2lpSk1hZ0IxakRRS0xDVzFoV3gyZXdicFBiSFBRRFdFRlFZRGo0aXotQUZaUzVvSWNkZEhnalA2cy0wemdlWURiOFFyeHJjWnhqbEU2dmFMck90bFhtekVUTnpUUTJ0M1NHNCJ9XSwicGFzdCI6IjZxWDJ3TEw1eTNVVThneDFXNXhBR2YzYnRMcGhzd1ViMXpKUVdTUUZDWUtGMkZ1VDhZTFpDamE3aVdBOWJxS3VKWnR4Q0FlVHhIRlBJamFoYTF6aTNaT09CampjeFN0WUJjWjlLNmhKakxvLVVwaEp5a09LIiwic2VxIjoyLCJpbnZlbnRvcnkiOiJYRFBZQUxUdWk1QnFoLXpfN0J0U3luazRlY0Y5ejBOQnloNnNlUWxwRjNZIn0",
+    "by": "cC1Z2SgNaJwZgkejgefG-HN1RZjpLh-Ru91j8O6eB8A",
+    "sig": "JEUFCRY5uv13dIvV_fF65RaE_pCn-87wqhFLXdx5qLZ8lfw5gDcT03jZUxY-eTJFd3GLlpecTOXB0hnQgR5UCg",
+    "proofs": {}
+   },
+   {
+    "body": "eyJ2IjoxLCJhY2NvdW50IjoibWVyaFBKOHFaUDBEWUhZQW9jQ0oxUSIsIm4iOjQsImJlZm9yZSI6IlE2eWhqVmRMSnE4TmFzVEt6ZTVUSk9RcFFpR00wM0VuTmNXelM3d2xLNTAiLCJlcG9jaCI6MywiZGV2aWNlcyI6W3sic2lnbiI6ImNDMVoyU2dOYUp3WmdrZWpnZWZHLUhOMVJaanBMaC1SdTkxajhPNmVCOEEiLCJib3giOiJnZ2RxUF85N2F3SmxiS1ZiZ0QtQ3R1cmRrSW5pZFhmSl9VQWl3amRveGdzIiwia2V5Ijoid29mMmtMUFJaSmt6RDZHejAxQ3FQT0NUQjhoMXRhdXM2Mk9vT2xIajkwMGVuZEt1WGk5QmxfdDhMNzJDdmpUY2VOVXB0NUlQV2d5UEc1TEJyc1p6UV8tVnI2VzRKWmYwODNyRVJHMFd6MjQifV0sIndheXMiOlt7ImtpbmQiOiJwaHJhc2UiLCJzaWduIjoiTFV5VFpoaUxzcjJDWjBSTk5MR0JqRUlncWl3dmlMN3hEN0RIQTYzVzdiSSIsImJveCI6IjBJbG5lbmlycXRLbnE4LWViOVJKbHBBeE5UZE1aVnJxY0QyeW12OWNrQUUiLCJrZXkiOiIyNi1uZGtZckRSb2ZpdnpJWGRyY1BMRFVFSFUweVZZeXMxbmlnSlZZVzBieFJNVVRLR3JibnNoV1l3eDdlNmF3WGt6SzBocjhvVlo3aFZIYnBZVVVtVHoxVGwycUtKV0dNSmQyZkFKUVktTSJ9XSwicGFzdCI6ImNieUxGbjJ4Wjc4TXJmY0xoeDJLTmFwdHhwTUUweDZGUGdxdk9xbkczYVB6d2hQSkZyNHZmTE5FcF9YTEwzajlvSS11SXh3dHQwVTNBV21tZVdYZVdpT21BYXJSZ29OZ0FNOERkVlUyYmUtYjJxWlBVTzhlU29wcC1laVhPSy13NGdyYTJRdkxuS1NHZ29idGdFeE5zWC1LQmlCUEp0amVLRzQ3cmV3WTlxVEpWYjktcnFBIiwic2VxIjoyLCJpbnZlbnRvcnkiOiJYRFBZQUxUdWk1QnFoLXpfN0J0U3luazRlY0Y5ejBOQnloNnNlUWxwRjNZIn0",
+    "by": "cC1Z2SgNaJwZgkejgefG-HN1RZjpLh-Ru91j8O6eB8A",
+    "sig": "M_kr0Cpl9pQBq78RGY3kuEqzXKZ2UiZSNODv0nbb-KAwpxfnvwSHErw--im6v-x7txVHlqW2fT3k1_QMliFwAA",
+    "proofs": {
+     "LUyTZhiLsr2CZ0RNNLGBjEIgqiwviL7xD7DHA63W7bI": "79tC1TuwEFCcltHoHcVhmrHivc0Lc-jV2ugWOsJvecsFWggTC8ytOuwAjOmFzPPrhMGhLoCv2MFXKY5G3EG-AQ"
+    }
+   }
+  ],
+  "hashes": [
+   "3Lk118V4OR8-XuB4rwJzzt2Iv_14BhNlHIb82L8ly-E",
+   "PeeJ82rXx5bbr46mvImfY43UrcguHcp2eT4qqTtPyAs",
+   "Q6yhjVdLJq8NasTKze5TJOQpQiGM03EnNcWzS7wlK50",
+   "U-wmhantqPwzTT8z2HRiq7sYwijZpIcrlqOMFADcNUs"
+  ],
+  "opens": [
+   {
+    "who": "4kb9s2swXL8rdQ0v8VG3hJF4JAEvZW60tPabYDKOE_Y",
+    "page": 1,
+    "epochs": 1
+   },
+   {
+    "who": "4kb9s2swXL8rdQ0v8VG3hJF4JAEvZW60tPabYDKOE_Y",
+    "page": 2,
+    "epochs": 1
+   },
+   {
+    "who": "cC1Z2SgNaJwZgkejgefG-HN1RZjpLh-Ru91j8O6eB8A",
+    "page": 2,
+    "epochs": 1
+   },
+   {
+    "who": "C46qGODm7t9keF6CJQDQlCbfgP5wCrvQlOqrln_bzE8",
+    "page": 2,
+    "epochs": 1
+   },
+   {
+    "who": "cC1Z2SgNaJwZgkejgefG-HN1RZjpLh-Ru91j8O6eB8A",
+    "page": 3,
+    "epochs": 2
+   },
+   {
+    "who": "C46qGODm7t9keF6CJQDQlCbfgP5wCrvQlOqrln_bzE8",
+    "page": 3,
+    "epochs": 2
+   },
+   {
+    "who": "cC1Z2SgNaJwZgkejgefG-HN1RZjpLh-Ru91j8O6eB8A",
+    "page": 4,
+    "epochs": 3
+   },
+   {
+    "who": "LUyTZhiLsr2CZ0RNNLGBjEIgqiwviL7xD7DHA63W7bI",
+    "page": 4,
+    "epochs": 3
+   }
+  ],
+  "stays_closed": [
+   {
+    "who": "4kb9s2swXL8rdQ0v8VG3hJF4JAEvZW60tPabYDKOE_Y",
+    "page": 3
+   },
+   {
+    "who": "C46qGODm7t9keF6CJQDQlCbfgP5wCrvQlOqrln_bzE8",
+    "page": 4
+   }
+  ],
+  "refused": [
+   {
+    "why": "signed by someone who isn't on the page before",
+    "after": 1,
+    "page": {
+     "body": "eyJ2IjoxLCJhY2NvdW50IjoibWVyaFBKOHFaUDBEWUhZQW9jQ0oxUSIsIm4iOjIsImJlZm9yZSI6IjNMazExOFY0T1I4LVh1QjRyd0p6enQySXZfMTRCaE5sSEliODJMOGx5LUUiLCJlcG9jaCI6MSwiZGV2aWNlcyI6W3sic2lnbiI6IjRrYjlzMnN3WEw4cmRRMHY4VkczaEpGNEpBRXZaVzYwdFBhYllES09FX1kiLCJib3giOiJFWkF6a0hzU3ZxNXJXS0x6VXFkdmlGb1RUOGJZaWtVSVhJUzlCOFY3cFNrIiwia2V5IjoiZTA0NVY5b1JfYm5EZUJWNWJmZE9RQy14RmRzTmVhNEwwNHVfQ2F6ajdEMERxY04wN1Q1ZU1xUFE0OVZkUUxUdHZuVFZBM2FBS3BXMS1MQ0V5UGJxelJaa0tPUkExdGRZZVdqdnAtLWtBOW8ifSx7InNpZ24iOiIxWHM3VWFBb2pBamZpSEpoZEJId1BWcGp4ZGpSVUVzbkhfWEg4NThENEtvIiwiYm94IjoiWWN3X2JEbHY3OFQ3QVlmeDhlRVNSYVItYTlObHNTZU85MGNkaUthNUtsZyIsImtleSI6Il92cVVVa09iUlVLbVBYdmx2X05HRzlBZkNBcFFHaXlqOVBfM1lYVUNESGNBQXhYcmdudDdUUmRTOEY3QXpvb3MxMVU1RS1iMWpPOHBFYURieWtadkN5djE5WVYxOW1ZOVYtV252R3pDRU1JIn1dLCJ3YXlzIjpbeyJraW5kIjoicGhyYXNlIiwic2lnbiI6IkM0NnFHT0RtN3Q5a2VGNkNKUURRbENiZmdQNXdDcnZRbE9xcmxuX2J6RTgiLCJib3giOiJUNU5HbVNaeVBaUlEzS3dmV0JDQk9mZWpLMUU1Q0FyY2Etb2FaZ1l1LXhFIiwia2V5IjoieFAtSWVOSWQyS3F1cnY4Y1doZU5HQTlBSnA5V0NSNTBPdmVIbDlYZHFra3dLSmxKdFJ5amJ6S2xHVW9vQlp0SnJHblFfWnVheGt0RHFvYi1OVUt6SlFXVWRKMDFtd0xTb3Q4QTJYaUM5ZlUifV0sInBhc3QiOiIiLCJzZXEiOjAsImludmVudG9yeSI6IkRsZFJ3Q2JsUTdMb3F5NndZSm5hb2RIbDMwZDNqM2VILXF0RnpmRXY0NmcifQ",
+     "by": "1Xs7UaAojAjfiHJhdBHwPVpjxdjRUEsnH_XH858D4Ko",
+     "sig": "BrHWndHUyUpmBoyDU-4DC7v_sMvuzCiDu5jHKCkq50du65PSBjUAzjzGUM1kZgrYIivgXa37YQcG9gtKB57vAA",
+     "proofs": {}
+    }
+   },
+   {
+    "why": "one letter of the body changed",
+    "after": 1,
+    "page": {
+     "body": "eyJ2IjoxLCJhY2NvdW50IjoibWVyaFBKOHFaUDBEWUhZQW9jQ0oxUSIsIm4iOjIsImJlZm9yZSI6IjNMajExOFY0T1I4LVh1QjRyd0p6enQySXZfMTRCaE5sSEliODJMOGx5LUUiLCJlcG9jaCI6MSwiZGV2aWNlcyI6W3sic2lnbiI6IjRrYjlzMnN3WEw4cmRRMHY4VkczaEpGNEpBRXZaVzYwdFBhYllES09FX1kiLCJib3giOiJFWkF6a0hzU3ZxNXJXS0x6VXFkdmlGb1RUOGJZaWtVSVhJUzlCOFY3cFNrIiwia2V5IjoiZTA0NVY5b1JfYm5EZUJWNWJmZE9RQy14RmRzTmVhNEwwNHVfQ2F6ajdEMERxY04wN1Q1ZU1xUFE0OVZkUUxUdHZuVFZBM2FBS3BXMS1MQ0V5UGJxelJaa0tPUkExdGRZZVdqdnAtLWtBOW8ifSx7InNpZ24iOiJjQzFaMlNnTmFKd1pna2VqZ2VmRy1ITjFSWmpwTGgtUnU5MWo4TzZlQjhBIiwiYm94IjoiZ2dkcVBfOTdhd0psYktWYmdELUN0dXJka0luaWRYZkpfVUFpd2pkb3hncyIsImtleSI6IjFRRldoSUZZdURvNm44dDY4UDF6bGR5UTZxbFZRd0gwVE9TcVdMZ2VHeGtOLUJIM09aNFQ1TGdpVFN4Zld2b2xUQm1HMVl6U3Bvc3dhaDU1aVJhMmJkWmFURUZZOG5KSVp3ZU9BMGZvOXlRIn1dLCJ3YXlzIjpbeyJraW5kIjoicGhyYXNlIiwic2lnbiI6IkM0NnFHT0RtN3Q5a2VGNkNKUURRbENiZmdQNXdDcnZRbE9xcmxuX2J6RTgiLCJib3giOiJUNU5HbVNaeVBaUlEzS3dmV0JDQk9mZWpLMUU1Q0FyY2Etb2FaZ1l1LXhFIiwia2V5IjoieFAtSWVOSWQyS3F1cnY4Y1doZU5HQTlBSnA5V0NSNTBPdmVIbDlYZHFra3dLSmxKdFJ5amJ6S2xHVW9vQlp0SnJHblFfWnVheGt0RHFvYi1OVUt6SlFXVWRKMDFtd0xTb3Q4QTJYaUM5ZlUifV0sInBhc3QiOiIiLCJzZXEiOjEsImludmVudG9yeSI6ImdpQzR2UDc4cjd4QmdBLU1wWXZERUgwM2pzcU9BQ2ljNzNXVERJRW1hUncifQ",
+     "by": "4kb9s2swXL8rdQ0v8VG3hJF4JAEvZW60tPabYDKOE_Y",
+     "sig": "MgD3nPWF5Cabwz6mVu0_JAoCpyDNSvbKz2R079FApeUjJTY6xz5MRYCAdSUgzoRnCjXGRLNIKp0Ig5zhATr_Aw",
+     "proofs": {}
+    }
+   },
+   {
+    "why": "signature changed",
+    "after": 1,
+    "page": {
+     "body": "eyJ2IjoxLCJhY2NvdW50IjoibWVyaFBKOHFaUDBEWUhZQW9jQ0oxUSIsIm4iOjIsImJlZm9yZSI6IjNMazExOFY0T1I4LVh1QjRyd0p6enQySXZfMTRCaE5sSEliODJMOGx5LUUiLCJlcG9jaCI6MSwiZGV2aWNlcyI6W3sic2lnbiI6IjRrYjlzMnN3WEw4cmRRMHY4VkczaEpGNEpBRXZaVzYwdFBhYllES09FX1kiLCJib3giOiJFWkF6a0hzU3ZxNXJXS0x6VXFkdmlGb1RUOGJZaWtVSVhJUzlCOFY3cFNrIiwia2V5IjoiZTA0NVY5b1JfYm5EZUJWNWJmZE9RQy14RmRzTmVhNEwwNHVfQ2F6ajdEMERxY04wN1Q1ZU1xUFE0OVZkUUxUdHZuVFZBM2FBS3BXMS1MQ0V5UGJxelJaa0tPUkExdGRZZVdqdnAtLWtBOW8ifSx7InNpZ24iOiJjQzFaMlNnTmFKd1pna2VqZ2VmRy1ITjFSWmpwTGgtUnU5MWo4TzZlQjhBIiwiYm94IjoiZ2dkcVBfOTdhd0psYktWYmdELUN0dXJka0luaWRYZkpfVUFpd2pkb3hncyIsImtleSI6IjFRRldoSUZZdURvNm44dDY4UDF6bGR5UTZxbFZRd0gwVE9TcVdMZ2VHeGtOLUJIM09aNFQ1TGdpVFN4Zld2b2xUQm1HMVl6U3Bvc3dhaDU1aVJhMmJkWmFURUZZOG5KSVp3ZU9BMGZvOXlRIn1dLCJ3YXlzIjpbeyJraW5kIjoicGhyYXNlIiwic2lnbiI6IkM0NnFHT0RtN3Q5a2VGNkNKUURRbENiZmdQNXdDcnZRbE9xcmxuX2J6RTgiLCJib3giOiJUNU5HbVNaeVBaUlEzS3dmV0JDQk9mZWpLMUU1Q0FyY2Etb2FaZ1l1LXhFIiwia2V5IjoieFAtSWVOSWQyS3F1cnY4Y1doZU5HQTlBSnA5V0NSNTBPdmVIbDlYZHFra3dLSmxKdFJ5amJ6S2xHVW9vQlp0SnJHblFfWnVheGt0RHFvYi1OVUt6SlFXVWRKMDFtd0xTb3Q4QTJYaUM5ZlUifV0sInBhc3QiOiIiLCJzZXEiOjEsImludmVudG9yeSI6ImdpQzR2UDc4cjd4QmdBLU1wWXZERUgwM2pzcU9BQ2ljNzNXVERJRW1hUncifQ",
+     "by": "4kb9s2swXL8rdQ0v8VG3hJF4JAEvZW60tPabYDKOE_Y",
+     "sig": "MgD3nPWE5Cabwz6mVu0_JAoCpyDNSvbKz2R079FApeUjJTY6xz5MRYCAdSUgzoRnCjXGRLNIKp0Ig5zhATr_Aw",
+     "proofs": {}
+    }
+   },
+   {
+    "why": "a page left out",
+    "after": 1,
+    "page": {
+     "body": "eyJ2IjoxLCJhY2NvdW50IjoibWVyaFBKOHFaUDBEWUhZQW9jQ0oxUSIsIm4iOjMsImJlZm9yZSI6IlBlZUo4MnJYeDViYnI0Nm12SW1mWTQzVXJjZ3VIY3AyZVQ0cXFUdFB5QXMiLCJlcG9jaCI6MiwiZGV2aWNlcyI6W3sic2lnbiI6ImNDMVoyU2dOYUp3WmdrZWpnZWZHLUhOMVJaanBMaC1SdTkxajhPNmVCOEEiLCJib3giOiJnZ2RxUF85N2F3SmxiS1ZiZ0QtQ3R1cmRrSW5pZFhmSl9VQWl3amRveGdzIiwia2V5IjoiZmZYVUpVVkRUSXU0d1ZRbm1DSU03UUNDYWRSLW0ySWJsYkc0RWlLOW5SLUVGVlpSbVBwU2ZVOGk3RF83OXdrdmpqSHF4N29ST2JXVlNwcjZNeXFORHZPc0tsN0pMLUYtaXFRcEt3eTU0MmsifV0sIndheXMiOlt7ImtpbmQiOiJwaHJhc2UiLCJzaWduIjoiQzQ2cUdPRG03dDlrZUY2Q0pRRFFsQ2JmZ1A1d0NydlFsT3FybG5fYnpFOCIsImJveCI6IlQ1TkdtU1p5UFpSUTNLd2ZXQkNCT2ZlaksxRTVDQXJjYS1vYVpnWXUteEUiLCJrZXkiOiJOdW4yUlhvM2lpSk1hZ0IxakRRS0xDVzFoV3gyZXdicFBiSFBRRFdFRlFZRGo0aXotQUZaUzVvSWNkZEhnalA2cy0wemdlWURiOFFyeHJjWnhqbEU2dmFMck90bFhtekVUTnpUUTJ0M1NHNCJ9XSwicGFzdCI6IjZxWDJ3TEw1eTNVVThneDFXNXhBR2YzYnRMcGhzd1ViMXpKUVdTUUZDWUtGMkZ1VDhZTFpDamE3aVdBOWJxS3VKWnR4Q0FlVHhIRlBJamFoYTF6aTNaT09CampjeFN0WUJjWjlLNmhKakxvLVVwaEp5a09LIiwic2VxIjoyLCJpbnZlbnRvcnkiOiJYRFBZQUxUdWk1QnFoLXpfN0J0U3luazRlY0Y5ejBOQnloNnNlUWxwRjNZIn0",
+     "by": "cC1Z2SgNaJwZgkejgefG-HN1RZjpLh-Ru91j8O6eB8A",
+     "sig": "JEUFCRY5uv13dIvV_fF65RaE_pCn-87wqhFLXdx5qLZ8lfw5gDcT03jZUxY-eTJFd3GLlpecTOXB0hnQgR5UCg",
+     "proofs": {}
+    }
+   },
+   {
+    "why": "a device removed without a new content key",
+    "after": 2,
+    "page": {
+     "body": "eyJ2IjoxLCJhY2NvdW50IjoibWVyaFBKOHFaUDBEWUhZQW9jQ0oxUSIsIm4iOjMsImJlZm9yZSI6IlBlZUo4MnJYeDViYnI0Nm12SW1mWTQzVXJjZ3VIY3AyZVQ0cXFUdFB5QXMiLCJlcG9jaCI6MSwiZGV2aWNlcyI6W3sic2lnbiI6ImNDMVoyU2dOYUp3WmdrZWpnZWZHLUhOMVJaanBMaC1SdTkxajhPNmVCOEEiLCJib3giOiJnZ2RxUF85N2F3SmxiS1ZiZ0QtQ3R1cmRrSW5pZFhmSl9VQWl3amRveGdzIiwia2V5IjoiMVFGV2hJRll1RG82bjh0NjhQMXpsZHlRNnFsVlF3SDBUT1NxV0xnZUd4a04tQkgzT1o0VDVMZ2lUU3hmV3ZvbFRCbUcxWXpTcG9zd2FoNTVpUmEyYmRaYVRFRlk4bkpJWndlT0EwZm85eVEifV0sIndheXMiOlt7ImtpbmQiOiJwaHJhc2UiLCJzaWduIjoiQzQ2cUdPRG03dDlrZUY2Q0pRRFFsQ2JmZ1A1d0NydlFsT3FybG5fYnpFOCIsImJveCI6IlQ1TkdtU1p5UFpSUTNLd2ZXQkNCT2ZlaksxRTVDQXJjYS1vYVpnWXUteEUiLCJrZXkiOiJ4UC1JZU5JZDJLcXVydjhjV2hlTkdBOUFKcDlXQ1I1ME92ZUhsOVhkcWtrd0tKbEp0UnlqYnpLbEdVb29CWnRKckduUV9adWF4a3REcW9iLU5VS3pKUVdVZEowMW13TFNvdDhBMlhpQzlmVSJ9XSwicGFzdCI6IiIsInNlcSI6MiwiaW52ZW50b3J5IjoiRGxkUndDYmxRN0xvcXk2d1lKbmFvZEhsMzBkM2ozZUgtcXRGemZFdjQ2ZyJ9",
+     "by": "cC1Z2SgNaJwZgkejgefG-HN1RZjpLh-Ru91j8O6eB8A",
+     "sig": "ld1FBSbbdj_hooouRbV6zy10MNLwjhuy6MLnj6L5e7A8b1Lg1oIVUARJePM1h7JpDDSAjSv5L-mVg01oKZG8Bw",
+     "proofs": {}
+    }
+   },
+   {
+    "why": "a new phrase that didn't sign",
+    "after": 3,
+    "page": {
+     "body": "eyJ2IjoxLCJhY2NvdW50IjoibWVyaFBKOHFaUDBEWUhZQW9jQ0oxUSIsIm4iOjQsImJlZm9yZSI6IlE2eWhqVmRMSnE4TmFzVEt6ZTVUSk9RcFFpR00wM0VuTmNXelM3d2xLNTAiLCJlcG9jaCI6MywiZGV2aWNlcyI6W3sic2lnbiI6ImNDMVoyU2dOYUp3WmdrZWpnZWZHLUhOMVJaanBMaC1SdTkxajhPNmVCOEEiLCJib3giOiJnZ2RxUF85N2F3SmxiS1ZiZ0QtQ3R1cmRrSW5pZFhmSl9VQWl3amRveGdzIiwia2V5Ijoid29mMmtMUFJaSmt6RDZHejAxQ3FQT0NUQjhoMXRhdXM2Mk9vT2xIajkwMGVuZEt1WGk5QmxfdDhMNzJDdmpUY2VOVXB0NUlQV2d5UEc1TEJyc1p6UV8tVnI2VzRKWmYwODNyRVJHMFd6MjQifV0sIndheXMiOlt7ImtpbmQiOiJwaHJhc2UiLCJzaWduIjoiTFV5VFpoaUxzcjJDWjBSTk5MR0JqRUlncWl3dmlMN3hEN0RIQTYzVzdiSSIsImJveCI6IjBJbG5lbmlycXRLbnE4LWViOVJKbHBBeE5UZE1aVnJxY0QyeW12OWNrQUUiLCJrZXkiOiIyNi1uZGtZckRSb2ZpdnpJWGRyY1BMRFVFSFUweVZZeXMxbmlnSlZZVzBieFJNVVRLR3JibnNoV1l3eDdlNmF3WGt6SzBocjhvVlo3aFZIYnBZVVVtVHoxVGwycUtKV0dNSmQyZkFKUVktTSJ9XSwicGFzdCI6ImNieUxGbjJ4Wjc4TXJmY0xoeDJLTmFwdHhwTUUweDZGUGdxdk9xbkczYVB6d2hQSkZyNHZmTE5FcF9YTEwzajlvSS11SXh3dHQwVTNBV21tZVdYZVdpT21BYXJSZ29OZ0FNOERkVlUyYmUtYjJxWlBVTzhlU29wcC1laVhPSy13NGdyYTJRdkxuS1NHZ29idGdFeE5zWC1LQmlCUEp0amVLRzQ3cmV3WTlxVEpWYjktcnFBIiwic2VxIjoyLCJpbnZlbnRvcnkiOiJYRFBZQUxUdWk1QnFoLXpfN0J0U3luazRlY0Y5ejBOQnloNnNlUWxwRjNZIn0",
+     "by": "cC1Z2SgNaJwZgkejgefG-HN1RZjpLh-Ru91j8O6eB8A",
+     "sig": "M_kr0Cpl9pQBq78RGY3kuEqzXKZ2UiZSNODv0nbb-KAwpxfnvwSHErw--im6v-x7txVHlqW2fT3k1_QMliFwAA",
+     "proofs": {}
+    }
+   },
+   {
+    "why": "signed by the device that was removed",
+    "after": 3,
+    "page": {
+     "body": "eyJ2IjoxLCJhY2NvdW50IjoibWVyaFBKOHFaUDBEWUhZQW9jQ0oxUSIsIm4iOjQsImJlZm9yZSI6IlE2eWhqVmRMSnE4TmFzVEt6ZTVUSk9RcFFpR00wM0VuTmNXelM3d2xLNTAiLCJlcG9jaCI6MiwiZGV2aWNlcyI6W3sic2lnbiI6IjRrYjlzMnN3WEw4cmRRMHY4VkczaEpGNEpBRXZaVzYwdFBhYllES09FX1kiLCJib3giOiJFWkF6a0hzU3ZxNXJXS0x6VXFkdmlGb1RUOGJZaWtVSVhJUzlCOFY3cFNrIiwia2V5IjoiV19sbXBUSGNOUWN2d3NiOVpMODRyeHFzS0dPb1I5QUQ0WGtLdnI3TFJueXBKaVJqUVNPUFNBdzBtZXh3X0tXU0lBLXZzbWlVY1RrSllXRkZrTUwxUVdVUXZ1ZExsdVIzMmNsdTRoRUJrZmsifSx7InNpZ24iOiJjQzFaMlNnTmFKd1pna2VqZ2VmRy1ITjFSWmpwTGgtUnU5MWo4TzZlQjhBIiwiYm94IjoiZ2dkcVBfOTdhd0psYktWYmdELUN0dXJka0luaWRYZkpfVUFpd2pkb3hncyIsImtleSI6ImZmWFVKVVZEVEl1NHdWUW5tQ0lNN1FDQ2FkUi1tMklibGJHNEVpSzluUi1FRlZaUm1QcFNmVThpN0RfNzl3a3ZqakhxeDdvUk9iV1ZTcHI2TXlxTkR2T3NLbDdKTC1GLWlxUXBLd3k1NDJrIn1dLCJ3YXlzIjpbeyJraW5kIjoicGhyYXNlIiwic2lnbiI6IkM0NnFHT0RtN3Q5a2VGNkNKUURRbENiZmdQNXdDcnZRbE9xcmxuX2J6RTgiLCJib3giOiJUNU5HbVNaeVBaUlEzS3dmV0JDQk9mZWpLMUU1Q0FyY2Etb2FaZ1l1LXhFIiwia2V5IjoiTnVuMlJYbzNpaUpNYWdCMWpEUUtMQ1cxaFd4MmV3YnBQYkhQUURXRUZRWURqNGl6LUFGWlM1b0ljZGRIZ2pQNnMtMHpnZVlEYjhRcnhyY1p4amxFNnZhTHJPdGxYbXpFVE56VFEydDNTRzQifV0sInBhc3QiOiJfTGk4QTZnUHpqMmJpb25hOWhCUUlWODV5a1M0M0dBYlZmeXNBQlRVNFNoQzlTU0xuNTNlb1l0T1ZLM1hicmtlamQ5NFN3ZzhySEEzWEozdjJBZGp6TjFacnVzaVpCeWxqdDEyVTZDclZxSmVyRFUxMkhfYyIsInNlcSI6MiwiaW52ZW50b3J5IjoiRGxkUndDYmxRN0xvcXk2d1lKbmFvZEhsMzBkM2ozZUgtcXRGemZFdjQ2ZyJ9",
+     "by": "4kb9s2swXL8rdQ0v8VG3hJF4JAEvZW60tPabYDKOE_Y",
+     "sig": "J_wJ4IsyqL0kHTHPj3d2tpBnr22PC-quOjezKDJi_N9femmSw5JcKvQ0hSwQnFKeOr5Yp6S0P2SwX7TVFXIWAA",
+     "proofs": {}
+    }
+   },
+   {
+    "why": "for another account",
+    "after": 1,
+    "page": {
+     "body": "eyJ2IjoxLCJhY2NvdW50IjoiMk51NlRTcmlab25veVpsNXktTGttZyIsIm4iOjIsImJlZm9yZSI6IjNMazExOFY0T1I4LVh1QjRyd0p6enQySXZfMTRCaE5sSEliODJMOGx5LUUiLCJlcG9jaCI6MSwiZGV2aWNlcyI6W3sic2lnbiI6IjRrYjlzMnN3WEw4cmRRMHY4VkczaEpGNEpBRXZaVzYwdFBhYllES09FX1kiLCJib3giOiJFWkF6a0hzU3ZxNXJXS0x6VXFkdmlGb1RUOGJZaWtVSVhJUzlCOFY3cFNrIiwia2V5IjoiZTA0NVY5b1JfYm5EZUJWNWJmZE9RQy14RmRzTmVhNEwwNHVfQ2F6ajdEMERxY04wN1Q1ZU1xUFE0OVZkUUxUdHZuVFZBM2FBS3BXMS1MQ0V5UGJxelJaa0tPUkExdGRZZVdqdnAtLWtBOW8ifSx7InNpZ24iOiJjQzFaMlNnTmFKd1pna2VqZ2VmRy1ITjFSWmpwTGgtUnU5MWo4TzZlQjhBIiwiYm94IjoiZ2dkcVBfOTdhd0psYktWYmdELUN0dXJka0luaWRYZkpfVUFpd2pkb3hncyIsImtleSI6IjFRRldoSUZZdURvNm44dDY4UDF6bGR5UTZxbFZRd0gwVE9TcVdMZ2VHeGtOLUJIM09aNFQ1TGdpVFN4Zld2b2xUQm1HMVl6U3Bvc3dhaDU1aVJhMmJkWmFURUZZOG5KSVp3ZU9BMGZvOXlRIn1dLCJ3YXlzIjpbeyJraW5kIjoicGhyYXNlIiwic2lnbiI6IkM0NnFHT0RtN3Q5a2VGNkNKUURRbENiZmdQNXdDcnZRbE9xcmxuX2J6RTgiLCJib3giOiJUNU5HbVNaeVBaUlEzS3dmV0JDQk9mZWpLMUU1Q0FyY2Etb2FaZ1l1LXhFIiwia2V5IjoieFAtSWVOSWQyS3F1cnY4Y1doZU5HQTlBSnA5V0NSNTBPdmVIbDlYZHFra3dLSmxKdFJ5amJ6S2xHVW9vQlp0SnJHblFfWnVheGt0RHFvYi1OVUt6SlFXVWRKMDFtd0xTb3Q4QTJYaUM5ZlUifV0sInBhc3QiOiIiLCJzZXEiOjAsImludmVudG9yeSI6IkRsZFJ3Q2JsUTdMb3F5NndZSm5hb2RIbDMwZDNqM2VILXF0RnpmRXY0NmcifQ",
+     "by": "4kb9s2swXL8rdQ0v8VG3hJF4JAEvZW60tPabYDKOE_Y",
+     "sig": "_Zw-fird8EiMJQNIHISAUNVL6_vbcUEepFghAzip4srzdeo7yLAuLqECBf6D0lFO0z0zERWsNLwZ6bNi7Z1ACQ",
+     "proofs": {}
+    }
+   }
+  ]
+ },
+ "receipt": {
+  "body": "eyJ2IjoxLCJhY2NvdW50IjoibWVyaFBKOHFaUDBEWUhZQW9jQ0oxUSIsImRldmljZSI6ImNDMVoyU2dOYUp3WmdrZWpnZWZHLUhOMVJaanBMaC1SdTkxajhPNmVCOEEiLCJwYWdlIjozLCJwYWdlX2hhc2giOiJRNnloalZkTEpxOE5hc1RLemU1VEpPUXBRaUdNMDNFbk5jV3pTN3dsSzUwIiwic2VxIjoyLCJpbnZlbnRvcnkiOiJYRFBZQUxUdWk1QnFoLXpfN0J0U3luazRlY0Y5ejBOQnloNnNlUWxwRjNZIiwiYXQiOjE3NjY1MDAwMDB9",
+  "sig": "d6MFKKjag_G7DHMNACRIypiS5CTDYRR_JgUFajJIu5bU3xNckRf7xht0h61fgCu-BTw9gePD48eReEFSb027Cw",
+  "device": "cC1Z2SgNaJwZgkejgefG-HN1RZjpLh-Ru91j8O6eB8A",
+  "refused": [
+   {
+    "body": "eyJ2IjoxLCJhY2NvdW50IjoibWVyaFBKOHFaUDBEWUhZQW9jQ0oxUSIsImRldmljZSI6ImNDMVoyU2dOYUp3WmdrZWpnZWZHLUhOMVJaanBMaC1SdTkxajhPNmVCOEEiLCJwYWdlIjozLCJwYWdlX2hhc2giOiJRNnloalZkTEpxOE5hc1RLemU1VEpPUXBRaUdNMDNFbk5jV3pTN3dsSzUwIiwic2VxIjoyLCJpbnZlbnRvcnkiOiJYRFBZQUxUdWk1QnFoLXpfN0J0U3luazRlY0Y5ejBOQnloNnNlUWxwRjNZIiwiYXQiOjE3NjY1MDAwMDB9",
+    "sig": "d6MFKKjag_G7DXMNACRIypiS5CTDYRR_JgUFajJIu5bU3xNckRf7xht0h61fgCu-BTw9gePD48eReEFSb027Cw"
+   }
+  ]
+ },
+ "login": {
+  "device": "cC1Z2SgNaJwZgkejgefG-HN1RZjpLh-Ru91j8O6eB8A",
+  "challenge": "VXsVXWGKs6qOXm0rMjPNEGwHeWGXHpbP-WxYVOLsTa0",
+  "host": "sync.example.com",
+  "sig": "5jNu5Fg-5UQaNaQrCTF-Pd4vpZRpxoNOgKIUkGnZ_7XWwLE7OXDxYiz55t5kJZurQDSmdXTJa7vS4qYXX5YrDw"
+ },
+ "joining": {
+  "room": "K7QM2XPD",
+  "there_secret": "YgtKsiJc-QWdebO1um_iol_vcg5Qj3YP1gvXGJ-IkTg",
+  "there": "oXBN7j72jz4axVyBgHE4f8EHO2EZiQQCDBcY9YFPql4",
+  "new_secret": "RFZ-4EXsJnwoIjEJ2ay_KJcEPxrTKR7hHOr6tZHk4_Q",
+  "new": "_pF7QpKT7au2TzHJtzAQv1jzCaymmIy6KyS27OQEgjs",
+  "commit": "zlXvftpK3KmY8e-okVObFU6_DsQnNHbw0VmCWT8juqk",
+  "hello": {
+   "name": "Pixel",
+   "system": "android",
+   "sign": "cC1Z2SgNaJwZgkejgefG-HN1RZjpLh-Ru91j8O6eB8A",
+   "box": "ggdqP_97awJlbKVbgD-CturdkInidXfJ_UAiwjdoxgs"
+  },
+  "welcome": {
+   "account": "merhPJ8qZP0DYHYAocCJ1Q",
+   "page": 2,
+   "page_hash": "PeeJ82rXx5bbr46mvImfY43UrcguHcp2eT4qqTtPyAs"
+  },
+  "link": {
+   "link_key": "3mN99uzeH5nBQ7I4OAKAQuhU7fGD8NthyomU5AgV6Cc",
+   "secret": "07UvZUKdN7D7dDB_Bz3jlVpdgURhMwyvr8GSi75xvUE",
+   "number": "229058",
+   "from_new": "u7quF-bvBKd3_6fDVp56iCc01cZ6Y6hv_rdwL0GU4Iq5WGbU7Nv8O0Jj-aXMK5am8aPo3BjAg6BDllt-hZQBDOHsUEdc6jVgH51LbccvRamYwpe4cGNFKcaKOtbOzjW7XEOtFYRqWUkQ3jrmTdGzHjF7uuri0MOag1z5sQtndEA5f3GuIuo25vk37HjQAT5thMC7B4YX4K0KxGPU8yiS5Zh-_2WbOODZal7cNEdofR-nnC9b",
+   "from_there": "luUCdLZQhB88I9KZr1kaHl3rN-8jm5IDyGf70IW9Os3z951zpkDRPv4QgjqwoT2Zz7AiNFtT2FKpd3PBlpB5EWNcIFAK8BQjjZC5rRA8UElX5ExxZYUTLxvaTZ72r99mgmnrWmW6NfDJb4_vussLVm66cNekIQgE36L9ymUxEovDqCHvjxu8XKQ_9f9QR0I"
+  },
+  "typed": {
+   "link_key": "",
+   "secret": "6sgel_rUhrpxh_lBaKthIYkG7Yxn4hEeoPEjanolhvs",
+   "number": "599342",
+   "from_new": "dhdYk9ECU7VZVw1JfPI4FtgFzfjPNWZxvmG7BBbsfDLHO3Fdu_jKZNZQnF0j0x0pKBVA-sRHT_zy0mpMS-Tlk72Ko6tbH8Iq6rTPZ1KAlI8seuM5iGaDGstnvasyBHoWTg2220Asn0ZYP2naqANJyT2OMIezxjG-IfdMvwFBgPnXeFeKbiYPodck5VsXKRVgk-IHI2C6tjZSdrsXComeaR3IFvVkJlP80z58i45UWAv_rQH6",
+   "from_there": "Ig3WPxDgGsUrPOz1aHqLIabynKP--Bf2Lkao3riy8PYy_8pCXZJhSDi95DUKgaRUMF2zGTEg4KrjeVWhG-wDa0Yty40yUIvQeZHeIm0-gvf1_9TOEPLkrWT4kjZZhctnjnoerEG1qDWLBKjkbuVStCdiUPAk-thlK9SLkI54m8zYAGWKPN7bKuumx8P24bE"
+  }
+ },
+ "rooms": [
+  {
+   "typed": "K7QM2XPD",
+   "room": "K7QM2XPD"
+  },
+  {
+   "typed": "k7qm-2xpd",
+   "room": "K7QM2XPD"
+  },
+  {
+   "typed": " k7qm 2xpd ",
+   "room": "K7QM2XPD"
+  },
+  {
+   "typed": "kOqm-lxpi",
+   "room": "K0QM1XP1"
+  }
+ ],
+ "numbers": [
+  {
+   "secret": "HWWY5gjgBcg5LwDreyAnoV7l-KbNnOrfYkqVgIG5EJA",
+   "number": "018939"
+  },
+  {
+   "secret": "jN7UYWCu1LvA5s0AesUJmbL6sbAuQ6D8lcfZew0c738",
+   "number": "025877"
+  },
+  {
+   "secret": "2j7ZnE4sxX2ngzhJXx-CAdrQZH35PrF--vonhfPBMd4",
+   "number": "006001"
+  }
+ ],
+ "addresses": {
+  "good": {
+   " sync.example.com/ ": "https://sync.example.com",
+   "https://home.example.com:8443/sotto/": "https://home.example.com:8443/sotto",
+   "https://müller.example": "https://xn--mller-kva.example",
+   "http://192.168.1.5:8000": "http://192.168.1.5:8000",
+   "http://10.0.0.7": "http://10.0.0.7",
+   "http://172.16.3.4": "http://172.16.3.4",
+   "http://169.254.1.2": "http://169.254.1.2",
+   "http://100.90.1.2:8000": "http://100.90.1.2:8000",
+   "http://127.0.0.1:8000": "http://127.0.0.1:8000",
+   "http://localhost:8000": "http://localhost:8000",
+   "http://box.local": "http://box.local",
+   "http://box.localhost": "http://box.localhost",
+   "http://[fd00::1]:8000": "http://[fd00::1]:8000",
+   "http://[fe80::1]": "http://[fe80::1]",
+   "http://[::1]:8000": "http://[::1]:8000"
+  },
+  "wrong": [
+   "http://sync.example.com",
+   "http://box",
+   "http://8.8.8.8",
+   "http://172.32.0.1",
+   "http://100.128.0.1",
+   "http://[2001:4860:4860::8888]",
+   "http://box.local.example.com",
+   "ftp://x",
+   "",
+   "https://",
+   "http://a b",
+   "https://me:pw@x.com",
+   "https://x:99999999",
+   "https://x.com/?a=b"
+  ]
+ },
+ "login_hosts": [
+  {
+   "address": "https://sync.example.com",
+   "host": "sync.example.com"
+  },
+  {
+   "address": "https://Sync.Example.COM:8443/sotto",
+   "host": "sync.example.com"
+  },
+  {
+   "address": "http://192.168.1.5:8000",
+   "host": "192.168.1.5"
+  },
+  {
+   "address": "http://[fd00::1]:8000",
+   "host": "fd00::1"
+  },
+  {
+   "address": "https://müller.example",
+   "host": "xn--mller-kva.example"
+  }
+ ],
+ "merges": [
+  {
+   "what": "only the other side changed it",
+   "kind": "snippet",
+   "base": {
+    "trigger": "sig",
+    "text": "Best"
+   },
+   "here": {
+    "trigger": "sig",
+    "text": "Best"
+   },
+   "there": {
+    "trigger": "sig",
+    "text": "Cheers"
+   },
+   "becomes": {
+    "trigger": "sig",
+    "text": "Cheers"
+   },
+   "beside": null
+  },
+  {
+   "what": "only this side changed it",
+   "kind": "snippet",
+   "base": {
+    "trigger": "sig",
+    "text": "Best"
+   },
+   "here": {
+    "trigger": "sig",
+    "text": "Regards"
+   },
+   "there": {
+    "trigger": "sig",
+    "text": "Best"
+   },
+   "becomes": {
+    "trigger": "sig",
+    "text": "Regards"
+   },
+   "beside": null
+  },
+  {
+   "what": "both changed a snippet",
+   "kind": "snippet",
+   "base": {
+    "trigger": "sig",
+    "text": "Best"
+   },
+   "here": {
+    "trigger": "sig",
+    "text": "Regards"
+   },
+   "there": {
+    "trigger": "sig",
+    "text": "Cheers"
+   },
+   "becomes": {
+    "trigger": "sig",
+    "text": "Cheers"
+   },
+   "beside": {
+    "trigger": "sig",
+    "text": "Regards"
+   }
+  },
+  {
+   "what": "both changed how it's misheard, and used it",
+   "kind": "word",
+   "base": {
+    "word": "Qwen",
+    "sounds": "quen",
+    "source": "used",
+    "uses": 5,
+    "near": {
+     "model": 3
+    }
+   },
+   "here": {
+    "word": "Qwen",
+    "sounds": "quen, kwen",
+    "source": "used",
+    "uses": 7,
+    "near": {
+     "model": 4,
+     "slow": 1
+    }
+   },
+   "there": {
+    "word": "Qwen",
+    "sounds": "queen, quen",
+    "source": "used",
+    "uses": 6,
+    "near": {
+     "model": 3,
+     "fast": 2
+    }
+   },
+   "becomes": {
+    "word": "Qwen",
+    "sounds": "queen, quen, kwen",
+    "source": "used",
+    "uses": 8,
+    "near": {
+     "model": 4,
+     "fast": 2,
+     "slow": 1
+    }
+   },
+   "beside": null
+  },
+  {
+   "what": "only the 30 largest counts of near are kept",
+   "kind": "word",
+   "base": {
+    "word": "Qwen",
+    "sounds": "quen",
+    "source": "used",
+    "uses": 5,
+    "near": {
+     "model": 3
+    }
+   },
+   "here": {
+    "word": "Qwen",
+    "sounds": "quen",
+    "source": "used",
+    "uses": 5,
+    "near": {
+     "w01": 1,
+     "w02": 2,
+     "w03": 3,
+     "w04": 4,
+     "w05": 5,
+     "w06": 6,
+     "w07": 7,
+     "w08": 8,
+     "w09": 9,
+     "w10": 10,
+     "w11": 11,
+     "w12": 12,
+     "w13": 13,
+     "w14": 14,
+     "w15": 15,
+     "w16": 16,
+     "w17": 17,
+     "w18": 18,
+     "w19": 19,
+     "w20": 20
+    }
+   },
+   "there": {
+    "word": "Qwen",
+    "sounds": "quen",
+    "source": "used",
+    "uses": 5,
+    "near": {
+     "v01": 1,
+     "v02": 2,
+     "v03": 3,
+     "v04": 4,
+     "v05": 5,
+     "v06": 6,
+     "v07": 7,
+     "v08": 8,
+     "v09": 9,
+     "v10": 10,
+     "v11": 11,
+     "v12": 12,
+     "v13": 13,
+     "v14": 14,
+     "v15": 15,
+     "v16": 16,
+     "v17": 17,
+     "v18": 18,
+     "v19": 19,
+     "v20": 20
+    }
+   },
+   "becomes": {
+    "word": "Qwen",
+    "sounds": "quen",
+    "source": "used",
+    "uses": 5,
+    "near": {
+     "v20": 20,
+     "w20": 20,
+     "v19": 19,
+     "w19": 19,
+     "v18": 18,
+     "w18": 18,
+     "v17": 17,
+     "w17": 17,
+     "v16": 16,
+     "w16": 16,
+     "v15": 15,
+     "w15": 15,
+     "v14": 14,
+     "w14": 14,
+     "v13": 13,
+     "w13": 13,
+     "v12": 12,
+     "w12": 12,
+     "v11": 11,
+     "w11": 11,
+     "v10": 10,
+     "w10": 10,
+     "v09": 9,
+     "w09": 9,
+     "v08": 8,
+     "w08": 8,
+     "v07": 7,
+     "w07": 7,
+     "v06": 6,
+     "w06": 6
+    }
+   },
+   "beside": null
+  },
+  {
+   "what": "both added the same word",
+   "kind": "word",
+   "base": null,
+   "here": {
+    "word": "Qwen",
+    "sounds": "quen",
+    "source": "used",
+    "uses": 2,
+    "near": {
+     "model": 3
+    }
+   },
+   "there": {
+    "word": "Qwen",
+    "sounds": "",
+    "source": "you",
+    "uses": 9,
+    "near": {
+     "model": 3
+    }
+   },
+   "becomes": {
+    "word": "Qwen",
+    "sounds": "quen",
+    "source": "you",
+    "uses": 9,
+    "near": {
+     "model": 3
+    }
+   },
+   "beside": null
+  },
+  {
+   "what": "a correction that was undone here",
+   "kind": "heard",
+   "base": {
+    "heard": "clothe",
+    "typed": "Claude",
+    "n": 1
+   },
+   "here": {
+    "heard": "clothe",
+    "typed": "Claude",
+    "n": -1
+   },
+   "there": {
+    "heard": "clothe",
+    "typed": "Claude",
+    "n": 2
+   },
+   "becomes": {
+    "heard": "clothe",
+    "typed": "Claude",
+    "n": 0
+   },
+   "beside": null
+  },
+  {
+   "what": "both learned the same correction before they met",
+   "kind": "heard",
+   "base": null,
+   "here": {
+    "heard": "clothe",
+    "typed": "Claude",
+    "n": -2
+   },
+   "there": {
+    "heard": "clothe",
+    "typed": "Claude",
+    "n": 1
+   },
+   "becomes": {
+    "heard": "clothe",
+    "typed": "Claude",
+    "n": -2
+   },
+   "beside": null
+  },
+  {
+   "what": "wishes for a style",
+   "kind": "style",
+   "base": {
+    "category": "chat",
+    "style": "casual",
+    "note": ""
+   },
+   "here": {
+    "category": "chat",
+    "style": "formal",
+    "note": "Lower case"
+   },
+   "there": {
+    "category": "chat",
+    "style": "very_casual",
+    "note": "No emoji"
+   },
+   "becomes": {
+    "category": "chat",
+    "style": "very_casual",
+    "note": "No emoji\n\nLower case"
+   },
+   "beside": null
+  },
+  {
+   "what": "one wish has the other in it",
+   "kind": "style",
+   "base": {
+    "category": "chat",
+    "style": "casual",
+    "note": ""
+   },
+   "here": {
+    "category": "chat",
+    "style": "casual",
+    "note": "No emoji"
+   },
+   "there": {
+    "category": "chat",
+    "style": "casual",
+    "note": "No emoji, and short"
+   },
+   "becomes": {
+    "category": "chat",
+    "style": "casual",
+    "note": "No emoji, and short"
+   },
+   "beside": null
+  },
+  {
+   "what": "a dictation that was corrected on both",
+   "kind": "history",
+   "base": {
+    "ts": 1766570000.25,
+    "raw": "hello",
+    "text": "Hello",
+    "app": "",
+    "words": 1,
+    "speech_s": 1.0,
+    "latency_ms": 5,
+    "polished": 1,
+    "folder": "",
+    "device": "A"
+   },
+   "here": {
+    "ts": 1766570000.25,
+    "raw": "hello",
+    "text": "Hallo",
+    "app": "",
+    "words": 1,
+    "speech_s": 1.0,
+    "latency_ms": 5,
+    "polished": 1,
+    "folder": "",
+    "device": "A"
+   },
+   "there": {
+    "ts": 1766570000.25,
+    "raw": "hello",
+    "text": "Hello there",
+    "app": "",
+    "words": 1,
+    "speech_s": 1.0,
+    "latency_ms": 5,
+    "polished": 1,
+    "folder": "",
+    "device": "A"
+   },
+   "becomes": {
+    "ts": 1766570000.25,
+    "raw": "hello",
+    "text": "Hello there",
+    "app": "",
+    "words": 1,
+    "speech_s": 1.0,
+    "latency_ms": 5,
+    "polished": 1,
+    "folder": "",
+    "device": "A"
+   },
+   "beside": {
+    "ts": 1766570000.25,
+    "raw": "hello",
+    "text": "Hallo",
+    "app": "",
+    "words": 1,
+    "speech_s": 1.0,
+    "latency_ms": 5,
+    "polished": 1,
+    "folder": "",
+    "device": "A"
+   }
+  },
+  {
+   "what": "title, notes and private",
+   "kind": "note",
+   "base": {
+    "started": 1766570000.25,
+    "title": "Call",
+    "seconds": 60.0,
+    "kind": "meeting",
+    "written": "",
+    "private": 0,
+    "parts": [
+     [
+      0,
+      0.0,
+      "",
+      "Hello",
+      0.0
+     ]
+    ],
+    "slides": [],
+    "device": "A"
+   },
+   "here": {
+    "started": 1766570000.25,
+    "title": "Salaries",
+    "seconds": 60.0,
+    "kind": "meeting",
+    "written": "A",
+    "private": 1,
+    "parts": [
+     [
+      0,
+      0.0,
+      "",
+      "Hello",
+      0.0
+     ]
+    ],
+    "slides": [],
+    "device": "A"
+   },
+   "there": {
+    "started": 1766570000.25,
+    "title": "Budget",
+    "seconds": 60.0,
+    "kind": "meeting",
+    "written": "B",
+    "private": 0,
+    "parts": [
+     [
+      0,
+      0.0,
+      "",
+      "Hello",
+      0.0
+     ]
+    ],
+    "slides": [],
+    "device": "A"
+   },
+   "becomes": {
+    "started": 1766570000.25,
+    "title": "Budget / Salaries",
+    "seconds": 60.0,
+    "kind": "meeting",
+    "written": "B\n\nA",
+    "private": 1,
+    "parts": [
+     [
+      0,
+      0.0,
+      "",
+      "Hello",
+      0.0
+     ]
+    ],
+    "slides": [],
+    "device": "A"
+   },
+   "beside": null
+  },
+  {
+   "what": "private was on, and the other side switched it off",
+   "kind": "note",
+   "base": {
+    "started": 1766570000.25,
+    "title": "Call",
+    "seconds": 60.0,
+    "kind": "meeting",
+    "written": "",
+    "private": 1,
+    "parts": [
+     [
+      0,
+      0.0,
+      "",
+      "Hello",
+      0.0
+     ]
+    ],
+    "slides": [],
+    "device": "A"
+   },
+   "here": {
+    "started": 1766570000.25,
+    "title": "Call",
+    "seconds": 60.0,
+    "kind": "meeting",
+    "written": "",
+    "private": 1,
+    "parts": [
+     [
+      0,
+      0.0,
+      "",
+      "Hello",
+      0.0
+     ]
+    ],
+    "slides": [],
+    "device": "A"
+   },
+   "there": {
+    "started": 1766570000.25,
+    "title": "Call",
+    "seconds": 60.0,
+    "kind": "meeting",
+    "written": "",
+    "private": 0,
+    "parts": [
+     [
+      0,
+      0.0,
+      "",
+      "Hello",
+      0.0
+     ]
+    ],
+    "slides": [],
+    "device": "A"
+   },
+   "becomes": {
+    "started": 1766570000.25,
+    "title": "Call",
+    "seconds": 60.0,
+    "kind": "meeting",
+    "written": "",
+    "private": 0,
+    "parts": [
+     [
+      0,
+      0.0,
+      "",
+      "Hello",
+      0.0
+     ]
+    ],
+    "slides": [],
+    "device": "A"
+   },
+   "beside": null
+  },
+  {
+   "what": "neither knew of the other, and one says private",
+   "kind": "note",
+   "base": null,
+   "here": {
+    "started": 1766570000.25,
+    "title": "Call",
+    "seconds": 60.0,
+    "kind": "meeting",
+    "written": "",
+    "private": 1,
+    "parts": [
+     [
+      0,
+      0.0,
+      "",
+      "Hello",
+      0.0
+     ]
+    ],
+    "slides": [],
+    "device": "A"
+   },
+   "there": {
+    "started": 1766570000.25,
+    "title": "Budget",
+    "seconds": 60.0,
+    "kind": "meeting",
+    "written": "",
+    "private": 0,
+    "parts": [
+     [
+      0,
+      0.0,
+      "",
+      "Hello",
+      0.0
+     ]
+    ],
+    "slides": [],
+    "device": "A"
+   },
+   "becomes": {
+    "started": 1766570000.25,
+    "title": "Budget / Call",
+    "seconds": 60.0,
+    "kind": "meeting",
+    "written": "",
+    "private": 1,
+    "parts": [
+     [
+      0,
+      0.0,
+      "",
+      "Hello",
+      0.0
+     ]
+    ],
+    "slides": [],
+    "device": "A"
+   },
+   "beside": null
+  },
+  {
+   "what": "names of the same speaker",
+   "kind": "speakers",
+   "base": {
+    "started": 1.5,
+    "voices": [
+     [
+      0,
+      "s1"
+     ],
+     [
+      1,
+      "s2"
+     ]
+    ],
+    "names": {},
+    "device": "A"
+   },
+   "here": {
+    "started": 1.5,
+    "voices": [
+     [
+      0,
+      "s1"
+     ],
+     [
+      1,
+      "s2"
+     ]
+    ],
+    "names": {
+     "s1": "Dana",
+     "s2": "Priya"
+    },
+    "device": "A"
+   },
+   "there": {
+    "started": 1.5,
+    "voices": [
+     [
+      0,
+      "s1"
+     ],
+     [
+      1,
+      "s2"
+     ]
+    ],
+    "names": {
+     "s1": "Dan"
+    },
+    "device": "A"
+   },
+   "becomes": {
+    "started": 1.5,
+    "voices": [
+     [
+      0,
+      "s1"
+     ],
+     [
+      1,
+      "s2"
+     ]
+    ],
+    "names": {
+     "s1": "Dan",
+     "s2": "Priya"
+    },
+    "device": "A"
+   },
+   "beside": null
+  },
+  {
+   "what": "parts of a recording",
+   "kind": "note",
+   "base": {
+    "started": 1766570000.25,
+    "title": "Call",
+    "seconds": 60.0,
+    "kind": "meeting",
+    "written": "",
+    "private": 0,
+    "parts": [
+     [
+      0,
+      0.0,
+      "",
+      "Hello",
+      0.0
+     ]
+    ],
+    "slides": [],
+    "device": "A"
+   },
+   "here": {
+    "started": 1766570000.25,
+    "title": "Call",
+    "seconds": 60.0,
+    "kind": "meeting",
+    "written": "",
+    "private": 0,
+    "parts": [
+     [
+      0,
+      0.0,
+      "",
+      "Hello",
+      0.0
+     ],
+     [
+      2,
+      9.0,
+      "",
+      "Here",
+      0.0
+     ]
+    ],
+    "slides": [],
+    "device": "A"
+   },
+   "there": {
+    "started": 1766570000.25,
+    "title": "Call",
+    "seconds": 60.0,
+    "kind": "meeting",
+    "written": "",
+    "private": 0,
+    "parts": [
+     [
+      0,
+      0.0,
+      "",
+      "Hello!",
+      0.0
+     ],
+     [
+      1,
+      5.0,
+      "",
+      "There",
+      0.0
+     ]
+    ],
+    "slides": [],
+    "device": "A"
+   },
+   "becomes": {
+    "started": 1766570000.25,
+    "title": "Call",
+    "seconds": 60.0,
+    "kind": "meeting",
+    "written": "",
+    "private": 0,
+    "parts": [
+     [
+      0,
+      0.0,
+      "",
+      "Hello!",
+      0.0
+     ],
+     [
+      1,
+      5.0,
+      "",
+      "There",
+      0.0
+     ],
+     [
+      2,
+      9.0,
+      "",
+      "Here",
+      0.0
+     ]
+    ],
+    "slides": [],
+    "device": "A"
+   },
+   "beside": null
+  }
+ ]
+}

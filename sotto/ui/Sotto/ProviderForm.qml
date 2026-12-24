@@ -36,13 +36,13 @@ ColumnLayout {
     ColumnLayout {
         visible: !root.cloud; spacing: 6; Layout.fillWidth: true
         Label { text: "Address" }
-        Field { Layout.fillWidth: true; text: root.cloud ? "" : root.url; placeholderText: "http://localhost:8080/v1"; onEditingFinished: if (!root.cloud && text.trim() !== root.url) root.save({ url: text.trim() }) }
+        Field { Layout.fillWidth: true; text: root.cloud ? "" : root.url; label: "Address"; placeholderText: "http://localhost:8080/v1"; onEditingFinished: if (!root.cloud && text.trim() !== root.url) root.save({ url: text.trim() }) }
     }
     ColumnLayout {
         visible: !root.cloud || root.current !== null; spacing: 6; Layout.fillWidth: true
         Label { text: root.cloud ? "API key" : "API key, if it needs one" }
         Field {
-            Layout.fillWidth: true; echoMode: TextInput.Password; placeholderText: root.s["has_" + root.which + "_key"] ? "Saved. Paste a new one to replace it" : "Paste your key"
+            Layout.fillWidth: true; label: "API key"; echoMode: TextInput.Password; placeholderText: root.s["has_" + root.which + "_key"] ? "Saved. Paste a new one to replace it" : "Paste your key"
             onEditingFinished: if (text.trim()) { root.save({ key: text.trim() }); clear(); hub.listModels(root.which) }
         }
         Text { visible: root.cloud && root.current; text: "Get one at " + (root.current ? root.current.note : ""); font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
@@ -50,7 +50,7 @@ ColumnLayout {
     ColumnLayout {
         visible: !root.cloud || root.current !== null; spacing: 6; Layout.fillWidth: true
         Label { text: "Model" }
-        ModelField { Layout.fillWidth: true; value: root.s[root.which + "_model"]; options: root.names; placeholderText: "Model name"; onPicked: v => root.save({ model: v }) }
-        Text { visible: hub.lists[root.which + "_error"] !== "" && root.url !== "" && (!root.cloud || root.s["has_" + root.which + "_key"]); text: hub.lists[root.which + "_error"]; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
+        ModelField { Layout.fillWidth: true; label: "Model"; value: root.s[root.which + "_model"]; options: root.names; placeholderText: "Model name"; onPicked: v => root.save({ model: v }) }
+        Text { textFormat: Text.PlainText; visible: hub.lists[root.which + "_error"] !== "" && root.url !== "" && (!root.cloud || root.s["has_" + root.which + "_key"]); text: hub.lists[root.which + "_error"]; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
     }
 }

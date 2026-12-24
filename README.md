@@ -6,8 +6,8 @@
 </p>
 
 <p align="center">
-  <b>Talk, and clean text lands in whatever app you're using.</b><br>
-  Free and open source. It runs on your own computer, and there's no account.
+  <b>Hold a key, talk, and clean text lands in whatever app you are using.</b><br>
+  The free and open source alternative to Wispr Flow, and it can run completely on your own computer.
 </p>
 
 <p align="center">
@@ -32,9 +32,23 @@
   <br><sub>One real dictation, in real time. Both models are running on a laptop with no separate graphics card.</sub>
 </p>
 
-## Download
+## What is Sotto?
 
-Everything is on the **[latest release](https://github.com/buck3y/sotto/releases/latest)** page.
+Sotto is a free and open source alternative to Wispr Flow. It is a voice app that turns what you say into clean text, in any app, on Windows, macOS and Linux. You hold a key, talk, and let go. The ums are gone, your corrections are applied, and the text is typed wherever your cursor is.
+
+I built Sotto because I believe your voice should belong to you. Most of the popular dictation apps send what you say to a company's servers. To better understand why that matters, imagine handing your diary to a stranger so they can type it up
+for you. They may be fast, and they may be fantastic at it. However, they have still read your diary. With Sotto, the typing happens in your own room.
+
+There is no account, no subscription, and no server of mine that hears you.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp">
+  <img src="docs/images/home-light.webp" width="100%" alt="Sotto's Home page. A green panel reads: Hold Right Ctrl and say it. Below it is a searchable list of today's dictations.">
+</picture>
+
+## How do I get it?
+
+First off, download the file for your computer from the **[latest release](https://github.com/buck3y/sotto/releases/latest)**:
 
 | Your computer | Choose |
 | --- | --- |
@@ -44,21 +58,17 @@ Everything is on the **[latest release](https://github.com/buck3y/sotto/releases
 | Ubuntu, Debian, Linux Mint, Pop!_OS | `sotto_…_amd64.deb` |
 | Any other Linux | `Sotto-…-x86_64.AppImage` |
 
-**Windows and macOS will show a warning** the first time, because the installers aren't signed with a paid certificate. The
-[install guide](docs/install.md) shows what to press, and how to check your download.
+Second, open Sotto and press **Download**. Lastly, hold **Right Ctrl** (**Right Option** on a Mac) and say something.
 
-Then open Sotto, download the two models it suggests, and hold **Right Ctrl** (**Right Option** on a Mac).
+Are you using Wispr Flow right now? Here is [how to switch in ten minutes](docs/coming-from-wispr-flow.md), and you can bring your words with you.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp">
-  <img src="docs/images/home-light.webp" width="100%" alt="Sotto's Home page. A green panel reads: Hold Right Ctrl and say it. Below it is a searchable list of today's dictations.">
-</picture>
+**Windows and macOS will show you a warning the first time.** The only reason is that the installers are not signed with a paid certificate. The [install guide](docs/install.md) shows you what to press, and how to check that your download is the real one.
 
-## What it does
+## What can it do?
 
-### Types what you meant
+### It types what you meant
 
-Ums and false starts go. Corrections are applied. Times, numbers and paths look the way you'd type them.
+People do not talk the way they write, we change our minds halfway through a sentence. Sotto writes down where you ended up. Times, numbers and paths come out the way you would type them.
 
 | You say | You get |
 | --- | --- |
@@ -66,78 +76,84 @@ Ums and false starts go. Corrections are applied. Times, numbers and paths look 
 | So the meeting is at two thirty, no, scratch that, three o'clock, in the small room. | So the meeting is at 3:00 in the small room. |
 | Open slash etc slash hosts, and, um, add a line for the new server. | Open /etc/hosts and add a line for the new server |
 
-### Learns your words
+### It works with your coding agents
 
-Names, products and jargon usually come out right after one correction. Sotto also notices unusual words you keep using, and can pick them up from a folder
-of your notes if you let it. [How it learns](docs/learning.md)
+If you live in the terminal, this part is for you. Sotto knows the names in the project you have open, so when you say "open engine dot py", you get `engine.py`. When an agent has a question or needs a yes, a small card comes up in whatever app you are in. Hold two keys, say your answer, and get back to what you were doing. One command connects them all:
+
+```sh
+sotto connect                       # plug Sotto into Claude Code, Codex, Antigravity, OpenCode, Pi and more
+claude "$(sotto listen)"            # talk instead of typing the prompt
+claude "$(sotto recap)"             # closed the wrong terminal? start again with everything you said in it
+```
+
+Anything that deletes, publishes or spends still needs you to press a key, your voice alone is never enough. [Terminals and coding agents](docs/agents.md) explains all of it.
+
+### It writes your notes for you
+
+Record a lecture, a meeting, or a long thought, for hours if you need to. Sotto will write a summary, a to-do list with the deadlines, and the topics with their key terms. It can fill a Markdown file while people are still talking.
+A larger model that you can download in the app does all of it on your own computer, without internet.
+
+Is it a video, a webinar or a call? Hold the dictation key and press N. Sotto takes notes of that window, with its sound and its slides, and draws a lavender outline around it for as long as it does.
+
+```sh
+sotto capture Zoom --to notes.md
+```
+
+When the call is over, press **Start working on this**. Sotto hands the notes to the coding agent you already have open, and it tells you what it would start with. If a call should stay between you and the other person, mark it as private, and
+Sotto will never hand it to an agent. [Long recordings and notes](docs/recordings.md) shows you how.
+
+### It learns your words
+
+Think of a new coworker who spells your name wrong once, and never again after you correct them. Sotto works the same way. Names, products and jargon usually come out right after one correction. It also picks up on unusual words you keep using, and it
+can learn them from a folder of your notes if you let it. Here is [how it learns](docs/learning.md).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/dictionary-dark.webp">
   <img src="docs/images/dictionary-light.webp" width="100%" alt="The Dictionary page, listing words added by you, learned from your corrections, learned from how you talk, and learned from your notes.">
 </picture>
 
-### Fits the app
+### It fits the app you are in
 
-Full sentences in an email, relaxed in a chat, exact in a terminal. You choose the style for each kind of app.
+You do not talk to your boss the way you talk to your friends. Sotto writes full sentences in an email, keeps it relaxed in a chat, and stays exact in a terminal. You choose the style for each one.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/style-dark.webp">
   <img src="docs/images/style-light.webp" width="100%" alt="The Style page, showing the same message as Formal, Casual and very casual for personal chat apps.">
 </picture>
 
-### Works with your terminal and coding agents
+### It follows you to your other computers
 
-In a terminal, file and function names come out the way your project spells them: say "open engine dot py" and you get `engine.py`. And Claude Code, or any
-agent that speaks MCP, can ask you something out loud and hear your answer.
+Talk to your laptop on the couch, and pick up right where you were at your desk. Your words, snippets and styles stay the same on every computer, and your history does too if you want it to. All of it goes through a small server that you run yourself, on an old
+computer or a Raspberry Pi. Think of it as a storage unit where only you have the key. The landlord can see that you rented one, but not what is inside. Here is [how sync works](docs/sync.md), and [how to set up your own server](docs/self-hosting.md) in about five minutes.
 
-```sh
-claude mcp add sotto -- sotto mcp   # your agent can ask you questions by voice
-claude "$(sotto listen)"            # talk instead of typing the prompt
-claude "$(sotto recap)"             # closed the wrong terminal? start again with everything you said in it
-```
+### It holds on to what you said
 
-[Terminals and coding agents](docs/agents.md)
-
-### Writes the notes for you
-
-Record a lecture, a meeting or a long thought, for hours if you like. Sotto writes the summary, the to-do list with its deadlines, and the topics with their key terms. It can
-fill a Markdown file while people talk, and keep every slide from the one window you choose. A model on your own computer does all of it, without internet.
-
-```sh
-sotto record --to notes.md --lecture --slides Zoom
-```
-
-[Long recordings and notes](docs/recordings.md)
-
-### Holds on to what you said
-
-If a dictation fails, the microphone drops out or the computer crashes, the sound is kept and you can try again. A small pill at the bottom of the screen
-tells you what's going on.
+If a dictation fails, the microphone drops out, or the computer crashes, the sound is kept so that you can try again. A small pill at the bottom of the screen tells you what is going on the entire time. Right-click it to paste your last dictation again, change the microphone, or hide it for an hour.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/pill-dark.webp">
   <img src="docs/images/pill-light.webp" width="100%" alt="The pill in five states: listening, hands-free with cancel and stop buttons, tidying up, Cancelled with an Undo button, and a warning that reads: I can't hear you. Is the microphone on?">
 </picture>
 
-### And the rest
+### What else is in there?
 
-- **Keeps up for hours.** Add Space to the key and talk for as long as you like. When you stop, the text goes where you started. Voice memos, podcasts and videos work too.
 - **Hands-free.** Double-tap the key and put your hands down. Tap once more to finish.
-- **Edit by voice.** Select some text, hold Shift and the key, and say "make this shorter". It needs a general language model, such as one from Ollama.
-  [Editing](docs/editing.md)
+- **Long recordings.** Add Space to the key and talk for as long as you like. When you stop, the text goes where you started. Voice memos, podcasts and videos work too.
+- **Editing by voice.** Select some text, hold Shift and the key, and say "make this shorter". This needs a general language model, which you can download in the app. [Editing](docs/editing.md)
 - **Snippets.** Say "my calendar link" and get the link.
-- **Light and dark**, following your system.
-- **From the command line.** `sotto toggle`, `record`, `paste`, `transcribe FILE.wav` and more, for your own shortcuts and scripts. `sotto help` lists them.
-- **Quiet sounds.** A soft note when it starts and stops listening: felt piano, water drop, wood, or none.
+- **Any recording into text.** `sotto transcribe talk.mp4` reads audio and video of any length, and it never leaves your computer.
+- **Commands.** `sotto toggle`, `record`, `paste`, `words` and more, for your own shortcuts and scripts. `sotto help` lists them.
+- **Light and dark**, following your system, and soft sounds that you can change or turn off.
 
-## Models
+## Which models does it use?
 
-Sotto uses two: one hears you, the other tidies up. Press **Download** next to each and they run on your computer, without a graphics card.
-You can also use Ollama, LM Studio, your own server or an API key. [Choosing models](docs/models.md)
+Sotto uses two models. The first one hears you, and the second one cleans up what it heard. Press **Download** next to each one and they run on your own computer, you do not need a graphics card. If you already have a setup that you love, Ollama, LM Studio,
+your own server and API keys all work. [Choosing models](docs/models.md)
 
 | Speech model | Languages | Word errors |
 | --- | --- | --- |
-| Cohere Transcribe | 14 | **5.7%** |
+| Cohere Transcribe, full size | 14 | **5.3%** |
+| Cohere Transcribe | 14 | 5.7% |
 | Ribbon 1 | 25 European | 6.3% |
 | Parakeet Unified | English | 6.4% |
 | Parakeet small, for older computers | English | 8.7% |
@@ -147,13 +163,12 @@ You can also use Ollama, LM Studio, your own server or an API key. [Choosing mod
 | Text Edit 2B | 28 of 30 | 0.6 s on built-in graphics, 0.9 s on the processor |
 | Text Edit 0.8B | 29 of 30 | 0.5 s on the processor |
 
-Speech was measured on 240 real recordings from public test sets, and everything ran on a Framework 13 laptop with no separate graphics card. We also tried 48
-sentences full of names and jargon, read by computer voices: the speech model alone (Parakeet Unified) spelled 16 of the names right, and 42 once Sotto had learned
-them. On the 240 ordinary recordings, that learning changed nothing it shouldn't have.
+**Where do these numbers come from?** Speech was measured on 240 real recordings from public test sets, and everything ran on a Framework 13 laptop without a separate graphics card. I also tried 48 sentences full of names and jargon, read by computer voices.
+The speech model alone (Parakeet Unified) spelled 16 of the names right, and 42 once Sotto had learned them. On the 240 ordinary recordings, that learning did not change anything it should have left alone.
 
-## Sotto and Wispr Flow
+## How does it compare to Wispr Flow?
 
-[Wispr Flow](https://wisprflow.ai) does the same job with models in the cloud. It does more, on more devices. Sotto is free and works on your own computer.
+[Wispr Flow](https://wisprflow.ai) does the same job with models in the cloud. In fairness, it is a very good app, and it does more, on more devices. Sotto is free, open, and works on your own computer.
 
 | | Sotto | Wispr Flow |
 | --- | --- | --- |
@@ -163,30 +178,35 @@ them. On the 240 ordinary recordings, that learning changed nothing it shouldn't
 | Account | None | Needed |
 | Source code | Open | Closed |
 | Computers | Windows, macOS, Linux (Wayland is new) | Windows, macOS, Linux |
-| Coding agents | Can ask you by voice, search what you've said, and pick up a closed session | Can read your meetings |
+| Coding agents | You answer them by voice from any window. They can search what you have said, and pick up a closed session | Can read your meetings |
 | Phones | None | **iPhone and Android** |
-| Meetings | The text and written notes, made on your computer. No speaker names. Both sides of a call on Linux only | **Both sides, with speaker names and a summary** |
+| Meetings | The text and written notes, made on your computer. Both sides of a call, with the speakers told apart and names that you confirm | **Both sides, with speaker names and a summary** |
+| Your other computers | Words, snippets, styles and history, through your own server, which cannot read any of it | Words and snippets |
 | Teams | Nothing for them | **Shared words, single sign-on, admin controls** |
 | Audio and video files | Turns them into text | Not supported |
 
-Checked on 23 December 2026. [The details, with sources](docs/comparison.md). Sotto is an independent project and has nothing to do with Wispr.
+Checked on 23 December 2026. You can read [the details, with sources](docs/comparison.md). Sotto is an independent project and has nothing to do with Wispr.
 
-## Privacy
+## What happens to what I say?
 
-No account, no analytics, and no server of ours. With the built-in models, nothing you say leaves your computer. If you choose an API key instead, your audio or text
-goes to that company, and to nobody else. Your history stays on your computer, and you decide how long to keep it. [Exactly what is kept, and where](docs/privacy.md)
+With the built-in models, nothing you say leaves your computer. There are no analytics, and there is nothing to sign up for. If you choose an API key instead, your audio or text goes to that company and to nobody else. Your history stays on your computer,
+and you decide how long to keep it. Here is [exactly what is kept, and where](docs/privacy.md).
 
-## What it can't do yet
+You do not have to take my word for it either. All of the code is right here, so anyone can check.
 
-- **Wayland on every desktop.** Support is new. It's tested on Sway, and experimental on GNOME 48+ and KDE Plasma 6. [How to set it up](docs/install.md#wayland)
-- **The other side of a call** on Windows and macOS. There, long recordings hear only your microphone.
-- **Phones.** There are no apps for them.
-- **A long track record.** Every release is tested automatically on all three systems, but few people have used it every day on Windows and macOS. If something is off,
-  [tell us](https://github.com/buck3y/sotto/issues/new/choose).
+## What can it not do yet?
 
-## Build it yourself
+I would rather tell you now than have you find out later:
 
-With [uv](https://docs.astral.sh/uv/) installed:
+- **Wayland on every desktop.** Support is new. It is tested on GNOME, KDE Plasma 6 and Sway. If you use something else, please tell me how it goes. [How to set it up](docs/install.md#wayland)
+- **Know who somebody is.** Sotto tells the people in a call apart, but you say once in each recording who is who. It never recognizes anyone by their voice, and that is on purpose.
+- **Phones.** There are no apps for them yet.
+- **A second pair of eyes on sync.** It is new, and nobody outside of the project has checked the encryption yet. The whole design is [written down](docs/sync-protocol.md) so that anyone can.
+- **A long track record.** Every release is tested automatically on all three systems. However, not many people have used it every day on Windows and macOS. If something is off, please [let me know](https://github.com/buck3y/sotto/issues/new/choose).
+
+## How do I build it myself?
+
+You need [uv](https://docs.astral.sh/uv/), and then three commands:
 
 ```sh
 git clone https://github.com/buck3y/sotto && cd sotto
@@ -194,24 +214,28 @@ uv sync
 uv run sotto
 ```
 
-## Contributing
+## How can I help?
 
-Bug reports, ideas and pull requests are all welcome, and "it worked fine on my Mac" is useful too. [CONTRIBUTING.md](CONTRIBUTING.md) explains how the code is laid out
-and how to test it. Found a security problem? [Report it privately](SECURITY.md).
+Bug reports, ideas and pull requests are all welcome, and "it worked fine on my Mac" helps a ton too. [CONTRIBUTING.md](CONTRIBUTING.md) explains how the code is laid out and how to test it. If you find a security problem, please
+[report it privately](SECURITY.md).
 
-## Credits
+## Who made this possible?
 
-Sotto stands on other people's work. It doesn't belong to, or work with, any of these projects.
+Sotto stands on the work of other people, and I am very grateful for it. It does not belong to, or work with, any of these projects.
 
 - **Speech:** [Cohere Transcribe](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) (Apache-2.0), NVIDIA
   [Parakeet](https://huggingface.co/nvidia/parakeet-unified-en-0.6b) (NVIDIA Open Model License, CC BY 4.0) and
   [Ribbon 1](https://huggingface.co/OpenWhispr/ribbon-1) by OpenWhispr (AGPL-3.0), run with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0)
+- **Telling speakers apart:** NVIDIA [Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization) (OpenMDW 1.1), in the
+  [ONNX version](https://huggingface.co/onnx-community/Nemotron-3-Diarization-ONNX) by the ONNX community
 - **Clean-up:** [Text Edit](https://huggingface.co/OpenWhispr/openwhispr-text-edit-2b-GGUF) by OpenWhispr (AGPL-3.0), run with
   [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT)
 - **Words, letters and shapes:** [wordfreq](https://github.com/rspeer/wordfreq) (CC BY-SA 4.0), Figtree and EB Garamond (SIL OFL), icons after
   [Lucide](https://lucide.dev) (ISC)
+- **Sync:** [libsodium](https://doc.libsodium.org) (ISC) through [PyNaCl](https://pynacl.readthedocs.io) (Apache-2.0), [Segno](https://segno.readthedocs.io) (BSD) for QR codes, and the word list of
+  [BIP 39](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki) (MIT)
 - **Interface:** Qt for Python (LGPL)
 
-## Licence
+## What is the license?
 
-[GPL-3.0-or-later](LICENSE): use it, change it and share it, and pass on the same freedom.
+[GPL-3.0-or-later](LICENSE). You can use it, change it and share it, as long as you pass on the same freedom.

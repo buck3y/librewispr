@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 
 import pytest
@@ -32,3 +33,55 @@ def test_servers_left_by_a_crash_are_ended_and_others_are_not(tmp_path, monkeypa
     finally:
         for p in (left, mine, other, unrelated):
             p.kill()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="uses a script as the server")
+def test_quitting_does_not_wait_for_a_model_that_is_still_loading(tmp_path, monkeypatch):
+    engine = tmp_path / "llama-server"
+    engine.write_text(f"#!{sys.executable}\nimport time; time.sleep(60)")
+    engine.chmod(0o755)
+    for name, fake in (("root", lambda: tmp_path), ("_engine", lambda since=0: engine), ("installed", lambda name: True)):
+        monkeypatch.setattr(locallm, name, fake)
+    server, got = locallm.LocalServer(), []
+    loading = threading.Thread(target=lambda: got.append(server.ensure("text-edit-0.8b")))
+    loading.start()
+    while not server.running:
+        time.sleep(0.01)
+    t = time.monotonic()
+    server.close()
+    loading.join(5)
+    assert time.monotonic() - t < 2 and got == [False] and not server.running
+    assert not server.ensure("text-edit-0.8b"), "and it doesn't start again"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="uses a script as the server")
+def test_it_starts_behind_a_proxy(tmp_path, monkeypatch):
+    """A proxy for the whole computer can't reach a server on this one. Asking it whether the engine is ready would take a minute, and then there was no built-in model."""
+    engine = tmp_path / "llama-server"
+    engine.write_text(f"#!{sys.executable}\nimport sys\nfrom http.server import BaseHTTPRequestHandler, HTTPServer\n"
+                      "class H(BaseHTTPRequestHandler):\n def do_GET(self):\n  self.send_response(200); self.end_headers()\n"
+                      "HTTPServer(('127.0.0.1', int(sys.argv[sys.argv.index('--port') + 1])), H).serve_forever()\n")
+    engine.chmod(0o755)
+    for name, value in (("root", lambda: tmp_path), ("_engine", lambda since=0: engine), ("_file", lambda name: tmp_path / "model"), ("installed", lambda name: True)):
+        monkeypatch.setattr(locallm, name, value)
+    for v in ("no_proxy", "NO_PROXY"):
+        monkeypatch.delenv(v, raising=False)
+    monkeypatch.setenv("http_proxy", "http://127.0.0.1:9")
+    s = locallm.LocalServer()
+    try:
+        assert s.ensure("text-edit-2b")
+    finally:
+        s.close()
+
+
+def test_the_best_notes_model_is_used_unless_another_was_chosen(monkeypatch):
+    here = set()
+    monkeypatch.setattr(locallm, "installed", lambda m: m in here)
+    assert locallm.for_notes() == ""
+    here.add("qwen3.5-4b")
+    assert locallm.for_notes() == locallm.for_notes("qwen3.5-9b") == "qwen3.5-4b"  # the chosen one was deleted, or is still on its way
+    here.add("qwen3.5-9b")
+    assert locallm.for_notes() == "qwen3.5-9b" and locallm.for_notes("qwen3.5-4b") == "qwen3.5-4b"
+    for memory, best in ((16, "qwen3.5-4b"), (31, "qwen3.5-9b")):
+        monkeypatch.setattr(locallm, "memory_gb", lambda m=memory: m)
+        assert locallm.recommended_for_notes() == best
