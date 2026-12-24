@@ -53,6 +53,7 @@ DEFAULTS: dict = {
     "notes_kind": "lecture",  # lecture | meeting | talk
     "notes_write": True,   # write notes from a long recording, if there's a model that can
     "notes_clock": False,  # show the time of day in recordings, not the time since they began
+    "notes_speakers": True,  # tell the voices in them apart, if the model for it is there
     "notes_style": "",     # the user's own instructions for them
     "theme": "system",  # system | light | dark
     "name": "",

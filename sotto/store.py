@@ -62,7 +62,18 @@ def opening(text: str) -> tuple[str, str]:
     return text[:words[6]].strip().rstrip(",;:") + "\u2026", text[words[6]:].strip()
 
 
+def label(who: str) -> str:
+    return {"you": "You", "call": "Call"}.get(who) or f"Speaker {who[1:]}"
+
+
+def _named(note: dict) -> dict:
+    """Notes are written, and kept, with "Speaker 2" in them. The names are only filled in here, so they can change at any time."""
+    names = json.loads(note["names"])
+    return {**note, **{k: re.sub(r"\bSpeaker (\d+)\b", lambda m: names.get(f"s{m[1]}", m[0]), note[k]) for k in ("title", "written")}} if names else note
+
+
 SESSION_GAP_S = 90 * 60
+FEW_WORDS = 8  # somebody who said less than this in a whole recording doesn't make it a conversation
 
 
 class Store:
@@ -80,6 +91,8 @@ class Store:
         for table in ("parts", "slides"):
             if "clock" not in {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}:
                 self.db.execute(f"ALTER TABLE {table} ADD COLUMN clock REAL NOT NULL DEFAULT 0")  # the time of day it was said at; 0 for files
+        if "who" not in {r["name"] for r in self.db.execute("PRAGMA table_info(parts)")}:  # you | call | s1, s2… where voices are told apart
+            self.db.execute("ALTER TABLE parts ADD COLUMN who TEXT NOT NULL DEFAULT ''")
         have = {r["name"] for r in self.db.execute("PRAGMA table_info(dictionary)")}
         for col, kind in (("source", "TEXT NOT NULL DEFAULT 'you'"), ("uses", "INTEGER NOT NULL DEFAULT 0"), ("near", "TEXT NOT NULL DEFAULT '{}'")):
             if col not in have:
@@ -90,8 +103,9 @@ class Store:
             if col not in have:
                 self.db.execute(f"ALTER TABLE history ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
         have = {r["name"] for r in self.db.execute("PRAGMA table_info(notes)")}
-        # What it is, the notes written from it, the Markdown file it goes to, and the last part that is in there.
-        for col, kind in (("kind", "TEXT NOT NULL DEFAULT 'lecture'"), ("written", "TEXT NOT NULL DEFAULT ''"), ("file", "TEXT NOT NULL DEFAULT ''"), ("filed", "INTEGER NOT NULL DEFAULT -1")):
+        # What it is, the notes written from it, the Markdown file it goes to, the last part that is in there, and the names of its speakers.
+        for col, kind in (("kind", "TEXT NOT NULL DEFAULT 'lecture'"), ("written", "TEXT NOT NULL DEFAULT ''"), ("file", "TEXT NOT NULL DEFAULT ''"), ("filed", "INTEGER NOT NULL DEFAULT -1"),
+                          ("names", "TEXT NOT NULL DEFAULT '{}'"), ("maybe", "TEXT NOT NULL DEFAULT '{}'")):
             if col not in have:
                 self.db.execute(f"ALTER TABLE notes ADD COLUMN {col} {kind}")
         self._personal: Personal | None = None
@@ -190,12 +204,32 @@ class Store:
             return self.db.execute("INSERT INTO notes(started, kind) VALUES(?,?)", (time.time(), kind)).lastrowid
 
     def note(self, note: int) -> dict | None:
-        return next(iter(self._all("SELECT * FROM notes WHERE id=?", note)), None)
+        return next((_named(r) for r in self._all("SELECT * FROM notes WHERE id=?", note)), None)
 
-    def add_part(self, note: int, n: int, start: float, raw: str, text: str, clock: float = 0) -> None:
+    def add_part(self, note: int, n: int, start: float, raw: str, text: str, clock: float = 0, who: str = "") -> None:
         with self.db:
             if self.db.execute("SELECT 1 FROM notes WHERE id=?", (note,)).fetchone():  # it may have been deleted meanwhile
-                self.db.execute("INSERT OR REPLACE INTO parts(note, n, start, raw, text, clock) VALUES(?,?,?,?,?,?)", (note, n, start, raw, text, clock))
+                self.db.execute("INSERT OR REPLACE INTO parts(note, n, start, raw, text, clock, who) VALUES(?,?,?,?,?,?,?)", (note, n, start, raw, text, clock, who))
+
+    def speakers(self, note: int) -> dict[str, str]:
+        """Everybody who speaks in it and what to call them, or nobody if it's all one voice."""
+        said = self._all("SELECT who, text FROM parts WHERE note=? AND who<>'' AND text<>'' ORDER BY n", note)
+        words = Counter()
+        for p in said:
+            words[p["who"]] += len(p["text"].split())
+        if sum(n >= FEW_WORDS for n in words.values()) < 2:
+            return {}
+        names = json.loads(self._all("SELECT names FROM notes WHERE id=?", note)[0]["names"])
+        return {who: names.get(who) or label(who) for who in words}
+
+    def name_speaker(self, note: int, who: str, name: str) -> None:
+        """What to call somebody in this recording. Empty goes back to "Speaker 1"."""
+        info = self._all("SELECT names, maybe FROM notes WHERE id=?", note)
+        if info:
+            names, maybe = (json.loads(info[0][k]) for k in ("names", "maybe"))
+            maybe.pop(who, None)
+            names[who] = " ".join(name.split())[:60]
+            self.set_note(note, names=json.dumps({k: v for k, v in names.items() if v and v != label(k)}), maybe=json.dumps(maybe))
 
     def was_seen(self, path: str, size: int) -> bool:
         return bool(self.db.execute("SELECT 1 FROM inbox WHERE path=? AND size=?", (path, size)).fetchone())
@@ -207,12 +241,12 @@ class Store:
     def set_note(self, note: int, **values) -> None:
         with self.db:
             for k, v in values.items():
-                assert k in ("title", "seconds", "kind", "written", "file", "filed")
+                assert k in ("title", "seconds", "kind", "written", "file", "filed", "names", "maybe")
                 self.db.execute(f"UPDATE notes SET {k}=? WHERE id=?", (v, note))
 
     def notes(self) -> list[dict]:
-        rows = self._all("SELECT n.*, (SELECT text FROM parts WHERE note=n.id AND text<>'' ORDER BY n LIMIT 1) AS preview,"
-                         " (SELECT COUNT(*) FROM parts WHERE note=n.id AND text<>'') AS parts FROM notes n ORDER BY started DESC")
+        rows = [_named(r) for r in self._all("SELECT n.*, (SELECT text FROM parts WHERE note=n.id AND text<>'' ORDER BY n LIMIT 1) AS preview,"
+                                             " (SELECT COUNT(*) FROM parts WHERE note=n.id AND text<>'') AS parts FROM notes n ORDER BY started DESC")]
         today = date.today()
         for r in rows:
             d = datetime.fromtimestamp(r["started"])
@@ -225,8 +259,15 @@ class Store:
             r["preview"] = (rest if r["name"] == name else begins)[:200]
         return rows
 
-    def parts(self, note: int) -> list[dict]:
-        return [self._timed(r) for r in self._all("SELECT n, start, clock, text FROM parts WHERE note=? AND text<>'' ORDER BY n", note)]
+    def parts(self, note: int, names: bool = True) -> list[dict]:
+        """`who` is what to call the speaker, `voice` whose voice it is, and `said` the text with that before it. Without `names`, it's "Speaker 1" whatever
+        they are called. Empty where there's only one voice."""
+        called = {k: v if names else label(k) for k, v in self.speakers(note).items()}
+        rows = [self._timed(r) for r in self._all("SELECT n, start, clock, text, who AS voice FROM parts WHERE note=? AND text<>'' ORDER BY n", note)]
+        for r in rows:
+            r["who"] = called.get(r["voice"], "")
+            r["said"] = f"{r['who']}: {r['text']}" if r["who"] else r["text"]
+        return rows
 
     def _timed(self, r: dict) -> dict:
         at = r.pop("clock")

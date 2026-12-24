@@ -390,3 +390,128 @@ def test_recordings_can_show_the_time_of_day(qt, tmp_path):
     store.add_part(file, 0, 41, "x", "From a file.")
     assert store.parts(file)[0]["at"] == "0:41", "nobody knows when a file was said"
     n.shutdown()
+
+
+# --- who said what --------------------------------------------------------------------------------------------
+class Ear:
+    """Hears a change of speaker in the middle of every piece."""
+    def __init__(self):
+        self.heard, self.stopped = [], 0
+
+    def tell(self, pcm, memory, last):
+        self.heard.append((memory, last))
+        middle = len(pcm) // 4
+        return [[[0, middle, 0], [middle, len(pcm) // 2, 3]], memory + "x"]
+
+    def stop(self):
+        self.stopped += 1
+
+
+def conversation(tmp_path, monkeypatch, client=None, **settings):
+    monkeypatch.setattr(notes_module.localstt, "installed", lambda name: name == "speakers")
+    client = client or FakeClient()
+    client.ear = Ear()
+    return client, make(tmp_path, client, Store(":memory:"), **settings)
+
+
+def test_pieces_are_cut_where_the_speaker_changes(qt, tmp_path, monkeypatch):
+    client, n = conversation(tmp_path, monkeypatch)
+    n.start()
+    assert spin(qt, lambda: len(n.store.parts(n.current)) >= 6)
+    n.stop()
+    assert spin(qt, lambda: n.waiting == 0)
+    parts = n.store.parts(n.current)
+    assert sum(client.lengths) == n._take.bytes, "every second is still heard exactly once"
+    assert [p["voice"] for p in parts[:4]] == ["s1", "s2", "s1", "s2"] and [p["start"] for p in parts] == sorted(p["start"] for p in parts)
+    assert client.ear.heard[:3] == [("", 0), ("x", 3), ("xx", 3)], "what was heard before goes along with the next piece"
+    assert not list((tmp_path / "recordings").rglob("*.wav")) and client.ear.stopped
+    n.shutdown()
+
+
+def test_cut_pieces_keep_their_speakers_over_a_restart(qt, tmp_path, monkeypatch):
+    monkeypatch.setattr(notes_module, "RETRY_S", 0.05)
+    client, n = conversation(tmp_path, monkeypatch)
+    client.down = True
+    n.start()
+    assert spin(qt, lambda: n.waiting >= 6)
+    n.shutdown()
+    folder = tmp_path / "recordings" / str(n.current)
+    assert spin(qt, lambda: n._mixed.empty() and not list(folder.glob("*.tmp")))
+    first = min(folder.glob("*.wav"))
+    whole = folder / "00009000-90000-1700000000000.wav"  # it stopped in the middle of cutting this one
+    whole.write_bytes(first.read_bytes())
+    (folder / "00009000-90000-1700000000000-s1.wav").write_bytes(first.read_bytes())
+    client, again = conversation(tmp_path, monkeypatch)
+    again.store.db.execute("INSERT INTO notes(id, started) VALUES(?, 1700000000)", (n.current,))
+    again._recover()
+    assert spin(qt, lambda: again.waiting == 0)
+    parts = again.store.parts(n.current)
+    assert {"s1", "s2"} <= {p["voice"] for p in parts} and [p["voice"] for p in parts if p["n"] >= 9000] == [""], "the voices are forgotten, so nobody is taken for somebody else"
+    again.shutdown()
+
+
+def test_separate_streams_need_no_telling_apart(tmp_path):
+    from sotto.speakers import Voices
+    ear = Ear()
+    v = Voices(ear)
+    assert v.split(bytes(64), "you") == [(0, 64, "you")] and not ear.heard
+    assert [who for *_, who in v.split(bytes(64), "call")] == ["s1", "s2"]
+    assert [who for *_, who in v.split(bytes(64), "call")] == ["s1", "s2"] and ear.heard == [("", 0), ("x", 3)]
+
+
+def hear(n, note, i, who, words):
+    n._left[note] += 1
+    n._waiting += 1
+    n._save(note, i, i * 30.0, words, words, f"/none/{i:08}-{i * 30000}-{who}.wav")
+
+
+def test_names_appear_with_the_second_voice_and_change_everywhere(qt, tmp_path):
+    store, n, note = recording(tmp_path)
+    path = tmp_path / "call.md"
+    n.save_to(note, str(path))
+    hear(n, note, 0, "s1", "Good morning, shall we start with the plan for the week?")
+    hear(n, note, 1, "s2", "Mm-hm.")
+    assert "Speaker" not in path.read_text() and store.speakers(note) == {}, "one voice and a murmur are no conversation"
+    assert "Speaker" not in n.as_text(note, markdown=True) and all(p["said"] == p["text"] for p in store.parts(note))
+    path.write_text(path.read_text().replace("## Transcript", "Speaker 1 is late again\n\n## Transcript").replace("the week?", "the week? (note to self)"))
+    hear(n, note, 2, "s2", "Yes, I will send the budget to everybody by Thursday.")
+    body = path.read_text()
+    assert "**0:00** Speaker 1: Good morning" in body and "(note to self)" in body and "**0:30** Speaker 2: Mm-hm." in body and "**1:00** Speaker 2: Yes, I" in body
+    store.set_note(note, written="**To do**\n\n- [ ] Speaker 2: send the budget\n- [ ] Speaker 1: nothing")
+    n._insert(note, "", store.note(note)["written"])
+    n.nameSpeaker(note, "s2", " Priya ")
+    body = path.read_text()
+    assert "- [ ] Priya: send the budget\n- [ ] Speaker 1: nothing" in body and body.count("Priya: ") == 3 and "Speaker 1 is late again" in body
+    assert store.note(note)["written"].count("Priya") == 1 and "Priya: Yes, I will" in n.as_text(note)
+    n.nameSpeaker(note, "s1", "Priya")  # one person, taken for two
+    n.nameSpeaker(note, "s2", "Dana")
+    body = path.read_text()
+    assert "**0:00** Priya: Good" in body and "**1:00** Dana: Yes, I" in body and "- [ ] Dana: send the budget\n- [ ] Priya: nothing" in body
+    n.nameSpeaker(note, "s2", "")
+    assert "**1:00** Speaker 2: Yes, I" in path.read_text() and "- [ ] Speaker 2: send the budget" in path.read_text()
+    n.shutdown()
+
+
+def test_the_writer_hears_who_speaks_and_suggests_names(qt, tmp_path):
+    class Naming(Writing):
+        def ask(self, messages, limit):
+            if "Task: find out" in messages[1]["content"]:
+                self.asked.append(messages[1]["content"])
+                return "Speaker 2 = Priya\nSpeaker 1 = Bob"
+            return super().ask(messages, limit)
+    client = Naming()
+    store, n, note = recording(tmp_path, client)
+    n._ended[note] = False
+    n._left[note] = 1
+    hear(n, note, 0, "s1", "Priya, can you send the budget to everybody by Thursday?")
+    hear(n, note, 1, "s2", "Yes, I will do that first thing in the morning.")
+    n.nameSpeaker(note, "s1", "Ann")
+    n._left[note] = 0
+    n._maybe_finished(note)
+    assert spin(qt, lambda: store.note(note)["written"])
+    assert "[0:30] Speaker 2: Yes, I will" in client.asked[0] and "Speaker 1 is Ann" in client.asked[0] and "[0:00] Speaker 1: Priya, can" in client.asked[0]
+    assert store.note(note)["maybe"] == '{"s2": "Priya"}', "nobody said Bob"
+    assert store.speakers(note) == {"s1": "Ann", "s2": "Speaker 2"}, "only suggested"
+    n.nameSpeaker(note, "s2", "Priya")
+    assert store.note(note)["maybe"] == "{}" and store.speakers(note)["s2"] == "Priya"
+    n.shutdown()

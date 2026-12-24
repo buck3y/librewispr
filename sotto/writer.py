@@ -5,6 +5,7 @@ summarised twice, five hours work as well as one, and most of the writing is alr
 from __future__ import annotations
 
 import re
+from collections import Counter
 
 KINDS = {
     "lecture": ("Lecture", "a lecture or class. The reader will study from your notes, so keep every definition, example, comparison, step, formula and "
@@ -35,10 +36,19 @@ _SECTIONS_MEETING = """Task: write what somebody who missed this stretch needs t
 - One heading for each subject that really mattered, written as "### Subject (12:34)" with the time at which it starts. None for greetings, introductions, recaps or next steps.
 - Under it at most four short bullets: what it's about, what it came to, and the reason. When something was turned around, write only where it ended and why, not the way there.
 - Everyday words. No "the team discussed", no "it was noted". No tables. Put only the few words that matter most in **bold**.
-- The transcript doesn't say who is speaking. Name a person only where the words themselves make it certain, otherwise leave the name out.
+- {who}
 - Who has to do what, dates to be somewhere, and formal decisions are listed separately, so don't repeat them here.{last}"""
 _TASKS = """Task: list everything in this stretch that somebody has to do or be at, and every deadline, due date, exam and changed time.
 One per line, starting with "TODO:", saying what, when and, if it was said, who. Only what was really agreed, assigned or announced, not what was merely suggested or put off.{decided}"""
+_NOBODY = "The transcript doesn't say who is speaking. Name a person only where the words themselves make it certain, otherwise leave the name out."
+_SPEAKERS = """Write who said, wants or does something, where it matters: by name if the words make the name certain, otherwise as "Speaker 1", exactly like that in every language. Never both."""
+_LABELLED = """Every paragraph begins with who says it, such as "Speaker 1:". A computer told the voices apart. Somebody who says "I" or "me" means that speaker, and a yes to a request is from whoever says it."""
+_OWNERS = """
+Start each TODO with the person who does it: "Dana: send the logo". Go by who takes it on, not by who asks. Use the name if the words make it certain, otherwise "Speaker 1", exactly like that in every language, never both."""
+_NAMES = """Task: find out what the speakers are called. Go only by what is said: somebody introduces themselves ("I'm Priya"), or is spoken to by name and is the one who answers.
+Someone who says a name is usually not the person with that name. One line for each speaker whose name is certain, like this:
+Speaker 2 = Priya
+Leave out everyone else. If no name is certain, answer NOTHING."""
 _DECIDED = """
 Then list what was decided, one per line, starting with "DECIDED:": the final state in one short sentence each, and never the same thing twice. Something one person will do is a TODO instead.
 Then list what was left open, one per line, starting with "OPEN:": the question, who has to settle it if that was said, and by when. Nothing that was settled later in the stretch."""
@@ -64,6 +74,7 @@ SUMMARY: the main points in two to four plain sentences, using only what the not
 Write in the language of the notes."""
 _LINE = re.compile(r"^\s*(?:[-*+]\s+)?(?:\[.?\]\s*)?(\*\*)?(todo|to-do|decided|decision|open)\s*(?(1)(?::\s*\*\*|\*\*\s*:)|:)\s*(.+)$", re.I)
 _HEAD = re.compile(r"^#{1,6}\s+(.+?)\s*#*$")
+_NAME = r"[^\W\d_a-z][\w'\u2019-]*(?: [^\W\d_a-z][\w'\u2019-]*){0,2}"
 _DAYS = r"(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day"
 _DATES = r"(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}"
 _TIME = re.compile(r"\s*[(\[](?:\d+:)?\d{1,2}:\d{2}(?: [AP]M)?[)\]]\s*$")
@@ -95,27 +106,35 @@ class Draft:
         self.todo: list[str] = []
         self.decided: list[str] = []
         self.open: list[str] = []
+        self.names: dict[str, str] = {}  # what the reader calls the speakers: "Speaker 2" -> "Priya"
+        self.heard: Counter = Counter()  # names that may be theirs, from what people say to each other
         self.dropped = False
 
-    def messages(self, stretch: list[dict], own: str = "", shown: list[dict] = ()) -> tuple[list[dict], list[dict]]:
-        """What to ask for one stretch: the notes, and what there is to do. Both begin alike, so the transcript is only read once."""
+    def messages(self, stretch: list[dict], own: str = "", shown: list[dict] = ()) -> tuple[list[dict], ...]:
+        """What to ask for one stretch: the notes, what there is to do, and with several speakers their names. All begin alike, so the transcript is only read once."""
         style = f"\n\nThe reader also asked for this. Follow it where it doesn't break the rules above:\n{self.style[:2000]}" if self.style else ""
         system = _RULES.format(kind=KINDS[self.kind][1], style=style)
-        both = sorted([(p["start"], 1, f"[{p['at']}] {p['text']}") for p in stretch] + [(s["start"], 0, f"<screen>\n{s['text'][:3000]}\n</screen>") for s in shown]) \
-            if shown else [(0, 1, f"[{p['at']}] {p['text']}") for p in stretch]
+        both = sorted([(p["start"], 1, f"[{p['at']}] {p.get('said', p['text'])}") for p in stretch] + [(s["start"], 0, f"<screen>\n{s['text'][:3000]}\n</screen>") for s in shown]) \
+            if shown else [(0, 1, f"[{p['at']}] {p.get('said', p['text'])}") for p in stretch]
         said = "\n\n".join(b[2] for b in both)
-        ask = f"<transcript>\n{said}\n</transcript>"
+        voices = any(p.get("who") for p in stretch)
+        ask = f"{_LABELLED}\n\n" if voices else ""
+        if voices and self.names:
+            ask += "The reader knows some of them: " + ", ".join(f"{k} is {v}" for k, v in self.names.items()) + ". Still write the speaker's number, the name is put in later.\n\n"
+        ask += f"<transcript>\n{said}\n</transcript>"
         if own.strip():
             ask = f"The reader typed this while listening. Cover what it points at with more care:\n<typed>\n{own.strip()[:3000]}\n</typed>\n\n{ask}"
         last = f'\n- The last heading so far is "### {self.sections[-1][0]}". If this stretch carries on with that topic, begin with the same heading.' if self.sections else ""
         return tuple([{"role": "system", "content": system}, {"role": "user", "content": f"{ask}\n\n{task}"}] for task in (
-            (_SECTIONS_MEETING if self.kind == "meeting" else _SECTIONS).format(last=last), _TASKS.format(decided=_DECIDED if self.kind == "meeting" else "")))
+            (_SECTIONS_MEETING if self.kind == "meeting" else _SECTIONS).format(last=last, who=_SPEAKERS if voices else _NOBODY),
+            _TASKS.format(decided=(_OWNERS if voices else "") + (_DECIDED if self.kind == "meeting" else "")), *([_NAMES] if voices else [])))
 
     def add(self, answer: str, tasks: str = "", said: str = "") -> None:
         """Take in what the model wrote about one stretch. `said` is its transcript, to check dates against."""
         self.done += 1
         if said:
             answer, tasks = _said_days(answer, said), _said_days(tasks, said)
+        answer, tasks = (re.sub(rf"({_NAME}) \((Speaker \d+)\)", lambda m: self._called(m[2], m[1], said), x) for x in (answer, tasks))  # it knew the name, and wrote both
         for mark, item in _marked(tasks):
             _add_new(self._list(mark), item)
         answer = re.sub(r"(?s)^\s*```(?:markdown|md)?\n(.*?)\n```\s*$", r"\1", answer.strip())
@@ -142,6 +161,26 @@ class Draft:
             elif code or not re.fullmatch(r"\s*(-{3,}|\*{3,}|_{3,})\s*", line):
                 body.append(line.rstrip())
         close()
+
+    def add_names(self, answer: str, said: str) -> None:
+        for who, name in re.findall(rf"(?m)^\W*(Speaker \d+)\W*[=:]\W*({_NAME})", answer):
+            self._called(who, name, said)
+
+    def _called(self, who: str, name: str, said: str) -> str:
+        """Perhaps this is their name, if somebody said it."""
+        if re.search(rf"\b{re.escape(name)}\b", said):
+            self.heard[who, name] += 1
+        return name
+
+    def suggestions(self) -> dict[str, str]:
+        """The likeliest name of each speaker. None where two are as likely, or where two speakers would get the same one."""
+        best = {}
+        for who in {w for w, _ in self.heard} - set(self.names):
+            (name, n), *rest = Counter({x: n for (w, x), n in self.heard.items() if w == who}).most_common()
+            if not rest or n > rest[0][1]:
+                best[who] = name
+        taken = Counter([*best.values(), *self.names.values()])
+        return {who: name for who, name in best.items() if taken[name] == 1}
 
     def _list(self, mark: str) -> list[str]:
         return self.decided if mark.lower().startswith("deci") else self.open if mark.lower() == "open" else self.todo
