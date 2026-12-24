@@ -153,3 +153,16 @@ def test_damage_costs_only_what_is_damaged(tmp_path):
 def test_two_recordings_joined_into_one_file(tmp_path):
     encoded(tmp_path / "joined.mp3", (44100, "stereo"), (22050, "mono"))
     assert 39 < length(tmp_path / "joined.mp3") < 41
+
+
+def test_absurd_files_are_refused_and_never_crash(tmp_path):
+    import wave
+    for channels, fine in ((8, True), (64, False), (90, False)):  # more than 64 used to take the whole app down
+        with wave.open(str(tmp_path / "x.wav"), "wb") as w:
+            w.setnchannels(channels), w.setsampwidth(2), w.setframerate(44100)
+            w.writeframes(bytes(channels * 2 * 44100))
+        if fine:
+            assert length(tmp_path / "x.wav") > 0.9
+        else:
+            with pytest.raises(RuntimeError):
+                audio.FileSource(str(tmp_path / "x.wav"))

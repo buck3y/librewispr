@@ -196,7 +196,7 @@ class Store:
     def add_part(self, note: int, n: int, start: float, raw: str, text: str, clock: float = 0, who: str = "") -> None:
         with self.db:
             if self.db.execute("SELECT 1 FROM notes WHERE id=?", (note,)).fetchone():  # it may have been deleted meanwhile
-                self.db.execute("INSERT OR REPLACE INTO parts VALUES(?,?,?,?,?,?)", (note, n, start, raw, text, who))
+                self.db.execute("INSERT OR REPLACE INTO parts(note, n, start, raw, text, who) VALUES(?,?,?,?,?,?)", (note, n, start, raw, text, who))
                 if clock:
                     self.db.execute("INSERT OR REPLACE INTO clocks VALUES('part',?,?,?)", (note, n, clock))
 
@@ -246,7 +246,7 @@ class Store:
     def set_slide(self, note: int, n: int, start: float, picture: str, text: str = "") -> None:
         with self.db:
             if self.has_note(note):
-                self.db.execute("INSERT OR REPLACE INTO slides VALUES(?,?,?,?,?)", (note, n, start, picture, text))
+                self.db.execute("INSERT OR REPLACE INTO slides(note, n, start, picture, text) VALUES(?,?,?,?,?)", (note, n, start, picture, text))
                 self.db.execute("INSERT OR IGNORE INTO clocks VALUES('slide',?,?,?)", (note, n, time.time()))
 
     def drop_slide(self, note: int, n: int) -> None:

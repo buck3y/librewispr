@@ -224,7 +224,7 @@ class Moves:
 _PICTURES = ("audio/x-riff", "application/ico", "text/ico")  # what GTK also calls a WebP and an icon
 
 
-def _worth_keeping(names: list[str]) -> list[str]:
+def worth_keeping(names: list[str]) -> list[str]:
     """What apps say they can give, most important first, without the many other forms of the same text or picture."""
     text = next((n for n in ("UTF8_STRING", "text/plain;charset=utf-8", "text/plain", "STRING") if n in names), None)
     picture = next((n for n in ("image/png", *names) if n in names and n.startswith("image/") and "svg" not in n), None)
@@ -270,7 +270,7 @@ def read_clipboard(found: dict[str, bytes], until: float) -> bool:
                 parts.append(bytes(p.value))
             return b"".join(parts)
 
-        for name in _worth_keeping([d.get_atom_name(a) for a in ask("TARGETS")]):
+        for name in worth_keeping([d.get_atom_name(a) for a in ask("TARGETS")]):
             value = ask(name)
             if isinstance(value, bytes) and value:
                 found[name] = value

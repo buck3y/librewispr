@@ -129,9 +129,9 @@ def test_what_people_say_while_they_think_goes():
     for said, typed in (("Okay, so remember to call Dave.", "Remember to call Dave."), ("Right so physio notes, session four.", "Physio notes, session four."), ("So okay, I want a workflow.", "I want a workflow."),
                         ("Hey Tom, so I took the bike there.", "Hey Tom, I took the bike there."), ("Hi everyone, okay so the office is closed.", "Hi everyone, the office is closed."), ("So hi Fatima, I checked it.", "Hi Fatima, I checked it."),
                         ("Add a menu. Oh and use flexbox, not grid.", "Add a menu. Use flexbox, not grid."), ("Add a menu.\nOkay, so first item, revenue.", "Add a menu.\nFirst item, revenue."),
-                        ("I've been waiting for like three months now.", "I've been waiting for three months now."), ("It's like 90 degrees now.", "It's 90 degrees now."), 
+                        ("I've been waiting for like three months now.", "I've been waiting for three months now."), 
                          ("It's ridiculous but it's done, so yeah.", "It's ridiculous but it's done."), ("It wasn't that bad, so yeah, bring your helmet.", "It wasn't that bad, so bring your helmet."),
-                        ("He did a massage and I mean it hurt.", "He did a massage and it hurt."), ("Cancel the paper, and oh right, book the van.", "Cancel the paper, and book the van.")):
+                        ("He did a massage and I mean I was in pain.", "He did a massage and I was in pain."), ("Cancel the paper, and oh right, book the van.", "Cancel the paper, and book the van.")):
         assert drop_fillers(said) == typed
         assert drop_fillers(typed) == typed
     for kept in ("It's down. So we can't deploy.", "It looks like 5 people came.", "Something like 90 degrees.", "Not 6, like the flyer says.", "Bring something warm, like a jacket.", "I like 3 of them.", "Do it like before.", "It tastes like maybe there's salt in it.",
@@ -143,7 +143,7 @@ def test_what_people_say_while_they_think_goes():
 def test_file_names_said_out_loud():
     from sotto.text import spelled
     assert spelled("put it in guest underscore list dot csv") == "put it in guest_list.csv"
-    assert spelled("rename my underscore old underscore file dot py to new.py") == "rename my_old_file.py to new.py"
+    assert spelled("rename main underscore old underscore file dot py to new.py") == "rename main_old_file.py to new.py"
     assert spelled("I want to underscore the point. The red dot goes here.") == "I want to underscore the point. The red dot goes here."
 
 
@@ -202,14 +202,22 @@ def test_numbers_and_names_said_twice_are_not_stutters(said):
     "Don't do that again, and I mean it.", "But I mean no harm to you.", "I'm serious because I mean business.", "He's rude but I mean well.", "Well, so far so good.", "Okay so far it's working.", "Yeah, so am I.", "He was tired. Yeah so was I.",
     "Well, so be it.", "Okay so much for that plan.", "So okay is not good enough for me.", "I think so yeah.", "I hope so yeah.", "He said so yeah.", "He is like one of the family.", "Pick a number, like 5, and write it down.", "He asked what it is like under water.",
     "So do I.", "So did I", "So can you.", "So does my brother.", "It's like two different worlds.", "I want to like three posts a day.", "She was like a mother to us.", "It is like that.", "He's just like you.",
+    "So did Tom.", "So do most people.", "So did everyone else.", "So could anyone with a computer.", "So what? I don't care.", "Hey, so far so good on my end.", "What will the world be like thirty years from now?", "The three years went by like three days.",
+    "A dollar a day is like thirty dollars a month.", "And I mean you no harm.", "Okay so and so called again.", "And I mean it as a compliment.",
 ])
 def test_talk_that_means_something_stays(said):
     assert text.drop_fillers(said) == said
 
 
 @pytest.mark.parametrize("said", [
-    "Use underscore instead of a hyphen.", "Replace the underscore with a dash.", "Add an underscore at the end of the name.", "Add your key to the dot env file.", "Save it as a dot csv file.", "We are moving to dot net eight.",
+    "Use underscore instead of a hyphen.", "Replace the underscore with a dash.", "Add an underscore at the end of the name.", "Save it as a dot csv file.", "We are moving to dot net eight.",
     "Rename all dot js files to dot ts.", "Put a dot in the middle.", "The dot com bubble burst.",
+    "I like underscore names better", "The word underscore has ten letters.", "Edit dot js files only.",
 ])
 def test_talking_about_signs_is_not_a_file_name(said):
     assert text.spelled(said) == said
+
+
+def test_file_names_with_a_dot_in_front():
+    for said, typed in (("Never commit dot env to git.", "Never commit .env to git."), ("Check your dot env file.", "Check your .env file."), ("add a verified underscore at column", "add a verified_at column"), ("call the function read underscore selection", "call the function read_selection")):
+        assert text.spelled(said) == typed

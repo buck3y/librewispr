@@ -92,6 +92,15 @@ expect(len(before) * 1.5 < stopped < len(before) * 2 and len(box.read_text()) ==
 from sotto.desktop.x11 import type_out  # noqa: E402
 
 box.write_text("")
+box.write_text("")
+app_text = before.strip()
+subprocess.run([SOTTO, "type"], env=env)
+time.sleep(0.7)
+key("Control_R", True)  # talking goes first
+time.sleep(5.6)
+key("Control_R", False)
+expect(wait(lambda: "report" in box.read_text()[20:], 8), f"the dictation key stops it, and listens: {box.read_text()!r}")
+time.sleep(2)  # until all of it has arrived
 odd = "AbC {x: [1, 2]} ~/a_b-c.txt \"q\" 100% #2 & | \\ @home caf\u00e9 \u20ac5 na\u00efve \u65e5\u672c\n\tdone;"
 expect(type_out(odd) and wait(lambda: box.read_text().endswith(odd), 3), f"every sign comes out, also those the keyboard doesn't have: {box.read_text()[-len(odd):]!r}")
 

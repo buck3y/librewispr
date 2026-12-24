@@ -132,6 +132,7 @@ def split(pcm: bytes) -> list[bytes]:
 
 # A playlist can call itself talk.mp3 and have the decoder open other files or addresses. So only formats that hold their own sound are read.
 _FORMATS = ("wav,w64,mp3,mov,mp4,m4a,3gp,aac,flac,ogg,matroska,webm,asf,aiff,avi,caf,amr,au,mpeg,mpegts,flv,wv,ape,tta,ac3,eac3,dts,rm,gsm,voc")
+_CHANNELS = 24
 
 
 class FileSource:
@@ -142,7 +143,9 @@ class FileSource:
         try:
             self._file = av.open(path, options={"format_whitelist": _FORMATS, "protocol_whitelist": "file"})
             stream = self._file.streams.audio[0]
-        except (av.FFmpegError, IndexError, OSError) as e:
+            if not 0 < stream.codec_context.channels <= _CHANNELS:  # the converter crashes on absurd numbers
+                raise OSError
+        except (av.FFmpegError, IndexError, OSError, ValueError) as e:
             raise RuntimeError("There's no sound in that file that Sotto can read") from e
         self._sound = self._decode(stream)
         self._rest = b""
@@ -152,6 +155,14 @@ class FileSource:
         """The sound, one packet after the other: a damaged one costs only itself, and not everything after it."""
         import av
         shape, resampler = None, None
+
+        def convert(frame) -> list[bytes]:
+            nonlocal shape, resampler
+            try:
+                return [b.to_ndarray().tobytes() for b in resampler.resample(frame)] if resampler else []
+            except (av.FFmpegError, ValueError):
+                shape = resampler = None  # one that has failed must not be asked again: that can crash
+                return []
         packets = self._file.demux(stream)
         while True:
             try:
@@ -160,20 +171,17 @@ class FileSource:
                 packet = None
             try:
                 frames = packet.decode() if packet is not None else []
-            except (av.FFmpegError, EOFError):
+            except (av.FFmpegError, EOFError, ValueError):
                 continue
             for frame in frames:
+                if not 0 < frame.layout.nb_channels <= _CHANNELS or not 1000 <= frame.sample_rate <= 800_000:
+                    continue
                 if shape != (now := (frame.format.name, frame.layout.name, frame.sample_rate)):  # two recordings joined into one file
-                    if resampler:
-                        yield from (b.to_ndarray().tobytes() for b in resampler.resample(None))
+                    yield from convert(None)
                     shape, resampler = now, av.AudioResampler(format="s16", layout="mono", rate=RATE)
-                try:
-                    yield from (b.to_ndarray().tobytes() for b in resampler.resample(frame))
-                except (av.FFmpegError, ValueError):
-                    shape = None
+                yield from convert(frame)
             if packet is None:
-                if resampler:
-                    yield from (b.to_ndarray().tobytes() for b in resampler.resample(None))
+                yield from convert(None)
                 return
 
     def read(self) -> bytes:
