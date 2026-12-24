@@ -3,6 +3,14 @@ import QtQuick.Layouts
 import Sotto
 
 Page {
+    id: page
+    // What was learned since the last visit is marked as new, once.
+    property int seen: -1
+    Component.onCompleted: {
+        const newest = hub.words.reduce((most, w) => Math.max(most, w.id), 0)
+        seen = hub.settings.dictionary_seen < 0 ? newest : hub.settings.dictionary_seen
+        if (newest !== hub.settings.dictionary_seen) hub.set("dictionary_seen", newest)
+    }
     title: "Dictionary"
     subtitle: "Your names and terms. Sotto fixes anything that sounds like one of them, and picks up new ones as you talk."
     RowLayout {
@@ -30,7 +38,11 @@ Page {
                 RowLayout {
                     anchors { fill: parent; leftMargin: 14; rightMargin: 14 } spacing: 12
                     Text { text: row.modelData.word; elide: Text.ElideRight; Layout.maximumWidth: row.width * 0.55; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.Medium; color: Theme.ink }
-                    Text { text: row.modelData.sounds; font.family: Theme.sans; font.pixelSize: 14; color: Theme.dim(over.hovered); elide: Text.ElideRight; Layout.fillWidth: true }
+                    Rectangle {
+                        visible: row.modelData.source !== "you" && row.modelData.id > page.seen; implicitWidth: fresh.implicitWidth + 14; implicitHeight: 20; radius: 10; color: Theme.lavender
+                        Text { id: fresh; anchors.centerIn: parent; text: "new"; font.family: Theme.sans; font.pixelSize: 12; font.weight: Font.DemiBold; color: Theme.lavenderInk }
+                    }
+                    Text { text: row.modelData.sounds ? "also heard as " + row.modelData.sounds : ""; font.family: Theme.sans; font.pixelSize: 14; color: Theme.dim(over.hovered); elide: Text.ElideRight; Layout.fillWidth: true }
                     Item {  // how often it was said, and in the same place the bin
                         implicitWidth: Math.max(count.implicitWidth, 24); implicitHeight: 32
                         Text { id: count; visible: !bin.opacity && row.modelData.uses > 0 && row.modelData.source !== "notes"; anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: "said " + row.modelData.uses + (row.modelData.uses === 1 ? " time" : " times"); font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }

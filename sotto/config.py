@@ -42,6 +42,7 @@ DEFAULTS: dict = {
     "history": True,
     "project_names": True,  # in terminals: spell file and function names the way the open project does
     "learn": True,         # pick up the user's words from their dictations and corrections
+    "dictionary_seen": -1,  # the newest word when the Dictionary page was last open; -1 = never
     "keep_days": 0,        # delete history and recordings after this many days; 0 = keep forever
     "computer_sound": False,  # long recordings also hear what the computer plays (Linux)
     "keep_audio": False,   # keep the sound of long recordings, not just their text

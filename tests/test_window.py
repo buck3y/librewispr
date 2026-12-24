@@ -243,3 +243,18 @@ def test_controls_are_40_high_and_titles_come_in_three_sizes(window):
             if (font := c.property("font")) and font.family() == "EB Garamond":
                 serif.add(font.pixelSize())
     assert serif == {40, 34, 29, 27}
+
+
+def test_words_learned_since_the_last_visit_are_new_once(window):
+    w = window()
+    w.store.add_word("Cloudflare", "cloud flare")
+    w.store._learn_word("Anoushka", "used", 5)
+    w.page(2)
+    assert w.find("also heard as cloud flare") and not w.find("new")  # nobody has been here before, so nothing is new
+    w.page(0)
+    w.store._learn_word("Tailscale", "fixed", 1)
+    w.store.add_word("Qwen")
+    w.page(2)
+    assert len([c for c in w.items() if c.property("text") == "new"]) == 1 and w.find("new").mapToScene(QPointF(0, 0)).y() - w.find("Tailscale").mapToScene(QPointF(0, 0)).y() < 10
+    w.page(0).page(2)
+    assert not w.find("new")
