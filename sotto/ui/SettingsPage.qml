@@ -19,6 +19,7 @@ Page {
     }
     SettingRow { title: "Type long recordings too"; detail: "When one ends, its text goes into the window you started it in, if that's still in front. Always saved to Recordings as well."; Toggle { checked: page.s.paste_long; onClicked: hub.set("paste_long", checked) } }
     SettingRow { title: "Say \"press enter\" to send"; detail: "At the end of a dictation, it presses Enter instead of typing the words."; Toggle { checked: page.s.press_enter; onClicked: hub.set("press_enter", checked) } }
+    SettingRow { visible: engine.lastLabel !== ""; title: "Paste the last one again"; detail: engine.lastLabel + ", in any app. If the last dictation failed, Sotto tries it again first."; Toggle { checked: page.s.paste_key; onClicked: hub.set("paste_key", checked) } }
     SettingRow { title: "Sound"; detail: "When recording starts and stops. Choose one to hear it."; Dropdown { width: 200; model: hub.sounds; value: page.s.sound; onPicked: v => { hub.set("sound", v); hub.hear(v) } } }
     SettingRow { last: true; title: "Always show the pill"; detail: engine.hiddenUntil ? "Hidden until " + engine.hiddenUntil + ", except while you dictate." : "Off hides it until you start dictating."; Toggle { checked: page.s.idle_pill && !engine.hiddenUntil; onClicked: hub.set("idle_pill", checked) } }
 

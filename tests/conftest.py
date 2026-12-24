@@ -30,7 +30,7 @@ def _tidy():
 
 class Keyboard:
     """Stands in for the watcher of the dictation key, and for the desktop, so that no test needs a screen or presses a real key."""
-    label = ""
+    label, LAST = "", "Alt + Shift + Z"
 
     def __init__(self, *_):
         pass

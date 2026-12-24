@@ -27,6 +27,7 @@ Answer your coding agents out loud, a calmer and faster Sotto, and better text w
 
 - **Text:** amounts, times, dates and phone numbers are written the way you'd type them, also with the small clean-up models or none. Common names of tools, such as kubectl and nginx, are spelled right more often in terminals, editors and AI chats. A number that nobody said is never typed.
 - **Meeting notes** are half as long. What was decided, who does what by when, and what's still open come first.
+- **Paste the last one again** from any app: Control + Command + V on a Mac, Alt + Shift + Z on Windows and Linux. If the last dictation failed, Sotto tries it again first.
 - **The pill** answers in a few hundredths of a second and stays out of the way. Right-click it to paste the last dictation again, change the microphone or hide it for an hour.
 - **The first run** is one download and a box to try it in.
 - **Home** puts what you said first, and shows what was left out.
@@ -39,6 +40,7 @@ Answer your coding agents out loud, a calmer and faster Sotto, and better text w
 - "Nine one one" and other numbers said twice lost one, when no clean-up model was in use
 - Sotto could freeze for up to 35 seconds after pasting, when the app you had copied something from was slow to answer
 - On KDE with Wayland, what you had copied was lost after each dictation, and closing the shortcut window left Sotto without a key
+- Sotto could crash while it was doing several things at once
 - Quitting while a large model was loading could take a minute
 - A file that called itself a recording, but was really a playlist, could make Sotto open other files
 - Pages were cut off in small windows

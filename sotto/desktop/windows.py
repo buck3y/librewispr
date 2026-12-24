@@ -89,12 +89,12 @@ def send_keys(events: list[tuple[int, bool]], tag: int = _OURS) -> None:
 
 
 class KeyWatcher(threading.Thread):
-    REPLY = "Alt"
+    REPLY, LAST = "Alt", "Alt + Shift + Z"
 
     def __init__(self, hotkey: str, on_key: Callable[[str, float], None]):
         super().__init__(name="sotto-keys", daemon=True)
         self.on_key = on_key
-        self._escape = self._down = self._reply = False
+        self._escape = self._down = self._reply = self._last = False
         self._swallowed: set[int] = set()  # keys whose release must be swallowed too
         self._thread_id = 0
         self._ready = threading.Event()
@@ -109,6 +109,9 @@ class KeyWatcher(threading.Thread):
 
     def capture_escape(self, on: bool) -> None:
         self._escape = on
+
+    def set_last(self, on: bool) -> None:
+        self._last = on
 
     def stop(self) -> None:
         if self._ready.wait(1):
@@ -135,6 +138,11 @@ class KeyWatcher(threading.Thread):
         if k.vk == _ESC and self._escape or k.vk == _SPACE and self._down and not self._reply or k.vk in _WITH_REPLY and self._reply:
             self._swallowed.add(k.vk)
             self.on_key({_ESC: "escape", _SPACE: "space", **_WITH_REPLY}[k.vk], now)
+            return True
+        if k.vk == 0x5A and self._last and not self._down and [bool(user32.GetAsyncKeyState(vk) & 0x8000) for vk in (0x12, 0x10, 0x11, 0x5B, 0x5C)] == [True, True, False, False, False]:
+            self._swallowed.add(k.vk)
+            send_keys([(0xE8, True), (0xE8, False)])  # a key without a meaning: letting go of Alt alone opens a menu, and of Alt with Shift changes the language
+            self.on_key("last", now)
             return True
         if k.vk in _ALTS and self._down:
             self._reply = True
