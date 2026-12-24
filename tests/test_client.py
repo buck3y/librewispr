@@ -130,3 +130,45 @@ def test_words_that_went_missing_are_asked_for_again(client):
     client.check()
     Fake.reply = ["I'm returning the router and the cords.", "I'm returning the modem, the router and the cords."]
     assert client.clean("um I'm returning the modem the router and the cords", "other", "formal", Personal())[0] == "I'm returning the modem, the router and the cords."
+
+
+@pytest.fixture
+def proxy(monkeypatch):
+    """A proxy for the whole computer, as companies have them. It answers everything with a page of its own."""
+    asked = []
+
+    class Proxy(BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append(self.path)
+            self.rfile.read(int(self.headers.get("content-length") or 0))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"<html>Not allowed here</html>")
+        do_POST = do_GET
+
+        def log_message(self, *a):
+            pass
+    p = ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
+    threading.Thread(target=p.serve_forever, daemon=True).start()
+    for v in ("no_proxy", "NO_PROXY", "HTTP_PROXY", "ALL_PROXY", "all_proxy"):
+        monkeypatch.delenv(v, raising=False)
+    monkeypatch.setenv("http_proxy", f"http://127.0.0.1:{p.server_port}")
+    yield asked
+    p.shutdown()
+
+
+def test_a_proxy_gets_nothing_that_stays_on_this_computer(proxy, client):
+    from types import SimpleNamespace
+    c, port = client.config, client.config["stt_url"].split(":")[2].split("/")[0]
+    for host in ("127.0.0.1", "localhost"):
+        c.data.update(stt_url=f"http://{host}:{port}/v1")
+        assert Client(c).transcribe(PCM) == "send it by friday no wait thursday"
+    assert Client(c).polish("so send it by friday", "other", "formal", []) == "Send it by Thursday."
+    r = localstt.Recognizer()
+    r._server = lambda name: SimpleNamespace(url=f"http://127.0.0.1:{port}/v1", key="k", stop=lambda: None)
+    assert r._listen("cohere-2b", PCM, "").split() == "send it by friday no wait thursday".split()
+    assert proxy == []
+    c.data["stt_url"] = "http://192.0.2.7/v1"
+    with pytest.raises(ServerError):
+        Client(c).transcribe(PCM)
+    assert proxy and all(p.startswith("http://192.0.2.7/") for p in proxy), "what goes through the network still follows the computer's settings"

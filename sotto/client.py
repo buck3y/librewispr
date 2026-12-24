@@ -17,6 +17,7 @@ import httpx
 from . import audio, jargon, locallm, localstt, providers, text
 from .config import Config
 from .learn import Personal
+from .system import HERE
 
 FIRST_TOKEN_S = 5  # a busy or cold model: after this long, basic clean-up is the better answer
 
@@ -28,7 +29,7 @@ class ServerError(Exception):
 class Client:
     def __init__(self, config: Config):
         self.config = config
-        self.http = httpx.Client(timeout=httpx.Timeout(60, connect=3), limits=httpx.Limits(keepalive_expiry=120), follow_redirects=True)
+        self.http = httpx.Client(mounts=HERE, timeout=httpx.Timeout(60, connect=3), limits=httpx.Limits(keepalive_expiry=120), follow_redirects=True)
         self.local = localstt.Recognizer()
         self.local_llm = locallm.LocalServer()
         self.local_big = locallm.LocalServer(idle=300)  # the notes model takes a lot of memory: let go of it soon

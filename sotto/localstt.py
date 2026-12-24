@@ -278,7 +278,7 @@ class Recognizer:
                 s = self._server(name)
                 try:
                     r = httpx.post(f"{s.url}/audio/transcriptions", headers={"Authorization": f"Bearer {s.key}"}, files={"file": ("speech.wav", audio.wav_bytes(piece), "audio/wav")},
-                                   data={"model": name, "response_format": "json", "temperature": "0", **({"language": language} if language else {})}, timeout=httpx.Timeout(120, connect=5))
+                                   data={"model": name, "response_format": "json", "temperature": "0", **({"language": language} if language else {})}, timeout=httpx.Timeout(120, connect=5), trust_env=False)
                     r.raise_for_status()
                     out.append(str(r.json()["text"]).strip())
                     break

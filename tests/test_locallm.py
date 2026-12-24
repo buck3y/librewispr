@@ -52,3 +52,23 @@ def test_quitting_does_not_wait_for_a_model_that_is_still_loading(tmp_path, monk
     loading.join(5)
     assert time.monotonic() - t < 2 and got == [False] and not server.running
     assert not server.ensure("text-edit-0.8b"), "and it doesn't start again"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="uses a script as the server")
+def test_it_starts_behind_a_proxy(tmp_path, monkeypatch):
+    """A proxy for the whole computer can't reach a server on this one. Asking it whether the engine is ready would take a minute, and then there was no built-in model."""
+    engine = tmp_path / "llama-server"
+    engine.write_text(f"#!{sys.executable}\nimport sys\nfrom http.server import BaseHTTPRequestHandler, HTTPServer\n"
+                      "class H(BaseHTTPRequestHandler):\n def do_GET(self):\n  self.send_response(200); self.end_headers()\n"
+                      "HTTPServer(('127.0.0.1', int(sys.argv[sys.argv.index('--port') + 1])), H).serve_forever()\n")
+    engine.chmod(0o755)
+    for name, value in (("root", lambda: tmp_path), ("_engine", lambda since=0: engine), ("_file", lambda name: tmp_path / "model"), ("installed", lambda name: True)):
+        monkeypatch.setattr(locallm, name, value)
+    for v in ("no_proxy", "NO_PROXY"):
+        monkeypatch.delenv(v, raising=False)
+    monkeypatch.setenv("http_proxy", "http://127.0.0.1:9")
+    s = locallm.LocalServer()
+    try:
+        assert s.ensure("text-edit-2b")
+    finally:
+        s.close()
