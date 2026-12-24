@@ -1,7 +1,7 @@
 [project]
 name = "sotto"
 dynamic = ["version"]
-description = "Hold a key, talk, and polished text lands in whatever app you're using. Runs on your own models."
+description = "Clear transcription at the press of a key, in whatever app you're using. Runs on your own models."
 readme = "README.md"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE", "sotto/ui/fonts/OFL-*.txt"]

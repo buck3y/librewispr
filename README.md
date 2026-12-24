@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.webp">
-    <img src="docs/images/banner-light.webp" width="100%" alt="Sotto. Hold a key, talk, let go. Free dictation for Windows, macOS and Linux.">
+    <img src="docs/images/banner-light.webp" width="100%" alt="Sotto. Clear transcription at the press of a key. Free dictation for Windows, macOS and Linux.">
   </picture>
 </p>
 
