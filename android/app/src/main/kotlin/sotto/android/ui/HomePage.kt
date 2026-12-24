@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,6 +76,7 @@ internal fun dayName(day: LocalDate): String {
 fun HomePage(activity: MainActivity, onModels: () -> Unit) {
     var recording by rememberSaveable { mutableStateOf(0L) }
     var recordings by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(recordings) { activity.app.devices.open(10_000) } // whoever comes here wants to see what's new
     if (recording != 0L) RecordingPage(activity, recording) { recording = 0 } else Dictations(activity, recordings, { recordings = it }, { recording = it }, onModels)
 }
 

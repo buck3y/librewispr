@@ -218,7 +218,7 @@ class DevicesTest {
         picture("dark-home-both")
         dark(false)
         press("Recordings")
-        shown("Budget for the workshop").click()
+        shown("Budget for the workshop", 70).click() // it looks once a minute
         shown("What it costs.*")
         seen("Private")
         picture("light-recording-notes")
