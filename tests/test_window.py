@@ -258,3 +258,13 @@ def test_words_learned_since_the_last_visit_are_new_once(window):
     assert len([c for c in w.items() if c.property("text") == "new"]) == 1 and w.find("new").mapToScene(QPointF(0, 0)).y() - w.find("Tailscale").mapToScene(QPointF(0, 0)).y() < 10
     w.page(0).page(2)
     assert not w.find("new")
+
+
+def test_the_key_on_home_lights_up_while_it_is_held(window):
+    w = window()
+    banner = next(c for c in w.items() if c.property("known") is not None)
+    assert banner.property("key").name() == "#fdfcf0"
+    w.engine._set("recording")
+    w.wait(seconds=0.2)
+    assert banner.property("key").name() == "#e6cffb" and any("#e6cffb" in str(c.property("text")) and "</font></i> and say it" in str(c.property("text")) for c in w.items())
+    w.engine._set("idle")

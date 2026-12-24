@@ -36,13 +36,15 @@ Page {
     Rectangle {
         id: banner
         readonly property bool known: page.words >= 500  // someone who has said this much knows how it works
+        property color key: engine.state === "recording" ? "#E6CFFB" : "#FDFCF0"
+        Behavior on key { ColorAnimation { duration: Theme.ms(80) } }
         Layout.fillWidth: true; Layout.bottomMargin: 24; implicitHeight: Math.max(known ? 112 : 176, pitch.implicitHeight + (known ? 34 : 56)); radius: 20; color: Theme.green; clip: true
         Column {
             id: pitch
             x: 32; anchors.verticalCenter: parent.verticalCenter; spacing: banner.known ? 6 : 10; width: wave.x + wave.width * (1 - wave.scale) - x - 24
             Text {
                 width: parent.width; wrapMode: Text.Wrap; textFormat: Text.StyledText; lineHeight: 0.98
-                text: "Hold <i>" + engine.hotkeyLabel + "</i> and say it"; font.family: Theme.serif; font.pixelSize: Math.min(34, banner.width * 0.0615); color: "#FDFCF0"
+                text: "Hold <i><font color=\"" + banner.key + "\">" + engine.hotkeyLabel + "</font></i> and say it"; font.family: Theme.serif; font.pixelSize: Math.min(34, banner.width * 0.0615); color: "#FDFCF0"
             }
             Text {
                 width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.35; font.family: Theme.sans; font.pixelSize: 15; color: "#C9DDD6"

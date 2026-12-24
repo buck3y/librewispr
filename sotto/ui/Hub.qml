@@ -119,11 +119,14 @@ Window {
                 id: toast
                 property string message
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 22 }
-                width: toastText.implicitWidth + 32; height: 36; radius: 18; color: "#161614"; opacity: 0; visible: opacity > 0
+                width: toastText.implicitWidth + 32; height: 36; radius: 18; color: "#161614"; opacity: 0; visible: opacity > 0; transform: Translate { id: rise }
                 Text { id: toastText; anchors.centerIn: parent; text: toast.message; color: "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 14 }
                 SequentialAnimation {
                     id: toastAnim
-                    NumberAnimation { target: toast; property: "opacity"; to: 1; duration: Theme.ms(120) }
+                    ParallelAnimation {
+                        NumberAnimation { target: toast; property: "opacity"; to: 1; duration: Theme.ms(120) }
+                        NumberAnimation { target: rise; property: "y"; from: 6; to: 0; duration: Theme.ms(120); easing.type: Easing.OutCubic }
+                    }
                     PauseAnimation { duration: 1300 }
                     NumberAnimation { target: toast; property: "opacity"; to: 0; duration: Theme.ms(220) }
                 }
