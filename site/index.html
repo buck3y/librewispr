@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Sotto: clear transcription at the press of a key</title>
+<meta name="description" content="Hold a key, talk, and clean text lands in whatever app you are using. The free and open source alternative to Wispr Flow, on your own computer.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<body class="front">
+<a class="skip" href="#main">Skip to the text</a>
+<header class="bar"><a class="name" href="index.html"><svg viewBox="0 0 100 100" aria-hidden="true"><rect x="4" y="36" width="12" height="28" rx="6"/><rect x="25" y="21" width="12" height="58" rx="6"/><rect x="46" y="6" width="12" height="88" rx="6"/><rect x="67" y="26" width="12" height="48" rx="6"/><rect x="88" y="39" width="12" height="22" rx="6"/></svg> Sotto</a><a href="docs/index.html">Guides</a><a class="code" href="https://github.com/buck3y/sotto">Source code</a><a class="press" href="#download">Download</a></header>
+<main id="main">
+
+<section class="hero">
+  <div>
+    <h1>Clear transcription at the press of a key.</h1>
+    <p class="what">Hold a key, talk, and clean text lands in whatever app you are using. Sotto is the free and open source alternative to Wispr Flow, and it can run completely on your own computer.</p>
+    <p class="get"><a class="press" id="get" href="#download">Download Sotto</a> <span class="small">For Windows, macOS and Linux. No account.</span></p>
+  </div>
+  <div class="stage">
+    <div class="sheet"><p class="to">To: Dana</p><output id="typed" aria-live="polite">Can you send me the draft by Thursday?</output></div>
+    <p class="said" id="said">um can you uh send me the draft by friday no wait thursday</p>
+    <div class="pill" id="pill" data-is="listen" aria-hidden="true"><i style="--n:0"></i><i style="--n:1"></i><i style="--n:2"></i><i style="--n:3"></i><i style="--n:4"></i><i style="--n:5"></i><i style="--n:6"></i><i style="--n:7"></i><i style="--n:8"></i></div>
+    <button class="hold" id="hold" type="button" aria-pressed="false">Hold a key, talk, let go</button>
+    <p class="small">This page cannot hear you. It plays back a dictation.</p>
+  </div>
+</section>
+
+<section>
+  <h2>It types what you meant</h2>
+  <p class="lead">People do not talk the way they write, we change our minds halfway through a sentence. Sotto writes down where you ended up.</p>
+  <dl class="script">
+    <dt class="head">You say</dt><dd class="head">You get</dd>
+    <dt>so the meeting is at two thirty, no, scratch that, three o'clock, in the small room</dt><dd>So the meeting is at 3:00 in the small room.</dd>
+    <dt>open slash etc slash hosts, and, um, add a line for the new server</dt><dd>Open /etc/hosts and add a line for the new server</dd>
+    <dt>hi alex thanks for the photos, i think the, the green one gets my vote</dt><dd>Hi Alex, thanks for the photos. I think the green one gets my vote.</dd>
+  </dl>
+</section>
+
+<section class="part">
+  <h2>It writes your notes for you</h2>
+  <p class="lead">Is it a lecture, a webinar or a call? Hold the key and press N. Sotto takes notes of that window, with its sound and its slides, and draws a lavender outline around it for as long as it does.</p>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/capture-dark.webp"><img class="shot" src="docs/images/capture-light.webp" loading="lazy" alt="A lecture video in a browser window with a thin lavender outline around it. A label at its top edge says: Sotto is taking notes, 0:12, Change."></picture>
+</section>
+
+<section class="part duo">
+  <div>
+    <h2>You get the notes a good colleague would take</h2>
+    <p class="lead">What was decided, who does what by when, and what is still open come first. After that you get the topics with their times, and the slides right beside them.</p>
+    <p class="lead">When a call is over, press <b>Start working on this</b> and your coding agent has the whole story.</p>
+    <p class="lead"><a href="docs/recordings.html">How recordings work</a></p>
+  </div>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/notes-dark.webp"><img class="shot" src="docs/images/notes-light.webp" loading="lazy" alt="The finished notes of a lecture: a summary, what there is to do, what will be on the exam, key terms, and the first topic with its slide beside it."></picture>
+</section>
+
+<section class="part duo">
+  <div>
+    <h2>It works with your coding agents</h2>
+    <p class="lead">Say "open engine dot py" and you get <code>engine.py</code>, because Sotto knows the names in the project you have open. When an agent needs an answer, a small card comes up in whatever app you are in. Hold two keys, say it, and get back to what you were doing.</p>
+    <p class="lead">Anything that deletes, publishes or spends still needs you to press a key. <a href="docs/agents.html">Terminals and coding agents</a></p>
+  </div>
+<pre><code><span class="why"># plug Sotto into Claude Code, Codex, OpenCode, Pi and more</span>
+sotto connect
+
+<span class="why"># talk instead of typing the prompt</span>
+claude "$(sotto listen)"
+
+<span class="why"># closed the wrong terminal? pick up where you were</span>
+claude "$(sotto recap)"</code></pre>
+</section>
+
+<div class="room"><section>
+  <div>
+    <h2>Your voice should belong to you</h2>
+    <p>Most of the popular dictation apps send what you say to a company's servers. To better understand why that matters, imagine handing your diary to a stranger so they can type it up for you. They may be fast, and they may be fantastic at it. However, they have still read your diary.</p>
+    <p>With Sotto, the typing happens in your own room. There is no account, no subscription, and no server of mine that hears you. You do not have to take my word for it either, <a href="https://github.com/buck3y/sotto">all of the code is open</a>. Here is <a href="docs/privacy.html">exactly what is kept, and where</a>.</p>
+  </div>
+  <svg viewBox="0 0 300 210" aria-hidden="true"><rect x="4" y="40" width="10" height="130" rx="5"/><rect x="25" y="18" width="10" height="174" rx="5"/><rect x="46" y="50" width="10" height="110" rx="5"/><rect x="67" y="28" width="10" height="154" rx="5"/><rect x="88" y="18" width="10" height="174" rx="5"/><rect x="109" y="62" width="10" height="86" rx="5"/><rect x="130" y="24" width="10" height="162" rx="5"/><rect x="151" y="45" width="10" height="120" rx="5"/><rect x="172" y="40" width="10" height="130" rx="5"/><rect x="193" y="34" width="10" height="142" rx="5"/><rect x="214" y="45" width="10" height="120" rx="5"/><rect x="235" y="64" width="10" height="82" rx="5"/><rect x="256" y="80" width="10" height="50" rx="5"/><rect x="277" y="100" width="10" height="10" rx="5"/></svg>
+</section></div>
+
+<section class="part">
+  <h2>How does it compare to Wispr Flow?</h2>
+  <p class="lead">In fairness, it is a very good app, and it does more, on more devices. Sotto is free, open, and works on your own computer.</p>
+  <table class="versus">
+    <thead><tr><th></th><th scope="col">Sotto</th><th scope="col">Wispr Flow</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Price</th><td>Free, all of it</td><td>Free with a weekly word limit, or $15 a month ($12 if you pay yearly)</td></tr>
+      <tr><th scope="row">Your voice is processed</th><td>On your computer, or on a server you choose</td><td>In Wispr's cloud</td></tr>
+      <tr><th scope="row">Without internet</th><td>Works, once the models are downloaded</td><td>Keeps the recording so you can retry later</td></tr>
+      <tr><th scope="row">Your other computers</th><td>Words, snippets, styles and history, through your own server, which cannot read any of it</td><td>Words and snippets</td></tr>
+      <tr><th scope="row">Phones</th><td>None</td><td>iPhone and Android</td></tr>
+      <tr><th scope="row">Teams</th><td>Nothing for them</td><td>Shared words, single sign-on, admin controls</td></tr>
+    </tbody>
+  </table>
+  <p class="lead"><a href="docs/comparison.html">The details, with sources</a>. Are you using Flow right now? Here is <a href="docs/coming-from-wispr-flow.html">how to switch in ten minutes</a>.</p>
+</section>
+
+<section class="part">
+  <h2>What can it not do yet?</h2>
+  <p class="lead">I would rather tell you now than have you find out later.</p>
+  <ul class="yet">
+    <li><b>Phones.</b> There are no apps for them yet.</li>
+    <li><b>The names of the others in a call.</b> The transcript tells you apart from the rest, but it does not know who they are.</li>
+    <li><b>Wayland on every desktop.</b> It is tested on GNOME, KDE Plasma 6 and Sway.</li>
+    <li><b>A long track record.</b> Every release is tested automatically on all three systems. However, not many people have used it every day on Windows and macOS.</li>
+  </ul>
+</section>
+
+<section class="part" id="download">
+  <h2>Get Sotto</h2>
+  <ul class="files">
+    <li><a href="https://github.com/buck3y/sotto/releases/latest"><b>Windows</b><span>10 and 11</span></a></li>
+    <li><a href="https://github.com/buck3y/sotto/releases/latest"><b>macOS</b><span>14 or later, Apple silicon or Intel</span></a></li>
+    <li><a href="https://github.com/buck3y/sotto/releases/latest"><b>Linux</b><span>A .deb or an AppImage</span></a></li>
+  </ul>
+  <p class="lead">Windows and macOS will show you a warning the first time. The only reason is that the installers are not signed with a paid certificate. The <a href="docs/install.html">install guide</a> shows you what to press, and how to check that your download is the real one.</p>
+</section>
+</main>
+<footer><p>Sotto is free software under the GPL. It is an independent project and has nothing to do with Wispr.</p><a href="docs/index.html">Guides</a><a href="docs/privacy.html">Privacy</a><a href="https://github.com/buck3y/sotto">Source code</a><a href="https://github.com/buck3y/sotto/issues/new/choose">Report a problem</a></footer>
+<script src="hold.js" defer></script>
+</body>
+</html>
