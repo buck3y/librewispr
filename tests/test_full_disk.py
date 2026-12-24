@@ -1,4 +1,5 @@
 """Dictating with a full disk: the words still arrive. For long recordings, see test_notes.py."""
+import sqlite3
 import sys
 
 import pytest
@@ -63,8 +64,12 @@ def test_the_words_are_pasted_when_the_history_is_full(dictated):
     assert answers == [{"text": SAID["text"].strip()}] and "isn't in your history" in w.engine.notice, "the same for a program that asked"
 
 
-def test_without_a_history_nothing_is_missing(dictated):
+def test_without_a_history_nothing_is_missing(dictated, monkeypatch):
     w, done, pasted = dictated
+
+    def full(*a):  # the count of words for the day doesn't fit either
+        raise sqlite3.OperationalError("database or disk is full")
+    monkeypatch.setattr(w.store, "add", full)
     w.config.data["history"] = False
     done(SAID)
     assert pasted == [SAID["text"]] and not w.engine.notice
