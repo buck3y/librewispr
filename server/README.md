@@ -1,6 +1,6 @@
 # LibreWispr sync server
 
-Keeps [LibreWispr](https://github.com/buck3y/sotto) the same on all of a person's devices, without being able to read any of it. The devices seal everything before they send it. The server stores sealed envelopes, public keys and counters, and nothing else.
+Keeps [LibreWispr](https://github.com/buck3y/librewispr) the same on all of a person's devices, without being able to read any of it. The devices seal everything before they send it. The server stores sealed envelopes, public keys and counters, and nothing else.
 
 **[How to run it](../docs/self-hosting.md)** · [How the protocol works](../docs/sync-protocol.md) · New, and not independently audited yet
 

@@ -162,7 +162,7 @@ Page {
     }
     Text {
         Layout.topMargin: 26; textFormat: Text.StyledText; linkColor: Theme.ink; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft
-        text: "Need a hand? Read the <a href='https://github.com/buck3y/sotto/blob/main/docs/models.md'>setup guide</a>."
+        text: "Need a hand? Read the <a href='https://github.com/buck3y/librewispr/blob/main/docs/models.md'>setup guide</a>."
         onLinkActivated: l => Qt.openUrlExternally(l)
         HoverHandler { cursorShape: Qt.PointingHandCursor }
     }

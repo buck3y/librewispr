@@ -19,4 +19,4 @@
 | Check how sync protects your text | [The sync protocol](sync-protocol.md) |
 | Work on the code | [Contributing](../CONTRIBUTING.md) |
 
-Something missing or wrong? [Open an issue](https://github.com/buck3y/sotto/issues/new/choose).
+Something missing or wrong? [Open an issue](https://github.com/buck3y/librewispr/issues/new/choose).

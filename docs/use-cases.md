@@ -33,4 +33,4 @@ Most of these come down to one habit: **say it while you still know it.** All of
 - **Any recording into text.** `librewispr transcribe interview.mp4 --times`, for audio and video of any length.
 - **A pipe for your voice.** `librewispr listen` prints what you say. Send it to a to-do list, a home automation, or any script.
 
-Do you use it for something else? [Tell us](https://github.com/buck3y/sotto/issues), we'd love to add it.
+Do you use it for something else? [Tell us](https://github.com/buck3y/librewispr/issues), we'd love to add it.

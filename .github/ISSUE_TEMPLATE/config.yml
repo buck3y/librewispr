@@ -1,8 +1,8 @@
 blank_issues_enabled: true
 contact_links:
   - name: A security problem
-    url: https://github.com/buck3y/sotto/blob/main/SECURITY.md
+    url: https://github.com/buck3y/librewispr/blob/main/SECURITY.md
     about: Please report it privately, not in a public issue.
   - name: Installing LibreWispr
-    url: https://github.com/buck3y/sotto/blob/main/docs/install.md
+    url: https://github.com/buck3y/librewispr/blob/main/docs/install.md
     about: What to press when Windows or macOS warns you, and what Linux needs.

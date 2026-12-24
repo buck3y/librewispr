@@ -2,11 +2,11 @@
 
 LibreWispr listens to your microphone, notices every key press and pastes into other apps, so security problems matter here.
 
-**Please report them privately**, not in a public issue: open the [Security tab](https://github.com/buck3y/sotto/security) and choose
-**Report a vulnerability**, or go [straight to the form](https://github.com/buck3y/sotto/security/advisories/new). Only you and the maintainers can see it. Say what you found, how to
+**Please report them privately**, not in a public issue: open the [Security tab](https://github.com/buck3y/librewispr/security) and choose
+**Report a vulnerability**, or go [straight to the form](https://github.com/buck3y/librewispr/security/advisories/new). Only you and the maintainers can see it. Say what you found, how to
 make it happen, and which version and system you used. Please leave out private dictations and API keys.
 
-Fixes go into the next release, so please check first that the problem is still there in the [latest one](https://github.com/buck3y/sotto/releases/latest).
+Fixes go into the next release, so please check first that the problem is still there in the [latest one](https://github.com/buck3y/librewispr/releases/latest).
 
 ## Good to know
 

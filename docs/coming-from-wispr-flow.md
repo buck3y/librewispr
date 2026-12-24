@@ -44,4 +44,4 @@ You already know how this works: hold a key, talk, let go. This page is for the 
 - **Words come out wrong:** on a Mac with Apple silicon, or a computer with a graphics chip and 16 GB of memory, choose **Cohere Transcribe, full size** on the Models page.
   It's a larger download and [clearly more accurate](models.md#speech). For names and jargon, correct the word once in the history.
 - **The text needs too much fixing:** check that a clean-up model is downloaded and in use. The dot at the bottom left of the window says "with clean-up".
-- **Anything else:** [tell us](https://github.com/buck3y/sotto/issues). A daily Flow user who couldn't switch is the most useful report we can get.
+- **Anything else:** [tell us](https://github.com/buck3y/librewispr/issues). A daily Flow user who couldn't switch is the most useful report we can get.

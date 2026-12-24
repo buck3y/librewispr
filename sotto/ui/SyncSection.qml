@@ -9,7 +9,7 @@ ColumnLayout {
     readonly property var s: devices.state
     property string form: ""       // what is being filled in: setup, join or recover
     property bool more: false      // the settings that are seldom needed
-    readonly property string guide: "https://github.com/buck3y/sotto/blob/main/docs/"
+    readonly property string guide: "https://github.com/buck3y/librewispr/blob/main/docs/"
     readonly property var forms: ({
         setup: { text: "Your server gives out an invitation. Paste its link here, or type its address and the code.", first: "Link or address", second: "Invitation", go: "Set up" },
         join: { text: "On a device that already syncs, open Settings and choose \"Connect another device\". Paste the link it shows here, or type the address and the code.", first: "Link or address", second: "Code", go: "Join" },

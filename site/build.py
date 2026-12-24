@@ -15,7 +15,7 @@ from markdown_it import MarkdownIt
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 DOCS = ROOT / "docs"
-SOURCE = "https://github.com/buck3y/sotto"
+SOURCE = "https://github.com/buck3y/librewispr"
 GROUPS = {
     "Start": ["install", "coming-from-wispr-flow", "use-cases"],
     "Dictate": ["models", "learning", "editing"],

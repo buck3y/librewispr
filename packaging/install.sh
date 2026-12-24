@@ -10,7 +10,7 @@
 # Then it offers to connect LibreWispr to your coding agents. It never uses sudo unless you say yes to the .deb.
 set -eu
 
-FROM=${SOTTO_FROM:-https://github.com/buck3y/sotto/releases/latest/download}
+FROM=${SOTTO_FROM:-https://github.com/buck3y/librewispr/releases/latest/download}
 BIN=$HOME/.local/bin
 
 usage() {
@@ -50,7 +50,7 @@ checksum() {
 
 download() {  # ENDING OF THE NAME: finds the file in the release's list, downloads it, and compares it. Sets $file and $version.
   name=$(sed -n "s/^[0-9a-f]* [ *]\\([Ss]otto[-_][0-9][^ ]*$1\\)\$/\\1/p" "$tmp/sums" | head -n 1)
-  [ -n "$name" ] || stop "the latest release has no file for this computer. See https://github.com/buck3y/sotto/releases"
+  [ -n "$name" ] || stop "the latest release has no file for this computer. See https://github.com/buck3y/librewispr/releases"
   file=$tmp/$name
   say "Downloading $name"
   fetch "$FROM/$name" "$file" --progress-bar
@@ -67,7 +67,7 @@ is_here() {  # COMMAND: is that LibreWispr, and the latest one already?
 with_apt() { have dpkg-query && dpkg-query -W -f '${Status}' sotto 2>/dev/null | grep -q 'ok installed'; }
 
 linux() {
-  case $(uname -m) in x86_64 | amd64) ;; *) stop "there is no build for $(uname -m) yet. You can run it from source: https://github.com/buck3y/sotto/blob/main/docs/install.md" ;; esac
+  case $(uname -m) in x86_64 | amd64) ;; *) stop "there is no build for $(uname -m) yet. You can run it from source: https://github.com/buck3y/librewispr/blob/main/docs/install.md" ;; esac
   from_apt=
   if with_apt; then from_apt=1; fi
   if [ -z "$kind" ]; then
@@ -95,7 +95,7 @@ linux() {
   if is_here "$sotto"; then say "LibreWispr $(latest) is already installed."; return; fi
   download '-x86_64\.AppImage'
   chmod +x "$file"
-  "$file" --version >/dev/null 2>&1 </dev/null || stop "it doesn't start here. AppImages need FUSE: on Debian and Ubuntu, sudo apt install fuse3. To see what is wrong: APPIMAGE_EXTRACT_AND_RUN=1 with the file from https://github.com/buck3y/sotto/releases"
+  "$file" --version >/dev/null 2>&1 </dev/null || stop "it doesn't start here. AppImages need FUSE: on Debian and Ubuntu, sudo apt install fuse3. To see what is wrong: APPIMAGE_EXTRACT_AND_RUN=1 with the file from https://github.com/buck3y/librewispr/releases"
   mkdir -p "$BIN"
   mv -f "$file" "$sotto"
   "$sotto" install >/dev/null 2>&1 </dev/null || say "It couldn't be added to the applications menu. Start it with: sotto"
@@ -193,7 +193,7 @@ main() {
   case $(uname -s) in
     Linux) linux ;;
     Darwin) mac ;;
-    MINGW* | MSYS* | CYGWIN*) stop "on Windows, use the installer from https://github.com/buck3y/sotto/releases/latest" ;;
+    MINGW* | MSYS* | CYGWIN*) stop "on Windows, use the installer from https://github.com/buck3y/librewispr/releases/latest" ;;
     *) stop "there is no build for $(uname -s)" ;;
   esac
   say "LibreWispr $(latest) is in $sotto"
