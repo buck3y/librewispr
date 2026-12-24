@@ -44,11 +44,19 @@ chmod +x Sotto-*.AppImage && ./Sotto-*.AppImage                    # anything el
 
 ### Wayland
 
-Wayland support is new. It has been tested on GNOME and Sway. On KDE Plasma 6 it's experimental, so please [report](https://github.com/buck3y/sotto/issues) how it goes. If something doesn't work, choose the "Xorg" or "X11" session when you log in, if your
-system has one.
+Wayland support is new. It has been tested on GNOME, KDE Plasma 6.8 and Sway. If something doesn't work, choose the "Xorg" or "X11" session when you log in, if your system has one, and please
+[report](https://github.com/buck3y/sotto/issues) it.
 
-- **GNOME 48+ and KDE:** the first time, your desktop opens a window with the shortcut keys: change them if you like, and press **Add**. After your first dictation, press **Paste for me** on the pill, and your desktop asks once whether
+- **GNOME 48+:** the first time, your desktop opens a window with the shortcut keys: change them if you like, and press **Add**. After your first dictation, press **Paste for me** on the pill, and your desktop asks once whether
   Sotto may press the paste keys. It calls that remote control: turn on **Allow Remote Interaction**, then press **Share**. A single key such as F9 is the easiest to hold.
+- **KDE Plasma 6:** the same two questions. In the window with the shortcut keys, press **OK**. After your first dictation, press **Paste for me** on the pill. When KDE asks about remote control, leave the box ticked so that it
+  doesn't ask again, and press **Allow**.
+  - A single key such as F9 is best. If you let go of Ctrl and Alt before Space, KDE types spaces into your text for as long as you still hold Space.
+  - Closed the window, or want other keys? KDE shows it only once. After that, the keys are in **System Settings**, under **Keyboard > Shortcuts > Sotto**.
+  - Each time Sotto starts, KDE says **Remote Control Started**, and an icon for it stays in the system tray. That's how it should be: it means Sotto may press the paste keys. If you choose **End** there, Sotto copies the text
+    instead, and offers **Paste for me** again.
+  - Tested with Plasma 6.8.4 and xdg-desktop-portal 1.22.2 on Fedora 45, on a virtual screen: both questions, pasting into a GTK app and into KWrite, and getting back what you had copied. Older versions of Plasma 6, several
+    screens and scaled screens haven't been tried.
 - **Sway, Hyprland, niri and others:** install `wtype` and `wl-clipboard`, and add two key bindings. For Sway:
 
   ```
