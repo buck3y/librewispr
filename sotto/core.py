@@ -5,17 +5,20 @@ from __future__ import annotations
 
 import signal
 
-from PySide6.QtCore import QObject, QTimer
+from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
 
 from . import __version__, localstt, mark, presence, project
+from .capture import Capture
 from .cards import Cards
 from .client import Client
 from .config import DATA_DIR, Config
+from .devices import Devices
 from .door import Door
 from .engine import Engine
 from .notes import Notes
 from .store import Store
+from .system import tidy
 
 
 def prune(config: Config, store: Store, notes: Notes) -> None:
@@ -29,6 +32,8 @@ def prune(config: Config, store: Store, notes: Notes) -> None:
 
 
 class Core(QObject):
+    dataChanged = Signal()    # the history, the dictionary or the recordings
+    configChanged = Signal()
     name, has_window = "Sotto engine", False
     version = __version__
 
@@ -68,20 +73,29 @@ class Core(QObject):
         signal.signal(signal.SIGINT, lambda *_: self.qt.quit())
         signal.signal(signal.SIGTERM, lambda *_: self.qt.quit())
         self._beat = QTimer(self, interval=400)
-        self._beat.timeout.connect(lambda: None)
+        tidy(first=True)
+        self._beat.timeout.connect(tidy)
         self._beat.start()
+
+    def attach(self, hub: QObject) -> None:
+        """Sync, and taking notes of a window. `hub` is who changes settings and says what is new: the window's, or this."""
+        self.devices = Devices(self.config, self.store, self.notes, hub)
+        self.capture = Capture(self.notes, self.engine, shows=self.has_window)
 
     # --- what the window does differently -------------------------------------------------------------------------
     def configure(self, values: dict) -> None:
         self.config.update(values)
         self.store.by_the_clock = self.config["notes_clock"]
         self.engine.apply_config()
+        self.configChanged.emit()
 
     def changed(self) -> None:
         """Something in the history, the dictionary or the recordings is different now."""
+        self.dataChanged.emit()
 
     def models_changed(self) -> None:
         """A model came or went."""
+        self.write_waiting()
 
     def show(self) -> None:
         pass
@@ -94,7 +108,9 @@ class Core(QObject):
         self._slow.stop()
         self.engine.busy(False)
         if not length:
-            return self.engine.tell("Didn't catch that")
+            return self.engine.tell("There was nothing to hear" if note == self.capture.last else "Didn't catch that")
+        if note == self.capture.last:
+            return self.engine.tell(f"Saved, {length}", "Your notes are being written.") if self.config["notes_write"] and self.client.writer else self._captured(note, length)
         words = self.notes.as_text(note)
         if self.notes.belongs_in(note, self.engine.desktop.focused()):
             return self.engine.paste_text(words)
@@ -102,6 +118,15 @@ class Core(QObject):
 
     def _saved(self, note: int, length: str, words: str) -> None:
         self.engine.tell(f"Saved to your recordings, {length}")
+
+    def _captured(self, note: int, length: str) -> None:
+        self.engine.tell(f"Saved to your recordings, {length}")
+
+    def write_waiting(self) -> None:
+        """The model for notes arrived after the capture it was downloaded for had ended."""
+        note, info = self.capture.last, self.store.note(self.capture.last)
+        if info and not info["written"] and self.config["notes_write"] and self.client.writer and self.store.parts(note) and not self.notes.left(note):
+            self.notes.write(note)
 
     # --- the mark -------------------------------------------------------------------------------------------------
     def _presence(self) -> None:
@@ -113,7 +138,9 @@ class Core(QObject):
         self.door.listen()
         self._presence()
         code = self.qt.exec()
+        self.capture.shutdown()
         presence.gone()
+        self.devices.shutdown()
         self.notes.shutdown()
         self.engine.shutdown()
         for model in (self.client.local, self.client.local_llm, self.client.local_big):

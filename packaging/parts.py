@@ -9,7 +9,7 @@ from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_dyn
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VERSION = re.search(r'"(.+)"', open(os.path.join(ROOT, "sotto/__init__.py")).read())[1]
 ICON = os.path.join(ROOT, "build/icon.png")
-EXCLUDED = ["tkinter", "pytest", "PIL", "IPython", "matplotlib"]
+EXCLUDED = ["tkinter", "pytest", "PIL", "IPython", "matplotlib", "setuptools", "pkg_resources", "_distutils_hack"]
 PLIST = {
     "LSMinimumSystemVersion": "14.0",  # what Qt 6.12 and ONNX Runtime are built for
     "LSUIElement": True,  # lives in the menu bar, or nowhere at all
@@ -26,8 +26,8 @@ def parts() -> tuple[list, list, list]:
     if find_spec("onnxruntime"):
         binaries += collect_dynamic_libs("onnxruntime")
         hidden += ["onnxruntime"]
-    hidden += ["sotto.cohere"] + (["sotto.desktop.macos", "Quartz", "ApplicationServices", "AppKit"] if sys.platform == "darwin"
-                                  else ["sotto.desktop.windows"] if sys.platform == "win32" else ["sotto.desktop.x11", "sotto.desktop.wayland", "sotto.desktop.portal", "sotto.desktop.evdev"])
+    hidden += ["sotto.cohere"] + (["sotto.desktop.macos", "sotto.playing.macos", "Quartz", "ApplicationServices", "AppKit", "ScreenCaptureKit"] if sys.platform == "darwin"
+                                  else ["sotto.desktop.windows", "sotto.playing.windows"] if sys.platform == "win32" else ["sotto.desktop.x11", "sotto.desktop.wayland", "sotto.desktop.portal", "sotto.desktop.evdev", "sotto.desktop.xcb", "sotto.playing.linux"])
     return datas, binaries, hidden
 
 

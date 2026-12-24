@@ -21,6 +21,12 @@ uv run sotto-desktop     # SOTTO_DEBUG=1 prints state changes and timings, never
 | `sotto/text.py` | The clean-up prompt, and the checks on what comes back |
 | `sotto/learn.py` | Learning and correcting personal words |
 | `sotto/notes.py` | Long recordings |
+| `sotto/capture.py`, `outline.py`, `pick.py` | Taking notes of a window: which one, the outline around it, and pointing at it |
+| `sotto/playing/` | One file per operating system: the sound of one app, or of the computer |
+| `sotto/shared.py`, `slides.py` | Finding the slide in a window, and telling slides apart |
+| `sotto/sheet.py` | The finished notes as a page |
+| `sotto/sealed.py`, `items.py`, `kept.py`, `sync.py`, `devices.py` | Sync: the cryptography, what syncs and how changes merge, where it's kept, the network, and the Devices section. See [the protocol](docs/sync-protocol.md) |
+| `server/` | The sync server. Its licence is the AGPL, not the GPL |
 | `sotto/cards.py`, `consent.py`, `route.py` | Coding agents: what they ask, what a spoken yes may allow, and who a message is for |
 | `packaging/` | Installers, built by `.github/workflows/build.yml`. `sotto.spec` is the app, `engine.spec` the engine by itself |
 
@@ -46,9 +52,12 @@ For a newer version of the CLI later: the number in `dependencies` (`sotto-cli==
 
 - **Changed the prompt or `text.py`?** Run `uv run python evals/cleanup.py -v` with your own model and include the score. `evals/style.py` checks the samples on the Style page.
 - **Changed `learn.py`?** Add the sentence that went wrong to `tests/test_learn.py`, and one that must stay untouched.
+- **Changed anything about sync?** `sealed.py`, `docs/sync-protocol.md` and `docs/sync-vectors.json` have to say the same, and apps in other languages depend on them. `SOTTO_SEEDS=200 uv run pytest tests/test_sync_random.py` tries many more orders of events than the usual run.
 - **Changed `engine.py` or `desktop/`?** `tests/tools/platform_e2e.py` presses real keys and pastes into a real window. It takes over the keyboard for 20 seconds.
   On Linux, `tests/tools/nested.sh` runs it on a hidden display instead. CI runs it on all three systems.
 - **Changed what goes over the socket?** `tests/test_door.py` runs the CLI's own checks against it, and `tests/tools/split.py` tries the engine, the app and the command together, also with partners from before the split.
+- **Changed capture or `playing/`?** On Linux, `tests/tools/quiet.sh tests/tools/nested.sh .venv/bin/python tests/tools/capture.py MODELS_FOLDER` plays a film in a window on a hidden display with a
+  sound system of its own, and checks the outline, the sound and the notes. `tests/tools/hearing.py` checks that only the captured app is heard, and CI runs it on all three systems.
 - **Changed `consent.py`?** Add the command that must stay forbidden to `tests/test_consent.py` first. `tests/tools/answers.py` tries cards and "say who" for real, with stand-in agents, on a hidden display.
 - **Changed the pill?** `tests/tools/nested.sh .venv/bin/python tests/tools/pill.py` points at it, clicks around it and measures how fast it answers.
 - **Changed the first run?** `tests/tools/firstrun.py` goes through it, from an empty computer to the first dictation.

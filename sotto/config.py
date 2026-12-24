@@ -54,6 +54,12 @@ DEFAULTS: dict = {
     "notes_write": True,   # write notes from a long recording, if there's a model that can
     "notes_clock": False,  # show the time of day in recordings, not the time since they began
     "notes_style": "",     # the user's own instructions for them
+    "notes_key": "n",      # with the dictation key: take notes of the window in front
+    # What to take in when a window is captured, for each kind, as chosen last. The window itself is never remembered.
+    "capture": {"lecture": {"screen": True, "sound": True, "voice": False}, "meeting": {"screen": True, "sound": True, "voice": True}},
+    "capture_folder": "auto",  # where its file goes: a folder, "auto" for Documents/Sotto, or empty for only in Sotto
+    "capture_known": [],   # the kinds that have been captured before: the card with the choices is only shown the first time
+    "offer_calls": False,  # when a call starts, ask whether to take notes
     "theme": "system",  # system | light | dark
     "name": "",
     "setup_done": False,

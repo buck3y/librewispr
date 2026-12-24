@@ -44,6 +44,11 @@ def core(tmp_path, monkeypatch):
                            prune=lambda: None, show=lambda: None, configure=config.update)
     core.notes = Notes(config, store, client, tmp_path / "recordings")
     core.cards = cards.Cards(engine)
+    core.devices = SimpleNamespace(then=lambda do: do(), request=lambda q: {"on": False, "busy": False, "asked": q.get("act", "")})
+    windows = [{"id": 7, "app": "zoom", "title": "Zoom Meeting", "pid": 1}, {"id": 8, "app": "firefox", "title": "Zoom help", "pid": 2}, {"id": 9, "app": "ghostty", "title": "api", "pid": 3}]
+    engine.desktop = SimpleNamespace(windows=lambda: windows, focused=lambda: {"terminal": True, "window": 9})
+    core.capture = SimpleNamespace(sees=True, running=False, isOpen=False, offersModel=False, last=0)
+    core.capture.begin = lambda window=0, kind="", to="", clear=False, target=None: core.capture.__dict__.update(running=True) or f"Taking notes of {window or target or 'what is in front'}{', ' + kind if kind else ''}"
     core.door = door.Door(core)
     core.door.listen()
     path = core.door.address
@@ -121,6 +126,65 @@ def test_a_private_recording_is_never_given_to_an_agent(core):
     assert [r["id"] for r in ask(do="list_recordings")["recordings"]] == [ids[0]]
     assert "Call number" in ask(do="read_recording", id=ids[0])["text"] and "no recording" in ask(do="read_recording", id=ids[1])["error"]
     assert "text" in ask(do="handoff", back=1) and "error" in ask(do="handoff", back=2)
+
+
+def test_which_window_to_take_notes_of(core):
+    ask = lambda **q: core.ask(lambda: wire.ask({"do": "capture", **q}))
+    assert [w["id"] for w in core.ask(lambda: wire.ask({"do": "windows"}))["windows"]] == [7, 8, 9]
+    assert [w["id"] for w in ask(window="zoom")["choose"]] == [7, 8]  # nobody can point at one here, so whoever asked has to say which
+    assert "no window" in ask(window="slack")["error"] and "gone" in ask(id=99)["error"] and "Nothing" in ask(stop=True)["error"]
+    assert ask(window="zoom", id=8, kind="meeting") == {"text": "Taking notes of 8, meeting"}
+    core.capture.running = False
+    assert [w["id"] for w in ask(typed=True)["choose"]] == [7, 8]  # not the terminal it was typed in
+    assert ask(window="meeting")["text"] == "Taking notes of 7"
+
+
+def test_recordings_from_the_terminal(core, tmp_path):
+    note = core.store.new_note("meeting")
+    core.store.add_part(note, 1, 0.0, "raw", "We ship on Friday.")
+    ask = lambda **q: core.ask(lambda: wire.ask({"do": "recordings", **q}))
+    assert ask()["recordings"][0]["id"] == note and "Friday" in ask(id=note)["text"] and "error" in ask(id=99)
+    assert ask(id=note, title="Kick-off")["text"] == "Renamed" and ask()["recordings"][0]["title"] == "Kick-off"
+    assert "Private" in ask(id=note, private=True)["text"]
+    assert "private" in ask(id=note)["error"] and "Friday" in ask(id=note, person=True)["text"]  # only to a person at a terminal
+    assert ask(id=note, to=str(tmp_path / "a.md"))["text"].startswith("Saved") and "Friday" in (tmp_path / "a.md").read_text()
+    assert ask(id=note, delete=True) == {"text": "Deleted"} and ask()["recordings"] == []
+
+
+def test_snippets(core):
+    ask = lambda **q: core.ask(lambda: wire.ask({"do": "snippets", **q}))
+    assert ask(add={"trigger": "my address", "text": "1 Main Street"}) == {"snippets": [{"trigger": "my address", "text": "1 Main Street"}]}
+    assert "no snippet" in ask(remove=["nope"])["error"] and ask(remove=["My address"]) == {"snippets": []}
+
+
+def test_correcting_and_trying_again(core, tmp_path, monkeypatch):
+    core.store.add("raw", "Open the quen model", "", 1, 1, True, True)
+    ask = lambda **q: core.ask(lambda: wire.ask({"do": "history", **q}, 10))
+    one = ask()["dictations"][0]["id"]
+    assert "text" in ask(edit=one, text="Open the Qwen model") and ask()["dictations"][0]["text"] == "Open the Qwen model"
+    sound = tmp_path / "failed.wav"
+    sound.write_bytes(door.audio.wav_bytes(bytes(3200)))
+    failed = core.store.add_failed("", 1.0, "Can't reach the speech server", str(sound))
+    assert ask()["dictations"][0]["failed"] == "Can't reach the speech server" and "no sound" in ask(retry=one)["error"]
+    monkeypatch.setattr(core.client, "check", lambda warm=False: {})
+    monkeypatch.setattr(core.client, "transcribe", lambda pcm: "hello there")
+    monkeypatch.setattr(core.client, "clean", lambda raw, *a: ("Hello there.", True))
+    assert ask(retry=failed) == {"text": "Hello there."} and ask()["dictations"][0]["text"] == "Hello there." and not sound.exists()
+
+
+def test_handing_over_to_an_agent_by_name(core, monkeypatch):
+    note = core.store.new_note("meeting")
+    core.store.add_part(note, 1, 0.0, "raw", "We ship on Friday.")
+    sent = []
+    api = route.Agent("api", "claude", "/p/api", "tmux:s:%1", None)
+    monkeypatch.setattr(route, "agents", lambda: [api])
+    monkeypatch.setattr(route, "send", lambda to, words: sent.append((to.name, words)) or "")
+    ask = lambda **q: core.ask(lambda: wire.ask({"do": "handoff", **q}, 10))
+    assert ask(to="api") == {"text": "api is on it"} and sent[0][0] == "api" and "There are api" in ask(to="kitchen")["error"]
+
+
+def test_sync_is_passed_on(core):
+    assert core.ask(lambda: wire.ask({"do": "sync", "act": "now"}))["sync"]["asked"] == "now"
 
 
 def test_history(core):

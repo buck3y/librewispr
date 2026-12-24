@@ -38,10 +38,16 @@ _SECTIONS_MEETING = """Task: write what somebody who missed this stretch needs t
 - The transcript doesn't say who is speaking. Name a person only where the words themselves make it certain, otherwise leave the name out.
 - Who has to do what, dates to be somewhere, and formal decisions are listed separately, so don't repeat them here.{last}"""
 _TASKS = """Task: list everything in this stretch that somebody has to do or be at, and every deadline, due date, exam and changed time.
-One per line, starting with "TODO:", saying what, when and, if it was said, who. Only what was really agreed, assigned or announced, not what was merely suggested or put off.{decided}"""
+One per line, starting with "TODO:", saying what, when and, if it was said, who. Only what was really agreed, assigned or announced, not what was merely suggested or put off.{more}"""
 _DECIDED = """
 Then list what was decided, one per line, starting with "DECIDED:": the final state in one short sentence each, and never the same thing twice. Something one person will do is a TODO instead.
 Then list what was left open, one per line, starting with "OPEN:": the question, who has to settle it if that was said, and by when. Nothing that was settled later in the stretch."""
+_STUDY = """Task: two short lists for a student, from this stretch only.
+First the key terms that the speaker explains here, one per line, as "TERM: the term: what it means", in the speaker's own words and in one short sentence. Leave out terms that are only mentioned.
+Then what the speaker says will be on an exam or a test, calls a favorite question, or tells people to know by heart, one per line, starting with "EXAM:" and saying what one has to be able to do. That something is explained, or important, isn't enough: the speaker has to say it about an exam. Leave out dates and rules of the exam itself. If nothing of the kind was said, write no EXAM line."""
+# How people say "exam" in the languages Sotto knows. Where nobody said it, nothing is "for the exam", whatever a model thinks.
+_EXAM = re.compile(r"exam|midterm|\bfinals?\b|quiz|\btest|by heart|memori[sz]|klausur|prüfung|auswendig|partiel|contrôle|interro|par cœur|examen|parcial|prueba|de memoria|\bprova|esame|verifica|a memoria|"
+                   r"tentamen|toets|uit het hoofd|egzamin|kolokwium|sprawdzian|na pamięć|εξέταση|εξετάσεις|διαγώνισμα|امتحان|اختبار|考试|考試|期中|期末|試験|テスト|시험|bài thi|kiểm tra|kỳ thi", re.I)
 _MERGE = """These lines were collected from different parts of one meeting. Put them in order for somebody who wasn't there.
 
 - Lines that say the same become one. When a later line changes an earlier one, keep only the later state.
@@ -96,29 +102,40 @@ class Draft:
         self.todo: list[str] = []
         self.decided: list[str] = []
         self.open: list[str] = []
+        self.terms: dict[str, str] = {}  # what they mean, by the term in small letters: "**Term**: meaning"
+        self.exam: list[str] = []
         self.dropped = False
 
-    def messages(self, stretch: list[dict], own: str = "", shown: list[dict] = ()) -> tuple[list[dict], list[dict]]:
-        """What to ask for one stretch: the notes, and what there is to do. Both begin alike, so the transcript is only read once."""
+    def messages(self, stretch: list[dict], own: str = "", shown: list[dict] = ()) -> tuple[list[dict], ...]:
+        """What to ask for one stretch: the notes, what there is to do, and for lectures what there is to learn. All begin alike, so the transcript is only read once."""
         style = f"\n\nThe reader also asked for this. Follow it where it doesn't break the rules above:\n{self.style[:2000]}" if self.style else ""
         system = _RULES.format(kind=KINDS[self.kind][1], style=style)
-        both = sorted([(p["start"], 1, f"[{p['at']}] {p['text']}") for p in stretch] + [(s["start"], 0, f"<screen>\n{s['text'][:3000]}\n</screen>") for s in shown]) \
-            if shown else [(0, 1, f"[{p['at']}] {p['text']}") for p in stretch]
+        both = sorted([(p["start"], 1, f"[{p['at']}] {p.get('said', p['text'])}") for p in stretch] + [(s["start"], 0, f"<screen>\n{s['text'][:3000]}\n</screen>") for s in shown]) \
+            if shown else [(0, 1, f"[{p['at']}] {p.get('said', p['text'])}") for p in stretch]
         said = "\n\n".join(b[2] for b in both)
         ask = f"<transcript>\n{said}\n</transcript>"
         if own.strip():
             ask = f"The reader typed this while listening. Cover what it points at with more care:\n<typed>\n{own.strip()[:3000]}\n</typed>\n\n{ask}"
+        if any(p.get("who") for p in stretch):
+            ask = f"Paragraphs that begin with \"You:\" were said by the reader, and those with \"Call:\" by the others. Their names aren't known: never guess who of them spoke.\n\n{ask}"
         last = f'\n- The last heading so far is "### {self.sections[-1][0]}". If this stretch carries on with that topic, begin with the same heading.' if self.sections else ""
         return tuple([{"role": "system", "content": system}, {"role": "user", "content": f"{ask}\n\n{task}"}] for task in (
-            (_SECTIONS_MEETING if self.kind == "meeting" else _SECTIONS).format(last=last), _TASKS.format(decided=_DECIDED if self.kind == "meeting" else "")))
+            (_SECTIONS_MEETING if self.kind == "meeting" else _SECTIONS).format(last=last), _TASKS.format(more=_DECIDED if self.kind == "meeting" else ""), *([_STUDY] if self.kind == "lecture" else [])))
 
-    def add(self, answer: str, tasks: str = "", said: str = "") -> None:
+    def add(self, answer: str, tasks: str = "", said: str = "", study: str = "") -> None:
         """Take in what the model wrote about one stretch. `said` is its transcript, to check dates against."""
         self.done += 1
         if said:
             answer, tasks = _said_days(answer, said), _said_days(tasks, said)
         for mark, item in _marked(tasks):
             _add_new(self._list(mark), item)
+        for line in study.splitlines():
+            line = re.sub(r"^\s*(?:[-*+]|\d+\.)\s+|\*\*", "", line).strip()
+            exam, term = re.match(r"exam:\s*(.+)", line, re.I), re.match(r"(?:term:\s*)?([^:]{2,60}):\s*(.+)", line, re.I)  # small models forget to write TERM
+            if exam and _EXAM.search(said) and _heard(exam[1], said):
+                _add_new(self.exam, exam[1])
+            elif not exam and term and any(_plain(name) in _plain(said) for name in re.split(r"[()]", term[1]) if len(name.strip()) > 1):  # it has to have been said or shown
+                self.terms.setdefault(_plain(term[1]), f"**{term[1].strip()}**: {term[2]}")
         answer = re.sub(r"(?s)^\s*```(?:markdown|md)?\n(.*?)\n```\s*$", r"\1", answer.strip())
         if re.fullmatch(r"\W*nothing\W*", answer, re.I):
             return
@@ -161,11 +178,14 @@ class Draft:
             new["decided" if mark.startswith("deci") else "open" if mark == "open" else "todo"].append(item)
         old = {"decided": self.decided, "todo": self.todo, "open": self.open}
         had = sum(old.values(), [])
-        facts = _facts(" ".join(had))
-        new = {k: [x for x in xs if _facts(x) <= facts and any(_covers(h, x) or _covers(x, h) for h in had)] for k, xs in new.items()}  # nothing made up
+
+        def holds(x: str) -> bool:  # who does it, the figures and the days all come from what it was made of, and not from another item
+            of = [h for h in had if _share(x, h) > 0.9] or sorted((h for h in had if _covers(h, x) or _covers(x, h)), key=lambda h: -_share(x, h))[:1]
+            return bool(of) and _facts(x) <= _facts(" ".join(of)) and _owner(x) <= set().union(*map(_owner, of))
+        new = {k: [x for x in xs if holds(x)] for k, xs in new.items()}  # nothing made up
         for k, xs in old.items():
             for x in xs:  # and nothing left out
-                there = [n for n in sum(new.values(), []) if _covers(n, x)]
+                there = [n for n in sum(new.values(), []) if max(_share(n, x), _share(x, n)) >= 0.75 and _owner(x) <= _owner(n) | ({""} if not _owner(n) else set())]
                 if not there or _facts(x) and not _facts(" ".join(there)):  # other figures than before: they changed their minds during the meeting
                     new[k].append(x)
         self.decided, self.todo, self.open = new["decided"], new["todo"], new["open"]
@@ -195,7 +215,13 @@ class Draft:
             tops.append("**To do**\n\n" + "\n".join(f"- [ ] {t}" for t in self.todo))
         if self.open:
             tops.append("**Still open**\n\n" + "\n".join(f"- {o}" for o in self.open))
-        return title[1].strip(' *".')[:80] if title else "", "\n\n".join([*tops, self.body()]).strip()
+        if self.exam:
+            tops.append("**For the exam**\n\n" + "\n".join(f"- {t}" for t in self.exam))
+        if self.terms:
+            tops.append("**Key terms**\n\n" + "\n".join(f"- {t}" for t in self.terms.values()))
+        out = "\n\n".join([*tops, self.body()]).strip()
+        out = "".join(part if i % 2 else re.sub(r"(?<=\S) ?\u2014 ?(?=\S)", ", ", part) for i, part in enumerate(re.split(r"(```.*?```)", out, flags=re.S)))  # plain writing has no long dashes
+        return title[1].strip(' *".')[:80] if title else "", out
 
 
 def _marked(answer: str) -> list[tuple[str, str]]:
@@ -218,15 +244,35 @@ def _marked(answer: str) -> list[tuple[str, str]]:
     return out
 
 
+def _plain(s: str) -> str:
+    return re.sub(r"[\W_]+", "", s.lower())
+
+
+def _heard(item: str, said: str) -> bool:
+    """Is a line about something that was said? At least half of its longer words, by how they begin."""
+    words, low = [w[:5] for w in re.findall(r"\w{5,}", item.lower())], said.lower()
+    return not words or sum(w in low for w in words) * 2 >= len(words)
+
+
 def _facts(t: str) -> set[str]:
     """Figures and days: what may neither get lost nor appear from nowhere."""
     return _numbers(t) | set(_weekdays(t))
 
 
+def _owner(t: str) -> set[str]:
+    """Who is to do it: "Dana: send the logo", "Dana and Sam: ..."."""
+    m = re.match(r"([^\W\d_][\w .&/-]{0,40}?)(?: \([^)]*\))?: ", t)
+    return {w.lower() for w in re.findall(r"[^\W\d_]{2,}", m[1]) if w.lower() not in ("and", "or", "the")} if m else set()
+
+
+def _share(a: str, b: str) -> float:
+    """How much of what b says is in a? Counts the words that mean something."""
+    x, y = ({w[:5] for w in re.findall(r"[^\W\d_]{3,}", t.lower())} - _LITTLE for t in (a, b))
+    return len(x & y) / len(y) if y else 1.0
+
+
 def _covers(a: str, b: str) -> bool:
-    """Does a say what b says? Most of b's words that mean something are in it."""
-    x, y = ({w[:5] for w in re.findall(r"[^\W_]{3,}", t.lower())} - _LITTLE for t in (a, b))
-    return len(x & y) >= 0.6 * len(y) if y else True
+    return _share(a, b) >= 0.6
 
 
 def _same(a: str, b: str) -> bool:

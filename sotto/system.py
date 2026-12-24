@@ -1,6 +1,7 @@
 """Small differences between operating systems that don't involve the keyboard or windows."""
 from __future__ import annotations
 
+import gc
 import getpass
 import json
 import os
@@ -34,11 +35,28 @@ def first_name() -> str:
 
 def memory_gb() -> float:
     """How much memory this computer has."""
-    if not WINDOWS:
+    try:
+        if WINDOWS:
+            import ctypes
+            status = (ctypes.c_ulonglong * 8)()
+            ctypes.cast(status, ctypes.POINTER(ctypes.c_ulong))[0] = ctypes.sizeof(status)  # MEMORYSTATUSEX, whose second field is the total
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
+            return status[1] / 2**30
         return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
-    import ctypes
-    kb = ctypes.c_ulonglong()
-    return kb.value / 2**20 if ctypes.windll.kernel32.GetPhysicallyInstalledSystemMemory(ctypes.byref(kb)) else 16
+    except (OSError, ValueError, AttributeError):
+        return 0.0
+
+
+def tidy(first: bool = False) -> None:
+    """Python clears away unused objects in whichever thread happens to run. For Qt's timers and windows it has to be the interface's own,
+    or the app crashes. So that is switched off, and the interface calls this a few times a second instead."""
+    if first:
+        gc.collect()
+        gc.freeze()  # what is there from the start stays, and needn't be looked at each time
+        gc.disable()
+    young, middle, old = gc.get_count()
+    if young > 2000:
+        gc.collect(2 if old > 10 else 1 if middle > 10 else 0)
 
 
 def _ask(*cmd: str) -> str:
@@ -84,6 +102,22 @@ def prefers_dark() -> bool:
         return "uint32 1" in said
     # No preference stated: go by the name of the desktop's theme.
     return "dark" in _ask("gsettings", "get", _look(), "gtk-theme").lower()
+
+
+def screen_reader() -> bool:
+    """Is the screen being read out to somebody? Then a list is better than pointing at things."""
+    try:
+        if WINDOWS:
+            import ctypes
+            on = ctypes.c_int()
+            return bool(ctypes.windll.user32.SystemParametersInfoW(0x0046, 0, ctypes.byref(on), 0) and on.value)
+        if MAC:
+            from AppKit import NSWorkspace
+            return bool(NSWorkspace.sharedWorkspace().isVoiceOverEnabled())
+        return "true" in subprocess.run(["gdbus", "call", "--session", "--timeout", "1", "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus", "--method",
+                                         "org.freedesktop.DBus.Properties.Get", "org.a11y.Status", "ScreenReaderEnabled"], capture_output=True, text=True, timeout=2).stdout
+    except (OSError, subprocess.TimeoutExpired, AttributeError):
+        return False
 
 
 def play(path: Path) -> None:

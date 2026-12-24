@@ -1,0 +1,22 @@
+# For people who already run Traefik in Docker. Add these lines to .env, with the names from your own set-up:
+#
+#   COMPOSE_FILE=compose.yaml:compose.traefik.yaml
+#   TRAEFIK_NETWORK=traefik          the Docker network that Traefik uses
+#   TRAEFIK_ENTRYPOINT=websecure     its entry point for HTTPS
+#   TRAEFIK_RESOLVER=letsencrypt     its certificate resolver
+services:
+  sync:
+    ports: !reset []
+    networks: [traefik]
+    labels:
+      traefik.enable: true
+      traefik.docker.network: ${TRAEFIK_NETWORK:-traefik}
+      traefik.http.routers.sotto.rule: Host(`${SOTTO_DOMAIN}`)
+      traefik.http.routers.sotto.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.sotto.tls.certresolver: ${TRAEFIK_RESOLVER:-letsencrypt}
+      traefik.http.services.sotto.loadbalancer.server.port: 8000
+
+networks:
+  traefik:
+    name: ${TRAEFIK_NETWORK:-traefik}
+    external: true

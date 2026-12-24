@@ -215,10 +215,13 @@ class Engine(QObject):
     pressed = Signal(str)  # a key or mouse button went down somewhere while the pill's menu was open
     chooseMicrophone = Signal()  # open that menu at the list of microphones
     longRecording = Signal()  # the dictation key plus Space
+    takeNotes = Signal(bool)  # the dictation key plus N: write down the window in front. With Shift as well: choose one
+    escaped = Signal()        # Escape, with no dictation to cancel
     rehearsed = Signal(bool)  # the key was tried before there is a model: was there a voice?
     unready = Signal()  # someone dictated without a model
     _key = Signal(str, float)
     _done = Signal(object, dict)
+    _told = Signal(str)
     _typed = Signal(bool)  # the last dictation was typed out, key by key
     _level = Signal(object, list)
     _micError = Signal(object, str)
@@ -245,6 +248,8 @@ class Engine(QObject):
         self._ours: ClipboardText | None = None
         self._pasting = self._enter_after = self._typing = False
         self._stop_typing = threading.Event()
+        self._after_typing = None  # what stopped it, done as soon as it has stopped
+        self._told.connect(self.tell)
         self._typed.connect(self._on_typed)
         self._last_text = ""
         self._menu = False  # the pill's menu is open
@@ -268,6 +273,7 @@ class Engine(QObject):
         self._allowed.connect(lambda: QTimer.singleShot(600, self.pasteLast))  # once the permission window has gone
         QGuiApplication.clipboard().dataChanged.connect(lambda: setattr(self, "_copied", None))
         self.keys = KeyWatcher(config["hotkey"], self._key.emit)
+        self.keys.set_letter(config["notes_key"])
         self.keys.start()
         if hasattr(self.desktop, "prepare"):
             self.desktop.prepare(config["paste_token"], lambda t: config.set("paste_token", t))
@@ -298,7 +304,7 @@ class Engine(QObject):
         self._state, self._notice, self._action, self._detail = state, notice, action, detail
         if state != "notice":
             self._offer = None
-        log("state", state, notice)
+        log("state", state, notice.partition("“")[0])  # a title from another window is quoted
         self._clear.stop()
         if state == "notice":
             self._clear.start(8000 if action or detail else 2200 + 45 * len(notice))  # long enough to read
@@ -359,6 +365,7 @@ class Engine(QObject):
         if self._menu:
             self.pressed.emit(what)
         if self._typing and what in ("down", "edit", "reply", "record", "space"):  # held, that key would turn the letters into shortcuts
+            self._after_typing = lambda: self._on_key(what, at) if self.desktop.key_down(self.config["hotkey"]) else None  # it was meant for talking
             return self._stop_typing.set()
         if what == "reply" and active and (self._free or self._tap.isActive()):
             what = "down"
@@ -409,11 +416,16 @@ class Engine(QObject):
         elif what == "escape":
             if active and self.session.reply and self.cards and not self.recorder.vad.spoke:
                 self.cards.later()  # nothing was said yet, so this is about the card
-            else:
+            elif active or self.cards and self.cards.sending:  # a dictation, or a message that is about to go to an agent
                 self.cancel()
+            else:
+                self.escaped.emit()
         elif what == "space":
             self.cancel(silent=True)
             self.longRecording.emit()
+        elif what in ("notes", "choose"):
+            self.cancel(silent=True)
+            self.takeNotes.emit(what == "choose")
         else:
             self._caret = None
             # Hotkey plus another key is an ordinary shortcut, not dictation.
@@ -456,7 +468,8 @@ class Engine(QObject):
         return Session(self.client, target, self.store.personal(), self.store.snippets(), self._done.emit, editing)
 
     def _start(self, free: bool, editing: bool = False, answering: bool = False, prepare=lambda session: None) -> None:
-        if self._typing:
+        if self._typing:  # from the pill or a command
+            self._after_typing = self.toggle if free else None
             return self._stop_typing.set()
         self._free = free
         self._started = time.monotonic()
@@ -737,10 +750,20 @@ class Engine(QObject):
                 self._typing = False
                 return self.tell("A key is held down, so nothing was typed")
             return QTimer.singleShot(30, lambda: self._type(words, since))
+        if getattr(self.desktop, "may_ask", False):  # a question from the desktop would take the focus away, so not in the middle of it
+            self._typing = False
+            return self.offer("Your desktop has to allow this first", "Ask it", lambda: self.desktop.ask_soon(lambda: self._told.emit("Now choose it once more")))
         stop = self._stop_typing
         self.keys.ignore_for(len(words) * 0.05 + 2)  # ours, not the user's
         self.keys.capture_escape(True)
-        threading.Thread(target=lambda: self._typed.emit(self.desktop.type_out(words, stop.is_set)), daemon=True).start()
+
+        def work():
+            ok = False
+            try:
+                ok = self.desktop.type_out(words, stop.is_set)
+            finally:
+                self._typed.emit(bool(ok))
+        threading.Thread(target=work, daemon=True).start()
 
         def look():  # the rest of it isn't meant for another window
             if self._typing and not stop.is_set():
@@ -753,6 +776,9 @@ class Engine(QObject):
         self.keys.ignore_for(0.2)
         self.keys.capture_escape(bool(self.cards and self.cards.sending))
         self._set("idle") if ok else self._set("notice", "This window takes no typing either")
+        again, self._after_typing = self._after_typing, None
+        if again:
+            again()
         self._flush()  # what came in meanwhile
 
     def _drop_failed(self, session: Session) -> None:
@@ -962,6 +988,7 @@ class Engine(QObject):
 
     def apply_config(self) -> None:
         self.keys.set_hotkey(self.config["hotkey"])
+        self.keys.set_letter(self.config["notes_key"])
         self.changed.emit()
 
     def shutdown(self) -> None:

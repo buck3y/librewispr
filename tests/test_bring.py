@@ -42,3 +42,10 @@ def test_odd_files_are_no_trouble():
         bring.read(text)
     assert time.monotonic() - t < 2
     assert bring.read("my phone,+1 555 123 4567\nmy zip code,94110-1234").snippets == [("my phone", "+1 555 123 4567"), ("my zip code", "94110-1234")]
+
+
+def test_our_own_file_after_a_spreadsheet_had_it():
+    for text in ("heard,typed,kind\nKubernetes,Kubernetes,word\narrow,a -> b,snippet\nzip,94110,snippet\n", "heard;typed;kind\nKubernetes;Kubernetes;word\narrow;a -> b;snippet\nzip;94110;snippet\n"):
+        assert bring.read(text) == ([("Kubernetes", "")], [("arrow", "a -> b"), ("zip", "94110")])
+    assert bring.read("door code -> 4711").snippets == [("door code", "4711")]
+    assert bring.read('"hi, there" -> "hello, my friend"').snippets == [("hi, there", "hello, my friend")]

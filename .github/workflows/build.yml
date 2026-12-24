@@ -5,10 +5,14 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      only:
+        description: Run the tests on one system only (ubuntu-22.04, windows-2025 or macos-15), without building installers
+        default: ""
 permissions:
   contents: read
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.ref }}-${{ inputs.only }}
   cancel-in-progress: true
 env:
   UV_PYTHON: "3.12"
@@ -31,19 +35,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-15, windows-2025]
+        os: ${{ inputs.only && fromJSON(format('["{0}"]', inputs.only)) || fromJSON('["ubuntu-22.04", "macos-15", "windows-2025"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - uses: actions/cache@v4
         with: { path: models, key: parakeet-small-1, enableCrossOsArchive: true }
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox xclip imagemagick pulseaudio-utils libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox xclip imagemagick pulseaudio pulseaudio-utils dbus ffmpeg x11-xserver-utils libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0
       - run: uv sync
       - name: Rules, settings, client and recordings
-        run: uv run pytest -q -n auto
+        run: uv run pytest -q ${{ runner.os != 'macOS' && '-n auto' || '' }}  # macOS allows only short names for sockets, and side by side they get longer
       - name: Download the small speech model the way the app does
         run: |
           uv run python -c "from sotto import localstt as m; m.installed('parakeet-small') or m.download('parakeet-small', lambda *a: None)"
@@ -62,10 +66,31 @@ jobs:
       - name: Every known way to lose a dictation (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; .venv/bin/python tests/tools/losses.py models'
+      - name: Sync, with the window, the command line and a real server (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; uv run python -u tests/tools/sync_app.py shots/sync'
+      - name: Sync, with the window, the command line and a real server
+        if: runner.os != 'Linux'
+        run: uv run python -u tests/tools/sync_app.py shots/sync
       - name: The whole app, with real keys and a real paste
         if: runner.os != 'Linux'
         run: uv run python tests/tools/platform_e2e.py models
         env: { SOTTO_SHOTS: shots }
+      - uses: LABSN/sound-ci-helpers@8d23f568d34e481a2ce2bc94445795476d29b53a  # v1.0.5: a made-up sound card
+        if: runner.os != 'Linux' && !cancelled()
+        continue-on-error: true
+      - name: Only the captured app is heard (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; SOTTO_TEST_PULSE=yes tests/tools/quiet.sh .venv/bin/python tests/tools/hearing.py'
+      - name: Capturing a film in a window, with the real keys (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1500x950x24" bash -c 'openbox & sleep 1; SOTTO_TEST_PULSE=yes tests/tools/quiet.sh .venv/bin/python tests/tools/capture.py models'
+        env: { SOTTO_SHOTS: shots }
+      - name: Only the captured app is heard
+        if: runner.os != 'Linux' && !cancelled()
+        shell: bash
+        run: |  # 3: this machine has no speakers after all, so nothing was proven
+          uv run python tests/tools/hearing.py || { [ $? = 3 ] && echo "::warning::The sound of an app couldn't be tested here"; }
       - uses: actions/cache@v4
         with: { path: models/openwhispr-text-edit-0.8b-v1-Q4_K_M.gguf, key: text-edit-0.8b-1, enableCrossOsArchive: true }
       - name: One-click clean-up
@@ -76,6 +101,7 @@ jobs:
 
   build:
     needs: cli
+    if: ${{ !inputs.only }}
     strategy:
       fail-fast: false
       matrix:

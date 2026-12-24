@@ -18,7 +18,7 @@ from sotto.numbers import write
     ("from eleven am to two pm.", "from 11 AM to 2 PM."),
     ("between eleven pm and one am UTC", "between 11 PM and 1 AM UTC"),
     ("around two fifteen am to three thirty am", "around 2:15 AM to 3:30 AM"),
-    ("I'll join the call around nine thirty instead of nine", "I'll join the call around 9:30 instead of nine"),
+    ("Let's have the call at nine thirty", "Let's have the call at 9:30"),
     ("her flight lands at five forty five", "her flight lands at 5:45"),
     ("let's meet at seven oh five", "let's meet at 7:05"),
     ("at eleven forty seven pm which", "at 11:47 PM which"),
@@ -59,6 +59,17 @@ from sotto.numbers import write
     ("It costs ten to twenty dollars.", "It costs $10 to $20."),
     ("five to ten percent of users", "5 to 10% of users"),
     ("eight to twelve weeks", "8 to 12 weeks"),
+    ("It costs two hundred and ten thousand dollars.", "It costs $210,000."),
+    ("About one hundred and fifteen thousand people came.", "About 115,000 people came."),
+    ("Two hundred and sixteen million firearms", "216 million firearms"),
+    ("three million four hundred and ten thousand dollars", "$3,410,000"),
+    ("It cost one million dollars and twenty five cents.", "It cost $1 million and 25 cents."),
+    ("From two thousand five to two thousand twelve", "From 2005 to 2012"),
+    ("in one thousand nine hundred and eleven", "in 1911"),
+    ("He was born in nineteen hundred and eight.", "He was born in 1908."),
+    ("meet me at six p.m. and bring it", "meet me at 6 PM and bring it"),
+    ("a ten dollar gift card", "a $10 gift card"),
+    ("the phone is zero seven seven nine one two three four five six seven", "the phone is 07791234567"),
     ("support is twenty four seven", "support is 24/7"),
     ("we split it fifty fifty", "we split it 50/50"),
 ])
@@ -83,6 +94,13 @@ def test_numbers_are_written_as_people_type_them(said, typed):
     # Ordinals
     "We have twenty third party vendors.", "There are thirty first graders on the bus.", "We had fifty first time buyers this month.", "May third parties access this data?", "In June third party vendors must register.",
     "a twenty second clip", "you may first want to look", "the third floor", "the tenth floor", "It starts in January. Second, we hire.",
+    # The second round of review
+    "It costs between one hundred and two hundred thousand dollars.", "three hundred to four hundred thousand dollars", "two hundred to three hundred million euros", "It is off by point one percent.",
+    "His blood sugar was at two ten before lunch.", "Dinner was around one fifty with the tip.", "The flight is around three fifty if you book now.", "We start the bidding at two fifty.", "We bought the calls at four fifty.",
+    "The class average was around two fifty.", "We lost by one point two years in a row.", "We won by one point two games in a row.", "The number one seed won six four six three.", "In that case the score was six three six two.",
+    "Repeat step one two and three.", "See chapter three sixteen for more.", "In room four twenty of us were waiting.", "There are two dollar stores in town.", "I have three dollar bills in my wallet.", "He had one hundred twenty dollar bills in the bag.",
+    "In 1990 dollars that is a lot.", "In May first of all we need a plan.", "In June first and foremost we rest.", "Out of twenty eighteen passed the test.", "It cost eight thousand, four hundred dollars.", "The two thousand sixteen election was wild.",
+    "That is twenty eleven's most famous song.", "On row three k two together", "forty dollars' worth",
     # Decades, scores, lumber
     "the nineteen eighties", "the sixteen hundreds", "The match ended six four six three.", "The final was seven five six four.", "I need twenty two by fours.", "I had twenty one on ones this month.",
     # Names

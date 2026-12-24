@@ -1,6 +1,7 @@
 """The socket: what `sotto` commands, coding agents and key bindings ask for. The protocol is described, and checked, in the CLI's project (docs/protocol.md).
 
-A request {"do": "words"} is answered by do_words. Every do_… is on the list of what this Sotto can do, so a new one needs nothing but itself here.
+A request {"do": "listen"} is answered by do_listen. Every do_… is on the list of what this Sotto can do, so a new one needs nothing but itself. Those about what is
+kept, such as words and recordings, are in library.py.
 Only programs run by the same user can reach this socket."""
 from __future__ import annotations
 
@@ -19,15 +20,18 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from sotto_cli import project as names
 from sotto_cli.wire import PROTOCOL
 
-from . import audio, bring, checkup, locallm, localstt, project, settings, text
+from . import audio, checkup, locallm, localstt, project, settings, text
+from .capture import the_screen
 from .client import ServerError
+from .library import Library
 
 SOCKET = f"sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '')}"  # one for each display
 Reply = Callable[[dict], None]
 
 
-class Door(QObject):
+class Door(QObject, Library):
     _said = Signal(int, str, bool)  # from any thread: who asked, the answer, and whether that was all
+    _then = Signal(object)  # something to do on the interface's own thread, where the database belongs
     used = Signal()
 
     def __init__(self, core):
@@ -39,6 +43,7 @@ class Door(QObject):
         self._serial = itertools.count(1)
         self._released = 0.0
         self._said.connect(self._answer)
+        self._then.connect(lambda do: do())
         self.server = QLocalServer()
 
     address = property(lambda s: s.server.fullServerName())
@@ -218,6 +223,49 @@ class Door(QObject):
             return self._heard(pcm, personal, snippets)
         self._later(lambda answer: self._said.emit(key, json.dumps(answer), True), work)
 
+    # --- taking notes of a window -------------------------------------------------------------------------------
+    def do_windows(self, q: dict, reply: Reply) -> None:
+        if not self.core.capture.sees:
+            return reply({"error": "On this desktop, Sotto can't see other windows. It can still take notes of the sound"})
+        reply({"windows": [{"id": w["id"], "app": w["app"], "title": w["title"]} for w in self.engine.desktop.windows()]})
+
+    def do_capture(self, q: dict, reply: Reply) -> None:
+        """With a window named, it starts at once. `choose` in the answer: several fit, and somebody has to say which."""
+        capture, name = self.core.capture, str(q.get("window", "")).lower()
+        if q.get("stop") or capture.running and not name and not q.get("id"):
+            was = capture.running
+            self.notes.stop() if was else None
+            return reply({"text": "Stopped"} if was else {"error": "Nothing is being captured"})
+        if self.notes.active:
+            return reply({"error": "Already recording. Stop it first"})
+        if q.get("screen"):
+            said = capture.begin(target=the_screen(), kind=str(q.get("kind", "")), to=str(q.get("to", "")), clear=True)
+            return reply({"text": said} if capture.running else {"error": said})
+        if not capture.sees and (name or q.get("id")):
+            return reply({"error": "On Wayland, Sotto can't see other windows. Leave the name out to take notes of the sound"})
+        there = self.engine.desktop.windows() if capture.sees else []
+        found = [w for w in there if w["id"] == q["id"]] if q.get("id") else [w for w in there if name in f"{w['title']} {w['app']}".lower()] if name else []
+        if (name or q.get("id")) and not found:
+            return reply({"error": f"There's no window called \"{q.get('window', '')}\"" if name else "That window is gone"})
+        front = self.engine.desktop.focused() if q.get("typed") else None
+        if front and front.get("terminal") and not found:  # the window in front is the terminal the command was typed in
+            found = [w for w in there if w["id"] != front.get("window")]
+            if not found:
+                return reply({"error": "There's no other window. For everything on this screen: sotto capture --screen"})
+        if len(found) > 1:
+            if self.core.has_window:
+                capture.choose([w["id"] for w in found])
+                return reply({"text": "Click the window you mean"})
+            return reply({"choose": [{"id": w["id"], "app": w["app"], "title": w["title"]} for w in found]})
+        said = capture.begin(found[0]["id"] if found else 0, str(q.get("kind", "")), str(q.get("to", "")), clear=bool(name or q.get("id")))
+        if capture.running and capture.offersModel and not self.core.has_window:
+            said += f"\nTo write notes from it, Sotto needs a model once, {capture.modelSize}: sotto models get {capture.model}"
+        reply({"text": said} if capture.running or capture.isOpen else {"error": said})
+
+    # --- sync ---------------------------------------------------------------------------------------------------
+    def do_sync(self, q: dict, reply: Reply) -> None:
+        reply({"sync": self.core.devices.request(q)})
+
     # --- coding agents ------------------------------------------------------------------------------------------
     def do_session(self, q: dict, reply: Reply) -> None:
         """An agent says which folder it works in."""
@@ -244,66 +292,14 @@ class Door(QObject):
         reply.gone(lambda: self.cards.drop(card))
 
     def do_recap(self, q: dict, reply: Reply) -> None:
-        where = Path(str(q.get("folder", ""))).resolve()
-        found, back = self.store.sessions(str(names.top(where) or where)), max(1, int(q.get("back") or 1))
-        reply({"text": self.store.recap(found[back - 1])} if len(found) >= back else {"error": "Nothing has been dictated in this project yet"})
+        where, back = Path(str(q.get("folder", ""))).resolve(), max(1, int(q.get("back") or 1))
+
+        def recap() -> None:
+            found = self.store.sessions(str(names.top(where) or where))
+            reply({"text": self.store.recap(found[back - 1])} if len(found) >= back else {"error": "Nothing has been dictated in this project yet"})
+        self.core.devices.then(recap)  # the last session may have been on another device, a minute ago
 
     do_recall_session = do_recap
-
-    # --- what is kept -------------------------------------------------------------------------------------------
-    def _dictations(self, q: dict) -> list[dict]:
-        return [h for h in self.store.history(str(q.get("query", "")), max(1, min(200, int(q.get("limit") or 20)))) if h["text"]]
-
-    def do_search_dictations(self, q: dict, reply: Reply) -> None:
-        reply({"dictations": [{"when": f"{h['day']}, {h['time']}", "app": h["app"], "text": h["text"]} for h in self._dictations(q)]})
-
-    def do_history(self, q: dict, reply: Reply) -> None:
-        if "delete" in q:
-            if q["delete"] != "all" and not self.store.entry(int(q["delete"])):
-                return reply({"error": "There is no dictation with that number"})
-            self.store.delete_history(None if q["delete"] == "all" else int(q["delete"]))
-            self.core.prune()
-            self.core.changed()
-            return reply({"text": "Deleted"})
-        reply({"dictations": [{"id": h["id"], "when": f"{h['day']}, {h['time']}", "app": h["app"], "text": h["text"]} for h in self._dictations(q)]})
-
-    def do_list_recordings(self, q: dict, reply: Reply) -> None:
-        reply({"recordings": [{"id": n["id"], "title": n["name"], "when": n["when"], "length": n["length"]} for n in self.store.notes() if not n["private"]]})
-
-    def do_read_recording(self, q: dict, reply: Reply) -> None:
-        """A private one doesn't exist, as far as an agent can tell."""
-        found = (self.store.note(int(q["id"])) or {"private": 1})["private"] == 0
-        reply({"text": self.notes.as_text(int(q["id"]), markdown=True)} if found else {"error": "There is no recording with that id"})
-
-    def do_handoff(self, q: dict, reply: Reply) -> None:
-        """What to tell an agent about a recording, so that it can start on the to-dos."""
-        ready, back = [n["id"] for n in self.store.notes() if n["parts"] and not n["private"]], max(1, int(q.get("back") or 1))
-        reply({"text": self.notes.hand_over(ready[back - 1])} if len(ready) >= back else {"error": "There is no recording to hand over"})
-
-    def do_add_words(self, q: dict, reply: Reply) -> None:
-        words = [str(w).strip() for w in q.get("words", []) if 1 < len(str(w).strip()) <= 60][:100]
-        for w in words:
-            self.store.add_word(w)
-        self.core.changed()
-        reply({"text": f"Added {len(words)} words"})
-
-    def do_words(self, q: dict, reply: Reply) -> None:
-        if "bring" in q:  # a list, for example from another dictation app
-            found = self.store.bring(str(q["bring"]))
-            self.core.changed()
-            return reply({"text": f"Added {found}"} if found.words or found.snippets else {"error": "There are no words or snippets in that"})
-        if q.get("save"):
-            return reply({"csv": bring.write(self.store.words(), self.store.snippets()), "says": str(bring.Found(self.store.words(), self.store.snippets()))})
-        known = {w["word"].lower(): w["id"] for w in self.store.words()}
-        if missing := [w for w in q.get("remove", []) if str(w).lower() not in known]:
-            return reply({"error": f"Not in the dictionary: {', '.join(map(str, missing))}"})
-        for w in q.get("add", []):
-            self.store.add_word(str(w["word"])[:60], str(w.get("sounds", ""))[:200])
-        for w in q.get("remove", []):
-            self.store.delete_word(known[str(w).lower()])
-        if q.get("add") or q.get("remove"):
-            self.core.changed()
-        reply({"words": [{"word": w["word"], "sounds": w["sounds"]} for w in self.store.words()]})
 
     # --- settings and models ------------------------------------------------------------------------------------
     def do_settings(self, q: dict, reply: Reply) -> None:

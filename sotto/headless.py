@@ -31,7 +31,24 @@ class Headless(Core):
         for used in (self.door.used, self.engine.changed, self.notes.changed):
             used.connect(self._used)
         self._minute.timeout.connect(self._rest)
+        self.attach(self)
+        self.engine.delivered.connect(self.dataChanged)
+        self.notes.dataChanged.connect(self.dataChanged)
+        self.configChanged.connect(self.notes.changed)
+        self.configChanged.connect(self.capture.apply_config)
+        self.capture.changed.connect(self._capturing)
+        self._captures = 0
         self.prune()
+
+    def _capturing(self) -> None:
+        """Nothing on the screen shows that a window is being taken down, so this says when it begins and when it ends."""
+        now, before = self.capture.note, self._captures
+        if now != before:
+            self._captures = now
+            if now:
+                self.notifier.show("capture", self.capture.said, "\n".join(filter(None, [self.capture.others, "Escape in the next 5 seconds throws it away. To end it: sotto capture --stop"])), True)
+            else:
+                self.notifier.close("capture")
 
     def _used(self) -> None:
         self._last = time.monotonic()

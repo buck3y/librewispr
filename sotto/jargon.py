@@ -31,13 +31,13 @@ def _rules() -> tuple[re.Pattern, dict[tuple, list[Rule]]]:
     for line in (Path(__file__).parent / "data/tools-en.txt").read_text(encoding="utf-8").splitlines():
         if not line.strip() or line.startswith("#"):
             continue
-        word, _, heard = line.partition(" = ")
+        word, _, heard = line.removeprefix("-").partition(" = ")
         heard, _, after = heard.partition(" / ")
         heard, _, before = heard.partition(" \\ ")
         sides = [frozenset(w.strip() for w in side.split(",") if w.strip()) for side in (after, before)]
         for h in filter(None, (h.strip() for h in heard.split(","))):
             known.setdefault(_words(h), []).append(Rule(word, _words(h), *sides))
-        if re.fullmatch(r"\w+", word):
+        if re.fullmatch(r"\w+", word) and not line.startswith("-"):
             known.setdefault((word.lower(),), []).append(Rule(word, (word.lower(),)))
     every = "|".join(r"[ \-]".join(map(re.escape, said)) for said in sorted(known, key=lambda s: -sum(map(len, s))))
     return re.compile(f"{_BEFORE}({every}){_AFTER}", re.I), known
