@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .. import edit
 from ..footer import cant_draw
-from . import HOME, Agent, Change, Me, js, ours, skill
+from . import Agent, Change, Me, js, ours, skill
 
 FOOTER = (0, 178)  # from here on, an MCP server may draw it without switching on an experiment
 EVENTS = {"SessionStart": False, "UserPromptSubmit": False, "PermissionRequest": True, "Stop": False}  # does Codex wait for the answer?
@@ -21,10 +21,10 @@ class Codex(Agent):
     gives = ("tools", "names", "recap", "icon")
     look = "at the end of the footer"
     after = "Codex asks you to look at new hooks before it runs them: type /hooks once and trust Sotto's. Type $sotto-recap to go on where you left off."
-    proof = (("mcp", "list"), "sotto")
+    proof = ("mcp", "list")
 
     def home(self) -> Path:
-        return Path(os.environ.get("CODEX_HOME") or HOME / ".codex")
+        return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
 
     def changes(self, home: Path, me: Me, version: tuple[int, ...]) -> list[Change]:
         config = home / "config.toml"

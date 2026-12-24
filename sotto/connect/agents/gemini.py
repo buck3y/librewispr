@@ -1,32 +1,48 @@
-"""Gemini CLI: one extension folder of Sotto's own. Its footer only shows items from a fixed list, so there is no place for the mark.
+"""Gemini CLI, which Google now keeps for companies: entries in ~/.gemini/settings.json and a command of Sotto's own. An extension folder would need
+no change to the settings, but it only loads one that its own installer put there. Its footer shows items from a fixed list, so there is no place for the mark.
 
-https://geminicli.com/docs/extensions/reference and https://geminicli.com/docs/hooks/reference"""
+https://geminicli.com/docs/reference/configuration, /docs/hooks/reference and /docs/cli/custom-commands"""
 from __future__ import annotations
 
 import os
 from pathlib import Path
 
-from ... import __version__
-from . import HOME, Agent, Change, Me, pretty, server, skill
+from .. import edit
+from . import Agent, Change, Me, ours, server
+
+EVENTS = ("SessionStart", "Notification", "AfterAgent", "SessionEnd")
 
 
 class Gemini(Agent):
     key, name, program = "gemini", "Gemini CLI", "gemini"
     oldest = (0, 26)
     gives = ("tools", "names", "recap")
-    after = "Restart it to pick this up. There is no place for the mark: its footer only shows items of its own. Say \"use sotto-recap\" to go on where you left off."
-    proof = (("extensions", "list"), "sotto")
+    after = "Restart it to pick this up. Type /sotto-recap to go on where you left off. There is no place for the mark: its footer only shows items of its own."
+    proof = ("mcp", "list")
+    listed = "sotto:"
 
     def home(self) -> Path:
-        return Path(os.environ.get("GEMINI_CLI_HOME") or HOME) / ".gemini"
+        return Path(os.environ.get("GEMINI_CLI_HOME") or Path.home()) / ".gemini"
 
     def changes(self, home: Path, me: Me, version: tuple[int, ...]) -> list[Change]:
-        own = home / "extensions/sotto"
-        run = {"name": "sotto", "type": "command", "command": me.shell("hook", self.key), "timeout": 5000}
         return [
-            Change(own / "gemini-extension.json", "Sotto as an extension", pretty({
-                "name": "sotto", "version": __version__, "description": "Talk instead of typing. Written by `sotto connect`, taken away by `sotto disconnect`.",
-                "mcpServers": {"sotto": {**server(me), "timeout": 600_000}}})),
-            Change(own / "hooks/hooks.json", "tells Sotto which project a session is in", pretty({"hooks": {
-                event: [{"hooks": [run]}] for event in ("SessionStart", "Notification", "AfterAgent", "SessionEnd")}})),
-            Change(own / "skills/sotto-recap/SKILL.md", "the sotto-recap skill", skill(me, "sotto-recap"))]
+            Change(home / "settings.json", "its tools, and which project a session is in", take=self._take, put=lambda t: self._put(t, me)),
+            Change(home / "commands/sotto-recap.toml", "/sotto-recap", f"""# Written by `sotto connect`, taken away by `sotto disconnect`.
+description = "Go on where you left off, from what you said with Sotto"
+prompt = \"\"\"
+Call the recall_session tool of the sotto MCP server (back: {{{{args}}}}, or 1 when that is empty). It returns what I dictated in this project's last working
+session. Look in the project at what has been done already, tell me in two or three sentences where things stand, and ask before you go on.
+\"\"\"
+""")]
+
+    @staticmethod
+    def _take(text: str) -> str:
+        for event in EVENTS:
+            text = edit.remove(text, ("hooks", event), ours)
+        return edit.remove(text, ("mcpServers", "sotto"))
+
+    @staticmethod
+    def _put(text: str, me: Me) -> str:
+        for event in EVENTS:
+            text = edit.add(text, ("hooks", event), {"hooks": [{"name": "sotto", "type": "command", "command": me.shell("hook", "gemini"), "timeout": 5000}]})
+        return edit.put(text, ("mcpServers", "sotto"), {**server(me), "timeout": 600_000})

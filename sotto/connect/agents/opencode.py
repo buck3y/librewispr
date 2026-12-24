@@ -6,7 +6,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from . import HOME, Agent, Change, Me, js, template
+from . import Agent, Change, Me, js, template
 
 
 class OpenCode(Agent):
@@ -17,7 +17,7 @@ class OpenCode(Agent):
     after = "Restart OpenCode to pick it up. Type /sotto-recap to go on where you left off."
 
     def home(self) -> Path:
-        return Path(os.environ.get("OPENCODE_CONFIG_DIR") or Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config") / "opencode")
+        return Path(os.environ.get("OPENCODE_CONFIG_DIR") or Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "opencode")
 
     def changes(self, home: Path, me: Me, version: tuple[int, ...]) -> list[Change]:
         own = home / "plugins/sotto"

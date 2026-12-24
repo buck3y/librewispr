@@ -18,7 +18,6 @@ from ...presence import FILE as STATE
 from ...presence import MARK
 from ...system import WINDOWS
 
-HOME = Path.home()
 
 
 @dataclass
@@ -53,7 +52,8 @@ class Agent:
     look = ""      # where the mark shows
     look_needs_a_shell = False  # its status line runs a command, which Sotto only has for Linux and macOS
     after = ""     # what is left for the user to do
-    proof: tuple[tuple[str, ...], str] | None = None  # a command of the agent's own, and what it prints when Sotto is in
+    proof: tuple[str, ...] = ()  # a command of the agent's own that lists Sotto, on a line that starts with
+    listed = "sotto"
 
     def home(self) -> Path:
         """Its settings folder."""
@@ -64,7 +64,7 @@ class Agent:
 
 
 def which(program: str) -> str | None:
-    places = [os.environ.get("PATH", ""), *(str(HOME / p) for p in (".local/bin", f".{program}/bin", "bin", ".npm-global/bin", ".bun/bin")), "/opt/homebrew/bin", "/usr/local/bin"]
+    places = [os.environ.get("PATH", ""), *(str(Path.home() / p) for p in (".local/bin", f".{program}/bin", "bin", ".npm-global/bin", ".bun/bin")), "/opt/homebrew/bin", "/usr/local/bin"]
     return shutil.which(program, path=os.pathsep.join(places))
 
 

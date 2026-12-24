@@ -21,15 +21,15 @@ export default Plugin.define({
     const timer = setInterval(() => setWord(read()), 250)
     const Mark = () => (
       <Show when={word()}>
-        <text fg={word() === "ready" ? context.theme.text.muted : context.theme.text.accent}>
+        <text fg={word() === "ready" ? context.theme.text.muted : (context.theme.text.feedback.info?.base ?? context.theme.text.base)}>
           {word() === "ready" ? "@MARK@" : `@MARK@ ${word()}`}
         </text>
       </Show>
     )
-    const places = (["home.footer.status", "prompt.footer.status"] as const).map((append) => context.ui.slot({ append, render: () => <Mark /> }))
+    const leave = context.ui.slot({ append: "prompt.footer.status", render: () => <Mark /> })
     return () => {
       clearInterval(timer)
-      places.forEach((leave) => leave())
+      leave()
     }
   },
 })

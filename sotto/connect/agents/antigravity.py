@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ... import __version__
-from . import HOME, Agent, Change, Me, pretty, server, skill, status_line
+from . import Agent, Change, Me, pretty, server, skill, status_line
 
 
 class Antigravity(Agent):
@@ -16,10 +16,11 @@ class Antigravity(Agent):
     look = "in the status line. Antigravity only draws that again when the agent does something, so the mark can be late"
     look_needs_a_shell = True
     after = "Restart it to pick this up. Type /sotto-recap to go on where you left off."
-    proof = (("plugin", "list"), "sotto")
+    proof = ("plugin", "list")
+    listed = "sotto (enabled"
 
     def home(self) -> Path:
-        return HOME / ".gemini"
+        return Path.home() / ".gemini"
 
     def changes(self, home: Path, me: Me, version: tuple[int, ...]) -> list[Change]:
         own = home / "config/plugins/sotto"

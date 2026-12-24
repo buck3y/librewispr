@@ -114,7 +114,7 @@ def _indents(text: str, node: Node) -> tuple[str, str]:
 def written(value: object, step: str, deep: int = 0) -> str:
     """JSON the way people write it: what fits on a line stays on one."""
     flat = json.dumps(value, ensure_ascii=False)
-    if len(flat) + deep * len(step) <= 110 and (deep or len(flat) < 60) or not isinstance(value, (dict, list)) or not value:
+    if len(flat) + deep * len(step) <= 150 and (deep or len(flat) < 60) or not isinstance(value, (dict, list)) or not value:
         return flat
     pad, end = "\n" + step * (deep + 1), "\n" + step * deep
     if isinstance(value, dict):

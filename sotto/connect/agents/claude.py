@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 
 from ... import __version__
-from . import HOME, Agent, Change, Me, pretty, server, skill, status_line, template
+from . import Agent, Change, Me, pretty, server, skill, status_line, template
 
 MODS = (2, 1, 287)  # older ones get the mark through the status line setting
 
@@ -21,10 +21,11 @@ class Claude(Agent):
     gives = ("tools", "names", "recap", "icon")
     look = "in the status line under the prompt, after your own if you have one"
     after = "Open sessions pick it up with /reload-plugins. Type /sotto:recap to go on where you left off."
-    proof = (("plugin", "list"), "sotto@skills-dir")
+    proof = ("plugin", "list")
+    listed = "sotto@skills-dir"
 
     def home(self) -> Path:
-        return Path(os.environ.get("CLAUDE_CONFIG_DIR") or HOME / ".claude")
+        return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 
     def changes(self, home: Path, me: Me, version: tuple[int, ...]) -> list[Change]:
         own, mods = home / "skills/sotto", version >= MODS

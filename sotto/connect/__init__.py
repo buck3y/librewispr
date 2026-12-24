@@ -11,6 +11,7 @@ import difflib
 import hashlib
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -22,7 +23,7 @@ from pathlib import Path
 from .. import __version__
 from ..config import DATA_DIR
 from ..system import WINDOWS, command
-from .agents import ALL, HOME, Agent, Change, Me, template, version_of, which
+from .agents import ALL, Agent, Change, Me, template, version_of, which
 from .edit import Unreadable, check
 
 FOLDER = DATA_DIR / "connect"
@@ -140,13 +141,13 @@ class Step:
                 x, y = "\n".join(a[i1:i2]), "\n".join(b[j1:j2])
                 start = len(os.path.commonprefix([x, y]))
                 end = len(os.path.commonprefix([x[start:][::-1], y[start:][::-1]]))
-                out += [f"      + … {line} …" for line in y[start:len(y) - end].splitlines() if line.strip()]
-                out += [f"      - … {line} …" for line in x[start:len(x) - end].splitlines() if "sotto" in line.lower()]
+                out += [f"      + {line}" for line in y[start:len(y) - end].splitlines() if line.strip()]
+                out += [f"      - {line}" for line in x[start:len(x) - end].splitlines() if "sotto" in line.lower()]
         return "\n".join(out)
 
 
 def _short(path: Path) -> str:
-    return "~/" + path.relative_to(HOME).as_posix() if path.is_relative_to(HOME) else str(path)
+    return "~/" + path.relative_to(Path.home()).as_posix() if path.is_relative_to(Path.home()) else str(path)
 
 
 def _decode(data: bytes | None) -> str:
@@ -212,7 +213,8 @@ def plan(agent: Agent, record: Record, off: bool = False, version: tuple[int, ..
 
 
 def carry_out(p: Plan, record: Record, off: bool = False) -> None:
-    known = record.agents.setdefault(p.agent.key, {"home": str(p.home), "files": {}})
+    known = record.agents.setdefault(p.agent.key, {"home": str(p.home), "files": {}, "folders": []})
+    kept = {f["was"] for f in known["files"].values()} - {None}
     known.update(home=str(p.home), version=".".join(map(str, p.version)), sotto=__version__)
     for step in p.needed or []:
         path = step.change.path
@@ -220,8 +222,8 @@ def carry_out(p: Plan, record: Record, off: bool = False) -> None:
             step = _step(step.change, known["files"], off)
         if step.new is None:
             path.unlink(missing_ok=True)
-            _tidy(path.parent, p.home)
         else:
+            known["folders"] += [str(f) for f in reversed([path.parent, *path.parent.parents]) if not f.exists()]
             if step.change.text is None and not off and step.change.put:
                 old = known["files"].get(str(path))
                 was = old["was"] if old and old["wrote"] == _sum(step.old or b"") else record.keep(step.before) if step.before is not None else None
@@ -235,23 +237,16 @@ def carry_out(p: Plan, record: Record, off: bool = False) -> None:
     for path, seen in list(known["files"].items()):  # left by an older Sotto, or for an older agent
         if seen["was"] is None and path not in {str(s.change.path) for s in p.steps} and _sum(_read(Path(path)) or b"") == seen["wrote"]:
             Path(path).unlink()
-            _tidy(Path(path).parent, p.home)
             del known["files"][path]
+    if off:
+        for folder in reversed(known["folders"]):  # the ones that weren't there before, as far as they are empty
+            with contextlib.suppress(OSError):
+                Path(folder).rmdir()
     if off and not p.trouble:
-        for name in {f["was"] for f in known["files"].values()} - {None}:
+        for name in kept:
             (FOLDER / "backups" / name).unlink(missing_ok=True)
         del record.agents[p.agent.key]
     record.save()
-
-
-def _tidy(folder: Path, top: Path) -> None:
-    """Take away the folders that are empty now, up to the agent's own."""
-    while folder != top and folder.is_relative_to(HOME) and folder != HOME:
-        try:
-            folder.rmdir()
-        except OSError:
-            return
-        folder = folder.parent
 
 
 # --- does it work? --------------------------------------------------------------------------------------------
@@ -281,8 +276,8 @@ def _proof(agent: Agent) -> bool | None:
     """Ask the agent itself. None when it can't say."""
     if not agent.proof:
         return None
-    r = _run([which(agent.program) or agent.program, *agent.proof[0]], seconds=40)
-    return None if r is None or r.returncode else agent.proof[1] in r.stdout + r.stderr
+    r = _run([which(agent.program) or agent.program, *agent.proof], seconds=40)
+    return None if r is None or r.returncode else bool(re.search(rf"^\W*{re.escape(agent.listed)}", re.sub(r"\x1b\[[\d;]*m", "", r.stdout + r.stderr), re.M))
 
 
 # --- the commands ---------------------------------------------------------------------------------------------
