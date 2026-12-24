@@ -8,12 +8,13 @@ AbstractButton {
     Accessible.role: Accessible.CheckBox; Accessible.name: label
     implicitWidth: 44; implicitHeight: 26
     background: Rectangle {
-        radius: 13; color: root.checked ? (Theme.dark ? Theme.good : Theme.green) : Theme.line
-        border.width: root.visualFocus ? 2 : 0; border.color: Theme.ink
+        radius: 13; color: !root.checked ? "transparent" : Theme.dark ? Theme.good : Theme.green
+        border.width: root.visualFocus ? 2 : root.checked ? 0 : 1.5; border.color: root.visualFocus ? Theme.ink : Theme.faint
         Behavior on color { ColorAnimation { duration: Theme.quick } }
         Rectangle {
-            width: 20; height: 20; radius: 10; color: "#FFFFFF"; y: 3
-            x: root.checked ? 21 : 3
+            width: root.checked ? 20 : 16; height: width; radius: width / 2; anchors.verticalCenter: parent.verticalCenter
+            color: !root.checked ? Theme.faint : Theme.dark ? "#161613" : "#FFFFFF"
+            x: root.checked ? 21 : 5
             Behavior on x { NumberAnimation { duration: Theme.ms(180); easing.type: Easing.OutCubic } }
         }
     }

@@ -8,7 +8,7 @@ Page {
     readonly property var s: hub.settings
     Component.onCompleted: hub.findMicrophones()
 
-    component Heading: Text { font.family: Theme.serif; font.pixelSize: 25; color: Theme.ink; Layout.topMargin: 30; Layout.bottomMargin: 4 }
+    component Heading: Text { font.family: Theme.serif; font.pixelSize: 27; color: Theme.ink; Layout.topMargin: 30; Layout.bottomMargin: 4 }
 
     Heading { text: "Dictation" }
     SettingRow { title: "Dictation key"; detail: "Hold to talk, double-tap for hands-free. With Space it starts a long recording, and with Shift it edits the text you've selected."; Dropdown { model: hub.hotkeys; value: page.s.hotkey; onPicked: v => hub.set("hotkey", v) } }

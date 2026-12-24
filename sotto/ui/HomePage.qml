@@ -84,7 +84,7 @@ Page {
                 RowLayout {
                     spacing: 12
                     Text { text: session.modelData.name; elide: Text.ElideRight; Layout.maximumWidth: session.width * 0.4; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
-                    Text { Layout.fillWidth: true; elide: Text.ElideRight; text: session.modelData.when + ", " + session.modelData.count + (session.modelData.count === 1 ? " dictation" : " dictations"); font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
+                    Text { Layout.fillWidth: true; elide: Text.ElideRight; text: session.modelData.when + ", " + session.modelData.count + (session.modelData.count === 1 ? " dictation" : " dictations"); font.family: Theme.sans; font.pixelSize: 13; color: Theme.dim(session.hovered) }
                     Btn { text: "Copy for a new session"; implicitHeight: 32; onClicked: hub.copySession(session.modelData.id) }
                 }
                 SaidShort { visible: !session.shown; Layout.fillWidth: true; maximumLineCount: 1; text: session.modelData.preview }
@@ -93,7 +93,7 @@ Page {
                     RowLayout {
                         required property var modelData
                         Layout.topMargin: 5; spacing: 0
-                        Text { Layout.alignment: Qt.AlignTop; Layout.topMargin: 5; Layout.preferredWidth: 76; text: parent.modelData.time; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
+                        Text { Layout.alignment: Qt.AlignTop; Layout.topMargin: 5; Layout.preferredWidth: 76; text: parent.modelData.time; font.family: Theme.sans; font.pixelSize: 13; color: Theme.dim(session.hovered) }
                         Said { Layout.fillWidth: true; text: parent.modelData.text }
                     }
                 }
@@ -102,7 +102,7 @@ Page {
     }
     Column {
         visible: page.bySession ? hub.sessions.length === 0 : hub.history.count === 0; Layout.fillWidth: true; Layout.topMargin: 34; spacing: 6
-        Text { anchors.horizontalCenter: parent.horizontalCenter; text: search.text ? "Nothing found" : "Nothing here yet"; font.family: Theme.serif; font.pixelSize: 25; color: Theme.ink }
+        Text { anchors.horizontalCenter: parent.horizontalCenter; text: search.text ? "Nothing found" : "Nothing here yet"; font.family: Theme.serif; font.pixelSize: 27; color: Theme.ink }
         Text { visible: !search.text; anchors.horizontalCenter: parent.horizontalCenter; text: hub.settings.history ? "Your dictations will show up here, on this computer only." : "History is off. You can turn it on in Settings."; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
     }
     Repeater {
@@ -125,7 +125,7 @@ Page {
                 Layout.fillWidth: true; Layout.leftMargin: -14; Layout.rightMargin: -14; implicitHeight: Math.max(46, entry.modelData.failed ? failed.implicitHeight + 14 : words.implicitHeight + (heard.item ? heard.item.implicitHeight + 6 : 0) + 24); radius: 12
                 color: over.hovered ? Theme.hover : "transparent"
                 HoverHandler { id: over }
-                Text { x: 14; y: 17; text: entry.modelData.time; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
+                Text { x: 14; y: 17; text: entry.modelData.time; font.family: Theme.sans; font.pixelSize: 13; color: Theme.dim(over.hovered) }
                 Said {
                     id: words
                     x: 90; y: 12; width: parent.width - 90 - 148; readOnly: !entry.editing

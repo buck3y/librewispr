@@ -8,10 +8,10 @@ Rectangle {
     property string value
     property string label  // what the choice is about, for screen readers
     signal picked(string value)
-    implicitWidth: row.implicitWidth + 8; implicitHeight: 42; radius: 13; color: Theme.hover
+    implicitWidth: row.implicitWidth + 6; implicitHeight: 40; radius: 12; color: Theme.hover
     Row {
         id: row
-        x: 4; y: 4
+        x: 3; y: 3
         Repeater {
             model: root.options
             AbstractButton {
@@ -24,7 +24,7 @@ Rectangle {
                 Accessible.role: Accessible.RadioButton; Accessible.name: root.label ? root.label + ": " + modelData.label : modelData.label
                 Accessible.checked: on
                 background: Rectangle {
-                    radius: 10; color: seg.on ? Theme.control : "transparent"
+                    radius: 9; color: seg.on ? Theme.control : "transparent"
                     border.width: seg.on || seg.visualFocus ? 1 : 0; border.color: seg.visualFocus ? Theme.ink : Theme.line
                     Behavior on color { ColorAnimation { duration: Theme.quick } }
                 }

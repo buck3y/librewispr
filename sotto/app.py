@@ -337,7 +337,7 @@ class Hub(QObject):
         """Written notes with room to breathe, for showing in the window. Qt's own Markdown has no space between blocks."""
         doc, plain, serif = QTextDocument(), QFont("Figtree"), QFont("EB Garamond", weight=QFont.Weight.Medium)
         plain.setPixelSize(16)
-        serif.setPixelSize(24)
+        serif.setPixelSize(27)
         doc.setDefaultFont(plain)
         doc.setMarkdown(markdown)
         cursor, block, before = QTextCursor(doc), doc.begin(), ""
@@ -350,6 +350,8 @@ class Hub(QObject):
             cursor.setPosition(block.position())
             cursor.setBlockFormat(f)
             if level:
+                f.setHeadingLevel(0)  # or Qt would choose the size, whatever is said here
+                cursor.setBlockFormat(f)
                 cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor)
                 c = QTextCharFormat()
                 c.setFont(serif)

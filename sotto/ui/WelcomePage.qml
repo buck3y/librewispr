@@ -55,14 +55,14 @@ Page {
         RowLayout {
             spacing: 14
             ColumnLayout {
-                spacing: 3
+                spacing: 5
                 Text {
                     font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink
                     text: !page.busy ? (page.ready ? "One more download, " : "One download first, ") + page.download.gb.toFixed(1) + " GB"
                         : page.ready ? "Ready to try. The part that tidies up is still coming" : "Downloading"
                 }
-                Text {
-                    Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.35; font.family: Theme.sans; font.pixelSize: 14; color: page.download.trouble ? Theme.bad : Theme.soft
+                Detail {
+                    color: page.download.trouble ? Theme.bad : Theme.soft
                     text: page.download.trouble || (page.busy ? Math.floor(page.share * 100) + "%" + page.toGo : page.ready ? "It takes out the ums and applies your corrections, on this computer."
                         : "It runs on this computer, so nothing you say leaves it.")
                 }
@@ -84,14 +84,13 @@ Page {
     Rectangle {
         id: stage
         readonly property bool held: engine.state === "recording"
-        readonly property bool narrow: width < 560
-        Layout.fillWidth: true; Layout.bottomMargin: 22; implicitHeight: inside.implicitHeight + 52; radius: 20; color: Theme.green
+        Layout.fillWidth: true; Layout.bottomMargin: 22; implicitHeight: inside.implicitHeight + 60; radius: 20; color: Theme.green
         ColumnLayout {
             id: inside
-            anchors { left: parent.left; right: parent.right; margins: 26; verticalCenter: parent.verticalCenter } spacing: 18
+            anchors { left: parent.left; right: parent.right; margins: 32; verticalCenter: parent.verticalCenter } spacing: 18
             RowLayout {
                 spacing: 12
-                component Big: Text { font.family: Theme.serif; font.pixelSize: stage.narrow ? 29 : 34; color: "#FDFCF0" }
+                component Big: Text { font.family: Theme.serif; font.pixelSize: 34; color: "#FDFCF0" }
                 Big { text: "Hold" }
                 Rectangle {
                     implicitWidth: cap.implicitWidth + 30; implicitHeight: 42; radius: 11; color: "#08302B"

@@ -13,7 +13,7 @@ Page {
         Field { id: sounds; Layout.fillWidth: true; Layout.preferredWidth: 3; placeholderText: width > 300 ? "Misheard as (optional, comma separated)" : "Misheard as (optional)"; onAccepted: form.add() }
         Btn { text: "Add word"; primary: true; enabled: word.text.trim() !== ""; onClicked: form.add() }
     }
-    Text { visible: hub.words.length === 0; Layout.topMargin: 30; Layout.alignment: Qt.AlignHCenter; text: "Add your first word above"; font.family: Theme.serif; font.pixelSize: 23; color: Theme.soft }
+    Text { visible: hub.words.length === 0; Layout.topMargin: 30; Layout.alignment: Qt.AlignHCenter; text: "Add your first word above"; font.family: Theme.serif; font.pixelSize: 27; color: Theme.soft }
     component Words: ColumnLayout {
         id: group
         property string heading
@@ -30,7 +30,7 @@ Page {
                 RowLayout {
                     anchors { fill: parent; leftMargin: 14; rightMargin: 14 } spacing: 12
                     Text { text: row.modelData.word; elide: Text.ElideRight; Layout.maximumWidth: row.width * 0.55; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.Medium; color: Theme.ink }
-                    Text { text: row.modelData.sounds; font.family: Theme.sans; font.pixelSize: 14; color: Theme.faint; elide: Text.ElideRight; Layout.fillWidth: true }
+                    Text { text: row.modelData.sounds; font.family: Theme.sans; font.pixelSize: 14; color: Theme.dim(over.hovered); elide: Text.ElideRight; Layout.fillWidth: true }
                     Item {  // how often it was said, and in the same place the bin
                         implicitWidth: Math.max(count.implicitWidth, 24); implicitHeight: 32
                         Text { id: count; visible: !bin.opacity && row.modelData.uses > 0 && row.modelData.source !== "notes"; anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: "said " + row.modelData.uses + (row.modelData.uses === 1 ? " time" : " times"); font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
@@ -49,9 +49,9 @@ Page {
         RowLayout {
             spacing: 14
             ColumnLayout {
-                spacing: 3
+                spacing: 5
                 Text { text: "Learn from your notes"; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
-                Text { Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft; text: hub.jobs.study && hub.jobs.study.error ? hub.jobs.study.error : "Choose a folder of your own writing and Sotto picks out the names and jargon you use. It's read on this computer, and only the words are kept." }
+                Detail { text: hub.jobs.study && hub.jobs.study.error ? hub.jobs.study.error : "Choose a folder of your own writing and Sotto picks out the names and jargon you use. It's read on this computer, and only the words are kept." }
             }
             Btn { text: hub.jobs.study && !hub.jobs.study.error ? "Reading" : "Choose folder"; enabled: text !== "Reading"; onClicked: hub.studyFolder() }
         }

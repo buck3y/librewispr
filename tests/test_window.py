@@ -226,3 +226,20 @@ def test_the_three_styles_differ_and_stand_level(window):
         boxes = [w.find(s).parentItem() for s in shown]
         assert len({b.height() for b in boxes}) == 1 and len({b.mapToScene(QPointF(0, 0)).y() for b in boxes}) == 1
     assert w.complaints == []
+
+
+def test_controls_are_40_high_and_titles_come_in_three_sizes(window):
+    w = window()
+    w.store.add("x", "The plywood is here.", "", 3, 500, True, True, "/home/sam/code/importer")
+    w.store.add_part(w.store.new_note(), 0, 0, "x", "Notes for the shed.")
+    w.hub.dataChanged.emit()
+    serif = set()
+    for n in range(w.win.property("pageCount")):
+        w.page(n)
+        for c in w.items():
+            kind = c.metaObject().className().split("_")[0]
+            if kind in ("Btn", "Field", "Segments", "Dropdown", "ModelField"):
+                assert c.height() == 40, f"page {n}: {kind} {c.property('text')!r}"
+            if (font := c.property("font")) and font.family() == "EB Garamond":
+                serif.add(font.pixelSize())
+    assert serif == {40, 34, 29, 27}

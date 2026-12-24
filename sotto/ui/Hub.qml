@@ -76,7 +76,7 @@ Window {
                 id: status
                 readonly property bool starting: !hub.settings.setup_done && !hub.server.ok  // nothing is wrong yet, there's just nothing there
                 readonly property string fault: starting ? hub.setup.trouble : hub.permission ? "Needs permission" : hub.server.ok ? "" : "Not ready"
-                Layout.fillWidth: true; radius: 13; color: Theme.paper; border.color: Theme.line; implicitHeight: st.implicitHeight + 26
+                Layout.fillWidth: true; radius: 13; color: Theme.paper; border.color: Theme.line; implicitHeight: st.implicitHeight + 22
                 Column {
                     id: st
                     x: 14; y: 13; width: parent.width - 28; spacing: 4

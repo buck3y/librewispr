@@ -17,11 +17,11 @@ Page {
     component Heading: ColumnLayout {
         property string text
         property string note
-        spacing: 4; Layout.fillWidth: true; Layout.bottomMargin: 14
+        spacing: 5; Layout.fillWidth: true; Layout.bottomMargin: 18
         Text { text: parent.text; font.family: Theme.serif; font.pixelSize: 27; color: Theme.ink }
-        Text { text: parent.note; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft; wrapMode: Text.Wrap; lineHeight: 1.3; Layout.fillWidth: true }
+        Detail { text: parent.note }
     }
-    component Body: Text { font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft; wrapMode: Text.Wrap; lineHeight: 1.35; Layout.fillWidth: true }
+    component Body: Detail {}
     component Strong: Text { font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
     // A model that can be downloaded and used.
     component Offer: Card {
@@ -35,7 +35,7 @@ Page {
         RowLayout {
             spacing: 14
             ColumnLayout {
-                spacing: 3
+                spacing: 5
                 Strong { text: card.modelData.label }
                 Body { text: card.modelData.detail + " " + (card.modelData.mb >= 1000 ? (card.modelData.mb / 1000).toFixed(1) + "\u00a0GB." : card.modelData.mb + "\u00a0MB.") }
             }
@@ -102,7 +102,7 @@ Page {
             RowLayout {
                 spacing: 14
                 ColumnLayout {
-                    spacing: 3
+                    spacing: 5
                     Strong { text: "Ollama" }
                     Body {
                         text: !localClean.ollama ? "Free, and runs models in the background. Install it, open it, then come back here."

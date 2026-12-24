@@ -7,6 +7,7 @@ RowBtn 1.0 RowBtn.qml
 Said 1.0 Said.qml
 SaidShort 1.0 SaidShort.qml
 Heard 1.0 Heard.qml
+Detail 1.0 Detail.qml
 Field 1.0 Field.qml
 Toggle 1.0 Toggle.qml
 Dropdown 1.0 Dropdown.qml

@@ -67,7 +67,7 @@ Page {
                     Rectangle { visible: card.on; anchors { right: parent.right; top: parent.top; margins: 14 } width: 24; height: 24; radius: 12; color: Theme.lavender; Icon { anchors.centerIn: parent; name: "check"; size: 13; stroke: 2.6; color: Theme.lavenderInk } }
                 }
                 contentItem: Item {
-                    Text { id: head; x: 6; y: 2; text: card.modelData[1]; font.family: Theme.serif; font.pixelSize: 29; color: Theme.ink }
+                    Text { id: head; x: 6; y: 2; text: card.modelData[1]; font.family: Theme.serif; font.pixelSize: 27; color: Theme.ink }
                     Text { id: sub; x: 6; anchors.top: head.bottom; anchors.topMargin: 2; width: parent.width - 16; wrapMode: Text.Wrap; text: card.modelData[2]; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
                     Rectangle {
                         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 0 } height: cards.tallest; radius: 14; color: card.on ? Theme.lavender : Theme.hover
