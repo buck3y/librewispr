@@ -33,6 +33,8 @@ uv run sotto             # SOTTO_DEBUG=1 prints state changes and timings, never
 - **Changed `consent.py`?** Add the command that must stay forbidden to `tests/test_consent.py` first. `tests/tools/answers.py` tries cards and "say who" for real, with stand-in agents, on a hidden display.
 - **Changed the pill?** `tests/tools/nested.sh .venv/bin/python tests/tools/pill.py` points at it, clicks around it and measures how fast it answers.
 - **Changed the first run?** `tests/tools/firstrun.py` goes through it, from an empty computer to the first dictation.
+- **Changed anything for Wayland?** `tests/tools/wayland/run.sh MODELS_FOLDER kde gnome sway` goes through a first dictation on each desktop, system dialogs included, in a Docker container. `SOTTO_SHOTS=folder` keeps the
+  pictures. The models folder is Sotto's own, with Parakeet small in it.
 - **Changed how the app looks?** `tests/tools/shots.py` renders every page in light and dark, at the widths you give it. `tests/tools/pictures.sh` makes the pictures in the README again, from the real app.
 - Never log or store what someone says, types or has on their clipboard, outside the history they can see and delete.
 

@@ -14,7 +14,11 @@ USAGE = """usage: sotto [command]
   cancel           throw away the current dictation
   listen           speak, press Enter, and print the text: claude "$(sotto listen)"
   recap [N]        print what you said in this project's last session: claude "$(sotto recap)"
+<<<<<<< HEAD
   sync             use the same words, snippets and history on all your devices: sotto sync help
+=======
+  handoff [N]      hand your last recording to an agent, notes and all: claude "$(sotto handoff)"
+>>>>>>> origin/seven
   connect          plug Sotto into the coding agents on this computer: Claude Code, Codex, Antigravity, OpenCode, Pi and more
   disconnect       take it out of them again
   mcp, hook AGENT  what those agents run
@@ -92,10 +96,14 @@ def main() -> int:
     if cmd == "record" and len(args) > 1:
         from . import agent
         return agent.record(args[1:])
+<<<<<<< HEAD
     if cmd == "sync":
         from . import sync_cli
         return sync_cli.command(args[1:])
     if cmd in ("listen", "recap", "mcp", "hook") or cmd == "transcribe" and len(args) > 1:
+=======
+    if cmd in ("listen", "recap", "handoff", "mcp", "hook") or cmd == "transcribe" and len(args) > 1:
+>>>>>>> origin/seven
         from . import agent
         if cmd == "hook":
             from . import hooks

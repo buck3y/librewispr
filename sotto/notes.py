@@ -18,7 +18,7 @@ from urllib.parse import quote as urlquote
 
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
-from . import audio, project, slides, sounds, text, writer
+from . import audio, handoff, project, slides, sounds, text, writer
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .inbox import EVERY_S as INBOX_S
@@ -608,6 +608,13 @@ class Notes(QObject):
     def forget_audio(self, notes: list[int]) -> None:
         for n in notes:
             shutil.rmtree(self.folder / str(int(n)), ignore_errors=True)
+
+    def hand_over(self, note: int) -> str:
+        """The recording as a file for an agent. Returns what to tell the agent, or "" if there is nothing to give, or it's private."""
+        info = next((n for n in self.store.notes() if n["id"] == note), None)
+        if not info or info["private"] or not info["parts"]:
+            return ""
+        return handoff.message(handoff.write(self.folder / str(note), info, self.as_text(note, markdown=True)), info)
 
     def as_text(self, note: int, markdown: bool = False) -> str:
         info = next((n for n in self.store.notes() if n["id"] == note), None)

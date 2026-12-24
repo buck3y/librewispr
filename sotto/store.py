@@ -96,8 +96,13 @@ class Store:
             if col not in have:
                 self.db.execute(f"ALTER TABLE history ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
         have = {r["name"] for r in self.db.execute("PRAGMA table_info(notes)")}
+<<<<<<< HEAD
         # What it is, the notes written from it, the Markdown file it goes to, the last part that is in there, and the device it came from.
         for col, kind in (("kind", "TEXT NOT NULL DEFAULT 'lecture'"), ("written", "TEXT NOT NULL DEFAULT ''"), ("file", "TEXT NOT NULL DEFAULT ''"), ("filed", "INTEGER NOT NULL DEFAULT -1"), ("device", "TEXT NOT NULL DEFAULT ''")):
+=======
+        # What it is, the notes written from it, the Markdown file it goes to, and the last part that is in there.
+        for col, kind in (("kind", "TEXT NOT NULL DEFAULT 'lecture'"), ("written", "TEXT NOT NULL DEFAULT ''"), ("file", "TEXT NOT NULL DEFAULT ''"), ("filed", "INTEGER NOT NULL DEFAULT -1"), ("private", "INTEGER NOT NULL DEFAULT 0")):  # private: never for agents
+>>>>>>> origin/seven
             if col not in have:
                 self.db.execute(f"ALTER TABLE notes ADD COLUMN {col} {kind}")
         self._personal: Personal | None = None
@@ -225,7 +230,7 @@ class Store:
     def set_note(self, note: int, **values) -> None:
         with self.db:
             for k, v in values.items():
-                assert k in ("title", "seconds", "kind", "written", "file", "filed")
+                assert k in ("title", "seconds", "kind", "written", "file", "filed", "private")
                 self.db.execute(f"UPDATE notes SET {k}=? WHERE id=?", (v, note))
 
     def notes(self) -> list[dict]:
