@@ -4,6 +4,7 @@
 #   word = heard / next, next               only when one of these words comes right after it
 #   word = heard \ before, before           only when one of these words comes right before it
 #   word                                    only its capitals, when it was heard as one word
+#   -word = ...                             the same without that: Lora is also somebody's name
 #
 # This runs in AI chats, where people also talk about cooking and their aunt Laura. Leaving a name wrong is a pity, changing an ordinary word
 # is a bug: tests/test_jargon.py has the sentences that must not change.
@@ -61,7 +62,7 @@ mypy = my pie / complains, type, types, strict
 venv = v env
 JavaScript = java script
 TypeScript = type script / file, files, code, compiler, project, types, error, errors, build, config, interface, component, function
-TypeScript = type script \ in, use, using, to
+TypeScript = type script \ in, using
 Node.js = node js, node j s, nodejs
 Next.js = nextjs
 Next.js = next js, next j s \ in, use, using, with, our, a
@@ -119,7 +120,7 @@ Makefile = make file \ the, a, our, your
 LLVM = l l v m
 OCaml = o camel
 Laravel = lara vel
-WordPress = word press
+WordPress = word press / site, website, plugin, theme, blog, page
 Neovim = neo vim
 tmux = tee mux, t mux
 Zsh = z shell
@@ -152,7 +153,7 @@ pgvector = pg vector, p g vector
 MCP = m c p
 LLM = l l m
 LLMs = l l ms
-LoRA = laura / adapter, adapters, weights
+-LoRA = laura / adapter, adapters, weights
 CUDA = cooda
 GPU = g p u
 GPUs = g p us
@@ -164,7 +165,6 @@ ONNX = onnx, onyx runtime
 GGUF = g g u f
 regex = reg ex, reg x
 README = read me \ the, our, your
-an async function = a sink function, a sync function
 localhost = local host \ on, at
 middleware = middle ware
 webhook = web hook
