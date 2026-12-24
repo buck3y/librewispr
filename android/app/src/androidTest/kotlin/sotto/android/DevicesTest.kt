@@ -70,6 +70,7 @@ class DevicesTest {
     }
 
     @After fun after() {
+        if (app.devices.state.on || app.devices.state.stage != Devices.Stage.NONE) Phone.onMain { app.devices.stop() }
         Microphone.open = ::Microphone
         shell("cmd uimode night no")
     }
@@ -127,7 +128,10 @@ class DevicesTest {
         laptop("yes")
         until("the phone is in", 30) { app.devices.state.on && app.devices.state.last > 0 }
         assertEquals(listOf("Laptop", app.devices.ownName), laptopKnows())
-        until("words go both ways", 20) { app.store.words().map { it.word } == listOf("Laptopword", "Phoneword") && onLaptop().obj("words").keys == setOf("Laptopword", "Phoneword") }
+        until("words go both ways", 20) {
+            laptop("now")
+            app.store.words().map { it.word } == listOf("Laptopword", "Phoneword") && onLaptop().obj("words").keys == setOf("Laptopword", "Phoneword")
+        }
         assertEquals("both snippets are kept", mapOf("sig" to "From the laptop", "sig (${app.devices.ownName})" to "From the phone"), app.store.snippets().associate { it.trigger to it.text })
         assertEquals("it corrects here what the laptop knows", "ask Laptopword", app.store.personal().fix("ask lap top word").first)
         val kept = File(app.noBackupFilesDir, "devices").readBytes()
@@ -198,11 +202,27 @@ class DevicesTest {
         laptop("switch", "group" to "recordings", "on" to "1")
         until("it's on") { app.devices.state.recordings }
         picture("dark-devices-on")
+        laptop(
+            "do", "what" to "note", "title" to "Budget for the workshop", "private" to "1",
+            "said" to """[["s1", "Can you send the budget to everybody by Thursday? The plywood alone was four hundred."], ["s2", "Yes, I will do that first thing in the morning. And I'll ask about the hinges."], ["s1", "Great."]]""",
+            "written" to "They went through what the workshop costs.\n\n**To do**\n\n- [ ] Speaker 2: send the budget by Thursday\n\n### What it costs (0:00)\n\n- Plywood: **${'$'}400**\n- Hinges: still open <br>",
+        )
         Phone.openApp()
         press("Home")
         shown("Good (morning|afternoon|evening)")
         picture("dark-home-both")
         shell("cmd uimode night no")
+        press("Recordings")
+        shown("Budget for the workshop").click()
+        shown("What it costs.*")
+        seen("Private")
+        picture("light-recording-notes")
+        press("Transcript")
+        shown("Yes, I will do that first thing.*")
+        seen("Speaker 2")
+        picture("light-recording-transcript")
+        press("All recordings")
+        press("Dictations")
 
         // --- being removed
         laptop("remove", "name" to app.devices.ownName)

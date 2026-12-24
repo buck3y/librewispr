@@ -49,6 +49,7 @@ import sotto.android.Typist
 import sotto.android.app
 import sotto.android.appName
 import sotto.core.Entry
+import sotto.core.Recording
 import sotto.core.Totals
 import java.time.Instant
 import java.time.LocalDate
@@ -69,14 +70,25 @@ internal fun dayName(day: LocalDate): String {
     }
 }
 
+/** What was said here, and what came from other devices: dictations, and recordings to read. */
 @Composable
 fun HomePage(activity: MainActivity, onModels: () -> Unit) {
+    var recording by rememberSaveable { mutableStateOf(0L) }
+    var recordings by rememberSaveable { mutableStateOf(false) }
+    if (recording != 0L) RecordingPage(activity, recording) { recording = 0 } else Dictations(activity, recordings, { recordings = it }, { recording = it }, onModels)
+}
+
+@Composable
+private fun Dictations(activity: MainActivity, recordings: Boolean, onRecordings: (Boolean) -> Unit, onRecording: (Long) -> Unit, onModels: () -> Unit) {
     val app = activity.app
     val ready = activity.ready
     val name = activity.appName
     val search = rememberTextFieldState()
     val query = search.text.toString()
     val entries = stored(activity, null as List<Entry>?, query) { app.store.history(query) }
+    val recorded = stored(activity, null as List<Recording>?, query) { app.store.recordings(query) }
+    val both = app.devices.state.recordings || query.isNotEmpty() && recordings || !recorded.isNullOrEmpty()
+    val reading = both && recordings
     val totals = stored(activity, null as Totals?) { app.store.totals() }
     val hasModel = stored(activity, true, app.prefs.model, app.downloads.jobs.size) { app.model() != null }
     var open by rememberSaveable { mutableStateOf(0L) }
@@ -97,8 +109,19 @@ fun HomePage(activity: MainActivity, onModels: () -> Unit) {
                 }
                 Hero(name)
                 if (totals != null && totals.words > 0) Note("${"%,d".format(totals.words)} words so far" + if (totals.perMinute > 0) ", at ${totals.perMinute} a minute" else "", size = 14)
-                if (query.isNotEmpty() || !entries.isNullOrEmpty()) Field(search, "Search what you've said", icon = Glyphs.SEARCH)
+                if (both) Segments(listOf(false to "Dictations", true to "Recordings"), recordings, onRecordings)
+                if (query.isNotEmpty() || !(if (reading) recorded else entries).isNullOrEmpty()) Field(search, if (reading) "Search your recordings" else "Search what you've said", icon = Glyphs.SEARCH)
             }
+        }
+        if (reading) {
+            if (recorded != null && recorded.isEmpty()) item {
+                Column(Modifier.padding(top = 44.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+                    Title(if (query.isEmpty()) "Nothing here yet" else "Not found", size = 25)
+                    if (query.isEmpty()) Note("What you record on a computer that has recordings switched on, under Devices, will show up here to read.")
+                }
+            }
+            items(recorded.orEmpty(), key = { "r${it.id}" }) { RecordingRow(activity, it) { onRecording(it.id) } }
+            return@LazyColumn
         }
         if (entries != null && entries.isEmpty()) item {
             Column(Modifier.padding(top = 44.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {

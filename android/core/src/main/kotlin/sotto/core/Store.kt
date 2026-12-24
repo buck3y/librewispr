@@ -14,6 +14,15 @@ data class Entry(val id: Long, val at: Long, val raw: String, val text: String, 
 /** [source]: "you" added it, "fixed" came from a correction, "notes" from the user's own writing on a computer, "used" was picked up from dictations. */
 data class Word(val id: Long, val word: String, val sounds: String, val source: String, val uses: Int)
 
+/**
+ * A recording that was made on another device. [written]: its notes, in Markdown, or nothing. [private]: its owner doesn't want it to go to agents.
+ * [length] in seconds, [parts]: how many pieces of text there are.
+ */
+data class Recording(val id: Long, val at: Long, val name: String, val length: Double, val written: String, val private: Boolean, val from: String, val preview: String, val parts: Int)
+
+/** A piece of a recording's transcript. [at]: seconds since it began. [who]: empty where there's only one voice. [slide]: this was on the screen, and not said. */
+data class Said(val at: Double, val who: String, val text: String, val slide: Boolean)
+
 class Totals(val words: Int, val perMinute: Int)
 
 /** History, dictionary, snippets and styles in a local SQLite file, after sotto/store.py. Reads and writes files: not for the main thread. */
@@ -307,7 +316,51 @@ open class Store(private val db: Db, private val sounds: File) {
         else if (write("UPDATE styles SET style=? WHERE category=?", style, category) == 0) write("INSERT INTO styles(category, style) VALUES(?,?)", category, style)
     }
 
+    // --- recordings from other devices, to read ------------------------------------------------------------------------
+
+    private val anybody = Regex("\\bSpeaker (\\d+)\\b")
+
+    /** Notes are written, and kept, with "Speaker 2" in them. The names are only filled in here, so they can change at any time. */
+    private fun named(text: String, names: Map<String, String>) = if (names.isEmpty()) text else anybody.replace(text) { names["s${it.groupValues[1]}"] ?: it.value }
+
+    private fun names(json: String) = asObject(Json.read(json)).mapValues { it.value.toString() }
+
+    /** Newest first. [query]: in the title, the notes, or what was said. */
+    fun recordings(query: String = ""): List<Recording> {
+        val like = "%" + query.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        return db.all(
+            "SELECT n.id, n.started, n.title, n.seconds, n.written, n.private, COALESCE(d.name, ''), COALESCE((SELECT names FROM speakers s WHERE s.started=n.started), '{}')," +
+                " COALESCE((SELECT substr(text, 1, 400) FROM parts p WHERE p.note=n.id AND text<>'' ORDER BY n LIMIT 1), ''), (SELECT COUNT(*) FROM parts p WHERE p.note=n.id AND text<>'')" +
+                " FROM notes n LEFT JOIN devices d ON d.id=n.device WHERE n.title LIKE ?1 ESCAPE '\\' OR n.written LIKE ?1 ESCAPE '\\' OR EXISTS (SELECT 1 FROM parts p WHERE p.note=n.id AND p.text LIKE ?1 ESCAPE '\\')" +
+                " ORDER BY n.started DESC", like,
+        ) { r ->
+            val names = names(r.text(7))
+            val written = named(r.text(4), names)
+            val begins = r.text(8)
+            val topic = Regex("^#+ (.+?)(?: \\([\\d:]+\\))?$", RegexOption.MULTILINE).find(written)?.groupValues?.get(1)
+            val first = begins.split(Regex("\\s+")).filter(String::isNotEmpty)
+            val opening = if (first.size <= 7) begins.trim() else first.take(7).joinToString(" ").trimEnd(',', ';', ':') + "\u2026"
+            Recording(r.whole(0), Math.round(r.real(1) * 1000), named(r.text(2), names).ifEmpty { topic ?: opening.ifEmpty { "Recording" } }, r.real(3), written, r.whole(5) != 0L, r.text(6), begins.take(200), r.whole(9).toInt())
+        }
+    }
+
+    /** What was said and shown in it, in order, with the names of whoever spoke. */
+    fun transcript(id: Long): List<Said> {
+        val (voices, names) = db.all("SELECT voices, names FROM speakers WHERE started=(SELECT started FROM notes WHERE id=?)", id) { r ->
+            (Json.read(r.text(0)) as List<*>).associate { v -> (v as List<*>).let { it[0] as Long to it[1] as String } } to names(r.text(1))
+        }.firstOrNull() ?: (emptyMap<Long, String>() to emptyMap())
+        val said = db.all("SELECT n, start, text FROM parts WHERE note=? AND text<>'' ORDER BY start, n", id) { Triple(it.whole(0), it.real(1), it.text(2)) }
+        // Somebody who said very little in a whole recording doesn't make it a conversation.
+        val much = HashMap<String, Int>()
+        for ((n, _, text) in said) voices[n].orEmpty().let { much[it] = (much[it] ?: 0) + if (it == "you" || it == "call") FEW_LETTERS else text.length }
+        val several = much.count { (who, n) -> n >= FEW_LETTERS && (who.isNotEmpty() || "you" in much) } >= 2
+        fun label(who: String) = names[who] ?: when (who) { "" -> ""; "you" -> "You"; "call" -> "Call"; else -> "Speaker ${who.drop(1)}" }
+        val shown = db.all("SELECT start, text FROM slides WHERE note=? AND text<>'' ORDER BY start", id) { Said(it.real(0), "", it.text(1), true) }
+        return (said.map { (n, at, text) -> Said(at, if (several) label(voices[n].orEmpty()) else "", text, false) } + shown).sortedBy { it.at }
+    }
+
     private companion object {
+        const val FEW_LETTERS = 40
         const val ENTRY = "SELECT h.id, ts, raw, text, speech_s, latency_ms, failed, sound, COALESCE(d.name, '') FROM history h LEFT JOIN devices d ON d.id=h.device AND h.device<>''"
     }
 }
