@@ -3,7 +3,7 @@
 Sotto uses two. A **speech** model turns your voice into text, and an optional **clean-up** model turns that text into what you meant to
 type. Set both on the **Models** page. Each can run on your computer, on a server you own, or through an API key.
 
-If you just want it to work: download the speech model Sotto suggests, then install Ollama for clean-up.
+If you just want it to work: on the **Models** page, press **Download** on the suggested speech model, then on the suggested clean-up model. That's all.
 
 ## Speech
 
@@ -15,11 +15,11 @@ Choose a model and press **Download**. It runs on the processor, so you don't ne
 | --- | --- | --- | --- | --- |
 | **Cohere Transcribe** | 14, see below | 954 MB | **5.7%** | 0.5 s |
 | **Parakeet Unified** | English | 663 MB | 6.4% | **0.2 s** |
-| **Parakeet v3** | 25 European languages | 672 MB | 7.6% | 0.2 s |
+| **Ribbon 1** | 25 European languages | 508 MB | 6.3% | 0.3 s |
 | **Parakeet small** | English | 108 MB | 8.7% | 0.1 s |
 
-\* On 240 real recordings from eight public test sets: meetings, earnings calls, podcasts, speeches, readings and noisy rooms. Cohere's
-lead over Parakeet v3 is solid at that size; its lead over Parakeet Unified is likely, not certain. \*\* On a Framework 13 laptop (AMD),
+\* On 240 real recordings from eight public test sets: meetings, earnings calls, podcasts, speeches, readings and noisy rooms. Differences of
+less than about one point could be luck. \*\* On a Framework 13 laptop (AMD),
 processor only.
 
 Choose **Cohere** for accuracy, or **Parakeet Unified** if you want text the instant you let go, or have an older computer. The first three use
@@ -43,10 +43,28 @@ OpenAI and Groq work with a key. Your audio is sent to them.
 Without a clean-up model, Sotto still removes ums and repeated words and fixes [the words it knows you use](learning.md). With one, it also applies corrections ("no
 wait, Thursday"), punctuates properly, formats lists, and writes numbers and paths the way you'd type them.
 
+### On this computer (recommended)
+
+Choose a model and press **Download**. Sotto fetches the model and the engine that runs it, [llama.cpp](https://github.com/ggml-org/llama.cpp), checks both, and starts
+them only while you're dictating. It uses your graphics chip if it can, and is quick without one.
+
+| Model | Download | 30 tricky dictations* | On built-in graphics | On the processor |
+| --- | --- | --- | --- | --- |
+| **Text Edit 2B** | 1.3 GB | 28 right | 0.6 s | 0.9 s |
+| **Text Edit 0.8B** | 0.5 GB | 28 to 29 right | 0.4 s | 0.5 s |
+
+\* The same test as [below](#how-good-does-the-clean-up-model-need-to-be), on a Framework 13 laptop (AMD).
+
+These models were trained by [OpenWhispr](https://github.com/OpenWhispr/openwhispr) for this one job (AGPL-3.0). They tidy dictation and nothing else, so they never answer what you say,
+but they can't follow your own instructions from the Style page or [edit by voice](editing.md). For those, add a larger general model in one of the ways below. If you use your own server and it's
+away, Sotto uses the model on this computer until it's back.
+
 ### Ollama
 
+A free app that runs general models, for editing by voice and your own instructions.
+
 1. Install [Ollama](https://ollama.com/download) and open it.
-2. In Sotto, go to **Models > Clean-up > On this computer**, and press **Download** next to the suggested model.
+2. In Sotto, go to **Models > Clean-up > On this computer**, and press **Download** in the Ollama box.
 3. Press **Use**, then **Run a test**.
 
 The suggested model, `qwen3.5:4b`, is a 3.4 GB download. If you have a graphics card with 8 GB or more, or a Mac with 16 GB or more, a larger model
@@ -77,8 +95,10 @@ answer. Results so far:
 | --- | --- | --- |
 | Qwen 4 35B-A3B on a graphics card | 30 of 30 | 0.7 s |
 | Qwen 3.5 4B on a processor | 29 of 30 | 1.8 s |
+| Text Edit 0.8B on a laptop processor | 29 of 30 | 0.5 s |
+| Text Edit 2B on a laptop's built-in graphics | 28 of 30 | 0.6 s |
 
-The small model's misses are text it leaves less tidy. Sotto compares every answer with what you said, and falls back to basic clean-up
+The misses are text left less tidy, such as a spoken list that stays a sentence. Sotto compares every answer with what you said, and falls back to basic clean-up
 if the model answered a question, summarised, or made something up.
 
 ```sh

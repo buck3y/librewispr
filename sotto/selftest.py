@@ -75,6 +75,21 @@ def run(args: list[str]) -> int:
     step("engine", runtime)
     if args:
         step("speech", speech)
+    def cleanup():
+        from .client import Client
+        from .config import Config
+        from .learn import Personal
+        c = Client(Config())
+        try:
+            got, polished = c.clean("um send it by friday no wait thursday", "other", "formal", Personal())
+            assert polished and "hursday" in got and "riday" not in got, got
+            return got
+        finally:
+            c.local_llm.stop()
+
+    from . import locallm
+    if any(map(locallm.installed, locallm.MODELS)):
+        step("clean-up", cleanup)
     step("interface", interface)
     report["ok"] = ok
     out = json.dumps(report, indent=2)
