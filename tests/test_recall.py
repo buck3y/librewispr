@@ -98,8 +98,8 @@ def test_a_second_look_with_other_words(life):
     s, model, _ = life
     for i in range(12):
         say(s, f"Can somebody get the money for lunch, part {i}", "2026-08-01 12:00")
-    say(s, "No refund within a day of the class", "2026-08-24 09:00")
-    r, asked = model("NOT FOUND", "WORDS: refund, repay", citing("There is no refund within a day of the class", "No refund"))
+    say(s, "No refund within a day of the class, before that the full amount", "2026-08-24 09:00")
+    r, asked = model("NOT FOUND", "WORDS: refund, repay, full amount", citing("There is no refund within a day of the class", "No refund"))
     a = r.ask("When does somebody get the money back?", now=NOW)
     assert a.found and a.sources[0].text.startswith("No refund")
     first, second = (set(re.findall(r"(?s)<<<\n(.*?)\n>>>", asked.asked[i][-1]["content"])) for i in (0, 2))

@@ -284,7 +284,7 @@ class Query:
             return 1.0  # who can tell
         text = f" {words} "
         have = sum(self.worth.get(i, 0.0) for i, idea in enumerate(self.ideas) if any(f" {p} " in text for p, _ in idea))
-        return have / (sum(self.worth.values()) or 1.0) + 0.3 * sum(f" {p} " in text for p in self.more) if self.worth else 1.0
+        return have / (sum(self.worth.values()) or 1.0) + 0.15 * sum(f" {p} " in text for p in self.more) if self.worth else 1.0
 
 
 @dataclass
