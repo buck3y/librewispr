@@ -131,12 +131,20 @@ object Phone {
         error("the keyboard doesn't come up")
     }
 
-    /** Of the keyboard that is there now. Some don't say what their keys are: tools/keyboards.sh then says where it is, as parts of the screen. */
+    /** Of the keyboard that is there now. Where it isn't in plain view, tools/keyboards.sh says how to get to it. */
     fun pressMicrophoneOf(name: String) {
-        InstrumentationRegistry.getArguments().getString("key")?.split(",")?.map(String::toFloat)?.let { (x, y) ->
+        InstrumentationRegistry.getArguments().getString("key")?.let { way ->
             field(name).click()
             picture("other-keyboard", settle = 4000)
-            device.click((device.displayWidth * x).toInt(), (device.displayHeight * y).toInt())
+            for (step in way.split(";")) {
+                val at = step.split(",", ">").mapNotNull(String::toFloatOrNull).chunked(2).map { (x, y) -> Point((device.displayWidth * x).toInt(), (device.displayHeight * y).toInt()) }
+                when (at.size) {
+                    0 -> (device.wait(Until.findObject(By.desc(Pattern.compile("(?i).*$step.*"))), 4000) ?: error("no $step")).click()
+                    1 -> device.click(at[0].x, at[0].y)
+                    else -> device.swipe(at[0].x, at[0].y, at[1].x, at[1].y, 12)
+                }
+                SystemClock.sleep(700)
+            }
             return
         }
         val key = By.desc(Pattern.compile("(?i)voice (input|typing)|microphone"))
@@ -150,6 +158,12 @@ object Phone {
         }
         picture("failed-no-microphone-key")
         error("the other keyboard shows no microphone key")
+    }
+
+    /** Once it has come up. Without a keyboard, "back" would leave the page. */
+    fun hideKeyboard() {
+        if (device.wait(Until.hasObject(By.res(app.packageName, "panel_talk")), 6000)) device.pressBack()
+        device.wait(Until.gone(By.res(app.packageName, "panel_talk")), 3000)
     }
 
     fun findKey(name: String): UiObject2? = device.findObject(By.res(app.packageName, "panel_$name"))

@@ -23,6 +23,7 @@ import sotto.android.Phone.shell
 import sotto.android.Phone.tap
 import sotto.android.Phone.textIn
 import sotto.android.Phone.until
+import sotto.core.Finisher
 import java.io.File
 
 /** The real keyboard, typing into another app what the real speech model makes of a recorded sentence. */
@@ -61,6 +62,11 @@ class KeyboardTest {
         app.recognizer.stop()
         val cold = SystemClock.uptimeMillis()
         app.recognizer.warm(Phone.small)
+        val words = "Okay, so um I talked to the plumber and he can come at three thirty pm on May twenty second. ".repeat(5)
+        Finisher(app.store.personal()).finish(words)
+        val rules = SystemClock.uptimeMillis()
+        repeat(10) { Finisher(app.store.personal(), tools = true).finish(words) }
+        Phone.report("ms for the rules, with 90 words" to (SystemClock.uptimeMillis() - rules) / 10)
         Phone.report("ms to load the model" to SystemClock.uptimeMillis() - cold)
         Phone.report("text" to entry.text, "heard" to entry.raw, "ms from release to text, seen from outside" to arrived, "ms from release to text, by the app" to entry.waitedMs)
     }

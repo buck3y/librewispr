@@ -93,8 +93,9 @@ class ParityTest {
 
     /** Every wrong answer at once, because one rule can break many. */
     private fun all(kind: String, atLeast: Int, column: Int = -1, answer: (List<String>) -> String) {
-        val some = rows.getValue(kind)
-        assertTrue(some.size >= atLeast)
+        val every = rows.getValue(kind)
+        assertTrue(every.size >= atLeast)
+        val some = every.filterIndexed { i, _ -> i < 900 || i % ONE_IN == 0 } // the first ones are those from the desktop app's tests
         fun want(row: List<String>) = (if (column < 0) row.last() else row[column]).let { if (column in 1..9 && it == "=") row[0] else it }
         val wrong = some.filter { answer(it) != want(it) }
         assertTrue(

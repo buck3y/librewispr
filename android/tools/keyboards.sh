@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # keyboards.sh
 # Do the microphone keys of other keyboards open Sotto? Installs each of them on a running emulator, and presses the key.
-# In the list below: where the key is, for keyboards that don't tell a screen reader. phone.sh has to have run before, for the app and its model. PHONE names the emulator.
+# In the list below: how to get to the key, as places on the screen to press or swipe between, or its name. phone.sh has to have run before, for the app and its model. PHONE names the emulator.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 phone=${PHONE:-emulator-5554}
@@ -16,15 +16,14 @@ while read -r name part key sha url; do
   on install -r -g "$apk" >/dev/null
   id=$(on shell ime list -a -s | tr -d '\r' | grep "$part" | head -1)
   echo "== $name, $id"
-  [ "$key" != - ] || key=
   OTHER=$id KEY=$key REUSE=1 PHONE=$phone tools/phone.sh 'KeyboardTest#theMicrophoneKeyOfAnotherKeyboard' </dev/null || fails=1
   mkdir -p build/keyboards/pictures
   for f in build/pictures/failed-*.png build/pictures/other-keyboard.png; do [ -f "$f" ] && mv "$f" "build/keyboards/pictures/$name-$(basename "$f")"; done
   on shell rm -f '/data/local/tmp/sotto-pictures/*' >/dev/null
   on uninstall "${id%%/*}" >/dev/null
 done <<'LIST'
-HeliBoard helium314 - 69b2b2fb349934371b1ed2d3569541cc0bda987f8aaf5eb5f5b157961f76de86 https://github.com/Helium314/HeliBoard/releases/download/v4.2/HeliBoard_4.2-release.apk
-FlorisBoard florisboard - 139624e579018e7fb28fc946cd7740096d964d4b97d88f65ffd37e1b23d20de0 https://github.com/florisboard/florisboard/releases/download/v0.5.2/florisboard-0.5.2-stable.apk
-Unexpected juloo - 14296902591e5e3c8f9040b3fc8a309d0071cd0fa4085c159f1187a48722881d https://github.com/Julow/Unexpected-Keyboard/releases/download/2.2.1/Unexpected-Keyboard-release.apk
+HeliBoard helium314 0.045,0.647;voice 69b2b2fb349934371b1ed2d3569541cc0bda987f8aaf5eb5f5b157961f76de86 https://github.com/Helium314/HeliBoard/releases/download/v4.2/HeliBoard_4.2-release.apk
+FlorisBoard florisboard 0.94,0.68 139624e579018e7fb28fc946cd7740096d964d4b97d88f65ffd37e1b23d20de0 https://github.com/florisboard/florisboard/releases/download/v0.5.2/florisboard-0.5.2-stable.apk
+Unexpected juloo 0.909,0.907>0.84,0.875 14296902591e5e3c8f9040b3fc8a309d0071cd0fa4085c159f1187a48722881d https://github.com/Julow/Unexpected-Keyboard/releases/download/2.2.1/Unexpected-Keyboard-release.apk
 LIST
 exit $fails

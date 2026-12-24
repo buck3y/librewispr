@@ -63,13 +63,12 @@ class WriterTest {
 
     @Test fun whenTheModelDiesTheTextStillArrives() {
         pad()
-        Tape.insert()
-        val died = Thread {
-            until("the clean-up model is there", 30) { app.writer.process != 0 }
+        val died = Thread { // while it is writing
+            until("the sentence is being worked on") { Phone.onMain { app.dictation.mode } == Dictation.Mode.PROCESSING }
             val first = app.writer.process
-            while (Phone.onMain { app.dictation.mode } != Dictation.Mode.IDLE && app.writer.process == first) {
+            repeat(60) {
                 Process.killProcess(first)
-                SystemClock.sleep(20)
+                SystemClock.sleep(50)
             }
         }.apply { start() }
         hold(Phone.speech.size / 32L)
