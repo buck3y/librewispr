@@ -7,7 +7,7 @@ A keyboard you talk to. Hold the button, say it, let go, and clean text lands at
   <img src="pictures/light.webp" width="100%" alt="Five screens: the Home page with a searchable history, the keyboard while listening and after typing a sentence into another app, the dictionary, and the speech models.">
 </picture>
 
-This is a first version. It has been tested on emulators with Android 9 and 17, not yet on a real phone.
+This is a first version. It has been tested on emulators with Android 9, 15 and 17, not yet on a real phone.
 
 | | |
 | --- | --- |
@@ -65,7 +65,7 @@ PHONE=emulator-5554 tools/phone.sh models   # the two large models too: download
 ### How fast it is
 
 Measured with the emulator on a laptop, which says little about a phone: a sentence of five seconds was in the text field about half a second after letting
-go with the small model, and the large ones took 1.3 seconds. Loading a model takes 2 to 3 seconds and starts as soon as the keyboard opens.
+go with the small model (over a second when the laptop was busy), and the large ones took about 1.3 seconds. Loading a model takes 2 to 3 seconds and starts as soon as the keyboard opens.
 
 ### Where things are
 
