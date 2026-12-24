@@ -209,7 +209,8 @@ class Items:
             base = {} if missed else base
             if gone:
                 mine = self.kept.read(kind, local) if local is not None and (row["dirty"] or missed) else None
-                if mine and changed(base, mine) - QUIET:  # someone changed it here meanwhile: it stays, and goes back to the others
+                # Someone changed it here meanwhile: it stays, and goes back to the others. And who speaks in a recording stays with it: if that goes too, it takes this along.
+                if mine and changed(base, mine) - QUIET or kind == "speakers" and local is not None and self.kept.recording(local):
                     return self._map(id_, kind, local, "here", version, mark, {}, every, 1)
                 self._map(id_, kind, None, "gone", version, mark, {}, seen, 0)
                 return self.kept.remove(kind, local) if local is not None else None

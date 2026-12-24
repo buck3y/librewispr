@@ -207,7 +207,7 @@ Items are compared field by field with what both devices last had. If only one s
 | The names of its speakers | Those of both. If both named the same speaker, the one that reached the server first |
 | Whether a recording is private | Private, if one of them says so |
 | Formal or casual | The one that reached the server first |
-| Deleted here, changed there | A change made by a person stays. A changed count doesn't bring a word back |
+| Deleted here, changed there | A change made by a person stays, and a recording that stays keeps who said what. A changed count doesn't bring a word back |
 
 ## Choices, and why
 

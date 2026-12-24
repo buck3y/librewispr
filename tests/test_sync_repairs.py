@@ -272,6 +272,31 @@ def test_something_that_was_about_to_be_sent_again(two):
     assert laptop.sync.items.marks() == after, "once"
 
 
+# --- deleted here, changed there --------------------------------------------------------------------------------
+@pytest.mark.parametrize("deleter_first", [True, False])
+def test_a_recording_that_stays_keeps_who_said_what(two, deleter_first):
+    laptop, desktop = two
+    n, there = laptop.store.notes()[0]["id"], desktop.store.notes()[0]["id"]
+    laptop.store.name_speaker(n, "s1", "Dana")
+    settle(laptop, desktop)
+    laptop.store.delete_note(n)
+    desktop.store.set_note(there, title="Budget 2027")
+    for _ in range(3):
+        settle(*(two if deleter_first else (desktop, laptop)))
+    for d in two:
+        note = d.store.notes()[0]
+        assert note["title"] == "Budget 2027" and [p["who"] for p in d.store.parts(note["id"])] == ["Dana", "Speaker 2"]
+    assert laptop.sync.items.marks() == desktop.sync.items.marks()
+
+
+def test_names_go_with_their_recording(two):
+    laptop, desktop = two
+    laptop.store.delete_note(laptop.store.notes()[0]["id"])
+    settle(laptop, desktop, laptop)
+    for d in two:
+        assert not d.store.notes() and not d.store._all("SELECT * FROM speakers") and not d.sync.items.db.execute("SELECT 1 FROM sync_items WHERE kind='speakers' AND state<>'gone'").fetchone()
+
+
 # --- a recording that is still being worked on --------------------------------------------------------------------
 @pytest.mark.parametrize("busy", [False, True])
 def test_a_change_that_arrives_while_notes_are_being_written(two, busy):

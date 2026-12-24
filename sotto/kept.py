@@ -119,10 +119,12 @@ class Kept:
 
     def unfinished(self, kind: str, local: str) -> bool:
         """A recording that is still growing is sent when it's done, and so is who speaks in it."""
-        if kind == "speakers":
-            row = self._one("SELECT n.id FROM notes n JOIN speakers s ON s.started=n.started WHERE s.id=?", local)
-            return row is not None and row["id"] in self.busy()
-        return kind == "note" and int(local) in self.busy()
+        return kind in ("note", "speakers") and (int(local) if kind == "note" else self.recording(local)) in self.busy()
+
+    def recording(self, speakers: str) -> int:
+        """The recording that they speak in. 0 if it isn't here."""
+        row = self._one("SELECT n.id FROM notes n JOIN speakers s USING(started) WHERE s.id=?", speakers)
+        return row["id"] if row else 0
 
     def find(self, kind: str, data: dict) -> str | None:
         """A row here that is about the same thing."""
