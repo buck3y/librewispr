@@ -20,11 +20,14 @@ android {
         versionName = setting("versionName")
         versionCode = setting("versionCode").toInt()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") } // phones, and the emulator
     }
 
     buildTypes {
+        debug {
+            ndk { abiFilters += listOf("arm64-v8a", "x86_64") } // phones, and the emulator
+        }
         release {
+            ndk { abiFilters += "arm64-v8a" }
             // Unsigned: the owner signs it. See README.md.
             isMinifyEnabled = true
             isShrinkResources = true

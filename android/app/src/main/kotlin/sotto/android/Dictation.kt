@@ -340,7 +340,9 @@ class Dictation(private val app: App) {
             app.background.execute {
                 if (keeps && s.keptAs == 0L) s.keptAs = app.store.keepFailed(s.pcm, s.live, why)
             }
-            return tell(if (keeps) "$why. Your words are kept" else why, "Try again") { again(s) }
+            tell(if (keeps) "$why. Your words are kept" else why, "Try again") { again(s) }
+            if (!keeps) main.removeCallbacks(fade) // this notice is the only way back to what was said
+            return
         }
         app.background.execute {
             s.live?.delete()

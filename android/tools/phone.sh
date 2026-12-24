@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# phone.sh [setup|keyboard|store|screens]...
+# Installs the app afresh on a running emulator and runs the tests that need a phone, the way a new user meets it: the
+# set-up first, without any permission, and with the real download. Build first:
+#
+#     ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+#
+# Pictures of the screens end up in build/pictures. PHONE names the emulator, and REUSE=1 keeps the app and its model.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+phone=${PHONE:-emulator-5554}
+[[ $phone == emulator-* ]] || { echo "Only on an emulator: this deletes the app with everything in it." >&2; exit 2; }
+id=$(sed -n 's/^sotto.applicationId=//p' gradle.properties)
+apk=app/build/outputs/apk
+on() { adb -s "$phone" "$@"; }
+
+if [ -z "${REUSE:-}" ]; then
+  on uninstall "$id" >/dev/null 2>&1 || true
+  on uninstall "$id.test" >/dev/null 2>&1 || true
+fi
+on install -r "$apk/debug/app-debug.apk" >/dev/null
+on install -r "$apk/androidTest/debug/app-debug-androidTest.apk" >/dev/null
+on shell rm -rf /data/local/tmp/sotto-pictures
+
+# A clock and a battery that are the same in every picture.
+on shell settings put global sysui_demo_allowed 1
+demo() { on shell am broadcast -a com.android.systemui.demo -e command "$@" >/dev/null; }
+demo enter; demo clock -e hhmm 0941; demo battery -e level 100 -e plugged false; demo notifications -e visible false
+
+fails=0
+run() {
+  echo "== $1"
+  local out
+  out=$(timeout 600 adb -s "$phone" shell am instrument -w -e class "$1" "$id.test/androidx.test.runner.AndroidJUnitRunner" | tee /dev/stderr) || true
+  grep -q '^OK (' <<<"$out" || fails=1
+}
+[ $# -gt 0 ] || set -- setup store keyboard screens
+for part in "$@"; do
+  case $part in
+    setup) run sotto.android.SetUpTest ;;
+    store) run sotto.android.StoreTest,sotto.core.CleanTest,sotto.core.LearnTest,sotto.core.ListenTest,sotto.core.ParityTest ;;
+    keyboard) run sotto.android.KeyboardTest ;;
+    screens) run sotto.android.ScreensTest ;;
+    *) run "sotto.android.$part" ;;
+  esac
+done
+demo exit
+mkdir -p build
+rm -rf build/pictures
+on pull /data/local/tmp/sotto-pictures build/pictures >/dev/null 2>&1 || true
+exit $fails

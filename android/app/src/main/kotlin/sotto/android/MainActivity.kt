@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
             SideEffect {
                 val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { colours.dark }
                 enableEdgeToEdge(bars, bars)
+                if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false // no pale strip behind the buttons
                 window.decorView.setBackgroundColor(colours.paper)
             }
             Themed(look) { Screens(this) }

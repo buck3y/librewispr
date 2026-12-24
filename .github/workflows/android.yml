@@ -1,0 +1,93 @@
+name: Android
+on:
+  push:
+    branches: [main, android]
+    paths: &paths
+      - "android/**"
+      - ".github/workflows/android.yml"
+      # What the app shares with the desktop app: fonts, the word list, a recorded sentence, and the rules it was ported from.
+      - "sotto/ui/fonts/**"
+      - "sotto/data/common-en.txt"
+      - "tests/data/speech.wav"
+      - "sotto/text.py"
+      - "sotto/learn.py"
+      - "sotto/audio.py"
+      - "sotto/localstt.py"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  same-rules:
+    name: The same answers as the desktop app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run python android/tools/parity.py
+      - name: Has the desktop app changed its mind?
+        run: git diff --stat --exit-code || { echo "::error::Port the change to android/core, and commit the new parity.tsv"; exit 1; }
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults: { run: { working-directory: android } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21", cache: gradle }
+      - name: Tests, checks, and the app
+        run: ./gradlew --no-daemon :core:test :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: The app as it would be published, without a signature
+        run: ./gradlew --no-daemon :app:assembleRelease
+      - uses: actions/upload-artifact@v4
+        with: { name: sotto-android-debug, path: android/app/build/outputs/apk/debug/app-debug.apk, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        with: { name: for-the-phone-tests, path: "android/app/build/outputs/apk/**/debug/*.apk", retention-days: 1 }
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: reports, path: "android/*/build/reports", if-no-files-found: ignore }
+
+  phone:
+    name: Android ${{ matrix.name }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "9, the oldest", image: "system-images;android-28;default;x86_64" }
+          - { name: "17", image: "system-images;android-37.0;default;x86_64" }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: for-the-phone-tests, path: android/app/build/outputs/apk }
+      - name: A phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          tools=$ANDROID_HOME/cmdline-tools/latest/bin
+          yes | $tools/sdkmanager emulator platform-tools "${{ matrix.image }}" > /dev/null
+          echo no | $tools/avdmanager create avd -n phone -k "${{ matrix.image }}" -d pixel_6
+          nohup $ANDROID_HOME/emulator/emulator -avd phone -port 5554 -memory 3072 -cores 4 -partition-size 4096 \
+            -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect > emulator.log 2>&1 &
+          timeout 400 bash -c 'until [ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done'
+      - name: Set it up, dictate, look at every screen
+        run: android/tools/phone.sh
+      - if: failure()
+        run: adb -s emulator-5554 logcat -d > logcat.txt; tail -50 emulator.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: "pictures-${{ matrix.name }}"
+          path: |
+            android/build/pictures
+            logcat.txt
+          if-no-files-found: ignore

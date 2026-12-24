@@ -98,7 +98,7 @@ class Keyboard : InputMethodService(), Place, Panel.Keys {
     }
 
     override fun done() {
-        if (app.prefs.goBack) switchToPreviousInputMethod()
+        if (app.prefs.goBack) otherKeyboard()
     }
 
     override fun openApp() {
@@ -139,7 +139,8 @@ class Keyboard : InputMethodService(), Place, Panel.Keys {
     }
 
     override fun otherKeyboard() {
-        if (!switchToPreviousInputMethod()) chooseKeyboard()
+        // Android doesn't always remember the previous one.
+        if (!switchToPreviousInputMethod() && !switchToNextInputMethod(false)) chooseKeyboard()
     }
 
     override fun chooseKeyboard() = getSystemService(InputMethodManager::class.java).showInputMethodPicker()

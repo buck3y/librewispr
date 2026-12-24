@@ -3,6 +3,7 @@ package sotto.android
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Point
+import android.os.Bundle
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -17,9 +18,11 @@ import sotto.core.Models
 import sotto.core.pcmOf
 import sotto.core.testData
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.regex.Pattern
 
 /** The phone and what is on its screen, for the tests. */
 object Phone {
+    private const val PICTURES = "/data/local/tmp/sotto-pictures"
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     val app = instrumentation.targetContext.applicationContext as App
     val device: UiDevice = UiDevice.getInstance(instrumentation)
@@ -43,10 +46,14 @@ object Phone {
         }
     }
 
-    /** Everything a person does in the set-up, without the screens. */
-    fun setUp() {
+    fun awake() {
         device.wakeUp()
         shell("wm dismiss-keyguard")
+    }
+
+    /** Everything a person does in the set-up, without the screens. */
+    fun setUp() {
+        awake()
         shell("pm grant ${app.packageName} android.permission.RECORD_AUDIO")
         shell("ime enable $keyboard")
         shell("ime set $keyboard")
@@ -57,6 +64,40 @@ object Phone {
         app.prefs.goBack = false
         app.store.forget()
     }
+
+    fun openApp() = app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
+    /** Something on the screen with these words, a regular expression. */
+    fun find(words: String, seconds: Int): UiObject2? = device.wait(Until.findObject(By.text(Pattern.compile(words))), seconds * 1000L)
+    fun seen(words: String): UiObject2 = find(words, 10) ?: run {
+        picture("failed-" + words.filter(Char::isLetterOrDigit))
+        error("\"$words\" isn't on the screen")
+    }
+
+    fun press(words: String) {
+        for (attempt in 1..3) {
+            try {
+                return seen(words).click()
+            } catch (e: StaleObjectException) {
+                if (attempt == 3) throw e
+            }
+        }
+    }
+
+    fun scrollDown() {
+        repeat(4) { device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 12) }
+    }
+
+    /** Keeps what is on the screen, for tools/phone.sh to collect. */
+    fun picture(name: String, settle: Long = 700) {
+        SystemClock.sleep(settle)
+        shell("mkdir -p $PICTURES")
+        shell("screencap -p $PICTURES/$name.png")
+    }
+
+    fun report(vararg numbers: Pair<String, Any>) = instrumentation.sendStatus(0, Bundle().apply {
+        putString("stream", numbers.joinToString("", "\n") { "MEASURED ${it.first}: ${it.second}\n" })
+    })
 
     fun openPad() {
         val pad = ComponentName(instrumentation.context.packageName, "sotto.android.PadActivity")
@@ -84,7 +125,7 @@ object Phone {
     fun key(name: String): UiObject2 = device.wait(Until.findObject(By.res(app.packageName, "panel_$name")), 8000) ?: error("no key $name")
 
     /** Holds the talk button for so long. Returns when it was let go. */
-    fun hold(ms: Long): Long {
+    fun hold(ms: Long, meanwhile: () -> Unit = {}): Long {
         val at: Point = key("talk").visibleCenter
         val down = SystemClock.uptimeMillis()
         val send = { action: Int ->
@@ -95,6 +136,7 @@ object Phone {
         }
         send(android.view.MotionEvent.ACTION_DOWN)
         SystemClock.sleep(ms)
+        meanwhile()
         send(android.view.MotionEvent.ACTION_UP)
         return SystemClock.uptimeMillis()
     }

@@ -47,7 +47,8 @@ class Recognizer(private val context: Context, private val models: ModelStore) {
     val process get() = pid
 
     private fun connect(): ISpeech {
-        link?.speech?.let { if (it.asBinder().pingBinder()) return it }
+        // Android starts the process again by itself when it has crashed, so ask each time which one it is.
+        link?.speech?.let { if (it.asBinder().pingBinder()) return it.also { pid = it.pid() } }
         disconnect()
         val new = Link()
         val bound = context.bindService(Intent(context, SpeechService::class.java), new, Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT)

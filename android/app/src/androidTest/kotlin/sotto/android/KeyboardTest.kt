@@ -1,11 +1,9 @@
 package sotto.android
 
-import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,10 +47,6 @@ class KeyboardTest {
     private fun says(what: String) = until("the keyboard says \"$what\"") { findKey("says")?.text.orEmpty().contains(what) }
     private fun history() = app.background.submit<List<Entry>> { app.store.history() }.get()
 
-    private fun report(vararg numbers: Pair<String, Any>) = InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
-        putString("stream", numbers.joinToString("", "\n") { "MEASURED ${it.first}: ${it.second}\n" })
-    })
-
     @Test fun holdTalkAndLetGo() {
         val released = hold(spoken)
         until("the sentence arrives") { sentence.containsMatchIn(textIn("note")) }
@@ -62,7 +56,13 @@ class KeyboardTest {
         assertEquals(textIn("note"), entry.text)
         assertEquals("", entry.failed)
         assertEquals("the sound is gone", 0, File(app.noBackupFilesDir, "sound").list().orEmpty().size)
-        report("text" to entry.text, "heard" to entry.raw, "ms from release to text, seen from outside" to arrived, "ms from release to text, by the app" to entry.waitedMs)
+        fun mb(pid: Int) = Regex("TOTAL PSS:\\s+(\\d+)").find(shell("dumpsys meminfo $pid"))?.let { it.groupValues[1].toInt() / 1024 } ?: "?"
+        Phone.report("MB of memory, the app with its keyboard" to mb(Process.myPid()), "MB of memory, the speech model" to mb(app.recognizer.process))
+        app.recognizer.stop()
+        val cold = SystemClock.uptimeMillis()
+        app.recognizer.warm(Phone.small)
+        Phone.report("ms to load the model" to SystemClock.uptimeMillis() - cold)
+        Phone.report("text" to entry.text, "heard" to entry.raw, "ms from release to text, seen from outside" to arrived, "ms from release to text, by the app" to entry.waitedMs)
     }
 
     @Test fun aSecondSentenceGetsItsSpace() {
@@ -258,6 +258,24 @@ class KeyboardTest {
         says("muted")
         assertEquals("", textIn("note"))
         assertEquals(0, history().size)
+    }
+
+    /** An emulator without sound hears only zeros. What matters is that the keyboard may record at all, and stops. */
+    @Test fun theRealMicrophoneWorksFromTheKeyboard() {
+        Microphone.open = { CountedMicrophone(Microphone()).also { Tape.open.incrementAndGet() } }
+        hold(2000)
+        until("it heard something, if only silence") { findKey("says")?.text.orEmpty().contains(Regex("muted|catch|Couldn't")) }
+        assertTrue("it recorded all along", heardMs > 1500)
+        until("the microphone is off") { Tape.open.get() == 0 }
+    }
+
+    private var heardMs = 0
+    private inner class CountedMicrophone(private val real: Microphone) : AudioSource by real {
+        override fun read() = real.read()?.also { heardMs += 20 }
+        override fun close() {
+            real.close()
+            Tape.open.decrementAndGet()
+        }
     }
 
     @Test fun backToThePreviousKeyboard() {
