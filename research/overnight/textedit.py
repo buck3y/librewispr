@@ -10,6 +10,7 @@ adapter (LoRA): it is trained against exactly the rounded weights that the engin
   then: python llama.cpp/convert_lora_to_gguf.py OUT --base CONFIG_FOLDER --outfile OUT/adapter.gguf --outtype f16
         llama-server --model GGUF --lora OUT/adapter.gguf"""
 import argparse
+import ctypes
 import json
 import random
 import resource
@@ -122,8 +123,11 @@ def train(a) -> None:
     opt = torch.optim.AdamW(knobs, lr=a.rate, weight_decay=0.0)
     if (out / "opt.pt").exists():
         opt.load_state_dict(torch.load(out / "opt.pt", weights_only=True))
-    begun, model_t = time.time(), 0.0
+    begun = time.time()
     model.train()
+    if where == "cpu":  # a third slower, for a fraction of the memory
+        model.get_base_model().gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    trim = ctypes.CDLL("libc.so.6").malloc_trim if sys.platform == "linux" else lambda _: None  # texts of every length leave holes that add up to gigabytes
     step = state["epoch"] * ((len(rows) + a.batch - 1) // a.batch)
     for epoch in range(state["epoch"], a.epochs):
         order, total, t0 = list(range(len(rows))), 0.0, time.time()
@@ -143,6 +147,7 @@ def train(a) -> None:
             torch.nn.utils.clip_grad_norm_(knobs, 1.0)
             opt.step()
             opt.zero_grad()
+            trim(0)
             step += 1
         state["epoch"], state["seconds"] = epoch + 1, state["seconds"] + time.time() - t0
         state["log"].append(round(total / len(rows), 4))
