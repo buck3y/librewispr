@@ -23,7 +23,7 @@ Field {
                 required property string modelData
                 width: ListView.view.width; height: 34
                 background: Rectangle { radius: 8; color: item.hovered ? Theme.hover : "transparent" }
-                contentItem: Text { text: item.modelData; font: root.font; color: Theme.ink; elide: Text.ElideMiddle; verticalAlignment: Text.AlignVCenter }
+                contentItem: Text { textFormat: Text.PlainText; text: item.modelData; font: root.font; color: Theme.ink; elide: Text.ElideMiddle; verticalAlignment: Text.AlignVCenter }
                 onClicked: { menu.close(); root.picked(modelData) }
             }
         }

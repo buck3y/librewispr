@@ -12,8 +12,9 @@ You can turn this off in Settings. On Wayland, Sotto can't tell which window is 
 
 - **It keeps up as you go.** Speech is cut at natural pauses and turned into text a few seconds later, with the time next to each
   paragraph. There is no length limit.
+- **Real times, if you want them.** Turn on **Options > Show the time of day** and it says 2:05 PM instead of 0:47, pauses included. Useful for logs, incidents and minutes.
 - **It's hard to lose.** Each piece of audio is saved to disk before it is transcribed. If Sotto or the computer
-  stops, or your speech server goes away, the rest is transcribed next time.
+  stops, or your speech server goes away, the rest is transcribed next time. If the disk fills up, the recording ends there and Sotto says so, and what was said until then is safe.
 - **You can keep working.** Close the window, or dictate into other apps while it runs.
 - **The computer won't fall asleep by itself** while recording. Closing a laptop's lid still suspends it.
 - **Audio is deleted** once it's text, unless you turn on "Keep the sound of long recordings" (about 115 MB an hour).
@@ -60,3 +61,13 @@ headphones if you want the others in the text.
 
 **Transcribe a file** turns a voice memo, a Zoom recording, a podcast or a video into the same kind of text. It reads almost any format, including MP3, M4A, MP4
 and WebM, and works through an hour in a few minutes. Your file isn't changed or copied.
+
+From a terminal, `sotto transcribe interview.mp4` prints the text as it's ready, and `--times` adds when it was said.
+
+### A folder that does it by itself
+
+Open **Options** on the Recordings page and choose a folder under **Transcribe what lands in a folder**. Every new sound or video file in it becomes a recording, with notes if you've turned those on. What's in the
+folder already is left alone, and your files aren't changed or moved.
+
+It's an easy way to bring your phone along: record a voice memo while you walk, let iCloud Drive, Google Drive, Syncthing or whatever you use bring the file to that folder, and the text is waiting when you sit down. It also suits the folder where
+Zoom or OBS save what they record.

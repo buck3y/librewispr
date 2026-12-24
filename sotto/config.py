@@ -36,19 +36,24 @@ DEFAULTS: dict = {
     "paste_token": "",  # Wayland: the desktop's record that it may let Sotto press the paste keys
     "mic": "",          # empty = system default
     "mic_command": "",  # advanced: a command that writes 16 kHz mono s16le PCM to stdout
+    "paste_key": True,  # Alt + Shift + Z, or Control + Command + V on a Mac, pastes the last dictation again
     "press_enter": False,  # "press enter" at the end of a dictation presses it
     "sound": "felt",  # felt | drop | wood | off
     "idle_pill": True,
     "history": True,
     "project_names": True,  # in terminals: spell file and function names the way the open project does
+    "tool_names": True,     # in terminals, editors and AI chats: "cube control" is kubectl
     "learn": True,         # pick up the user's words from their dictations and corrections
+    "dictionary_seen": -1,  # the newest word when the Dictionary page was last open; -1 = never
     "keep_days": 0,        # delete history and recordings after this many days; 0 = keep forever
     "computer_sound": False,  # long recordings also hear what the computer plays (Linux)
     "keep_audio": False,   # keep the sound of long recordings, not just their text
     "paste_long": True,    # when a long recording ends, type it into the window it was started in
     "notes_folder": "",    # long recordings are also written here as Markdown, while they run; empty = only in Sotto
+    "inbox": "",           # a folder whose new recordings become text by themselves
     "notes_kind": "lecture",  # lecture | meeting | talk
     "notes_write": True,   # write notes from a long recording, if there's a model that can
+    "notes_clock": False,  # show the time of day in recordings, not the time since they began
     "notes_style": "",     # the user's own instructions for them
     "theme": "system",  # system | light | dark
     "name": "",
@@ -113,7 +118,10 @@ class Config:
         if name not in self._keys:
             raw = str(self.data[name]).strip()
             if raw.startswith("!"):
-                raw = subprocess.run(raw[1:], shell=True, capture_output=True, text=True, timeout=10).stdout.strip()
+                try:
+                    raw = subprocess.run(raw[1:], shell=True, capture_output=True, text=True, timeout=10).stdout.strip()
+                except subprocess.TimeoutExpired:  # such as a password manager waiting to be unlocked: go on without, and ask again next time
+                    return ""
             elif raw.startswith("$"):
                 raw = os.environ.get(raw[1:], "")
             self._keys[name] = raw

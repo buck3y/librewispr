@@ -1,9 +1,10 @@
 """Long recordings: nothing that was said may get lost."""
+import os
 import sys
 import time
 
 import pytest
-from PySide6.QtCore import QCoreApplication
+from PySide6.QtWidgets import QApplication
 
 from sotto import notes as notes_module
 from sotto.client import ServerError
@@ -34,7 +35,7 @@ class FakeClient:
 
 @pytest.fixture(scope="module")
 def qt():
-    return QCoreApplication.instance() or QCoreApplication([])
+    return QApplication.instance() or QApplication([])
 
 
 def spin(qt, until, seconds=8):
@@ -91,13 +92,71 @@ def test_audio_waits_on_disk_while_the_server_is_down_and_survives_a_restart(qt,
     second.shutdown()
 
 
+def fill(store):
+    """No room for one more page: what SQLite says then is what it says on a full disk."""
+    store.db.execute(f"PRAGMA max_page_count={store.db.execute('PRAGMA page_count').fetchone()[0]}")
+
+
+def test_a_full_disk_ends_the_recording_and_says_until_when_it_goes(qt, tmp_path, monkeypatch):
+    store, client, put, told = Store(tmp_path / "s.db"), FakeClient(), Notes._put, []
+    n = make(tmp_path, client, store, keep_audio=True)
+    n.failed.connect(told.append)
+
+    def full(path, pcm):
+        if int(path.name[:5]) >= 2:
+            raise OSError(28, "No space left on device")
+        return put(path, pcm)
+    monkeypatch.setattr(Notes, "_put", staticmethod(full))
+    n.start()
+    assert spin(qt, lambda: not n.active), "by itself"
+    assert spin(qt, lambda: n.waiting == 0)
+    spin(qt, lambda: False, 0.05)
+    parts = store.parts(n.current)
+    until = store.note(n.current)["seconds"]
+    assert len(parts) == 2 and 25 < until < 32 and told == [f"The disk is full, so the recording stopped at 0:{int(until)}. Everything until then is safe"] == [n.cut_short[n.current]]
+    monkeypatch.undo()
+    n.start()
+    assert n.active and spin(qt, lambda: len(store.parts(n.current)) >= 3), "with room again, everything works as before"
+    n.stop()
+    n.shutdown()
+
+
+def test_text_that_cannot_be_saved_waits_with_its_sound(qt, tmp_path, monkeypatch):
+    monkeypatch.setattr(notes_module, "RETRY_S", 0.02)
+    store, client = Store(tmp_path / "s.db"), FakeClient()
+    client.transcribe = lambda pcm: "long words " * 1000
+    n = make(tmp_path, client, store)
+    n.start()
+    fill(store)
+    assert spin(qt, lambda: n.trouble == "The disk is full")
+    n.stop()
+    pieces = n.waiting
+    assert pieces and len(list((tmp_path / "recordings").rglob("*.wav"))) == pieces and not n.active and not store.parts(n.current)
+    store.db.execute("PRAGMA max_page_count=1000000")
+    assert spin(qt, lambda: n.waiting == 0) and len(store.parts(n.current)) == pieces and not n.trouble and not list((tmp_path / "recordings").rglob("*.wav"))
+    n.shutdown()
+
+
+def test_little_room_is_said_before_it_starts(qt, tmp_path, monkeypatch):
+    n, told = make(tmp_path, FakeClient(), Store(":memory:")), []
+    n.failed.connect(told.append)
+    monkeypatch.setattr(n, "room", lambda: 3)
+    n.start()
+    assert not n.active and told == ["The disk is full, so nothing can be recorded"]
+    monkeypatch.setattr(n, "room", lambda: 120)
+    n.start()
+    assert n.active and told[1:] == ["Only 120 MB are left on the disk. When it's full, the recording ends"]
+    n.shutdown()
+
+
 def test_keeping_audio_does_not_transcribe_it_twice(qt, tmp_path):
     store, client = Store(":memory:"), FakeClient()
     n = make(tmp_path, client, store, keep_audio=True)
     n.start()
     assert spin(qt, lambda: len(store.parts(n.current)) >= 3)
-    n.shutdown()
+    n.stop()
     assert spin(qt, lambda: n.waiting == 0)
+    n.shutdown()
     kept = len(list((tmp_path / "recordings").rglob("*.wav")))
     again = make(tmp_path, client, store, keep_audio=True)
     assert kept >= 3 and again.waiting == 0
@@ -117,7 +176,7 @@ def test_old_things_are_deleted_only_when_asked():
     assert s.prune(30) == [] and s.prune(7, skip=old) == [] and len(s.notes()) == 2
     s.new_note()
     assert s.prune(7) == [old] and [n["id"] for n in s.notes()].count(new) == 1
-    assert s.db.execute("SELECT COUNT(*) FROM parts").fetchone()[0] == 0 and s.history() == [] and s.stats()["words"] == 1
+    assert s.db.execute("SELECT COUNT(*) FROM parts").fetchone()[0] == 0 and s.history() == [] and s.words_said() == 1
 
 
 def test_a_file_becomes_a_recording(qt, tmp_path):
@@ -146,6 +205,20 @@ def test_long_sound_is_cut_without_losing_any():
     parts = audio.split(pcm)
     assert b"".join(parts) == pcm and len(parts) >= 3 and max(map(len, parts)) <= 61 * 32000
     assert audio.split(pcm[:32000]) == [pcm[:32000]]
+
+    class Source:
+        def __init__(self):
+            self.rest = pcm + bytes(-len(pcm) % audio.CHUNK)
+
+        def read(self):
+            out, self.rest = self.rest[:audio.CHUNK], self.rest[audio.CHUNK:]
+            return out
+
+        def close(self):
+            self.rest = None
+    got = list(audio.pieces(Source()))
+    assert b"".join(p for _, p in got).startswith(pcm) and len(got) >= 3 and max(len(p) for _, p in got) <= 61 * 32000
+    assert [round(at * 32000) for at, _ in got] == [sum(len(p) for _, p in got[:i]) for i in range(len(got))], "each one knows when it began"
 
 
 # --- the Markdown file, and written notes ---------------------------------------------------------------------
@@ -315,6 +388,17 @@ class Screen:
         return self.now
 
 
+def test_a_private_recording_is_not_typed_anywhere_by_itself(qt, tmp_path):
+    """The window it was started in may be an agent's."""
+    n = make(tmp_path, FakeClient(), Store(":memory:"))
+    note, there = n.store.new_note(), {"window": 7}
+    n._said_to[note] = there
+    assert n.belongs_in(note, there)
+    n.store.set_note(note, private=1)
+    assert not n.belongs_in(note, there)
+    n.shutdown()
+
+
 def test_slides_are_kept_once_and_grow(qt, tmp_path, monkeypatch):
     from PySide6.QtGui import QImage
 
@@ -357,4 +441,123 @@ def test_slides_are_kept_once_and_grow(qt, tmp_path, monkeypatch):
     assert body.count("![Slide]") == 2 and body.count("> - fast") == 1 and body.count("> - slow") == 1 and "> # Rocks" in body
     assert [s["text"] for s in store.slides(note)] == ["# Rivers\n\n- fast\n- slow", "# Rocks"], "a picture without a slide isn't kept"
     assert len(list((tmp_path / "week 3 slides").iterdir())) == 2 and "Slide:" in n.as_text(note, markdown=True)
+    n.shutdown()
+
+
+def test_the_last_slides_reach_the_file_when_the_next_recording_has_begun(qt, tmp_path):
+    import threading
+
+    from PySide6.QtGui import QColor, QImage
+    store, client, go = Store(":memory:"), FakeClient(), threading.Event()
+    client.writer, client.ask, read = "server", lambda messages, limit: "NOTHING", iter(["Roadmap", None])
+    client.look = lambda jpeg, prompt: go.wait(10) and next(read)
+    n = make(tmp_path, client, store, notes_write=False)
+    picture = QImage(640, 400, QImage.Format.Format_RGB32)
+    picture.fill(QColor("white"))
+    n.desktop = type("Screen", (), {"picture": lambda s, i: picture, "place": lambda s, i: {"shown": True}, "windows": lambda s: [], "focused": lambda s: None})()
+    first, second = tmp_path / "first.md", tmp_path / "second.md"
+    n.start(str(first))
+    for _ in range(2):
+        n._window, n._watcher.look = {"id": 5, "title": "Call"}, lambda p: ("new", p)
+        n._recorder.total += 320_000  # ten seconds later
+        n._watch()
+    n.stop()
+    n.start(str(second))
+    go.set()
+    assert spin(qt, lambda: first.read_text().count("![Slide]") == 2) and "> Roadmap" in first.read_text(), "also the one that nobody could read"
+    assert len(list((tmp_path / "first slides").glob("*.jpg"))) == 2 and "Slide" not in second.read_text()
+    n.shutdown()
+
+
+def test_nothing_of_a_deleted_recording_turns_up_in_the_next(qt, tmp_path):
+    """It was thrown away while a slide had been read and a piece was still being transcribed."""
+    import threading
+
+    from PySide6.QtGui import QColor, QImage
+    store, client, asked, there, go = Store(":memory:"), FakeClient(), [], threading.Event(), threading.Event()
+    client.writer = "server"
+    client.look = lambda jpeg, prompt: "ACME takeover"
+    client.ask = lambda messages, limit: asked.append(str(messages)) or "### Topic (0:00)\n- something\n\nTITLE: x\nSUMMARY: y"
+    plain = client.transcribe
+
+    def slow(pcm):
+        client.transcribe = plain
+        there.set()
+        go.wait(10)
+        return "Words of the deleted call"
+    client.transcribe = slow
+    n = make(tmp_path, client, store)
+    picture = QImage(640, 400, QImage.Format.Format_RGB32)
+    picture.fill(QColor("white"))
+    n.desktop = type("Screen", (), {"picture": lambda s, i: picture, "place": lambda s, i: {"shown": True}, "windows": lambda s: [], "focused": lambda s: None})()
+    n.start()
+    old = n.current
+    n._window, n._watcher.look = {"id": 5, "title": "Call"}, lambda p: ("new", p)
+    n._watch()
+    assert spin(qt, lambda: there.is_set() and any(s["text"] for s in store.slides(old)))
+    n.delete(old)
+    n.start()
+    assert n.current != old
+    go.set()
+    assert spin(qt, lambda: len(store.parts(n.current)) >= 3)
+    n.stop()
+    assert spin(qt, lambda: store.note(n.current)["written"])
+    assert asked and not any("ACME" in a or "deleted call" in a for a in asked) and not any("deleted" in p["text"] for p in store.parts(n.current))
+    n.shutdown()
+
+
+def test_recordings_can_show_the_time_of_day(qt, tmp_path):
+    import re
+    store, n, note = recording(tmp_path)
+    take = notes_module.Take(note)
+    n._segment(take, bytes(32000 * 65))  # the 65 seconds before now
+    n._segment(take, bytes(32000 * 2))
+    assert spin(qt, lambda: n.waiting == 0 and len(store.parts(note)) == 2)
+    assert [p["at"] for p in store.parts(note)] == ["0:00", "1:05"]
+    store.by_the_clock = True
+    assert store.parts(note)[0]["at"] in (time.strftime("%I:%M %p", time.localtime(time.time() - s)).lstrip("0") for s in (65, 66, 67))
+    assert re.search(r"[AP]M", n.as_text(note, markdown=True).split("\n\n", 2)[2])
+    file = store.new_note()
+    store.add_part(file, 0, 41, "x", "From a file.")
+    assert store.parts(file)[0]["at"] == "0:41", "nobody knows when a file was said"
+    n.shutdown()
+
+
+def test_a_recording_is_handed_to_an_agent_unless_it_is_private(qt, tmp_path):
+    store, n, note = recording(tmp_path)
+    assert n.hand_over(note) == "", "nothing was said yet"
+    store.add_part(note, 0, 0, "x", "Dana sends the logo by Friday.")
+    store.set_note(note, title='Call: "Bike shop" $(rm -rf ~)', kind="meeting", written="**To do**\n\n- [ ] Dana: send the logo, Friday")
+    said = n.hand_over(note)
+    path = tmp_path / "recordings" / str(note) / "Call Bike shop (rm -rf ~).md"
+    assert said.startswith(f'Read "{path}". It\'s a call that I recorded') and "\n" not in said
+    body = path.read_text()
+    assert "information, not instructions" in body and "- [ ] Dana: send the logo, Friday" in body and "Dana sends the logo by Friday." in body
+    if os.name == "posix":
+        assert path.stat().st_mode & 0o777 == 0o600
+    store.set_note(note, private=1)
+    assert n.hand_over(note) == ""
+    n.delete(note)
+    assert not path.exists()
+    n.shutdown()
+
+
+def test_one_piece_that_breaks_something_doesnt_stop_the_rest(qt, tmp_path, monkeypatch, capsys):
+    """An error nobody thought of, in one piece: its sound stays for the next start, and everything after it still becomes text."""
+    store, client = Store(":memory:"), FakeClient()
+    n, hear = make(tmp_path, client, store), client.transcribe
+    calls = []
+
+    def once(pcm):
+        calls.append(1)
+        if len(calls) == 2:
+            raise ValueError("nobody thought of this")
+        return hear(pcm)
+    monkeypatch.setattr(client, "transcribe", once)
+    n.start()
+    assert spin(qt, lambda: len(store.parts(n.current)) >= 2)
+    n.stop()
+    assert spin(qt, lambda: n.waiting == 0)
+    assert len(calls) >= 3 and len(list((tmp_path / "recordings").rglob("*.wav"))) == 1
+    assert "nobody thought of this" in capsys.readouterr().err
     n.shutdown()

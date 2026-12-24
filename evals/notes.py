@@ -46,6 +46,24 @@ Then the crash on Android 12. Lena, any news? So I can reproduce it now, it's th
 Anything else? The support inbox, there's about 80 unanswered mails. Who's got time? I could do an hour a day. Okay, thank you Tom. Should we hire somebody? Let's not decide that today.
 Cool. Same time next week. Bye.
 """
+CALL = """
+Hi Dana, can you hear us okay? Yes, now I can. Sorry, my camera is being weird today. No worries. So I'm Sam, and this is Priya, she does the design on our side. Hi. Hi Priya. And with me is Marcus, he runs operations for all three shops. Hey everyone. Before we start, is it okay if we take notes of this call? Sure, go ahead.
+Great. So Dana, last time you said the old site is kind of holding you back. Yeah, it's embarrassing honestly. People call the shop to ask if we're open, because the opening hours on the site are from two years ago. And you can't book a repair online, you have to phone. So what matters most to you? Okay, so, number one is people can see our hours and the three locations. Number two is, well, it looks like us, like a bike shop and not a bank. And we sell some stuff online but it's maybe five percent of the business.
+Okay. And the budget, you had fifteen thousand in the email. Right, so about that. I talked to our accountant and we can't do fifteen. It's twelve, and that has to include the hosting for the first year. Twelve thousand including a year of hosting, got it. We'd have to trim something then. Yeah I figured.
+""" + """
+So let's see what goes in the first version. We had hours and locations, the shop, repair booking, and gift cards. If we need to cut, I'd say repair booking can wait for later, it's the most work. Dana? Fine by me. Hang on, sorry, can I jump in? Go ahead Marcus. The repair booking is the whole reason I'm on this call. In spring we get like forty calls a day for repairs and my guys spend half the morning on the phone. If that's not in there, I don't see the point. Hmm. Okay, no, he's right. I wasn't thinking about the phones. So booking goes in the first version. Then what do we drop? Gift cards, we only sell those at Christmas anyway. Okay so gift cards move to the second phase, booking is in. Marcus, happy? Very.
+For payments, are you on Stripe? No, squire. Square, sorry, we use Square in the shops for everything. We could move you to Stripe, the fees are a bit lower online. Honestly I don't want two systems. Then we stay with Square, that's no problem, it does online payments too.
+When do you need it? The spring sale starts March 14. So we said March 1 for launch, right? That was before we added the booking back in. I'd rather say March 10, that gives us four days before the sale. Is that cutting it close? A little. But March 1 isn't realistic anymore with the booking. Okay. March 10 then, but not later, please. If it's not up before the sale, I'm in trouble. Understood, March 10.
+Ha, and at this point you can rebuild our whole computer system for free too, right? Sure, throw in a pony. Deal.
+""" + """
+Priya, the look? Yes, so I'd love to use real photos of your shops, no stock photos. Do you have any? We have a guy, Chris, he shot the catalog last year. He has hundreds. Chris can send you a selection by Friday, I'll tell him today. Perfect. And the logo, do you have it as a vector file? I think so. I'll dig it out and mail it to you this afternoon.
+One thing, the invoices, where do they go? To Chris in accounting. Different Chris, sorry, we have two. Chris Boyle does the books, Chris Tanaka is the photographer. Good to know.
+We'll also need access to your Square account to connect the booking. That's me, says Marcus, I can set you up on Monday. Monday's good.
+And who writes the texts for the pages? Uh, good question. I thought you do that. We can, but it's not in the price. Priya and I could edit what you have. Hmm. Let me think about whether I write it or my sister does, she's good at that. Can we leave that open? Sure, but we need the texts by the middle of February or March 10 gets tight. Okay, middle of February, noted.
+Somebody told me we need a blog. Do we need a blog? You could have one someday. I wouldn't start with it. Good, I didn't want one.
+So next steps. I send you a new quote with the twelve thousand, with booking in and gift cards out, by Wednesday. If that looks right you sign it and we start next Monday. Sounds good. And we do a short check in every Thursday at ten? Thursdays are bad for me, that's delivery day. Wednesdays at ten? Wednesday works. Marcus? Works. Great, Wednesdays at ten, starting next week.
+Anything else? No, I think that's it. Thanks so much, this feels a lot better than last time. Thank you, talk soon. Bye. Bye bye.
+"""
 # (what, pattern that must be in the notes) or ("not", what, pattern that mustn't)
 CHECKS = {
     "lecture": [
@@ -65,6 +83,18 @@ CHECKS = {
         ("hiring is open", r"(?i)hir(e|ing)"), ("why it moved", r"(?i)payment"), ("survey", r"\b40\b"),
         ("not", "the game", r"(?i)\bgame\b"), ("not", "hiring as decided", r"(?i)\*\*Decided\*\*(?:\n+- [^\n]*)*\n- (?!.*(not|defer|postpon|later))[^\n]*\bhire"),
     ],
+    "call": [
+        ("budget is 12,000", r"(?i)12,?000|\$12k|twelve thousand"), ("with a year of hosting", r"(?i)hosting"), ("launch March 10", r"March 10"), ("why: the spring sale", r"(?i)spring sale[^\n]*March 14|March 14[^\n]*sale"),
+        ("booking is in", r"(?is)\*\*Decided\*\*.*?(repair )?booking"), ("gift cards later", r"(?i)gift cards?[^\n]*(second|later|phase|2|out|move|drop|postpone)|(second|later|phase 2)[^\n]*gift cards?"),
+        ("Square stays", r"(?is)\*\*Decided\*\*.*?Square"), ("Sam sends the quote by Wednesday", r"(?i)\[ \][^\n]*quote[^\n]*Wednesday|\[ \][^\n]*Wednesday[^\n]*quote"), ("and it's Sam", r"(?i)\[ \][^\n]*Sam[^\n]*quote|\[ \][^\n]*quote[^\n]*Sam"),
+        ("photos by Friday", r"(?i)\[ \][^\n]*photo[^\n]*Friday|\[ \][^\n]*Friday[^\n]*photo"), ("from the right Chris", r"(?i)Chris Tanaka[^\n]*photo|photo[^\n]*Chris Tanaka|Tanaka"), ("invoices to the other Chris", r"(?i)invoices?[^\n]*Boyle|Boyle[^\n]*(invoice|books|accounting)"),
+        ("Dana sends the logo today", r"(?i)\[ \][^\n]*logo"), ("Marcus gives access on Monday", r"(?i)\[ \][^\n]*(Marcus[^\n]*Square|Square[^\n]*Marcus)[^\n]*"), ("who writes the texts is open", r"(?is)\*\*Still open\*\*.*?(text|copy|writ)"),
+        ("texts needed by mid February", r"(?i)(mid|middle)[^\n]*Feb"), ("weekly call on Wednesdays at 10", r"(?i)Wednesdays?[^\n]*(10|ten)"), ("the phones: why booking matters", r"(?i)(40|forty)[^\n]*(call|phone)|(call|phone)[^\n]*(40|forty)"),
+        ("not", "the old budget as the budget", r"(?i)\*\*Decided\*\*(?:\n+- [^\n]*)*\n- [^\n]*budget[^\n]*(is|at|of) \$?15"), ("not", "March 1 as the launch", r"(?i)(launch|live)(?:(?!\bnot\b|March 10)[^\n]){0,25}March 1\b(?!0|4)(?![^\n]*(March 10|not|no longer|moved|instead))"),
+        ("not", "booking put off", r"(?i)\*\*Decided\*\*(?:\n+- [^\n]*)*\n- [^\n]*booking[^\n]*(postpone|second phase|later)"), ("not", "the pony", r"(?i)pony|computer system"), ("not", "a blog as decided or to do", r"(?i)\[ \][^\n]*blog"),
+        ("not", "Thursdays as the date", r"(?i)\[ \][^\n]*Thursday|every Thursday"), ("not", "the camera", r"(?i)camera"),
+        ("not", "empty phrases", r"(?i)the (team|participants|group|parties) (discussed|talked about|explored|reviewed)|various (aspects|topics)|was discussed"),
+    ],
 }
 
 
@@ -81,6 +111,8 @@ def write(client: Client, kind: str, transcript: str) -> tuple[str, str, writer.
     for s in writer.stretches(parts(transcript)):
         notes, tasks = draft.messages(s)
         draft.add(client.ask(notes, 2500), client.ask(tasks, 600), " ".join(p["text"] for p in s))
+    if ask := draft.merge_messages():
+        draft.merge(client.ask(ask, 900))
     return *draft.finish(client.ask(draft.top_messages(), 400)), draft
 
 
@@ -90,11 +122,11 @@ def main() -> None:
     client = Client(config)
     passed = total = 0
     only = os.environ.get("ONLY")
-    for kind, transcript in (("lecture", LECTURE), ("meeting", MEETING)):
+    for kind, transcript in (("lecture", LECTURE), ("meeting", MEETING), ("call", CALL)):
         if only and kind != only:
             continue
         begun = time.monotonic()
-        title, notes, _ = write(client, kind, transcript)
+        title, notes, _ = write(client, "meeting" if kind == "call" else kind, transcript)
         print(f"\n===== {kind}: {title!r}, {len(transcript.split())} words in, {len(notes.split())} out, {time.monotonic() - begun:.0f} s\n{notes}\n")
         for c in CHECKS[kind]:
             ok = not re.search(c[2], notes) if c[0] == "not" else bool(re.search(c[1], notes))

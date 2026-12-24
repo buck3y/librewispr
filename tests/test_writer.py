@@ -37,3 +37,51 @@ def test_weekdays_nobody_said_are_removed():
     assert fix("Midterm on October 23 (Wednesday), in class") == "Midterm on October 23, in class"
     for right in ("Due Tuesday, October 14 at 11:59", "Break from Thursday, November 26", "Office hours Wednesday at 2", "Due October 14, Tuesday night", "October 23, 75 minutes"):
         assert fix(right) == right
+
+
+def test_lists_are_understood_in_both_ways_models_write_them():
+    d = writer.Draft(1, "meeting")
+    d.add("### Budget (0:10)\n- fine", "**TODO:**\n\nTODO: Sam: new quote, Wednesday\n\n**Deadlines:**\n- Quote: Wednesday\n\n**DECIDED:**\n\n- Budget is 12,000\n- No blog\n\nOPEN:\n1. Who writes the texts?\n- none")
+    assert d.todo == ["Sam: new quote, Wednesday"] and d.decided == ["Budget is 12,000", "No blog"] and d.open == ["Who writes the texts?"]
+    d.merge("DECIDED: Budget is 12,000, no blog\nTODO: Sam: new quote, Wednesday\nOPEN: Who writes the texts?")
+    assert d.decided == ["Budget is 12,000, no blog"]
+    d.merge("DECIDED: Budget agreed\nTODO: Sam: new quote, Wednesday\nOPEN: Who writes the texts?")
+    assert "Budget is 12,000, no blog" in d.decided, "what the tidy list lost is put back"
+    assert "**Still open**\n\n- Who writes the texts?" in d.finish("TITLE: x\nSUMMARY: y")[1]
+
+
+def test_a_tidy_list_can_neither_lose_nor_invent_anything():
+    d = writer.Draft(1, "meeting")
+    todo = ["Dana: send the logo", "Sam: write the quote by Wednesday", "Marcus: open the Square account", "Priya: pick five photos", "Dana: decide on the texts"]
+    d.todo, d.decided = list(todo), ["The site stays with Square"]
+    d.merge("TODO: Dana: send the logo by May 12 for $400")
+    assert d.todo == todo and d.decided == ["The site stays with Square"]
+    d.merge("DECIDED: The site stays with Square\nTODO: Dana: send the logo and decide on the texts\nTODO: Sam: write the quote by Wednesday\nTODO: Marcus: open the Square account\nTODO: Priya: pick five photos\nTODO: Buy a yacht")
+    assert d.todo == ["Dana: send the logo and decide on the texts", "Sam: write the quote by Wednesday", "Marcus: open the Square account", "Priya: pick five photos"]
+
+
+def test_nobody_gets_somebody_elses_job():
+    d = writer.Draft(1, "meeting")
+    d.todo = ["Dana: send the logo", "Tom: book the room", "Sam: pay the printer $400", "Sam: pay the painter $900"]
+    was = list(d.todo)
+    d.merge("TODO: Tom: send the logo\nTODO: Dana: book the room\nTODO: Sam: pay the printer $900\nTODO: Sam: pay the painter $400")
+    assert sorted(d.todo) == sorted(was)
+    d.todo = ["Sam: is going to book the big meeting room downstairs", "Dana: send the logo", "Priya: pick the photos", "Tom: write the texts"]
+    d.merge("TODO: Sam: book the meeting room\nTODO: Dana: send the logo\nTODO: Priya: pick the photos\nTODO: Tom: write the texts")
+    assert d.todo == ["Sam: book the meeting room", "Dana: send the logo", "Priya: pick the photos", "Tom: write the texts"], "shorter is fine, and not listed twice"
+
+
+def test_what_was_decided_later_replaces_what_was_said_first():
+    d = writer.Draft(1, "meeting")
+    d.decided, d.todo = ["The launch date is March 1", "The budget is 12,000"], ["Dana: send the logo", "Sam: write the quote"]
+    d.merge("DECIDED: The launch date is March 10\nDECIDED: The budget is agreed\nTODO: Dana: send the logo\nTODO: Sam: write the quote")
+    assert "The launch date is March 1" in d.decided, "March 10 was never found, so it was made up"
+    d.decided = ["The launch date is March 1", "The launch date moves to March 10", "The budget is 12,000"]
+    d.merge("DECIDED: The launch date moves to March 10\nDECIDED: The budget is agreed\nTODO: Dana: send the logo\nTODO: Sam: write the quote")
+    assert d.decided == ["The launch date moves to March 10", "The budget is agreed", "The budget is 12,000"]
+
+
+def test_only_meetings_have_open_questions():
+    d = writer.Draft(1, "lecture")
+    d.add("### Channels (0:10)\n- **Open**: ions flow through\n- **Closed**: nothing does", "NOTHING")
+    assert "**Open**: ions flow through" in d.body()

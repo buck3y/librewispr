@@ -17,7 +17,8 @@ HOTKEYS = {
 }
 _VK = {"Control_R": 0xA3, "Alt_R": 0xA5, "Shift_R": 0xA1, "Menu": 0x5D, "Pause": 0x13, "Insert": 0x2D, "Scroll_Lock": 0x91,
        **{f"F{n}": 0x6F + n for n in range(1, 25)}}
-_ESC, _SPACE = 0x1B, 0x20
+_ESC, _SPACE, _ALTS = 0x1B, 0x20, (0xA4, 0xA5)
+_WITH_REPLY = {0x0D: "enter", **{first + n: str(n) for first in (0x30, 0x60) for n in range(1, 10)}}  # both rows of digits
 _OURS = 0x50770  # marks our own synthetic keys, so they aren't taken for the user typing
 _LRESULT = ctypes.c_ssize_t
 _ULONG_PTR = ctypes.c_size_t
@@ -54,7 +55,10 @@ user32.GetForegroundWindow.restype = w.HWND
 user32.GetWindowTextW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
 user32.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
 user32.GetWindowThreadProcessId.argtypes = [w.HWND, ctypes.POINTER(w.DWORD)]
-user32.GetAsyncKeyState.restype = ctypes.c_short
+user32.GetAsyncKeyState.restype = user32.GetKeyState.restype = user32.VkKeyScanExW.restype = ctypes.c_short
+user32.GetKeyboardLayout.argtypes, user32.GetKeyboardLayout.restype = [w.DWORD], ctypes.c_void_p
+user32.VkKeyScanExW.argtypes = [w.WCHAR, ctypes.c_void_p]
+user32.MapVirtualKeyExW.argtypes, user32.MapVirtualKeyExW.restype = [w.UINT, w.UINT, ctypes.c_void_p], w.UINT
 user32.GetWindowLongPtrW.argtypes = [w.HWND, ctypes.c_int]
 user32.GetWindowLongPtrW.restype = _LRESULT
 user32.SetWindowLongPtrW.argtypes = [w.HWND, ctypes.c_int, _LRESULT]
@@ -85,10 +89,12 @@ def send_keys(events: list[tuple[int, bool]], tag: int = _OURS) -> None:
 
 
 class KeyWatcher(threading.Thread):
+    REPLY, LAST = "Alt", "Alt + Shift + Z"
+
     def __init__(self, hotkey: str, on_key: Callable[[str, float], None]):
         super().__init__(name="sotto-keys", daemon=True)
         self.on_key = on_key
-        self._escape = self._down = False
+        self._escape = self._down = self._reply = self._last = False
         self._swallowed: set[int] = set()  # keys whose release must be swallowed too
         self._thread_id = 0
         self._ready = threading.Event()
@@ -104,6 +110,9 @@ class KeyWatcher(threading.Thread):
     def capture_escape(self, on: bool) -> None:
         self._escape = on
 
+    def set_last(self, on: bool) -> None:
+        self._last = on
+
     def stop(self) -> None:
         if self._ready.wait(1):
             user32.PostThreadMessageW(self._thread_id, 0x0012, 0, 0)  # WM_QUIT
@@ -117,7 +126,8 @@ class KeyWatcher(threading.Thread):
         if k.vk == self.code:
             if down != self._down:  # holding a key repeats it
                 self._down = down
-                self.on_key("down" if down else "up", now)
+                self._reply = down and any(user32.GetAsyncKeyState(vk) & 0x8000 for vk in _ALTS if vk != self.code)
+                self.on_key("reply" if self._reply else "down" if down else "up", now)
             return False
         if not down:
             swallow = k.vk in self._swallowed
@@ -125,10 +135,19 @@ class KeyWatcher(threading.Thread):
             return swallow
         if k.vk in self._swallowed:
             return True
-        if k.vk == _ESC and self._escape or k.vk == _SPACE and self._down:
+        if k.vk == _ESC and self._escape or k.vk == _SPACE and self._down and not self._reply or k.vk in _WITH_REPLY and self._reply:
             self._swallowed.add(k.vk)
-            self.on_key("escape" if k.vk == _ESC else "space", now)
+            self.on_key({_ESC: "escape", _SPACE: "space", **_WITH_REPLY}[k.vk], now)
             return True
+        if k.vk == 0x5A and self._last and not self._down and [bool(user32.GetAsyncKeyState(vk) & 0x8000) for vk in (0x12, 0x10, 0x11, 0x5B, 0x5C)] == [True, True, False, False, False]:
+            self._swallowed.add(k.vk)
+            send_keys([(0xE8, True), (0xE8, False)])  # a key without a meaning: letting go of Alt alone opens a menu, and of Alt with Shift changes the language
+            self.on_key("last", now)
+            return True
+        if k.vk in _ALTS and self._down:
+            self._reply = True
+            self.on_key("reply", now)
+            return False
         self.on_key("shift" if k.vk in (0x10, 0xA0, 0xA1) else "other", now)
         return False
 
@@ -234,6 +253,35 @@ class Desktop:
         # Plain Ctrl+C would interrupt the program running in a terminal.
         shell = target.get("terminal") or target["class"].lower() in ("windowsterminal", "conhost", "cmd", "powershell", "pwsh")
         self._chord([0x11, 0x2D] if target.get("mintty") else [0x11, 0x10, 0x43] if shell else [0x11, 0x43])
+
+    @staticmethod
+    def type_out(words: str, stopped=lambda: False) -> bool:
+        """Press a key for every character, for windows that refuse a paste. Remote desktops and virtual machines pass on which key it was
+        (its scan code), so the real one is used wherever the keyboard has it."""
+        shift, control, alt = 0x10, 0x11, 0x12
+        layout = user32.GetKeyboardLayout(user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), None))  # that window's, not ours
+        for ch in words.replace("\r\n", "\n"):
+            if stopped():
+                break
+            if user32.GetKeyState(0x14) & 1 and ch.isalpha():  # Caps Lock is on
+                found = user32.VkKeyScanExW(ch.swapcase() if len(ch.swapcase()) == 1 else ch, layout)
+            else:
+                found = user32.VkKeyScanExW("\r" if ch == "\n" else ch, layout) if ord(ch) < 0x10000 else -1
+            events = []
+            if found != -1 and not user32.MapVirtualKeyExW(found & 0xFF, 2, layout) & 0x80000000:  # that bit: a dead key, which would join the next letter
+                key, held = found & 0xFF, [k for bit, k in ((1, shift), (2, control), (4, alt)) if found >> 8 & bit]
+                for vk, up in [*((k, 0) for k in held), (key, 0), (key, 2), *((k, 2) for k in reversed(held))]:
+                    events.append(_KeyInput(vk, user32.MapVirtualKeyW(vk, 0), up, 0, _OURS))
+            else:  # not on this keyboard: the character itself
+                units = ch.encode("utf-16-le")
+                events = [_KeyInput(0, int.from_bytes(units[i:i + 2], "little"), 4 | up, 0, _OURS) for up in (0, 2) for i in range(0, len(units), 2)]
+            arr = (INPUT * len(events))()
+            for slot, e in zip(arr, events):
+                slot.type, slot.u.ki = 1, e
+            if user32.SendInput(len(events), arr, ctypes.sizeof(INPUT)) != len(events):
+                return False  # the window in front belongs to an administrator
+            time.sleep(0.014)
+        return True
 
     def press_enter(self) -> None:
         self._chord([0x0D])

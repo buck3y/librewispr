@@ -31,7 +31,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox xclip imagemagick pulseaudio-utils libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0
       - run: uv sync
       - name: Rules, settings, client and recordings
-        run: uv run pytest -q
+        run: uv run pytest -q ${{ runner.os != 'macOS' && '-n auto' || '' }}  # macOS allows only short names for sockets, and side by side they get longer
       - name: Download the small speech model the way the app does
         run: |
           uv run python -c "from sotto import localstt as m; m.installed('parakeet-small') or m.download('parakeet-small', lambda *a: None)"
@@ -39,6 +39,11 @@ jobs:
         if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; uv run python tests/tools/platform_e2e.py models'
         env: { SOTTO_SHOTS: shots }
+      - name: What `sotto connect` sets up, with the running app (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y --no-install-recommends xterm
+          SOTTO_TEST_TERMINAL="xterm -e" xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; .venv/bin/python tests/tools/connect.py models'
       - name: Every known way to lose a dictation (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; .venv/bin/python tests/tools/losses.py models'
@@ -102,6 +107,22 @@ jobs:
           /Applications/Sotto.app/Contents/MacOS/Sotto selftest tests/data/speech.wav
           echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | /Applications/Sotto.app/Contents/MacOS/Sotto mcp | tee /dev/stderr | grep -q '"name": "sotto"'
 
+      - name: The installer script with these files, and the packaged app connecting an agent
+        if: runner.os != 'Windows'
+        env: { APPIMAGE_EXTRACT_AND_RUN: "1", CI_HOME: "${{ runner.temp }}/home" }
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get remove -y sotto; else rm -rf /Applications/Sotto.app; fi
+          files="$RUNNER_TEMP/files"; mkdir -p "$files" "$CI_HOME" "$RUNNER_TEMP/agents"; cp release/* "$files"
+          (cd "$files" && if command -v sha256sum > /dev/null; then sha256sum *; else shasum -a 256 *; fi > "$RUNNER_TEMP/sums" && mv "$RUNNER_TEMP/sums" SHA256SUMS.txt)
+          printf '#!/bin/sh\n[ "$1" = --version ] && echo 9.9.9\n' > "$RUNNER_TEMP/agents/pi"; chmod +x "$RUNNER_TEMP/agents/pi"
+          export HOME="$CI_HOME" SOTTO_FROM="file://$files" PATH="$CI_HOME/.local/bin:$RUNNER_TEMP/agents:$PATH"
+          sh packaging/install.sh --yes
+          sh packaging/install.sh --yes > "$RUNNER_TEMP/again"; cat "$RUNNER_TEMP/again"; grep -q "already installed" "$RUNNER_TEMP/again"
+          sotto connect pi --yes
+          grep -q 'registerMcpServer("sotto"' "$HOME/.pi/agent/extensions/sotto/index.ts"
+          sh packaging/install.sh --uninstall --yes
+          test ! -e "$HOME/.pi" && test ! -e "$HOME/.local/bin/sotto"
+
       - name: Installer
         if: runner.os == 'Windows'
         run: |
@@ -122,6 +143,14 @@ jobs:
           $hello = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | & "$env:LOCALAPPDATA\Programs\Sotto\sotto-cli.exe" mcp
           Write-Output $hello
           if ($hello -notmatch '"name": "sotto"') { exit 1 }
+          # and can be connected
+          New-Item -ItemType Directory agents | Out-Null
+          Set-Content agents/pi.cmd '@echo 9.9.9'
+          $env:PATH = "$PWD\agents;$env:PATH"
+          & "$env:LOCALAPPDATA\Programs\Sotto\sotto-cli.exe" connect pi --yes
+          if ($LASTEXITCODE -or -not (Test-Path "$env:USERPROFILE\.pi\agent\extensions\sotto\index.ts")) { exit 1 }
+          & "$env:LOCALAPPDATA\Programs\Sotto\sotto-cli.exe" disconnect
+          if (Test-Path "$env:USERPROFILE\.pi") { exit 1 }
       - uses: actions/upload-artifact@v4
         with: { name: "sotto-${{ matrix.name }}", path: release/*, if-no-files-found: error }
 
