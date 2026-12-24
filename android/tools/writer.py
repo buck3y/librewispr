@@ -51,8 +51,13 @@ def engine() -> Path:
     if not source.exists():
         with tarfile.open(packed) as t:
             t.extractall(WORK, filter="data")
-    subprocess.run(["cmake", "-G", "Ninja", "-S", HERE / "app/src/main/cpp", "-B", out, f"-DLLAMA={source}", "-DCMAKE_BUILD_TYPE=Release"], check=True, stdout=subprocess.DEVNULL)
-    subprocess.run(["ninja", "-C", out, "writer"], check=True, stdout=subprocess.DEVNULL)
+        # Not every compiler knows the newest processors yet, and phones don't need them: see build.gradle.kts.
+        make = source / "ggml/src/CMakeLists.txt"
+        make.write_text("".join(line for line in make.read_text().splitlines(keepends=True) if not re.search(r"cpu_backend_variant\(.* (SME|AMX_TILE)", line)))
+    for step in (["cmake", "-G", "Ninja", "-S", HERE / "app/src/main/cpp", "-B", out, f"-DLLAMA={source}", "-DCMAKE_BUILD_TYPE=Release"], ["ninja", "-C", out, "writer"]):
+        got = subprocess.run(step, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        if got.returncode:
+            raise SystemExit(got.stdout[-6000:])
     return out
 
 
