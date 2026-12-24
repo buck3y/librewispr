@@ -1,0 +1,239 @@
+# Names of tools as they are written, and what speech models make of them. Collected by having 350 names read out loud to two models.
+# word = heard, heard            put right wherever somebody works with computers
+# word ? heard, heard / near     only when one of the words after the slash is close by, because it also means something else
+# A name by itself: only its capitals and spaces are put right.
+kubectl = cube control, cube cuddle, cube cuttle, cube c t l, cube ctl, kube control, kube cuddle, kube c t l, kube ctl
+Kubernetes = cooper netties, cuber netties, kuber netties, cubernetes
+nginx = engine x, engine ex, en jinx
+PostgreSQL = postgres q l, postgres sequel, post grez q l, post gres sql
+Postgres = post gres, post gress, postgress, postgers
+Postgres ? posters / database, table, query, sql, migration, container, schema, index, cache
+SQLite = s q lite, sql lite, sequel lite, sequel light, sq light
+MySQL = my sequel, my s q l
+MongoDB = mongo d b
+Redis = redis, riddies, ridis
+RabbitMQ = rabbit m q
+Dockerfile = docker file
+OpenTelemetry
+Datadog = data dog
+PagerDuty
+Cloudflare = cloud flare, cloud flair
+CloudFormation
+CloudWatch
+DynamoDB = dynamo d b
+BigQuery
+Vercel = ver sell, ver cell, versell
+Netlify = netlif i, netlify i, net lify
+Heroku = hiroku
+Pulumi = pull umi, pull oomy
+Istio = is t o, istio
+Istio ? is to, his to / kubernetes, mesh, cluster, helm, sidecar, ingress
+Grafana = graphana, gra fa na, gra fana
+Jaeger ? yeager, yaeger, yay ger, yejur / trace, traces, tracing, spans, telemetry
+CircleCI = circle c i
+CI/CD = c i c d, cicd, ci cd
+AWS = a ws, a w s
+GitHub = get hub, git hub
+GitHub Actions = get hub actions
+GitLab = get lab, git lab
+Bitbucket = bit bucket
+Jupyter ? jupiter / notebook, notebooks, lab, kernel, python, cell, cells
+PyTorch = pie torch, pi torch
+TensorFlow = tense or flow, tensor flow
+NumPy = num pie, num pi, numb pie
+SciPy = sci pie, sigh pie
+scikit-learn = scikit learn, sci kit learn, sigh kit learn
+Matplotlib = mat plot lib, matt plot lib
+pytest = pie test, pi test, py test
+Pydantic = pie dantic, pi dantic, py dantic, pedantic model
+FastAPI = fast a p i, fasta pi, fast a pi, fasta p i
+Django ? jango / python, app, view, model, migration, server, admin
+SQLAlchemy = sequel alchemy, s q l alchemy, sql alchemy
+uvicorn = uv corn, u v corn, you v corn
+Gunicorn = g unicorn, gee unicorn, gun icorn
+PyPI = pie p i, pi p i, py p i
+PyPI ? pi pi / package, publish, upload, release, install
+Ruff ? rough / lint, linter, format, formatter, python, check, rules
+mypy = my pie check, my py
+mypy ? my pie, my pi / type, types, check, checks, complain, complains, error, errors, strict, python
+virtualenv = virtual n, virtual env
+venv = v env, vn
+venv ? the n / python, activate
+JavaScript = java script
+TypeScript = type script
+Node.js = node js, node j s, no js
+Next.js = next js, next j s
+Three.js = three js, 3js, 3 js, three j s
+npm = n p m
+pnpm = p n p m
+npx = n p x
+Yarn ? yarn / install, npm, package, packages, node
+Deno ? dino, dno / runtime, typescript, node, javascript, bun
+Vue ? view / component, components, template, store, frontend, nuxt, react, svelte, props, router, js
+Nuxt = nux t
+Nuxt ? nux, next / vue
+Svelte = svelt
+SvelteKit = svelt kit, svelte kit
+Vite ? veet, veat, v, feet / webpack, bundle, bundler, build, frontend, dev, server, plugin, config
+webpack = web pack
+esbuild = es build, e s build
+ESLint = es lint, e s lint
+Tailwind = tail wind
+Tailwind CSS = tail wincss, tail wind css
+CSS = c s s
+HTML = h t m l
+Sass ? sas, sass / css, stylesheet, styles, variables, mixin, scss
+shadcn = shad cn, shad c n, shad cnn
+Vitest = v test, vy test, vi test
+Playwright = playwrite, play write, play wright
+Jest ? jess / test, tests, mock, mocks, snapshot, suite
+Cypress ? cyprus / test, tests, e2e, browser, suite
+Supabase = super base, superbase, supa base
+Firebase ? fire base / app, auth, database, project, google
+PlanetScale
+Storybook ? story book / component, components, stories, button, buttons, ui
+GraphQL = graph q l, graph ql
+gRPC = g r p c
+Protobuf = proto buff, proto buf
+OpenAPI = open a p i, open api
+REST API = rest a pi, rest a p i
+API = a p i, a pi
+APIs = a pis, a p is
+JSON = jsun, j son, jay son
+YAML = yammel, yamel
+TOML = tom l
+XML = x m l
+CSV = c s v
+JWT = j w t
+JWT ? jot, jots / token, tokens, auth, login, cookie, header, claims, session
+OAuth = oh auth, o auth
+SAML = sam l
+CORS ? cores, course / header, headers, origin, request, requests, route, browser, preflight, api, error, errors, middleware
+WebSocket = web socket
+WebRTC = web r t c, web rtc
+Tokio ? tokyo, toe key o, toki o, toeki o / rust, async, runtime, task, tasks, crate
+Serde ? sir d, sir dee, surd / rust, derive, crate, json, serialize
+Golang = go lang
+goroutine = go routine
+goroutines = go routines
+Maven = mavin
+SwiftUI = swift u i, swift ui
+Xcode = x code
+CocoaPods = coco pods, cocoa pods
+C++ = c plus plus, c + +
+C# = c sharp
+.NET = dot net
+CMake = c make
+Makefile = make file
+LLVM = l l v m
+OCaml = o camel, oh camel
+Clojure ? closure / lisp, jvm, repl, macro, java
+RubyGems
+Laravel = lara vel
+Symfony ? symphony / php, laravel, bundle, controller, component
+WordPress = word press
+Neovim = neo vim
+tmux = tee mux, t mux
+Zsh = z shell, zee shell
+PowerShell
+Ghostty ? ghosty, ghostly / terminal, window, split, tab, config, theme
+iTerm = i term
+Alacritty ? alacrity / terminal, config, window, font, theme
+WezTerm = wes term, wez term, westerm
+Homebrew ? home brew / install, formula, cask, mac, macos, package, brew
+systemd = system d
+crontab = cron tab
+cron job
+NixOS = nix os, nix o s
+Raspberry Pi = raspberry pie
+VS Code = v s code, vs code, vscode
+JetBrains
+IntelliJ = intelli j, intelly jay, intelligent j
+PyCharm = pie charm, pi charm
+Zed ? z / editor, open, extension
+Claude Code = cloud code, clawed code, claud code
+Claude ? cloud, clawed, claud / anthropic, sonnet, opus, haiku, prompt, prompts, codex, chatgpt
+Codex ? codecs / openai, agent, agents, claude, prompt, cli
+ChatGPT = chat g p t, chat gpt
+OpenAI = open a i, open ai
+Llama ? lama / model, models, meta, quantized, gguf, weights
+Qwen = quen, qen
+Qwen ? quinn, queen / model, models, tokens, gguf, prompt, weights, llama, deepseek
+DeepSeek = deep seek, deepseq, deep seq
+Hugging Face
+Ollama = o lama, o llama, oh llama, olama, oh lama
+llama.cpp = llama cpp, lama cpp, llama c p p
+vLLM = v l l m, vllm
+LangChain = lang chain
+LangGraph = lang graph
+LlamaIndex = llama index, lama index
+Pinecone ? pinecomb, pine cone / vector, index, embeddings, database, search
+Weaviate = weave e8, weave ee ate, we v8
+FAISS ? face, faiss / vector, index, embeddings, search, similarity
+pgvector = pg vector, p g vector
+RAG ? rag / retrieval, documents, pipeline, embeddings, chunks, llm
+MCP = m c p
+LLM = l l m
+LLMs = l l ms
+LoRA ? laura, lora / train, training, fine, model, adapter, adapters, weights, rank, tune, tuning
+CUDA = cooda, kuda
+GPU = g p u
+GPUs = g p us
+CPU = c p u
+VRAM = v ram
+Nvidia = en vidia
+ONNX = on nx, onyx runtime
+ONNX ? on x, onx, onyx / model, models, runtime, export, inference
+GGUF = g g u f
+Copilot = co pilot
+OpenCode ? open code / agent, agents, terminal, cli, claude, codex
+regex = reg ex, reg x, rej x
+README = read me file
+README ? read me / write, update, docs, file, badge, section, repo
+stdout ? standard out / log, logs, print, prints, write, writes, stderr, stream, redirect, send, output, file
+stderr ? standard error / log, logs, print, prints, write, writes, stdout, stream, redirect, send, output, exit
+stdin ? standard in, standard input / read, reads, pipe, input, stream, stdout
+async ? a sink, a sync, a sinc / function, functions, await, call, calls, method, handler, code, wait, promise
+await ? a weight / async, function, promise, call, missing
+localhost = local host
+middleware = middle ware
+webhook = web hook
+webhooks = web hooks
+frontend = front end
+backend = back end
+monorepo = mono repo
+Turborepo = turbo repo
+Dependabot = depend a bot, depend abot
+UUID = u u i d
+SDK = s d k
+CLI = c l i
+UI = u i
+UX = u x
+IDE = i d e
+SQL = s q l
+NoSQL = no s q l
+VPN = v p n
+WireGuard = wire guard
+Tailscale = tail scale
+Traefik ? traffic, trafik / proxy, reverse, docker, container, containers, ingress, router, labels, certificate
+HAProxy = h a proxy
+Proxmox = prox mox
+TrueNAS = true nas
+Jellyfin = jelly fin
+Jira
+SendGrid = send grid
+Keycloak ? key cloak / auth, login, realm, sso, oauth, token
+Databricks = data bricks
+Airflow ? air flow / dag, dags, task, pipeline, schedule
+Godot ? go doe, go do, godo / game, engine, scene, node
+WebGL = web g l
+WebGPU = web g p u
+FFmpeg = f f m peg, ff mpeg, f f mpeg
+ImageMagick = image magic
+OpenCV = open c v
+Tauri ? tower e, tower ee, tauri / rust, app, desktop, electron, window, package
+Qt ? cute / qml, widget, widgets, signal, slot, pyside, window
+Vulkan ? vulcan / gpu, driver, graphics, backend, llama, shader
+TestFlight = testfly, test flight
+Radix = radex
+Asana ? a sauna / task, tasks, ticket, project, board

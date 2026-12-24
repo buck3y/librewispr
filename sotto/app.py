@@ -20,7 +20,7 @@ from PySide6.QtQuick import QQuickTextDocument
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
-from . import __version__, audio, bring, connect, locallm, localstt, memory, presence, project, providers, recall, sounds, text
+from . import __version__, audio, bring, connect, locallm, localstt, memory, presence, project, providers, recall, route, sounds, text
 from .asking import Asking
 from .cards import Cards
 from .client import Client, ServerError
@@ -84,6 +84,9 @@ class Hub(QObject):
     _studied = Signal(list)
     _retried = Signal(int, str, str, str)
     answered = Signal(object, str)
+    agentsChanged = Signal()
+    _agents_found = Signal(list)
+    _handed = Signal(str, str)
 
     def __init__(self, config: Config, store: Store, client: Client, engine: Engine, notes: Notes):
         super().__init__()
@@ -106,6 +109,9 @@ class Hub(QObject):
         self._progress.connect(self._set_progress)
         self._finished.connect(self._set_finished)
         self._tried.connect(self._set_tried)
+        self._agents, self._running = [], {}
+        self._agents_found.connect(self._set_agents)
+        self._handed.connect(lambda name, why: self.toast.emit(f"{why}. Not sent" if why else f"{name} is on it"))
         self._studied.connect(self._set_studied)
         self._retried.connect(self._set_retried)
         self._mics = [{"value": "", "label": "System default"}]
@@ -459,6 +465,43 @@ class Hub(QObject):
         if folder:
             self.configure({"notes_folder": folder})
 
+    # --- from a recording to work ----------------------------------------------------------------------------
+    agents = Property(list, lambda s: s._agents, notify=agentsChanged)
+
+    @Slot()
+    def findAgents(self) -> None:
+        """The coding agents that are running, for the list of who could take this on."""
+        self._run(lambda: self._agents_found.emit(route.agents()))
+
+    def _set_agents(self, found: list) -> None:
+        self._running = {a.pane: a for a in found}
+        names = [a.name for a in found]
+        self._agents = [{"id": a.pane, "label": a.name if names.count(a.name) == 1 else f"{a.name} ({a.place})", "kind": a.kind} for a in found]
+        self.agentsChanged.emit()
+
+    @Slot(int, str)
+    def handOver(self, note: int, pane: str) -> None:
+        """Give a recording to a running agent, or with no agent, copy what to tell one."""
+        words, agent = self.notes.hand_over(note), self._running.get(pane)
+        if not words:
+            self.toast.emit("There's nothing to hand over yet")
+        elif agent:
+            self._run(lambda: self._handed.emit(agent.name, route.send(agent, words)))
+        else:
+            self.copy(words)
+
+    @Slot(int, bool)
+    def setPrivate(self, note: int, on: bool) -> None:
+        self.store.set_note(note, private=int(on))
+        self.dataChanged.emit()
+
+    @Slot()
+    def chooseInbox(self) -> None:
+        folder = QFileDialog.getExistingDirectory(None, "Choose the folder to watch", self.config["inbox"] or str(Path.home()))
+        if folder:
+            self.notes.inbox.begin(folder)
+            self.configure({"inbox": folder})
+
     @Slot(int)
     def openFile(self, note: int) -> None:
         info = self.store.note(note)
@@ -526,6 +569,9 @@ class Hub(QObject):
             self.lookAtTheme()
         if "idle_pill" in values:
             self.engine.unhide()
+        if "notes_clock" in values:
+            self.store.by_the_clock = self.config["notes_clock"]
+            self.dataChanged.emit()
         if "keep_days" in values:
             self.prune()
 
@@ -745,6 +791,7 @@ class App:
         if self.config["stt_local"] not in localstt.available() or not (self.config["setup_done"] or localstt.installed(self.config["stt_local"])):
             self.config.data["stt_local"] = localstt.recommended()
         self.store = Store()
+        self.store.by_the_clock = self.config["notes_clock"]
         self.client = Client(self.config)
         self.engine = Engine(self.config, self.store, self.client)
         self.notes = Notes(self.config, self.store, self.client)
@@ -871,7 +918,7 @@ class App:
         for label, fn in (("Open Sotto", self.show), ("Start or stop dictating", self.engine.toggle),
                           ("Start or stop a long recording", self.notes.toggle),
                           ("Ask what you've said", self.asking.talk),
-                          ("Paste my last dictation", lambda: QTimer.singleShot(300, self.engine.pasteLast)), (None, None), ("Quit", self.qt.quit)):
+                          ("Paste my last dictation", lambda: QTimer.singleShot(300, self.engine.pasteLast)), ("Type it out, key by key", lambda: QTimer.singleShot(300, self.engine.typeLast)), (None, None), ("Quit", self.qt.quit)):
             if label is None:
                 self.menu.addSeparator()
             else:
@@ -904,7 +951,7 @@ class App:
             return self._bound_key(*cmd.split(" "))
         if cmd.startswith("transcribe\t"):
             return self._transcribe(c, cmd.split("\t", 1)[1])
-        fn = {"show": self.show, "toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "words": self._words_changed, "quit": self.qt.quit}.get(cmd)
+        fn = {"show": self.show, "toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "type": self.engine.typeLast, "words": self._words_changed, "quit": self.qt.quit}.get(cmd)
         c.disconnectFromServer()
         if fn:
             fn()
@@ -1039,10 +1086,14 @@ class App:
                 self._session(q)
                 reply({"text": ""})
             elif what == "list_recordings":
-                reply({"recordings": [{"id": n["id"], "title": n["name"], "when": n["when"], "length": n["length"]} for n in self.store.notes()]})
+                reply({"recordings": [{"id": n["id"], "title": n["name"], "when": n["when"], "length": n["length"]} for n in self.store.notes() if not n["private"]]})
             elif what == "read_recording":
-                found = self.store.has_note(int(q["id"]))
+                found = (self.store.note(int(q["id"])) or {"private": 1})["private"] == 0
                 reply({"text": self.notes.as_text(int(q["id"]), markdown=True)} if found else {"error": "There is no recording with that id"})
+            elif what == "handoff":
+                ready = [n["id"] for n in self.store.notes() if n["parts"] and not n["private"]]
+                back = max(1, int(q.get("back", 1)))
+                reply({"text": self.notes.hand_over(ready[back - 1])} if len(ready) >= back else {"error": "There is no recording to hand over"})
             elif what == "add_words":
                 words = [str(w).strip() for w in q.get("words", []) if 1 < len(str(w).strip()) <= 60][:100]
                 for w in words:
@@ -1061,7 +1112,7 @@ class App:
             return reply({"error": "Ask something"})
         if who not in self._askers and len(self._askers) > 20:
             self._askers.pop(next(iter(self._askers)))
-        asker, personal = self._askers.setdefault(who, recall.Recall(self.client, self.memory)), self.store.personal()
+        asker, personal = self._askers.setdefault(who, recall.Recall(self.client, self.memory, for_agent=q["do"] == "ask_memory")), self.store.personal()
 
         def work() -> None:
             with self.asking.one:

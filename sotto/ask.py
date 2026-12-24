@@ -248,6 +248,6 @@ def for_agent(question: str) -> str:
     """The MCP tool, when the app isn't running."""
     t = Terminal()
     try:
-        return recall.for_agents(t.recall.ask(question, t.personal))
+        return recall.for_agents(Recall(t.recall.client, t.memory, for_agent=True).ask(question, t.personal))
     finally:
         t.close()

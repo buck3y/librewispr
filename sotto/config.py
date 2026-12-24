@@ -41,6 +41,7 @@ DEFAULTS: dict = {
     "idle_pill": True,
     "history": True,
     "project_names": True,  # in terminals: spell file and function names the way the open project does
+    "tool_names": True,     # in terminals, editors and AI chats: "cube control" is kubectl
     "learn": True,         # pick up the user's words from their dictations and corrections
     "dictionary_seen": -1,  # the newest word when the Dictionary page was last open; -1 = never
     "keep_days": 0,        # delete history and recordings after this many days; 0 = keep forever
@@ -48,8 +49,10 @@ DEFAULTS: dict = {
     "keep_audio": False,   # keep the sound of long recordings, not just their text
     "paste_long": True,    # when a long recording ends, type it into the window it was started in
     "notes_folder": "",    # long recordings are also written here as Markdown, while they run; empty = only in Sotto
+    "inbox": "",           # a folder whose new recordings become text by themselves
     "notes_kind": "lecture",  # lecture | meeting | talk
     "notes_write": True,   # write notes from a long recording, if there's a model that can
+    "notes_clock": False,  # show the time of day in recordings, not the time since they began
     "notes_style": "",     # the user's own instructions for them
     # Asking about what was said. What is switched off isn't in the index at all.
     "ask_key": "?",        # with the dictation key: ? | m | a, or empty for none

@@ -170,6 +170,10 @@ class Shelf:
             m.title, m.file = note["title"], note["file"]
         return out
 
+    def private(self) -> set[int]:
+        """Recordings that are kept from agents."""
+        return {r[0] for r in self.db.execute("SELECT id FROM notes WHERE private")}
+
     def around(self, m: Moment, before: int = 1, after: int = 2) -> list[Moment]:
         """A moment with what was said just before and after it."""
         if m.source != "parts":
@@ -442,18 +446,18 @@ class Memory:
         return best
 
     # --- finding ------------------------------------------------------------------------------------------------
-    def find(self, question: str, personal: Personal | None = None, limit: int = 10, now: float | None = None, more: Iterable[str] = (), kinds: Iterable[str] = ()) -> Found:
-        """The moments that fit a question best, best first."""
+    def find(self, question: str, personal: Personal | None = None, limit: int = 10, now: float | None = None, more: Iterable[str] = (), for_agent: bool = False) -> Found:
+        """The moments that fit a question best, best first. An agent gets nothing from private recordings."""
         begun, now = time.perf_counter(), now or time.time()
         if not self.ready:
             return Found([], Query(question))
         self.refresh()
         with self._lock:
             q = self.take_apart(question, personal, now, more)
-            found = self._search(q, limit, now, set(kinds))
+            found = self._search(q, limit, now, self.shelf.private() if for_agent else set())
         return Found(found, q, (time.perf_counter() - begun) * 1000)
 
-    def _search(self, q: Query, limit: int, now: float, kinds: set[str]) -> list[Moment]:
+    def _search(self, q: Query, limit: int, now: float, private: set[int]) -> list[Moment]:
         total = self.db.execute("SELECT COUNT(*) FROM moments").fetchone()[0]
         scores: dict[int, float] = {}
         strong: dict[int, float] = {}  # how much of the question is in it
@@ -486,7 +490,7 @@ class Memory:
         rows = self._rows(q, scores, now, champions)
         out = []
         for r in rows:
-            if kinds and (r["kind"] if r["source"] == "history" else "recording") not in kinds:
+            if r["ref"] in private and r["source"] != "history":
                 continue
             s = scores.get(r["id"], 0.1) * (0.35 + 0.65 * min(1.0, strong.get(r["id"], 0.0) / weights) if weights else 1)
             if q.span and q.span.start <= r["ts"] < q.span.end:

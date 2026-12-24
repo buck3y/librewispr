@@ -68,13 +68,13 @@ from sotto import app, desktop  # noqa: E402
 
 if sys.platform == "win32":
     from sotto.desktop import windows as W
-    CODES = {"hot": 0xA3, "space": 0x20, "escape": 0x1B, "shift": 0xA0, "reply": 0xA4, "enter": 0x0D, "two": 0x32}
+    CODES = {"hot": 0xA3, "space": 0x20, "escape": 0x1B, "shift": 0xA0, "reply": 0xA4, "enter": 0x0D, "two": 0x32, "ask": W.user32.VkKeyScanW(ord("?")) & 0xFF}
 
     def key(name, down):
         W.send_keys([(CODES[name], down)], tag=0)
 elif sys.platform == "darwin":
     import Quartz as Q
-    CODES = {"hot": 61, "space": 49, "escape": 53, "shift": 56, "reply": 55, "enter": 36, "two": 19}
+    CODES = {"hot": 61, "space": 49, "escape": 53, "shift": 56, "reply": 55, "enter": 36, "two": 19, "ask": 44}
     FLAGS = {"hot": Q.kCGEventFlagMaskAlternate | 0x40, "shift": Q.kCGEventFlagMaskShift | 0x2, "reply": Q.kCGEventFlagMaskCommand | 0x8}
     held = set()
 
@@ -89,7 +89,7 @@ else:
     from Xlib import XK, X, display
     from Xlib.ext import xtest
     _d = display.Display()
-    CODES = {"hot": "Control_R", "space": "space", "escape": "Escape", "shift": "Shift_L", "reply": "Alt_L", "enter": "Return", "two": "2"}
+    CODES = {"hot": "Control_R", "space": "space", "escape": "Escape", "shift": "Shift_L", "reply": "Alt_L", "enter": "Return", "two": "2", "ask": "question"}
 
     def key(name, down):
         xtest.fake_input(_d, X.KeyPress if down else X.KeyRelease, _d.keysym_to_keycode(XK.string_to_keysym(CODES[name])))
@@ -276,6 +276,17 @@ pump(0.2)
 key("hot", False)
 key("reply", False)
 expect(got == [{"answers": ["That"]}] and box.toPlainText() == before, f"a digit with the reply key picks an answer: {got}")
+
+kept = len(a.store.history(limit=999))
+key("hot", True)
+pump(0.3)
+tap("ask")
+expect(pump(1, lambda: a.asking.card["stage"] == "listening") and a.answer_card.isVisible(), "the key plus ? asks about what was said")
+pump(5.2)
+key("hot", False)
+expect(pump(30, lambda: a.asking.card["stage"] == "done") and "report" in a.asking.card["question"], f"and a card has the answer: {a.asking.card['note'] or a.asking.card['text']!r}")
+expect(box.toPlainText() == before and len(a.store.history(limit=999)) == kept, "nothing is typed, and the question isn't kept")
+a.asking.close()
 code = a.card.findChild(QObject, "command")
 for text in ("x" * consent.ACROSS * consent.LINES, ("y" * 30 + " ") * consent.LINES):
     a.cards.news({"event": "permission", "name": "api", "does": "run", "text": text.strip()}, lambda got: None)

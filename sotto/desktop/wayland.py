@@ -223,6 +223,17 @@ class Desktop(x11.Desktop):
     def copy(self, target: dict) -> None:
         self._press(["ctrl", "c"])
 
+    def type_out(self, words: str, stopped=lambda: False) -> bool:  # the X11 way would only reach XWayland's windows
+        if WLROOTS and shutil.which("wtype"):
+            for i in range(0, len(words), 60):  # in short stretches, so that it can be stopped
+                if stopped():
+                    break
+                if _run("wtype", "-d", "12", "--", words[i:i + 60]) is None:
+                    return False
+            return True
+        with self._lock:
+            return bool(self._remote) and self._remote.type_out(words, stopped)
+
     def press_enter(self) -> None:
         self._press(["enter"])
 

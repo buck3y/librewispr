@@ -61,7 +61,7 @@ def live(path: Path) -> None:
         id_ = s.db.execute("INSERT INTO notes(started,title,seconds,kind,written) VALUES(?,?,?,?,?)", (datetime.fromisoformat(f"{day} {at}").timestamp(), title, clock(length), kind, written.strip())).lastrowid
         for n, line in enumerate(spoken.strip().splitlines()):
             t, words = line.split(" ", 1)
-            s.db.execute("INSERT INTO parts VALUES(?,?,?,?,?)", (id_, n, clock(t), words, words))
+            s.db.execute("INSERT INTO parts(note,n,start,raw,text) VALUES(?,?,?,?,?)", (id_, n, clock(t), words, words))
     s.db.commit()
 
 

@@ -176,6 +176,16 @@ def recap(args: list[str]) -> int:
     return int("error" in got)
 
 
+def handoff(args: list[str]) -> int:
+    """Print what to tell an agent about the newest recording: claude "$(sotto handoff)"."""
+    try:
+        got = ask({"do": "handoff", "back": int(args[0]) if args and args[0].isdigit() else 1})
+    except NotRunning:
+        got = {"error": "Sotto isn't running"}
+    print(got.get("text") or got["error"], file=sys.stderr if "error" in got else sys.stdout)
+    return int("error" in got)
+
+
 # --- what agents tell Sotto ----------------------------------------------------------------------------------
 
 def _terminal() -> str:

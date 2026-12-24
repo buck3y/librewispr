@@ -78,6 +78,22 @@ expect(wait(lambda: not spools(), 2), "and the copy on disk is gone")
 n = len(box.read_text())
 subprocess.run([SOTTO, "paste"], env=env)
 expect(wait(lambda: box.read_text().count("report") == 2, 4), "`sotto paste` types it again")
+before = box.read_text()
+subprocess.run([SOTTO, "type"], env=env)
+expect(wait(lambda: box.read_text() == before + before[len(before) // 2:], 12), f"`sotto type` does it key by key: {box.read_text()[len(before):]!r}")
+subprocess.run([SOTTO, "type"], env=env)
+time.sleep(0.6)
+key("Escape", True)
+key("Escape", False)
+time.sleep(1.2)
+stopped = len(box.read_text())
+time.sleep(0.6)
+expect(len(before) * 1.5 < stopped < len(before) * 2 and len(box.read_text()) == stopped, "and Escape stops that")
+from sotto.desktop.x11 import type_out  # noqa: E402
+
+box.write_text("")
+odd = "AbC {x: [1, 2]} ~/a_b-c.txt \"q\" 100% #2 & | \\ @home caf\u00e9 \u20ac5 na\u00efve \u65e5\u672c\n\tdone;"
+expect(type_out(odd) and wait(lambda: box.read_text().endswith(odd), 3), f"every sign comes out, also those the keyboard doesn't have: {box.read_text()[-len(odd):]!r}")
 
 def copied(words):
     """Another app that holds what the user copied."""

@@ -275,8 +275,8 @@ class Recall:
     """Asks the index and the model. Use from a worker thread: an answer takes seconds."""
     second_look = True  # when nothing was found, look once more, with other words
 
-    def __init__(self, client: Client, memory: Memory):
-        self.client, self.memory = client, memory
+    def __init__(self, client: Client, memory: Memory, for_agent: bool = False):
+        self.client, self.memory, self.for_agent = client, memory, for_agent
         self.last: Answer | None = None
 
     def forget(self) -> None:
@@ -286,23 +286,22 @@ class Recall:
         """The question that a new one may lean on."""
         return self.last if self.last and now - self.last.at < FOLLOW_S else None
 
-    def search(self, question: str, personal: Personal | None = None, now: float | None = None, limit: int = PASSAGES, more: Iterable[str] = (), kinds: Iterable[str] = ()) -> Found:
-        return self.memory.find(question, personal, limit, now, more, kinds)
+    def search(self, question: str, personal: Personal | None = None, now: float | None = None, limit: int = PASSAGES, more: Iterable[str] = ()) -> Found:
+        return self.memory.find(question, personal, limit, now, more, self.for_agent)
 
-    def ask(self, question: str, personal: Personal | None = None, now: float | None = None, first: Callable[[Answer], None] = lambda a: None, kinds: Iterable[str] = (),
-            write: bool = True) -> Answer:
+    def ask(self, question: str, personal: Personal | None = None, now: float | None = None, first: Callable[[Answer], None] = lambda a: None, write: bool = True) -> Answer:
         """The answer to a question. `first` gets the passages as soon as they are there, long before a model has read them."""
         begun, real = time.monotonic(), time.time()
         now, before = now or real, self.before(real)
         leans = before is not None and leaning(question)
         asked = f"{question} {before.question}" if leans else question
-        found = self.search(asked, personal, now, kinds=kinds)
+        found = self.search(asked, personal, now)
         a = Answer(question, sources=self._closest(found, question), at=real)
         first(a)
         a.by = who_reads(self.client)[0] if write and self.client.config["memory_write"] else ""
         try:
             if a.by and self.memory.ready:
-                self._write(a, before if leans else None, found, personal, now, kinds)
+                self._write(a, before if leans else None, found, personal, now)
         except ServerError as e:
             a.trouble = str(e)
         except Exception as e:  # nobody should wait for an answer that never comes
@@ -311,20 +310,21 @@ class Recall:
         self.last = a
         return a
 
-    def _write(self, a: Answer, before: Answer | None, found: Found, personal: Personal | None, now: float, kinds: Iterable[str]) -> None:
+    def _write(self, a: Answer, before: Answer | None, found: Found, personal: Personal | None, now: float) -> None:
         words: list[str] = []
         if before:  # "and who does that?" The model fills in what it leans on
             a.question, words = self._words(a.question, before)
-            found = self.search(a.question, personal, now, more=words, kinds=kinds)
+            found = self.search(a.question, personal, now, more=words)
             have = {m.key for m in found.moments}  # what the first answer came from is likely to be of use again
             found.moments = [*found.moments[:PASSAGES - 3], *[m for m in before.sources if m.key not in have][:3]]
         a.sources = self._closest(found, a.question)
-        if self._read(a, found.moments, now) or not self.second_look:
+        if self._read(a, found, now) or not self.second_look:
             return
         # Not in there. It may have been said in other words: the model knows some, and there are passages it hasn't read.
         read = {m.key for m in found.moments}
-        again = self.search(a.question, personal, now, more=words or self._words(a.question, None)[1], limit=2 * PASSAGES, kinds=kinds)
-        self._read(a, [m for m in again.moments if m.key not in read][:PASSAGES], now)
+        again = self.search(a.question, personal, now, more=words or self._words(a.question, None)[1], limit=2 * PASSAGES)
+        again.moments = [m for m in again.moments if m.key not in read][:PASSAGES]
+        self._read(a, again, now)
 
     @staticmethod
     def _closest(found: Found, question: str) -> list[Moment]:
@@ -335,15 +335,17 @@ class Recall:
     def _words(self, question: str, before: Answer | None) -> tuple[str, list[str]]:
         return read_words(self.client.ask(word_messages(question, before, self.memory.languages()), 90, cut=True), question)
 
-    def _read(self, a: Answer, moments: list[Moment], now: float) -> bool:
+    def _read(self, a: Answer, found: Found, now: float) -> bool:
         """Have the model answer from these passages. False if they don't have the answer."""
-        if not moments:
+        if not found.moments:
             return False
-        near = self.passages(moments, _matter(a.question))
+        near = self.passages(found.moments, _matter(a.question))
         passages = [(m, text) for m, text, _ in near]
         a.read += len(passages)
         written = self.client.ask(answer_messages(a.question, passages, now), 260)
         kept = [] if re.match(r"\W*not found\b", written, re.I) else check(written, passages, a.question)
+        if name := plain(found.query.place):  # asked about one project, it likes to answer from another
+            kept = [(words, cited) for words, cited in kept if any(near[n][0].place == found.query.place or f" {name} " in f" {plain(near[n][1])} " for n in cited)]
         if not kept:
             return False
         exact = [(words, [_where(words, near[n][0], near[n][2]) for n in cited]) for words, cited in kept]

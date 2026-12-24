@@ -241,6 +241,26 @@ def test_the_terminal_needs_no_window():
     assert got.stdout.strip() == "[]", got.stderr
 
 
+def test_another_project_is_no_answer(life):
+    s, model, _ = life
+    say(s, "The logo is a wave", "2026-07-08 13:00")
+    say(s, "Start a tool that reads my bank's files and call it ledger", "2026-07-03 10:00", "ghostty", "/code/ledger")
+    r, _ = model(citing("The logo is a wave", "The logo is"), "WORDS: icon", "NOT FOUND")
+    assert not r.ask("What did we decide about the logo of ledger?", now=NOW).found
+    r, _ = model(citing("It reads your bank's files", "Start a tool"))
+    r.forget()
+    assert r.ask("What does ledger do?", now=NOW).found
+
+
+def test_an_agent_gets_nothing_from_a_private_recording(life):
+    s, model, n = life
+    s.save(private=1)
+    r, _ = model()
+    assert any(m.recorded for m in r.ask("What did we decide about pricing?", now=NOW, write=False).sources)
+    sources = Recall(r.client, r.memory, for_agent=True).ask("What did we decide about pricing?", now=NOW, write=False).sources
+    assert sources and not any(m.recorded for m in sources)
+
+
 def test_the_tool_for_agents():
     tools = {t["name"]: t for t in agent.handle({"id": 1, "method": "tools/list"})["result"]["tools"]}
     assert tools["ask_memory"]["inputSchema"]["required"] == ["question"]
