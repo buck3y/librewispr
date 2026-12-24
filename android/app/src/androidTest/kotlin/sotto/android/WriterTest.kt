@@ -40,7 +40,7 @@ class WriterTest {
     private fun pad() {
         Phone.openPad()
         Phone.tap("note")
-        until("the speech model is ready") { app.recognizer.process != 0 }
+        until("both models are ready", 60) { app.recognizer.process != 0 && app.writer.awake }
     }
 
     /** "Um, can you send me the report by Friday? No wait, Thursday end of day." */

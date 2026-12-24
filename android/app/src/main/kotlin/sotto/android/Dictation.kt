@@ -203,6 +203,9 @@ class Dictation(private val app: App) {
 
     // --- what the keyboard calls --------------------------------------------------------------------------------
 
+    /** Get the clean-up model ready: loading it can take longer than a sentence. */
+    fun warm() = Thread({ typist.warm() }, "sotto-warm").start()
+
     /** A finger on the talk button. */
     fun press() {
         if (recorder != null) return // hands-free: lifting it will stop
@@ -275,7 +278,7 @@ class Dictation(private val app: App) {
         set(Mode.RECORDING)
         rec.start()
         main.postDelayed(watch, 250)
-        Thread({ typist.warm() }, "sotto-warm").start()
+        warm() // again, in case the phone needed the memory in the meantime
         return true
     }
 

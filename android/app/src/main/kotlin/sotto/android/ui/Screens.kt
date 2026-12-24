@@ -1,6 +1,7 @@
 package sotto.android.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -123,8 +124,8 @@ private fun Tabs(now: Tab, onPick: (Tab) -> Unit) = Column(Modifier.background(l
 
 /** A scrolling page with a serif title. */
 @Composable
-fun Page(title: String, subtitle: String = "", content: @Composable ColumnScope.() -> Unit) = Column(
-    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().statusBarsPadding().padding(22.dp, 26.dp, 22.dp, 32.dp),
+fun Page(title: String, subtitle: String = "", scroll: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) = Column(
+    Modifier.fillMaxSize().verticalScroll(scroll).imePadding().statusBarsPadding().padding(22.dp, 26.dp, 22.dp, 32.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
 ) {
     Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
@@ -156,6 +157,7 @@ fun ModelsPage(activity: MainActivity) = Page("Models", "They run on this phone,
         if (activity.app.canWrite) {
             Note("\"Friday, no wait, Thursday\" becomes \"Thursday\". Without this model, $name drops ums and writes numbers by rule, but it can't take your corrections in.")
             ModelCard(activity, Models.writer, best = true)
+            if (activity.app.writer.struggling) Note("This phone was too slow for it the last few times, so the rules finished your text instead.", color = look.bad)
         } else {
             Note("Taking in spoken corrections needs a phone with 6 GB of memory or more. On this one, $name drops ums and writes numbers by rule.")
         }

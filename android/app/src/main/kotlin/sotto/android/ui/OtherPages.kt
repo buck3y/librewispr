@@ -4,13 +4,16 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -43,13 +46,20 @@ import sotto.core.Snippet
 // --- dictionary --------------------------------------------------------------------------------------------------------
 
 @Composable
-fun WordsPage(activity: MainActivity) = Page("Dictionary", "Your names and terms. ${activity.appName} fixes anything that sounds like one of them, and picks up new ones as you talk.") {
+fun WordsPage(activity: MainActivity) {
+    val scroll = rememberScrollState()
+    Page("Dictionary", "Your names and terms. ${activity.appName} fixes anything that sounds like one of them, and picks up new ones as you talk.", scroll) { Words(activity, scroll) }
+}
+
+@Composable
+private fun ColumnScope.Words(activity: MainActivity, scroll: ScrollState) {
     val app = activity.app
     val words = stored(activity, null as List<Word>?) { app.store.words() }
     val word = rememberTextFieldState()
     val sounds = rememberTextFieldState()
     var bringing by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(activity.shared) { if (activity.shared.isNotEmpty()) bringing = true }
+    LaunchedEffect(bringing) { if (bringing) scroll.animateScrollTo(0) }
     if (bringing) {
         Bring(activity, true) { bringing = it }
         Spacer(Modifier.height(22.dp))

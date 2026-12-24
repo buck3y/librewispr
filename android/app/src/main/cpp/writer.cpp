@@ -166,7 +166,7 @@ bool Writer::write(const std::string & system, const std::string & more, const s
     std::vector<int32_t> out;
     int next = likeliest(llama_get_logits_ith(context, -1), words);
     size_t place = 0; // in `said`: where the answer has got to
-    int guess = 4;    // a wrong guess costs time too, so guess further only while it goes well
+    int guess = careful ? 4 : AHEAD; // a wrong guess costs time too, so guess further only while it goes well
     while (true) {
         if (llama_vocab_is_eog(vocab, next)) break;
         out.push_back(next);
@@ -184,7 +184,7 @@ bool Writer::write(const std::string & system, const std::string & more, const s
             }
             if (found != SIZE_MAX) place = found + 1;
             // Something new, such as a comma: after it, what was said probably goes on.
-            const int most_now = std::min(ahead, found != SIZE_MAX ? guess : place > 0 ? 2 : 0);
+            const int most_now = std::min(std::min(ahead, most_guesses), found != SIZE_MAX ? guess : place > 0 ? 2 : 0);
             for (size_t i = place; i < said.size() && int(step.size()) <= most_now; i++) step.push_back(said[i]);
         }
         const int before = at;
@@ -200,7 +200,7 @@ bool Writer::write(const std::string & system, const std::string & more, const s
             next = likeliest(llama_get_logits_ith(context, right), words);
         }
         place += size_t(right);
-        if (step.size() > 1) guess = right + 1 == int(step.size()) ? std::min(ahead, guess * 2) : std::max(2, right + 1);
+        if (!careful) guess = AHEAD; else if (step.size() > 1) guess = right + 1 == int(step.size()) ? std::min(ahead, guess * 2) : std::max(2, right + 1);
         stats.guessed += right;
         at = before + 1 + right;
         if (right + 1 < int(step.size()) && !llama_memory_seq_rm(memory, 0, at, -1)) return fail("can't go back");

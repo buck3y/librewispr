@@ -3,6 +3,7 @@
 // A request is SYSTEM 0x1f MORE 0x1f USER 0x1f MOST 0x1f BUDGET 0x1e. An answer is WHY 0x1f TEXT 0x1f NUMBERS 0x1e.
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <iostream>
 #include <sstream>
 
@@ -18,6 +19,8 @@ int main(int count, char ** words) {
         return 1;
     }
     std::cerr << "open after " << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - from).count() << " ms\n";
+    if (const char * n = std::getenv("GUESSES")) writer.most_guesses = std::stoi(n);
+    writer.careful = !std::getenv("CARELESS");
     std::string request;
     while (std::getline(std::cin, request, '\x1e')) {
         std::vector<std::string> parts;

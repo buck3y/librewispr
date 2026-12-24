@@ -80,8 +80,9 @@ class Keyboard : InputMethodService(), Place, Panel.Keys {
         if (panel?.colours != colours) setInputView(onCreateInputView()) // the theme was changed in the app
         panel?.enterGlyph(enterGlyph(info))
         if (!field.secret) {
-            // Get the model ready while the finger is on its way to the button.
+            // Get the models ready while the finger is on its way to the button.
             app.model()?.let { m -> Thread({ app.recognizer.warm(m) }, "sotto-load").start() }
+            dictation.warm()
             dictation.arrive()
         }
         show()

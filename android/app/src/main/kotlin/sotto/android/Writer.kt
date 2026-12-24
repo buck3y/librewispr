@@ -46,15 +46,27 @@ class Writer(private val context: Context, private val models: ModelStore) : Hel
 
     fun warm(instructions: String) {
         writer(30_000) { it.load(models.file(model).path, instructions) }
+        ready = process
     }
+
+    @Volatile private var ready = 0
+    /** Loaded, and waiting for something to do. */
+    val awake get() = ready != 0 && ready == process
+
+    /** How often in a row it had no answer in time. Then nobody should wait for it each time, but now and then it gets another chance. */
+    private var misses = 0
+    val struggling get() = misses >= ENOUGH_MISSES
 
     /** Within [budgetMs], also when it is still being loaded. */
     fun write(q: Question, budgetMs: Long): String? {
+        if (struggling && misses++ % 5 != 0) return null
         val end = SystemClock.uptimeMillis() + budgetMs
-        return writer(budgetMs + GRACE_MS, budgetMs) {
+        val answer = writer(budgetMs + GRACE_MS, budgetMs) {
             val left = end - SystemClock.uptimeMillis()
             if (left < 300) null else it.write(models.file(model).path, q.instructions, q.more, q.said, q.most, left)
         }
+        if (answer != null) misses = 0 else if (!struggling) misses++
+        return answer
     }
 
     fun stats(): String = writer(1000) { it.stats() }.orEmpty()
@@ -63,6 +75,7 @@ class Writer(private val context: Context, private val models: ModelStore) : Hel
         private const val IDLE_MS = 3 * 60_000L
         /** It stops by itself when its time is up. This long after that it must have hung. */
         private const val GRACE_MS = 2000L
+        private const val ENOUGH_MISSES = 4
         /** What it takes at its fullest, in bytes. Most of it is the model's file, which Android can drop and read again. */
         const val NEEDS = 500_000_000L
         /** Phones with less memory aren't offered it, in bytes. "6 GB" phones report about 5.6. */

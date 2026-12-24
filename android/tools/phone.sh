@@ -20,7 +20,7 @@ if [ -z "${REUSE:-}" ]; then
 fi
 on install -r "$apk/debug/app-debug.apk" >/dev/null
 on install -r "$apk/androidTest/debug/app-debug-androidTest.apk" >/dev/null
-on shell rm -rf /data/local/tmp/sotto-pictures
+[ -n "${REUSE:-}" ] || on shell rm -rf /data/local/tmp/sotto-pictures
 
 # Android's own keyboard crashes now and then when a test looks at it. Its message would cover everything that follows.
 on shell settings put global hide_error_dialogs 1

@@ -72,6 +72,9 @@ jobs:
       # The best this one can do, which is about a recent phone's fast cores, and then as if it were older.
       - run: |
           uv run python android/tools/writer.py -v
+          GUESSES=0 uv run python android/tools/writer.py
+          GUESSES=6 uv run python android/tools/writer.py
+          CARELESS=1 uv run python android/tools/writer.py
           uv run python android/tools/writer.py --threads 2
           uv run python android/tools/writer.py --processor armv8.2_2
           uv run python android/tools/writer.py --processor armv8.2_1
