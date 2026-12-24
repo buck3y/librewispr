@@ -447,6 +447,31 @@ def test_slides_are_kept_once_and_grow(qt, tmp_path, monkeypatch):
     n.shutdown()
 
 
+def test_the_last_slides_reach_the_file_when_the_next_recording_has_begun(qt, tmp_path):
+    import threading
+
+    from PySide6.QtGui import QColor, QImage
+    store, client, go = Store(":memory:"), FakeClient(), threading.Event()
+    client.writer, client.ask, read = "server", lambda messages, limit: "NOTHING", iter(["Roadmap", None])
+    client.look = lambda jpeg, prompt: go.wait(10) and next(read)
+    n = make(tmp_path, client, store, notes_write=False)
+    picture = QImage(640, 400, QImage.Format.Format_RGB32)
+    picture.fill(QColor("white"))
+    n.desktop = type("Screen", (), {"picture": lambda s, i: picture, "place": lambda s, i: {"shown": True}, "windows": lambda s: [], "focused": lambda s: None})()
+    first, second = tmp_path / "first.md", tmp_path / "second.md"
+    n.start(str(first))
+    for _ in range(2):
+        n._window, n._watcher.look = {"id": 5, "title": "Call"}, lambda p: ("new", p)
+        n._recorder.total += 320_000  # ten seconds later
+        n._watch()
+    n.stop()
+    n.start(str(second))
+    go.set()
+    assert spin(qt, lambda: first.read_text().count("![Slide]") == 2) and "> Roadmap" in first.read_text(), "also the one that nobody could read"
+    assert len(list((tmp_path / "first slides").glob("*.jpg"))) == 2 and "Slide" not in second.read_text()
+    n.shutdown()
+
+
 def test_nothing_of_a_deleted_recording_turns_up_in_the_next(qt, tmp_path):
     """It was thrown away while a slide had been read and a piece was still being transcribed."""
     import threading

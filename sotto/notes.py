@@ -141,8 +141,8 @@ class Notes(QObject):
         self._watcher = shared.Watcher()
         self._slide = 0              # the last slide's number
         self._newest: dict[tuple[int, int], int] = {}  # how often each slide was replaced by a fuller version
-        self._filed_slides: dict[int, str] = {}  # the text of those that are
-        self._unshown: dict[int, float] = {}  # slides not in the file yet, and since when: more bullets may still be coming
+        self._filed_slides: dict[tuple[int, int], str] = {}  # the text of those that are in its file, by recording and slide
+        self._unshown: dict[tuple[int, int], float] = {}  # those that aren't yet, and since when: more bullets may still be coming
         self._terms: dict[int, dict[str, int]] = {}  # names and words on the slides, to spell them right in the transcript
         self._mended: dict[int, list[tuple[str, str]]] = {}  # paragraphs that were put right after they went into the file
         self._shown: dict[int, dict[int, dict]] = {}  # what was on the screen, for the writer; only its thread uses this
@@ -198,7 +198,7 @@ class Notes(QObject):
         self.current = self.store.new_note(kind if kind in writer.KINDS else self.config["notes_kind"])
         if to or self.config["notes_folder"] and not captured:
             self.save_to(self.current, to or self.config["notes_folder"])
-        self._watcher, self._slide, self._unshown, self._filed_slides = shared.Watcher(), 0, {}, {}
+        self._watcher, self._slide = shared.Watcher(), 0
         self._terms[self.current] = {}
         self._take = take = Take(self.current)
         take.target = not captured and self.desktop and self.desktop.focused() or {}
@@ -588,7 +588,7 @@ class Notes(QObject):
         path = folder / f"{n:04}.jpg"
         path.write_bytes(slides.jpeg(picture))
         self.store.set_slide(note, n, start, str(path))
-        self._unshown[n] = time.monotonic()
+        self._unshown[note, n] = time.monotonic()
         self._newest[note, n] = version = self._newest.get((note, n), 0) + 1
         self._pages.put(("slide", note, (n, start, version), path.read_bytes()))
         self.dataChanged.emit()
@@ -600,20 +600,22 @@ class Notes(QObject):
         if words == "":  # only faces, or an app's own window
             self.store.drop_slide(note, n)
             Path(slide["picture"]).unlink(missing_ok=True)
-            self._unshown.pop(n, None)
+            self._unshown.pop((note, n), None)
         elif words:
             self.store.set_slide(note, n, slide["start"], slide["picture"], words)
             self._learn_slide(note, slide["start"], words)
+        elif (note, n) in self._unshown:  # nobody could look at it, so there's nothing to wait for
+            self._unshown[note, n] = 0
         self._show_slides(later=bool(self._recorder))
         self.dataChanged.emit()
 
     def _show_slides(self, later: bool = False) -> None:
         """Add slides to the file once they've been described. With `later`, leave out one that may still get more bullets."""
-        info = self.store.note(self.current)
-        for s in self.store.slides(self.current) if self._unshown and info else []:
-            if s["n"] not in self._unshown or later and (s["n"] == self._slide and time.monotonic() - self._unshown[s["n"]] < 20) or not s["text"] and self._describing(s["n"]):
+        for note, s in [(note, s) for note in {note for note, _ in self._unshown} for s in self.store.slides(note)]:
+            info, one = self.store.note(note), (note, s["n"])
+            if one not in self._unshown or later and one == (self.current, self._slide) and time.monotonic() - self._unshown[one] < 20 or not s["text"] and self._describing(one):
                 continue
-            del self._unshown[s["n"]]
+            del self._unshown[one]
             if not info["file"]:
                 continue
             path = Path(info["file"])
@@ -622,7 +624,7 @@ class Notes(QObject):
                 folder.mkdir(exist_ok=True)
                 name = sheet.picture(s)
                 shutil.copyfile(s["picture"], folder / name)
-                before, self._filed_slides[s["n"]] = self._filed_slides.get(s["n"]), s["text"]
+                before, self._filed_slides[one] = self._filed_slides.get(one), s["text"]
                 lines = s["text"].splitlines()
                 if before is not None:  # it is in there already, and the picture is now the fuller one: add only the new lines
                     lines = [line for line in lines if line.strip() and line.strip() not in before]
@@ -632,8 +634,8 @@ class Notes(QObject):
             except OSError:
                 pass  # it is kept in Sotto, and the text's own warning has been given
 
-    def _describing(self, n: int) -> bool:
-        return self.client.writer != "" and time.monotonic() - self._unshown.get(n, 0) < 180
+    def _describing(self, one: tuple[int, int]) -> bool:
+        return self.client.writer != "" and time.monotonic() - self._unshown.get(one, 0) < 180
 
     # --- the Markdown file ---------------------------------------------------------------------------------
     def save_to(self, note: int, to: str) -> str:
@@ -876,8 +878,8 @@ class Notes(QObject):
     # --- managing recordings -------------------------------------------------------------------------------
     @Slot(int)
     def delete(self, note: int) -> None:
+        self._unshown = {one: since for one, since in self._unshown.items() if one[0] != note}  # nothing more goes into its file
         if note == self.current and self._recorder:
-            self._unshown = {}  # nothing more goes into its file
             self.stop()
         for take in [t for t in self._files if t.note == note]:
             self._files.remove(take)
