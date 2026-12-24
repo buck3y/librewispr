@@ -9,8 +9,8 @@ Keeps [Sotto](https://github.com/buck3y/sotto) the same on all of a person's dev
 | `sotto_server/api.py` | What the server answers |
 | `sotto_server/store.py` | The tables: everything it keeps |
 | `sotto_server/__main__.py` | The commands: `invite`, `accounts`, `remove`, `backup`, `check`, `restore` |
-| `compose.yaml` | The server with HTTPS from Caddy |
-| `compose.local.yaml` | Only the server, for behind your own proxy or Tailscale |
+| `compose.yaml` | How to run it with Docker, with or without Caddy for HTTPS |
+| `compose.traefik.yaml` | The same behind Traefik |
 
 It needs Python 3.11 or later, [PyNaCl](https://pynacl.readthedocs.io) to check signatures and [waitress](https://docs.pylonsproject.org/projects/waitress) to speak HTTP. `sotto-server help` lists the commands and settings.
 The tests are in [`../tests`](../tests): `uv run pytest tests/test_sync_server.py tests/test_sync_hostile.py`.

@@ -65,3 +65,9 @@ def test_gnome_repeats_are_one_press_and_their_end_is_the_release(monkeypatch):
     k._pressed("dictate", True)
     k._pressed("dictate", False)
     assert got == ["down", "up", "down", "up"]
+
+
+def test_shortcuts_are_written_the_way_people_do():
+    from sotto.desktop.portal import readable
+    assert readable("Press <Control><Alt>space") == "Ctrl + Alt + Space"
+    assert readable("Ctrl+Alt+Space") == "Ctrl + Alt + Space" and readable("Meta+F9") == "Super + F9" and readable("F9") == "F9" and readable("") == ""

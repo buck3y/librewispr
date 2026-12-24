@@ -58,6 +58,10 @@ class Client:
             return "server"
         return "builtin" if self._built_in() else ""  # chosen, or standing in for a server that is away
 
+    @property
+    def _polish_model(self) -> str:
+        return self._built_in() if self.polisher == "builtin" else self.config["llm_model"]
+
     def _built_in(self) -> str:
         c = self.config
         return next((m for m in dict.fromkeys((c["llm_local"], *locallm.MODELS)) if locallm.installed(m)), "")
@@ -256,8 +260,28 @@ class Client:
             break
         if out is None:
             return None
-        clean = text.tidy(out, style)
-        return clean if text.plausible(raw, clean, [*words, *(h.word for h in hints)]) else None
+        clean, known = text.tidy(out, style), [*words, *(h.word for h in hints)]
+        if not text.plausible(raw, clean, known):
+            return None
+        if wrong := text.invented(raw, clean):
+            if text.is_tuned(model):
+                return None
+            again = [*msgs, {"role": "assistant", "content": clean}, {"role": "user", "content":
+                     f"{', '.join(wrong)}: that isn't what was said. Return the whole text again with every number exactly as it was spoken."}]
+            _, out = self._stream(self._body(again, limit, plain, url, model), limit, builtin=builtin)
+            clean = text.tidy(out or "", style)
+            if not text.plausible(raw, clean, known) or text.invented(raw, clean):
+                return None
+        if gone := text.lost(raw, clean):  # nothing that was said may disappear
+            if text.is_tuned(model):  # it can't be asked for more
+                return clean if len(gone) < 3 else None
+            again = [*msgs, {"role": "assistant", "content": clean}, {"role": "user", "content":
+                     f"This is missing: {', '.join(dict.fromkeys(gone))}. Return the whole text again with nothing left out, except what the speaker took back."}]
+            _, out = self._stream(self._body(again, limit, plain, url, model), limit, builtin=builtin)
+            second = text.tidy(out or "", style)
+            if text.plausible(raw, second, known) and len(text.lost(raw, second)) < len(gone):
+                clean = second
+        return clean
 
     def edit(self, instruction: str, selection: str, category: str, personal: Personal) -> str:
         """Carry out a spoken instruction on the selected text, or write something new."""
@@ -377,11 +401,18 @@ class Client:
                 done.append(self.clean(b, category, style, personal, " ".join(d[0] for d in done)[-300:], project))
             return text.join(d[0] for d in done), all(d[1] for d in done)
         fixed, hints = personal.fix(project.fix(raw) if project else raw)
-        done = None
+        done, named = None, personal.relevant(fixed)
+        own_way = bool(self.config["style_notes"].get(category))  # they may want their numbers written out
+        if not self.polisher or text.is_tuned(self._polish_model):  # a small model does better with these done
+            fixed = text.spelled(text.drop_fillers(fixed, not before))
+            fixed = fixed if own_way else text.figures(fixed, named)
         if self.polisher:
             if hints or self.config["style_notes"].get(category) or text.needs_llm(fixed, style):
-                done = self.polish(fixed, category, style, personal.relevant(fixed), before, hints)
+                done = self.polish(fixed, category, style, named, before, hints)
             else:
                 done = fixed
         out = done if done is not None else text.quick_clean(fixed)
+        if not own_way:
+            out = text.figures(out, named)
+        out = text.drop_fillers(out, not before)
         return personal.fix(out)[0], done is not None

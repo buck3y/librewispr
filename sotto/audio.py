@@ -94,6 +94,18 @@ class DeviceSource:
         self._stream.close()
 
 
+def short(pcm: bytes, most: float = 27, least: float = 15) -> list[bytes]:
+    """For models that hear half a minute at a time: pieces of at most `most` seconds, cut at the quietest tenth of a second."""
+    out, tenth = [], RATE // 10
+    while len(pcm) > most * RATE * 2:
+        a = np.frombuffer(pcm, "<i2", int(most * RATE)).astype(np.float32)[int(least * RATE):]
+        quiet = int(np.square(a[:len(a) // tenth * tenth].reshape(-1, tenth)).mean(1).argmin())
+        cut = (int(least * RATE) + quiet * tenth + tenth // 2) * 2
+        out.append(pcm[:cut])
+        pcm = pcm[cut:]
+    return [*out, pcm]
+
+
 def split(pcm: bytes) -> list[bytes]:
     """Cut a long stretch of sound at its pauses, the way a live recording is cut. Speech models lose words when given minutes at once."""
     if len(pcm) <= 45 * RATE * 2:
@@ -155,6 +167,23 @@ class FileSource:
         self._file.close()
 
 
+def pieces(source):
+    """Any length of sound as (seconds from the start, sound), cut at pauses in the same way as while somebody is talking."""
+    vad, buf, start = PauseDetector(), bytearray(), 0
+    while len(chunk := source.read()) == CHUNK:
+        buf += chunk
+        x = np.frombuffer(chunk, dtype="<i2").astype(np.float32)
+        vad.feed(float(20 * np.log10(np.sqrt(np.mean(x * x)) / 32768 + 1e-9)))
+        if vad.quiet_ms >= Recorder.pause_needed(len(buf) / (RATE * 2)):
+            keep = max(CHUNK, min(vad.quiet_ms, 600) // 40 * CHUNK)
+            yield start / (RATE * 2), bytes(buf[:-keep])
+            start += len(buf) - keep
+            buf = buf[-keep:]
+    source.close()
+    if len(buf) > RATE // 2:
+        yield start / (RATE * 2), bytes(buf)
+
+
 class WithComputerSound:
     """The microphone plus whatever this computer is playing: both sides of a call. Linux only."""
 
@@ -207,6 +236,37 @@ def open_source(mic: str = "", override: str = ""):
     if LINUX and shutil.which("pw-record"):
         return CommandSource(["pw-record", "--rate", str(RATE), "--channels", "1", "--format", "s16"] + (["--target", mic] if mic else []) + ["-"])
     return DeviceSource(mic)
+
+
+class Later:
+    """A source that is opened by whoever reads it first: the recorder's own thread. Some devices take a second to start,
+    and the pill must not wait for that."""
+
+    def __init__(self, open_: Callable):
+        self._open, self._source = open_, None
+        self._lock, self._stopped = threading.Lock(), False
+
+    def read(self) -> bytes:
+        if not self._source:
+            try:
+                source = self._open()
+            except (OSError, RuntimeError):
+                return b""
+            with self._lock:
+                self._source = source
+                if self._stopped:
+                    source.stop()
+        return self._source.read()
+
+    def stop(self) -> None:
+        with self._lock:
+            self._stopped = True
+            if self._source:
+                self._source.stop()
+
+    def close(self) -> None:
+        if self._source:
+            self._source.close()
 
 
 class PauseDetector:

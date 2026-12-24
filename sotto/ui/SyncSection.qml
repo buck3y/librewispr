@@ -17,7 +17,7 @@ ColumnLayout {
     })
     onSChanged: if ((s.on || s.stage !== "") && form !== "") { form = ""; first.clear(); second.clear() }
 
-    component Body: Text { font.family: Theme.sans; font.pixelSize: 14; lineHeight: 1.35; color: Theme.soft; wrapMode: Text.Wrap; Layout.fillWidth: true }
+    component Body: Text { font.family: Theme.sans; font.pixelSize: 14; lineHeight: 1.3; color: Theme.soft; wrapMode: Text.Wrap; Layout.fillWidth: true }
     component Link: Text {
         property string to
         font.family: Theme.sans; font.pixelSize: 14; font.underline: true; color: Theme.ink
@@ -31,7 +31,7 @@ ColumnLayout {
         ColumnLayout { id: column; anchors { left: parent.left; right: parent.right; margins: 20; verticalCenter: parent.verticalCenter } spacing: 12 }
     }
 
-    Text { text: "Devices"; font.family: Theme.serif; font.pixelSize: 25; color: Theme.ink; Layout.topMargin: 30; Layout.bottomMargin: 6 }
+    Text { text: "Devices"; font.family: Theme.serif; font.pixelSize: 27; color: Theme.ink; Layout.topMargin: 30; Layout.bottomMargin: 6 }
 
     Repeater {
         model: root.s.notices
@@ -58,9 +58,9 @@ ColumnLayout {
         Box {
             visible: root.form !== ""
             Body { text: root.form ? root.forms[root.form].text : "" }
-            Field { id: first; Layout.fillWidth: true; placeholderText: root.form ? root.forms[root.form].first : ""; Accessible.name: placeholderText; onAccepted: go.clicked() }
-            Field { id: second; visible: !first.text.trim().startsWith("sotto:"); Layout.fillWidth: true; placeholderText: root.form ? root.forms[root.form].second : ""; Accessible.name: placeholderText; onAccepted: go.clicked() }
-            Field { id: own; Layout.fillWidth: true; placeholderText: "Name of this device: " + devices.ownName; Accessible.name: "Name of this device"; onAccepted: go.clicked() }
+            Field { id: first; Layout.fillWidth: true; placeholderText: root.form ? root.forms[root.form].first : ""; onAccepted: go.clicked() }
+            Field { id: second; visible: !first.text.trim().startsWith("sotto:"); Layout.fillWidth: true; placeholderText: root.form ? root.forms[root.form].second : ""; onAccepted: go.clicked() }
+            Field { id: own; Layout.fillWidth: true; placeholderText: "Name of this device: " + devices.ownName; label: "Name of this device"; onAccepted: go.clicked() }
             Btn {
                 id: go
                 primary: true; enabled: !root.s.busy && first.text.trim() !== "" && (!second.visible || second.text.trim() !== ""); text: root.s.busy ? "One moment" : root.form ? root.forms[root.form].go : ""
@@ -153,7 +153,7 @@ ColumnLayout {
             visible: root.more; Layout.fillWidth: true; spacing: 0
             SettingRow {
                 title: "The server has moved"; detail: "Your account has to be on the new one already."
-                Row { spacing: 8; Field { id: moved; width: 210; placeholderText: "New address"; Accessible.name: placeholderText } Btn { text: "Change"; enabled: !root.s.busy && moved.text.trim() !== ""; onClicked: devices.move(moved.text) } }
+                Row { spacing: 8; Field { id: moved; width: 210; placeholderText: "New address" } Btn { text: "Change"; enabled: !root.s.busy && moved.text.trim() !== ""; onClicked: devices.move(moved.text) } }
             }
             SettingRow { title: "New recovery phrase"; detail: "If you've lost the old one, or someone may have seen it. The old one stops working."; Btn { property bool sure: false; text: sure ? "Really make a new one" : "Make a new one"; enabled: !root.s.busy; onClicked: { if (sure) devices.newPhrase(); sure = !sure } } }
             SettingRow { title: "Stop on this device"; detail: "What's here stays here. Your other devices go on."; Btn { property bool sure: false; danger: true; text: sure ? "Really stop" : "Stop"; enabled: !root.s.busy; onClicked: { if (sure) devices.stop(false); sure = !sure } } }

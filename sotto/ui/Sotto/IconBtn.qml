@@ -8,6 +8,7 @@ AbstractButton {
     property real size: 16
     implicitWidth: 32; implicitHeight: 32
     focusPolicy: Qt.TabFocus
+    Keys.onReturnPressed: click()
     Accessible.name: text
     background: Rectangle {
         radius: 9; color: root.hovered || root.down ? Theme.hover : "transparent"

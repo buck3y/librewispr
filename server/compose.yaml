@@ -1,20 +1,22 @@
-# Your own sync server for Sotto, with HTTPS. The guide is docs/self-hosting.md
+# Your own sync server for Sotto. The guide is docs/self-hosting.md
+# Settings go into a file called .env next to this one:
 #
-#   echo "SOTTO_DOMAIN=sync.example.com" > .env
-#   docker compose up -d
-#   docker compose exec sync sotto-server invite
+#   SOTTO_DOMAIN=sync.example.com    the name that your devices use
+#   COMPOSE_PROFILES=caddy           also start Caddy, which takes care of HTTPS. Leave this out if you have a proxy, a NAS or Tailscale
+#   SOTTO_LISTEN=127.0.0.1:8000      where the server itself listens. Like this, only programs on the same computer reach it
+#   SOTTO_ACCOUNT_MB=500             the most that one account may store
 name: sotto-sync
 
 services:
   sync:
-    build: https://github.com/buck3y/sotto.git#main:server
+    build: .
     restart: unless-stopped
+    ports: ["${SOTTO_LISTEN:-127.0.0.1:8000}:8000"]
     environment:
-      SOTTO_URL: https://${SOTTO_DOMAIN:?Put SOTTO_DOMAIN=your.domain in a file called .env}
-      SOTTO_BEHIND_PROXY: 1
+      SOTTO_URL: https://${SOTTO_DOMAIN:?Put SOTTO_DOMAIN=your.domain into a file called .env}
       SOTTO_ACCOUNT_MB: ${SOTTO_ACCOUNT_MB:-500}
-    volumes:
-      - data:/data
+      SOTTO_BEHIND_PROXY: 1
+    volumes: ["data:/data"]
     # It needs no rights at all, and may write to /data only.
     read_only: true
     tmpfs: [/tmp]
@@ -23,12 +25,12 @@ services:
     mem_limit: 512m
 
   caddy:  # gets a certificate and renews it, by itself
+    profiles: [caddy]
     image: caddy:2-alpine
     restart: unless-stopped
     command: caddy reverse-proxy --from ${SOTTO_DOMAIN} --to sync:8000
     ports: ["80:80", "443:443", "443:443/udp"]
-    volumes:
-      - certificates:/data
+    volumes: ["certificates:/data"]
     depends_on:
       sync: { condition: service_healthy }
     mem_limit: 256m

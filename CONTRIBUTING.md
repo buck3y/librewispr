@@ -16,19 +16,24 @@ uv run sotto             # SOTTO_DEBUG=1 prints state changes and timings, never
 | `sotto/text.py` | The clean-up prompt, and the checks on what comes back |
 | `sotto/learn.py` | Learning and correcting personal words |
 | `sotto/notes.py` | Long recordings |
+| `sotto/hooks.py`, `cards.py`, `consent.py`, `route.py` | Coding agents: what they ask, the cards, what a spoken yes may allow, and which terminal they're in |
 | `sotto/sealed.py`, `items.py`, `kept.py`, `sync.py`, `devices.py` | Sync: the cryptography, what syncs and how changes merge, where it's kept, the network, and the Devices section. See [the protocol](docs/sync-protocol.md) |
 | `sotto/app.py`, `sotto/ui/` | Windows, tray and QML |
+| `sotto/connect/` | `sotto connect`: one small file for each coding agent, see [docs/connect.md](docs/connect.md) |
 | `server/` | The sync server. Its licence is the AGPL, not the GPL |
 | `packaging/` | Installers, built by `.github/workflows/build.yml` |
 
 ## Before you open a pull request
 
-- **Changed the prompt or `text.py`?** Run `uv run python evals/cleanup.py -v` with your own model and include the score.
+- **Changed the prompt or `text.py`?** Run `uv run python evals/cleanup.py -v` with your own model and include the score. `evals/style.py` checks the samples on the Style page.
 - **Changed `learn.py`?** Add the sentence that went wrong to `tests/test_learn.py`, and one that must stay untouched.
 - **Changed anything about sync?** `sealed.py`, `docs/sync-protocol.md` and `docs/sync-vectors.json` have to say the same, and apps in other languages depend on them. `SOTTO_SEEDS=200 uv run pytest tests/test_sync_random.py` tries many more orders of events than the usual run.
 - **Changed `engine.py` or `desktop/`?** `tests/tools/platform_e2e.py` presses real keys and pastes into a real window. It takes over the keyboard for 20 seconds.
   On Linux, `tests/tools/nested.sh` runs it on a hidden display instead. CI runs it on all three systems.
-- **Changed how the app looks?** `tests/tools/shots.py` renders every page in light and dark. `tests/tools/pictures.sh` makes the pictures in the README again, from the real app.
+- **Changed `consent.py`?** Add the command that must stay forbidden to `tests/test_consent.py` first. `tests/tools/answers.py` tries cards and "say who" for real, with stand-in agents, on a hidden display.
+- **Changed the pill?** `tests/tools/nested.sh .venv/bin/python tests/tools/pill.py` points at it, clicks around it and measures how fast it answers.
+- **Changed the first run?** `tests/tools/firstrun.py` goes through it, from an empty computer to the first dictation.
+- **Changed how the app looks?** `tests/tools/shots.py` renders every page in light and dark, at the widths you give it. `tests/tools/pictures.sh` makes the pictures in the README again, from the real app.
 - Never log or store what someone says, types or has on their clipboard, outside the history they can see and delete.
 
 ## Releasing

@@ -4,6 +4,7 @@ Both belong to xdg-desktop-portal and work on GNOME 48+, KDE Plasma 6 and others
 from __future__ import annotations
 
 import os
+import re
 import secrets
 import threading
 import time
@@ -16,6 +17,7 @@ _BUS, _PATH = "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop
 SHORTCUTS, REMOTE = "org.freedesktop.portal.GlobalShortcuts", "org.freedesktop.portal.RemoteDesktop"
 APP_ID = "sotto"  # must match an installed sotto.desktop, or some desktops refuse
 ASK_S = 120       # how long the user may take over a dialog
+AGAIN_S = (2, 3, 5, 10, 20)
 
 
 class PortalError(Exception):
@@ -109,6 +111,14 @@ class Portal:
         self.bus.close()
 
 
+def readable(keys: str) -> str:
+    """How a desktop describes a shortcut, the way people write it: "Press <Control><Alt>space" -> "Ctrl + Alt + Space"."""
+    keys = re.sub(r"^press\s+", "", keys.strip(), flags=re.I)
+    parts = [p for p in re.split(r"[<>+\s]+", keys) if p]
+    names = {"control": "Ctrl", "primary": "Ctrl", "ctrl": "Ctrl", "meta": "Super", "logo": "Super"}
+    return " + ".join(names.get(p.lower(), p[:1].upper() + p[1:]) for p in parts)
+
+
 class Shortcuts(threading.Thread):
     """Global shortcuts with press and release. wanted: [(id, description, suggested keys)]"""
 
@@ -121,8 +131,13 @@ class Shortcuts(threading.Thread):
     def run(self) -> None:
         try:
             p = Portal()
-            if not p.version(SHORTCUTS):
-                return self.on_state("missing")
+            for wait in (*AGAIN_S, 0):  # started at login, Sotto can be ahead of the desktop's services
+                if p.version(SHORTCUTS):
+                    break
+                self.on_state("missing" if not wait else "asking")
+                if not wait or not self._running:
+                    return p.close()
+                time.sleep(wait)
             session = p.session(SHORTCUTS)
             bound = p.request(SHORTCUTS, "BindShortcuts", "oa(sa{sv})sa{sv}", lambda o: (
                 session, [(i, {"description": ("s", what), "preferred_trigger": ("s", keys)}) for i, what, keys in self.wanted], "", o))
@@ -146,7 +161,7 @@ class Shortcuts(threading.Thread):
         p.close()
 
     def _note(self, shortcuts: list) -> None:
-        self.keys = {i: str(d.get("trigger_description", ("s", ""))[1]) for i, d in shortcuts}
+        self.keys = {i: readable(str(d.get("trigger_description", ("s", ""))[1])) for i, d in shortcuts}
 
     def stop(self) -> None:
         self._running = False

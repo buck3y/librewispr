@@ -545,6 +545,8 @@ class Notes(QObject):
                     draft.add(self.client.ask(notes, 2500), self.client.ask(tasks, 600), " ".join(p["text"] for p in [*stretch, *here]))
                 else:
                     if last and not draft.dropped:
+                        if ask := draft.merge_messages():
+                            draft.merge(self.client.ask(ask, 900))
                         title, body = draft.finish(self.client.ask(draft.top_messages(), 400)) if draft.sections else ("", "")
                         self._wrote.emit(draft, title, body, "" if body else "There was nothing to write notes about")
             except ServerError as e:  # while it's still recording, the next stretch tries again

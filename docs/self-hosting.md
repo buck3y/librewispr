@@ -1,35 +1,50 @@
 # Your own sync server
 
-This gets a server running that keeps Sotto [the same on all your devices](sync.md). You need to be able to type commands on a Linux computer. You don't need to know Docker.
+This gets a small server running that keeps Sotto [the same on all your devices](sync.md). It takes about five minutes if Docker is there already. You need to be able to type commands, and nothing else: each one is on this page.
 
-The server is small. It stores sealed envelopes that it can't open, and nothing else. It's new and hasn't been independently audited yet.
+The server stores sealed envelopes that it can't open. It uses very little: 25 MB of memory with ten thousand dictations on it. It's new, and it hasn't been independently audited yet.
 
-**You need**
+## Which way suits you?
 
-- A computer that's always on, with [Docker](https://docs.docker.com/engine/install/): a Raspberry Pi with a 64-bit system, an old laptop, or a rented server. Half a gigabyte of memory is enough.
-- One of these:
-  - a domain name that points to it, and ports 80 and 443 open. That's the way below.
-  - no domain and no open ports, but [Tailscale](https://tailscale.com) on all your devices. Go to [Only with Tailscale](#only-with-tailscale).
-  - a web server or proxy that you already have. Go to [Behind nginx or Traefik](#behind-nginx-or-traefik).
+| You have | Go to |
+| --- | --- |
+| A rented server, or a home server that can be reached from the internet, and a domain name | [The short way](#the-short-way) |
+| A Raspberry Pi or home server, and you don't want to open anything to the internet | [Only with Tailscale](#only-with-tailscale) |
+| A NAS from Synology or QNAP | [On a NAS](#on-a-nas) |
+| nginx, Caddy or Traefik running already | [Behind your own proxy](#behind-your-own-proxy) |
 
-## From nothing to working
+They're all the same server, so you can change your mind later.
+
+**Docker first.** If `docker compose version` prints a version, you have it. If not, this installs it on Debian, Ubuntu and Raspberry Pi OS. On other systems, see [Docker's own guide](https://docs.docker.com/engine/install/).
+
+```sh
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker $USER    # then log out and in again
+```
+
+**On a Raspberry Pi**, use the 64-bit system: `uname -m` should say `aarch64`. A Pi 3 or newer is fine. Memory cards wear out, so [set up backups](#backups).
+
+## The short way
 
 ### 1. Point a name at your server
 
-At the place where you bought your domain, add an `A` record for a name such as `sync.example.com`, with your server's public address. At home, also let your router pass ports 80 and 443 on to the server.
+Where you bought your domain, add an `A` record for a name such as `sync.example.com`, with your server's public address.
+
+Ports 80 and 443 have to reach the server. On a rented one, check its firewall. At home, let your router pass both on to it. Some internet providers don't give you an address of your own, and then this can't work. Take the [Tailscale way](#only-with-tailscale) instead.
 
 ### 2. Start it
 
-On the server:
+Put your own name in the third line.
 
 ```sh
-mkdir sotto-sync && cd sotto-sync
-curl -O https://raw.githubusercontent.com/buck3y/sotto/main/server/compose.yaml
+mkdir -p ~/sotto-sync && cd ~/sotto-sync
+curl -L https://github.com/buck3y/sotto/archive/main.tar.gz | tar xz --strip-components=2 sotto-main/server
 echo "SOTTO_DOMAIN=sync.example.com" > .env
+echo "COMPOSE_PROFILES=caddy" >> .env
 docker compose up -d
 ```
 
-Put your own name in the third line. The first start takes a few minutes, because Docker builds the server from its source. [Caddy](https://caddyserver.com) is started with it, and gets a certificate for HTTPS by itself.
+The second line fetches the server's source, a dozen small files that you can read. The last one builds it and starts it, together with [Caddy](https://caddyserver.com), which gets a certificate for HTTPS and renews it by itself. The first time takes a minute or two.
 
 Now open `https://sync.example.com` in a browser. It should say "Sotto sync server".
 
@@ -43,16 +58,16 @@ It prints a link that works once. Nobody can make an account on your server with
 
 ### 4. Connect Sotto
 
-In Sotto, open **Settings**, find **Devices**, choose **Set up**, and paste the link. Write down the 12 words that it shows. Then use **Connect another device** for the rest. [More about that](sync.md#add-another-device)
+In Sotto, open **Settings**, find **Devices**, choose **Set up**, and paste the link. Write down the 12 words that it shows. Then use **Connect another device** for the others. [More about that](sync.md#add-another-device)
 
-Now [set up backups](#backups). It's one more line.
+Now [set up backups](#backups). It's one line.
 
 ## Only with Tailscale
 
-[Tailscale](https://tailscale.com) connects your devices with each other as if they were on one network. Nothing is open to the internet, and you need no domain. All your devices need Tailscale, also the phone.
+[Tailscale](https://tailscale.com) connects your devices with each other as if they were in one room. Nothing is open to the internet, and you need no domain. Every device that syncs needs Tailscale, also your phone.
 
-1. In Tailscale's [admin page](https://login.tailscale.com/admin/dns), switch on **MagicDNS** and **HTTPS Certificates**.
-2. On the server, find its full name. It looks like `pi.tail1234.ts.net`:
+1. Install Tailscale on the server and on your devices. In its [admin page](https://login.tailscale.com/admin/dns), switch on **MagicDNS** and **HTTPS Certificates**.
+2. Find the server's full name. It looks like `pi.tail1234.ts.net`:
 
    ```sh
    tailscale status --json | grep -m1 DNSName
@@ -61,29 +76,44 @@ Now [set up backups](#backups). It's one more line.
 3. Start the server with that name, without the dot at the end:
 
    ```sh
-   mkdir sotto-sync && cd sotto-sync
-   curl -o compose.yaml https://raw.githubusercontent.com/buck3y/sotto/main/server/compose.local.yaml
+   mkdir -p ~/sotto-sync && cd ~/sotto-sync
+   curl -L https://github.com/buck3y/sotto/archive/main.tar.gz | tar xz --strip-components=2 sotto-main/server
    echo "SOTTO_DOMAIN=pi.tail1234.ts.net" > .env
    docker compose up -d
    sudo tailscale serve --bg 8000
    ```
 
-4. Open `https://pi.tail1234.ts.net` on a device with Tailscale. It should say "Sotto sync server". Then go on with [the invitation](#3-make-an-invitation).
+4. Open `https://pi.tail1234.ts.net` on a device that has Tailscale. It should say "Sotto sync server". Then go on with [the invitation](#3-make-an-invitation).
 
-Names of machines with a certificate appear in a [public list](https://certificate.transparency.dev), as for every website. So give the machine a name that says nothing about you.
+The names of computers with a certificate appear in a [public list](https://certificate.transparency.dev), as every website's name does. So give the server a name that says nothing about you.
 
-## Behind nginx or Traefik
+## On a NAS
 
-Use the compose file without Caddy. The server then listens on `127.0.0.1:8000`, where only programs on the same computer reach it:
+A NAS already uses ports 80 and 443 for its own pages, so let its built-in reverse proxy do the HTTPS part. These steps follow what the makers and others have written. **We haven't tried them on a NAS ourselves**, so please [tell us](https://github.com/buck3y/sotto/issues) how it goes.
 
-```sh
-mkdir sotto-sync && cd sotto-sync
-curl -o compose.yaml https://raw.githubusercontent.com/buck3y/sotto/main/server/compose.local.yaml
-echo "SOTTO_DOMAIN=sync.example.com" > .env
-docker compose up -d
-```
+1. Install **Container Manager** (Synology, DSM 7.2 or later) or **Container Station** (QNAP, QTS 5 or later) from the app centre. Switch on SSH in the control panel.
+2. Log in with SSH, become administrator with `sudo -i`, and go to a folder for containers. On Synology that's `/volume1/docker`, on QNAP `/share/Container`. Then:
 
-Whatever you use, it has to do three things: speak HTTPS, pass on the host name, and set `X-Forwarded-For` to the visitor's address. Logging in fails without the host name, because each device signs which server it's talking to.
+   ```sh
+   mkdir -p sotto-sync && cd sotto-sync
+   curl -L https://github.com/buck3y/sotto/archive/main.tar.gz | tar xz --strip-components=2 sotto-main/server
+   echo "SOTTO_DOMAIN=sync.example.com" > .env
+   docker compose up -d
+   ```
+
+   If it doesn't know `docker compose`, write `docker-compose` with a hyphen, here and everywhere else on this page.
+3. Make a rule in the reverse proxy. From: HTTPS, your name, port 443. To: HTTP, `localhost`, port 8000.
+   - **Synology:** Control Panel > Login Portal > Advanced > Reverse Proxy > Create. You get the certificate under Control Panel > Security > Certificate. Choose it for this name in the settings there.
+   - **QNAP:** Control Panel > Network & File Services > Network Access > Reverse Proxy > Add.
+4. Go on with [the invitation](#3-make-an-invitation).
+
+Tailscale has apps for both kinds of NAS too, if you'd rather not open anything.
+
+## Behind your own proxy
+
+Do [step 2](#2-start-it) without the line about `COMPOSE_PROFILES`. The server then listens on `127.0.0.1:8000`, where only programs on the same computer reach it. If something else uses that port, add `SOTTO_LISTEN=127.0.0.1:8123` to `.env`.
+
+Your proxy has to do three things: speak HTTPS, pass on the host name, and set `X-Forwarded-For` to the visitor's address. Without the host name nobody can log in, because each device signs which server it's talking to.
 
 **nginx**
 
@@ -104,7 +134,7 @@ server {
 }
 ```
 
-**Caddy that you already run**, in its `Caddyfile`:
+**Caddy**
 
 ```
 sync.example.com {
@@ -112,48 +142,40 @@ sync.example.com {
 }
 ```
 
-**Traefik.** Save this as `compose.override.yaml` next to `compose.yaml`. Change the three names that belong to your set-up: the network that Traefik uses, its entry point and its certificate resolver.
+**Traefik** in Docker: add these lines to `.env`, with the names from your own set-up, and run `docker compose up -d` again.
 
-```yaml
-services:
-  sync:
-    ports: !reset []
-    networks: [traefik]
-    labels:
-      traefik.enable: true
-      traefik.http.routers.sotto.rule: Host(`${SOTTO_DOMAIN}`)
-      traefik.http.routers.sotto.entrypoints: websecure
-      traefik.http.routers.sotto.tls.certresolver: letsencrypt
-      traefik.http.services.sotto.loadbalancer.server.port: 8000
-
-networks:
-  traefik:
-    external: true
+```
+COMPOSE_FILE=compose.yaml:compose.traefik.yaml
+TRAEFIK_NETWORK=traefik
+TRAEFIK_ENTRYPOINT=websecure
+TRAEFIK_RESOLVER=letsencrypt
 ```
 
 ## Backups
 
-Your devices all have a full copy, so a broken server isn't the end. A backup still saves you from joining all devices again.
+Each of your devices has a full copy, so a broken server isn't the end. A backup saves you from setting everything up again. All commands from here on belong in the server's folder, `~/sotto-sync`.
 
 ```sh
 docker compose exec -T sync sotto-server backup - > sotto-backup.db
 ```
 
-It works while the server runs. The file is as sealed as the server's own data: whoever finds it sees no more than the server does.
+It works while the server runs. The file is as sealed as the server itself: whoever finds it sees no more than the server does.
 
-Every night at four, keeping one for each day of the week: run `crontab -e` and add this, with your own folder.
+**Every night**, keeping one for each day of the week: run `crontab -e` and add this line.
 
 ```
-0 4 * * * cd $HOME/sotto-sync && mkdir -p backups && docker compose exec -T sync sotto-server backup - > backups/new 2> /dev/null && mv backups/new backups/$(date +\%a).db
+0 4 * * * cd ~/sotto-sync && mkdir -p backups && docker compose exec -T sync sotto-server backup - > backups/new 2> /dev/null && mv backups/new backups/$(date +\%a).db
 ```
 
-Copy that folder to another computer now and then. And try a backup before you need it. This only looks, and changes nothing:
+A backup on the same disk doesn't help when the disk breaks, so copy that folder somewhere else now and then.
+
+**Is a backup any good?** This only looks, and changes nothing:
 
 ```sh
 docker compose run --rm -T sync check - < sotto-backup.db
 ```
 
-**To restore one:**
+**Restore one:**
 
 ```sh
 docker compose stop sync
@@ -161,22 +183,24 @@ docker compose run --rm -T sync restore - < sotto-backup.db
 docker compose start sync
 ```
 
-Afterwards, open Sotto on the device that you've used most lately. The devices notice that the server is behind, put back what is missing, and tell you so. That includes devices that you have removed since: until one of yours has synced, the removed one could log in again. It still can't read anything newer.
+Then open Sotto on the device that you've used most lately. Your devices notice that the server is behind, put back what's missing, and tell you so. That includes devices that you've removed since the backup: until one of yours has synced, a removed one could log in again. It still can't read anything newer.
 
 ## Updates
 
 ```sh
-docker compose pull --ignore-buildable
+docker compose exec -T sync sotto-server backup - > before-update.db
+curl -L https://github.com/buck3y/sotto/archive/main.tar.gz | tar xz --strip-components=2 sotto-main/server
 docker compose build --pull
+docker compose pull --ignore-buildable
 docker compose up -d
 ```
 
-Your data stays. Make a backup first, as before every update.
+Your data and your `.env` stay as they are. While it restarts, for a few seconds, devices just wait and try again.
 
 ## Move to another server
 
 1. On the old one, make a [backup](#backups), then stop it with `docker compose down`.
-2. On the new one, follow [step 2](#2-start-it), and restore the backup there.
+2. On the new one, start the server as above, and restore the backup there.
 3. If the name stays the same, let it point to the new server. That's all.
 4. If the name changes: on each device, open **Settings > Devices > More**, and enter the new address under **The server has moved**. Or run `sotto sync address https://new.example.com`.
 
@@ -186,7 +210,7 @@ There's nothing to do on the server. Remove the device in Sotto, on any of your 
 
 ## Others on your server
 
-Make an [invitation](#3-make-an-invitation) for each person. Everyone has an account of their own. You can't read theirs and they can't see yours.
+Make an [invitation](#3-make-an-invitation) for each person. Everyone has an account of their own. You can't read theirs, and they can't see yours.
 
 ```sh
 docker compose exec sync sotto-server accounts          # their numbers, devices and sizes. That's all the server knows
@@ -194,11 +218,15 @@ docker compose exec sync sotto-server remove NUMBER     # deletes one, with ever
 docker compose exec sync sotto-server invite --days 1   # an invitation that ends tomorrow
 ```
 
-Each account may use 500 MB, which is years of dictating. To change that, add a line such as `SOTTO_ACCOUNT_MB=100` to `.env` and run `docker compose up -d`.
+Each account may use 500 MB, which is years of dictating. To change that, add `SOTTO_ACCOUNT_MB=100` to `.env` and run `docker compose up -d`.
+
+## Take it away again
+
+`docker compose down` stops the server and keeps the data. **`docker compose down -v` also deletes the data.** After that, delete the folder. Sotto on your devices goes on as before, without sync.
 
 ## What the server writes down
 
-Only what's in [these tables](../server/sotto_server/store.py): sealed envelopes, public keys and counters. It keeps no log of who asks for what, and addresses are only held in memory for a few minutes, to slow down anyone who asks too often. Your proxy may keep a log of its own. The examples above don't.
+Only what's in [these tables](../server/sotto_server/store.py): sealed envelopes, public keys and counters. It keeps no log of who asks for what. Network addresses are only held in memory for a few minutes, to slow down anyone who asks too often. Your proxy may keep a log of its own. The examples above don't.
 
 ## If it doesn't work
 
@@ -206,17 +234,18 @@ Only what's in [these tables](../server/sotto_server/store.py): sealed envelopes
 | --- | --- |
 | Is it running? | `docker compose ps` should say "healthy" behind `sync` |
 | What does it say? | `docker compose logs sync`, and `docker compose logs caddy` for trouble with the certificate |
-| No certificate | The name has to point to this server, and ports 80 and 443 have to be reachable from outside. `curl -I http://sync.example.com` from another network shows whether they are |
+| No certificate | The name has to point to this server, and ports 80 and 443 have to be reachable from outside. Try `curl -I http://sync.example.com` from another network, such as your phone's |
+| "port is already allocated" | Another web server uses port 80 or 443. Use it as the [proxy](#behind-your-own-proxy) |
+| "permission denied" from Docker | Log out and in again after `usermod`, or put `sudo` in front |
 | "didn't accept this device's signature" | Your proxy doesn't pass on the host name. See the nginx example |
-| "Use an address that starts with https://" | Sotto uses plain `http://` only for addresses inside a home or Tailscale network, such as `http://192.168.1.5:8000`. There, others on the same network could see when you sync, but not what |
-| See each request | Add `SOTTO_LOG_REQUESTS: 1` under `environment` in `compose.yaml` and run `docker compose up -d`. It never shows who asked |
+| "Use an address that starts with https://" | Sotto uses plain `http://` only for addresses inside a home or Tailscale network, such as `http://192.168.1.5:8000`. Others on that network could then see when you sync, but not what |
+| You want to see each request | Add `SOTTO_LOG_REQUESTS: 1` under `environment` in `compose.yaml` and run `docker compose up -d`. It never shows who asked |
 
 ## Without Docker
 
-The server is a small Python program. With [uv](https://docs.astral.sh/uv/):
+The server is a small Python program. With [uv](https://docs.astral.sh/uv/), in its folder:
 
 ```sh
-git clone https://github.com/buck3y/sotto && cd sotto/server
 export SOTTO_DATA=$HOME/sotto-sync-data SOTTO_HOST=127.0.0.1 SOTTO_BEHIND_PROXY=1 SOTTO_URL=https://sync.example.com
 uv run --no-project --with-requirements requirements.txt python -m sotto_server invite
 uv run --no-project --with-requirements requirements.txt python -m sotto_server

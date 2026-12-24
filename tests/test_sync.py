@@ -473,3 +473,13 @@ def test_other_devices_hear_about_a_new_one(three, tmp_path):
     laptop.sync.new_phrase()
     settle(phone)
     assert any("let in" in n for n in phone.notices) and any("phrase was changed" in n for n in phone.notices)
+
+
+def test_words_brought_from_another_app(three):
+    laptop, desktop, phone, _ = three
+    phone.store.add_word("Cloudflare", "cloud flare")
+    settle(laptop, desktop, phone)
+    laptop.store.bring("word,sounds\nCloudflare,cloud flair\n" + "\n".join(f"Name{n},name {n}" for n in range(400)))
+    settle(laptop, desktop, phone)
+    assert same(laptop, desktop, phone) and len(phone.words()) == 401 and phone.words()["Cloudflare"] == "cloud flare, cloud flair"
+    assert {w["source"] for w in phone.store.words()} == {"you"}

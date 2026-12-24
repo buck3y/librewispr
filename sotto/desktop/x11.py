@@ -49,12 +49,14 @@ def keycode(d, name: str) -> int:
 
 class KeyWatcher(threading.Thread):
     """Calls on_key("down" | "up" | "other" | "escape" | "click", time) from its own thread."""
+    REPLY = "Alt"
 
     def __init__(self, hotkey: str, on_key: Callable[[str, float], None]):
         super().__init__(name="sotto-keys", daemon=True)
         self.on_key = on_key
         self.d = display.Display()
         self.root = self.d.screen().root
+        self._own = display.Display()  # holds the keyboard for the reply key: whoever holds it isn't told about raw events
         # python-xlib asks for XInput 2.0, where another app's open menu (a keyboard grab) hides key
         # releases from us. From 2.1 on, raw events always arrive.
         xinput.XIQueryVersion(display=self.d.display, opcode=self.d.display.get_extension_major(xinput.extname),
@@ -66,6 +68,7 @@ class KeyWatcher(threading.Thread):
         self._muted_until = 0.0
         self._want_escape = False
         self._has_escape = False
+        self._holding = False  # the reply key is down, and the keyboard is ours
         self._wake_r, self._wake_w = os.pipe()
         self._running = True
         self.set_hotkey(hotkey)
@@ -109,12 +112,34 @@ class KeyWatcher(threading.Thread):
                     self.root.ungrab_key(code, held | lock, onerror=_ignore)
         self.d.sync()
 
+    def _hold(self, on: bool) -> bool:
+        """Keep the whole keyboard while the reply key is held. Desktops give Ctrl+Alt+Escape a meaning of their own, such as closing a window, and the
+        Enter that allows something must not reach the focused app. It fails when a menu or a lock screen has the keyboard: then there is no reply key."""
+        if on and not self._holding:
+            self._holding = self._own.screen().root.grab_keyboard(False, X.GrabModeAsync, X.GrabModeAsync, X.CurrentTime) == X.GrabSuccess
+        elif not on and self._holding:
+            self._holding = False
+            self._own.ungrab_keyboard(X.CurrentTime)
+            self._own.sync()
+            while self._own.pending_events():
+                self._own.next_event()
+        return self._holding
+
+    def _pressed(self, codes: set[int]) -> bool:
+        keys = self.d.query_keymap()
+        return any(keys[c // 8] & (1 << (c % 8)) for c in codes)
+
     def run(self) -> None:
         esc, space = self.d.keysym_to_keycode(XK.XK_Escape), self.d.keysym_to_keycode(XK.XK_space)
+        enters = {self.d.keysym_to_keycode(k) for k in (XK.XK_Return, XK.XK_KP_Enter)}
+        digits = {self.d.keysym_to_keycode(key + n): str(n) for key in (XK.XK_0, XK.XK_KP_0) for n in range(1, 10)}
+        alts = {keycode(self.d, "Alt_R"), self.d.keysym_to_keycode(XK.XK_Alt_L)} - {0}
         shifts = {self.d.keysym_to_keycode(k) for k in (XK.XK_Shift_L, XK.XK_Shift_R)}
         while self._running:
             if not self.d.pending_events():
-                ready, _, _ = select.select([self.d.fileno(), self._wake_r], [], [])
+                ready, _, _ = select.select([self.d.fileno(), self._wake_r], [], [], 0.3 if self._holding else None)
+                if not ready and not self._pressed({self.code}):
+                    self._hold(False)  # should its release ever get lost, the keyboard must not stay ours
                 if self._wake_r in ready:
                     os.read(self._wake_r, 64)
                     self._sync_escape()
@@ -134,11 +159,80 @@ class KeyWatcher(threading.Thread):
                 down = kind == _RAW_PRESS
                 if down != self._down:  # raw events can repeat while held
                     self._down = down
+                    if down and self._pressed(alts - {code}):
+                        if self._hold(True):
+                            self.on_key("reply", now)
+                        continue
+                    self._hold(False)
                     self._grab(XK.XK_space, down)  # only while the hotkey is held
                     self.on_key("down" if down else "up", now)
+            elif kind == _RAW_PRESS and self._down and code in alts:
+                self.on_key("reply" if self._hold(True) else "other", now)
+            elif kind == _RAW_PRESS and self._holding and (code in enters or code in digits):
+                self.on_key(digits.get(code, "enter"), now)
             elif kind == _RAW_PRESS and now >= self._muted_until:
-                self.on_key("escape" if code == esc and self._has_escape else "space" if code == space and self._down
+                self.on_key("escape" if code == esc and self._has_escape else "space" if code == space and self._down and not self._holding
                             else "shift" if code in shifts else "other", now)
+
+
+_PICTURES = ("audio/x-riff", "application/ico", "text/ico")  # what GTK also calls a WebP and an icon
+
+
+def _worth_keeping(names: list[str]) -> list[str]:
+    """What apps say they can give, most important first, without the many other forms of the same text or picture."""
+    text = next((n for n in ("UTF8_STRING", "text/plain;charset=utf-8", "text/plain", "STRING") if n in names), None)
+    picture = next((n for n in ("image/png", *names) if n in names and n.startswith("image/") and "svg" not in n), None)
+    rest = [n for n in names if ("/" in n or n == "x-kde-passwordManagerHint") and not n.startswith("text/plain") and (not n.startswith("image/") or "svg" in n)
+            and n not in _PICTURES]
+    return [n for n in (text, *sorted(rest, key=lambda n: n not in ("x-kde-passwordManagerHint", "text/uri-list", "text/html")), picture) if n]
+
+
+def read_clipboard(found: dict[str, bytes], until: float) -> bool:
+    """Fill `found` with what the user has copied, until that moment. True if that was all of it.
+
+    The app it was copied in hands it over piece by piece, when asked. Some take seconds over a large picture, and one that hangs never
+    answers, so this has a connection of its own and is run in a thread."""
+    d = display.Display()
+    try:
+        w = d.screen().root.create_window(-9, -9, 1, 1, 0, X.CopyFromParent, event_mask=X.PropertyChangeMask)
+        board, slot, bit_by_bit = (d.intern_atom(n) for n in ("CLIPBOARD", "SOTTO", "INCR"))
+
+        def wait(kind: int):
+            while True:
+                while d.pending_events():
+                    ev = d.next_event()
+                    if ev.type == kind and (kind == X.SelectionNotify or ev.state == X.PropertyNewValue):
+                        return ev
+                left = until - time.monotonic()
+                if left <= 0 or not select.select([d.fileno()], [], [], left)[0]:
+                    raise TimeoutError
+
+        def take():
+            p = w.get_full_property(slot, X.AnyPropertyType, 1 << 18)
+            w.delete_property(slot)
+            d.flush()
+            return p
+
+        def ask(name: str):
+            w.convert_selection(board, d.intern_atom(name), slot, X.CurrentTime)
+            d.flush()
+            p = take() if wait(X.SelectionNotify).property else None
+            if p is None or p.property_type != bit_by_bit:
+                return p.value if p else b""
+            parts = []
+            while wait(X.PropertyNotify) and (p := take()) is not None and len(p.value):
+                parts.append(bytes(p.value))
+            return b"".join(parts)
+
+        for name in _worth_keeping([d.get_atom_name(a) for a in ask("TARGETS")]):
+            value = ask(name)
+            if isinstance(value, bytes) and value:
+                found[name] = value
+        return True
+    except (TimeoutError, error.XError, error.ConnectionClosedError, OSError):
+        return False
+    finally:
+        d.close()
 
 
 class Desktop:
@@ -216,6 +310,8 @@ class Desktop:
     def key_down(self, name: str) -> bool:
         code = keycode(self.d, name)
         return bool(self.d.query_keymap()[code // 8] & (1 << (code % 8)))
+
+    read_clipboard = staticmethod(read_clipboard)
 
     def clipboard_serial(self) -> int:
         return 0  # X11 has no counter; Qt knows who owns the clipboard
