@@ -98,3 +98,14 @@ def test_openers_go_and_words_that_mean_something_stay():
     for kept in ("Okay, I'll do it.", "So that's why it failed.", "So much for that.", "Okay, let's go.", "Well done!", "Oh no, not again.", "Okay.", "So far so good.", "Some people left.", "Sofia can do it.",
                  "Yeah, that works.", "So long, and thanks.", "Also the door squeaks."):
         assert drop_opener(kept) == kept
+
+
+def test_a_word_that_disappears_is_noticed():
+    from sotto.text import lost
+    assert lost("Hi, I'm returning the modem, the router and the power cords.", "Hi, I'm returning the router and the power cords.") == ["modem"]
+    assert lost("um so can you like send me the the draft you know by friday", "Can you send me the draft by Friday?") == []
+    assert lost("let's meet tuesday no wait wednesday at the bakery", "Let's meet Wednesday at the bakery.") == [], "taken back"
+    assert lost("get milk and eggs oh wait we have eggs take that off and call the plumber about the boiler in the basement tomorrow morning first",
+                "Get milk and call the plumber tomorrow morning first.") == ["boiler", "basement"], "far from the correction, so really lost"
+    assert lost("we deployed the web socket server", "We deployed the WebSocket server.") == [] and lost("she sings and sang", "She sings and sang.") == []
+    assert lost("it costs forty two dollars", "It costs $42.") == []
