@@ -534,6 +534,7 @@ class App:
 
         self._tray()
         self._asking: dict[int, QLocalSocket] = {}
+        self._released = 0.0
         self.hub.answered.connect(self._answer)
         self._listen()
         self.hub.checkServer()
@@ -598,13 +599,27 @@ class App:
         c = self.sock.nextPendingConnection()
         c.waitForReadyRead(300)
         cmd = bytes(c.readAll().data()).decode().strip()
+        if cmd.startswith(("press", "release")):
+            c.disconnectFromServer()
+            return self._bound_key(*cmd.split(" "))
         if cmd.startswith("transcribe\t"):
             return self._transcribe(c, cmd.split("\t", 1)[1])
-        fn = {"show": self.show, "toggle": self.engine.toggle, "press": lambda: self.engine._on_key("down", time.monotonic()),
-              "release": lambda: self.engine._on_key("up", time.monotonic()), "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "quit": self.qt.quit}.get(cmd)
+        fn = {"show": self.show, "toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "quit": self.qt.quit}.get(cmd)
         c.disconnectFromServer()
         if fn:
             fn()
+
+    def _bound_key(self, what: str, at: str = "") -> None:
+        """`sotto press` and `sotto release`, run by a desktop's key bindings. Each is a program of its own, so after a quick tap
+        the release can overtake the press. The time each one was started puts them back in order."""
+        when = float(at or time.monotonic())
+        if what == "release":
+            self._released = when
+            self.engine._on_key("up", when)
+        else:
+            self.engine._on_key("down", when)
+            if self._released > when:
+                self.engine._on_key("up", self._released)
 
     def _transcribe(self, c: QLocalSocket, path: str) -> None:
         """`sotto transcribe file.wav`: the same models, dictionary and clean-up for other programs."""

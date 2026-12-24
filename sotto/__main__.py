@@ -31,11 +31,12 @@ def quick(cmd: str) -> bool:
     import os
     import socket
     import tempfile
+    import time
     try:
         with socket.socket(socket.AF_UNIX) as s:
             s.settimeout(1)
             s.connect(f"{tempfile.gettempdir()}/sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '')}")
-            s.sendall(cmd.encode())
+            s.sendall(f"{cmd} {time.monotonic()}".encode() if cmd in ("press", "release") else cmd.encode())
             s.shutdown(socket.SHUT_WR)
             s.recv(1)
         return True

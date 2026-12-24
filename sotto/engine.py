@@ -444,7 +444,8 @@ class Engine(QObject):
             return show("notice", "No text box in focus. Copied instead")
         if self.desktop.clicked():
             self._caret = None
-        if not edit and self._caret and self._caret[0] == target["class"] and time.monotonic() - self._caret[1] < 120:
+        # Straight after our own text, a space is needed. Where the app can't be known (Wayland), only trust that for a moment.
+        if not edit and self._caret and self._caret[0] == target["class"] and time.monotonic() - self._caret[1] < (120 if target["class"] else 12):
             out = " " + out
         self._last_text = out
         self._enter_after = result.get("enter", False)
