@@ -58,6 +58,24 @@ jobs:
         if: failure()
         with: { name: reports, path: "android/*/build/reports", if-no-files-found: ignore }
 
+  arm:
+    name: The clean-up model on an Arm processor
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/cache@v4
+        with: { path: android/build/writer/*.gguf, key: text-edit-0.8b-android-1 }
+      - run: command -v ninja || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build)
+      - run: lscpu | grep -E 'Model name|Flags|CPU\(s\):'
+      # The best this one can do, which is about a recent phone's fast cores, and then as if it were older.
+      - run: |
+          uv run python android/tools/writer.py -v
+          uv run python android/tools/writer.py --threads 2
+          uv run python android/tools/writer.py --processor armv8.2_2
+          uv run python android/tools/writer.py --processor armv8.2_1
+
   phone:
     name: Android ${{ matrix.name }}
     needs: build

@@ -97,7 +97,7 @@ def digest(lines) -> str:
     return hashlib.sha256("\n".join(lines).encode()).hexdigest()
 
 
-NEWER = {"number", "opener", "figures", "needs", "snippets", "blocks", "depends", "join", "request", "plausible", "lost", "tidy", "bring", "take", "relevant", "finish"}
+NEWER = {"number", "opener", "figures", "needs", "snippets", "blocks", "depends", "join", "request", "plausible", "lost", "tidy", "bring", "take", "relevant", "finish", "ask"}
 NUMBERS = """zero one two three four five six seven eight nine ten eleven twelve thirteen fifteen nineteen twenty thirty forty fifty eighty ninety hundred hundred thousand million billion
 oh oh o point point and and to from between at at by until around it's percent percent dollars dollars euros dollar cents cents am pm pm a p m k dash dash first second third fifth tenth
 twentieth May March June the the of port error code room version page Q python Python number flight step people pixels errors requests clip minutes I not 3 30 16 4,500 2.5 $5 24""".split()
@@ -142,6 +142,18 @@ class NoModel(client.Client):
         self.config = {"style_notes": {}}
 
 
+class WithModel(client.Client):
+    """The desktop app with its clean-up model. It only remembers what it was asked."""
+    polisher, _polish_model = "builtin", "text-edit-0.8b"
+
+    def __init__(self):
+        self.config = {"style_notes": {}}
+
+    def polish(self, raw, category, style, words, before="", hints=()):
+        got = text.tuned_messages(raw, category, style, words, hints)
+        self.asked = got[0]["content"], got[1]["content"], len(raw.split()) * 3 + 80
+
+
 def evaluation() -> None:
     """The clean-up cases of evals/cleanup.py, for the test on a phone. Read without running it: it would look for a model."""
     names = {"Personal": lambda terms: [t.word for t in terms], "Term": Term}
@@ -151,6 +163,11 @@ def evaluation() -> None:
     rows.append(("mine", "|".join(names["ME"])))
     for name, category, style, said, must, must_not in names["CASES"]:
         rows.append(("eval", name, category, style, said, json.dumps(must), json.dumps(must_not)))
+    if numbers:
+        for name, category, style, said, must, must_not in names["CASES"]:  # exactly what the model is asked, for tools/writer.py
+            asking = WithModel()
+            asking.clean(said, category, style, Personal([Term(w, uses=3) for w in names["ME"]]))
+            rows.append(("ask", name, *asking.asked, style, json.dumps(must), json.dumps(must_not)))
 
 
 def newer(dice, said, everyday) -> None:
