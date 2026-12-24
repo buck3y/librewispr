@@ -1,0 +1,163 @@
+name: Android
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - "android/**"
+      - ".github/workflows/android.yml"
+      # What the app shares with the desktop app: fonts, the word list, a recorded sentence, and the rules it was ported from.
+      - "sotto/ui/fonts/**"
+      - "sotto/data/common-en.txt"
+      - "tests/data/speech.wav"
+      - "sotto/text.py"
+      - "sotto/learn.py"
+      - "sotto/audio.py"
+      - "sotto/localstt.py"
+      - "sotto/locallm.py"
+      - "sotto/numbers.py"
+      - "sotto/bring.py"
+      - "sotto/jargon.py"
+      - "sotto/data/tools-en.txt"
+      - "sotto/sealed.py"
+      - "sotto/sync.py"
+      - "sotto/items.py"
+      - "sotto/kept.py"
+      - "server/sotto_server/**"
+      - "docs/sync-vectors.json"
+      - "tests/test_*.py"
+      - "evals/cleanup.py"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  same-rules:
+    name: The same answers as the desktop app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run python android/tools/parity.py
+      - name: Has the desktop app changed its mind?
+        run: git add -A android && git diff --cached --stat --exit-code || { echo "::error::Port the change to android/core, and commit the new answers"; exit 1; }
+
+  devices:
+    name: Syncing with the desktop app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - id: ready
+        name: Does this desktop app speak the protocol already?
+        run: if grep -qs "def lacks" sotto/items.py; then echo yes=1 >> "$GITHUB_OUTPUT"; else echo "::notice::Not yet. Run android/tools/sync_test.py with SOTTO_DESKTOP"; fi
+      - if: steps.ready.outputs.yes
+        uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "21", cache: gradle }
+      - if: steps.ready.outputs.yes
+        uses: astral-sh/setup-uv@v6
+      - if: steps.ready.outputs.yes
+        run: |
+          (cd android && ./gradlew --no-daemon :core:puppet)
+          uv run pytest android/tools/sync_test.py -n 3
+        env: { SOTTO_SEEDS: "40" }
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults: { run: { working-directory: android } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "21", cache: gradle }
+      - name: Tests, checks, and the app
+        run: ./gradlew --no-daemon :core:test :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: The app as it would be published, without a signature
+        run: ./gradlew --no-daemon :app:assembleRelease && ls -l app/build/outputs/apk/release/*.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: sotto-android-debug, path: android/app/build/outputs/apk/debug/app-debug.apk, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        with: { name: for-the-phone-tests, path: "android/app/build/outputs/apk/**/debug/*.apk", retention-days: 1 }
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: reports, path: "android/*/build/reports", if-no-files-found: ignore }
+
+  arm:
+    name: The clean-up model on an Arm processor
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/cache@v4
+        with: { path: android/build/writer/*.gguf, key: text-edit-0.8b-android-1 }
+      - run: command -v ninja || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build)
+      - run: lscpu | grep -E 'Model name|Flags|CPU\(s\):'
+      # The best this one can do, which is about a recent phone's fast cores, and then as if it were older.
+      - run: |
+          uv run python android/tools/writer.py -v
+          SMALL=1 uv run python android/tools/writer.py
+          SMALL=1 uv run python android/tools/writer.py --processor armv8.2_1
+
+  phone:
+    name: Android ${{ matrix.name }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        # Not Android 17: on GitHub's machines its emulator image crashes when a picture of the screen is taken. It does work
+        # on a computer of your own, with tools/phone.sh.
+        include:
+          - { name: "9, the oldest", image: "system-images;android-28;default;x86_64" }
+          - { name: "15", image: "system-images;android-35;default;x86_64" }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: for-the-phone-tests, path: android/app/build/outputs/apk }
+      - name: A phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          PATH=$ANDROID_HOME/platform-tools:$PATH
+          tools=$ANDROID_HOME/cmdline-tools/latest/bin
+          export ANDROID_AVD_HOME=$RUNNER_TEMP/avd && mkdir -p "$ANDROID_AVD_HOME" # the two tools look in different places
+          yes | $tools/sdkmanager emulator platform-tools "${{ matrix.image }}" > /dev/null
+          echo no | $tools/avdmanager create avd -n phone -k "${{ matrix.image }}" -d pixel_6
+          nohup $ANDROID_HOME/emulator/emulator -avd phone -port 5554 -memory 3072 -cores 4 \
+            -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect -qemu -cpu host > emulator.log 2>&1 &
+          timeout 400 bash -c 'until [ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done'
+      - name: Set it up, dictate, look at every screen
+        run: android/tools/phone.sh
+      - name: The clean-up model
+        if: ${{ !cancelled() && matrix.name == '15' }}
+        run: REUSE=1 android/tools/phone.sh writer
+      - uses: astral-sh/setup-uv@v6
+        if: ${{ !cancelled() && matrix.name == '15' }}
+      - name: Syncing with a laptop
+        if: ${{ !cancelled() && matrix.name == '15' }}
+        run: |
+          grep -qs "def lacks" sotto/items.py || { echo "::notice::The desktop app here doesn't speak the protocol yet"; exit 0; }
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libegl1 libgl1 libxkbcommon0 libdbus-1-3 > /dev/null  # the desktop app needs them, also without a window
+          uv sync --quiet && REUSE=1 PYTHON=$PWD/.venv/bin/python android/tools/phone.sh devices
+      - name: The microphone keys of other keyboards
+        if: ${{ !cancelled() && matrix.name == '15' }}
+        run: android/tools/keyboards.sh
+      - if: failure()
+        run: tail -50 emulator.log; adb -s emulator-5554 shell cat /proc/cpuinfo | grep -m1 flags; timeout 60 adb -s emulator-5554 logcat -d > logcat.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: "pictures-${{ matrix.name }}"
+          path: |
+            android/build/pictures
+            android/build/keyboards/pictures
+            logcat.txt
+          if-no-files-found: ignore

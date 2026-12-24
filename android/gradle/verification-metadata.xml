@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<verification-metadata xmlns="https://schema.gradle.org/dependency-verification">
+   <configuration>
+      <verify-metadata>false</verify-metadata>
+      <verify-signatures>false</verify-signatures>
+      <trusted-artifacts>
+         <!-- Google's and Maven Central's packages never change once published. A file on a GitHub release can. -->
+         <trust group="^(?!(k2-fsa|ggml-org|jedisct1)$).*$" regex="true"/>
+      </trusted-artifacts>
+   </configuration>
+   <components>
+      <component group="ggml-org" name="llama.cpp" version="b13683">
+         <artifact name="llama.cpp-b13683.tar.gz">
+            <sha256 value="6ce8c80039dccf45df5bfaf726b57f3b7adfae16681b8ce34ecbd36ab0b55f62" origin="GitHub, 2026-12-23"/>
+         </artifact>
+      </component>
+      <component group="jedisct1" name="libsodium" version="1.0.22">
+         <artifact name="libsodium-1.0.22.tar.gz">
+            <sha256 value="adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349" origin="Checked with minisign and the key on doc.libsodium.org, RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3"/>
+         </artifact>
+      </component>
+      <component group="k2-fsa" name="sherpa-onnx-static-link-onnxruntime" version="2.0.4">
+         <artifact name="sherpa-onnx-static-link-onnxruntime-2.0.4.aar">
+            <sha256 value="0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087" origin="GitHub release asset digest"/>
+         </artifact>
+      </component>
+   </components>
+</verification-metadata>

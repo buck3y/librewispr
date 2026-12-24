@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="panel_says" type="id" />
+    <item name="panel_action" type="id" />
+    <item name="panel_cancel" type="id" />
+    <item name="panel_stop" type="id" />
+    <item name="panel_talk" type="id" />
+    <item name="panel_space" type="id" />
+    <item name="panel_backspace" type="id" />
+    <item name="panel_enter" type="id" />
+    <item name="panel_other" type="id" />
+</resources>
