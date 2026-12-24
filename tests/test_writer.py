@@ -130,3 +130,11 @@ def test_small_models_leave_out_the_word_todo():
           "I'll write to the two people. Priya, can you print the handout on Friday? I pay the deposit. Everyone brings lunch. The room isn't confirmed yet.")
     assert d.todo == ["Speaker 1: write to the two people on the waiting list today.", "Priya: print the handout on Friday", "Speaker 2: pay the deposit"]
     assert d.decided == ["lunch will be brought by everyone"] and d.open == ["the room isn't confirmed yet"]
+
+
+def test_what_one_person_will_do_is_theirs_to_do():
+    d = writer.Draft(1, "meeting")
+    d.add("NOTHING", "DECIDED: Lena will have a fix for the crash by Thursday\nDECIDED: Square will handle the payments\nDECIDED: Speaker 2 will spend an hour a day on the inbox\nDECIDED: Tom will be the host\nDECIDED: the launch will move to March 10",
+          "Lena, can you fix the crash? Yes, by Thursday. Square handles the payments. I'll spend an hour a day on the inbox. Tom, you're the host. The launch moves to March 10.")
+    assert d.todo == ["Lena: have a fix for the crash by Thursday", "Speaker 2: spend an hour a day on the inbox"]
+    assert d.decided == ["Square will handle the payments", "Tom will be the host", "the launch will move to March 10"]
