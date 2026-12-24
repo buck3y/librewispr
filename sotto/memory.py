@@ -230,7 +230,7 @@ COMMON = {  # words that say nothing about what a question is about, and give it
     "ar": "في من على الى عن مع هو هي هذا هذه ذلك كان كانت يكون انا انت نحن ما ماذا من متى اين لماذا كيف كم هل لا لم لن ان او و قد قلت قلنا",
     "vi": "la va hoac nhung cua tu den trong tren cho voi ve nhu co khong toi ban anh chi chung ta minh nay kia do gi nao ai khi nao dau tai sao the bao nhieu duoc da se dang cung thi ma noi",
 }
-COMMON = {lang: frozenset(words.split()) for lang, words in COMMON.items()}
+COMMON = {lang: frozenset(plain(words).split()) for lang, words in COMMON.items()}
 # Mostly about the asking, but now and then about the matter: "the talk in Copenhagen". They count, a little.
 FAINT = frozenset("say said says tell told talk talked mention mentioned discuss discussed think thing things much many still let lets get got go going want wanted need needed give giving take happen happened gesagt gesprochen parle dit dijo hablamos detto parlato".split())
 _SMALL_SIGNS = set("的了是在我你他她它们們这那個个有和就不也都很到说說要去会會着看好自己什么甚麼怎哪谁誰吗嗎呢吧啊几幾")
@@ -280,7 +280,7 @@ class Found:
 
 _KINDS = {"lecture": "lecture lectures seminar vorlesung vorlesungen college hoorcollege cours clase lezione aula wyklad διαλεξη محاضرة",
           "meeting": "meeting meetings call besprechung termin vergadering reunion reuniao riunione spotkanie συσκεψη اجتماع zoom teams meet", "talk": "memo memos voice"}
-_KINDS = {w: k for k, words in _KINDS.items() for w in words.split()}
+_KINDS = {w: k for k, words in _KINDS.items() for w in plain(words).split()}
 _KINDS_ASIAN = {"讲座": "lecture", "講座": "lecture", "講義": "lecture", "授業": "lecture", "강의": "lecture", "会议": "meeting", "會議": "meeting", "会議": "meeting", "회의": "meeting", "bai giang": "lecture", "cuoc hop": "meeting"}
 
 
