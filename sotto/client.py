@@ -413,6 +413,8 @@ class Client:
         if rules:
             fixed = text.spelled(text.drop_fillers(fixed, not before))
             fixed = fixed if own_way else text.figures(fixed, named)
+        elif not before:
+            fixed = text.drop_opener(fixed)  # before the model sees it: of "okay so remember" it often leaves the "okay"
         if self.polisher:
             if hints or self.config["style_notes"].get(category) or text.needs_llm(fixed, style):
                 done = self.polish(fixed, category, style, named, before, hints)
