@@ -23,12 +23,14 @@ uv run sotto             # SOTTO_DEBUG=1 prints state changes and timings, never
 
 ## Before you open a pull request
 
-- **Changed the prompt or `text.py`?** Run `uv run python evals/cleanup.py -v` with your own model and include the score.
+- **Changed the prompt or `text.py`?** Run `uv run python evals/cleanup.py -v` with your own model and include the score. `evals/style.py` checks the samples on the Style page.
 - **Changed `learn.py`?** Add the sentence that went wrong to `tests/test_learn.py`, and one that must stay untouched.
 - **Changed `engine.py` or `desktop/`?** `tests/tools/platform_e2e.py` presses real keys and pastes into a real window. It takes over the keyboard for 20 seconds.
   On Linux, `tests/tools/nested.sh` runs it on a hidden display instead. CI runs it on all three systems.
 - **Changed `consent.py`?** Add the command that must stay forbidden to `tests/test_consent.py` first. `tests/tools/answers.py` tries cards and "say who" for real, with stand-in agents, on a hidden display.
-- **Changed how the app looks?** `tests/tools/shots.py` renders every page in light and dark. `tests/tools/pictures.sh` makes the pictures in the README again, from the real app.
+- **Changed the pill?** `tests/tools/nested.sh .venv/bin/python tests/tools/pill.py` points at it, clicks around it and measures how fast it answers.
+- **Changed the first run?** `tests/tools/firstrun.py` goes through it, from an empty computer to the first dictation.
+- **Changed how the app looks?** `tests/tools/shots.py` renders every page in light and dark, at the widths you give it. `tests/tools/pictures.sh` makes the pictures in the README again, from the real app.
 - Never log or store what someone says, types or has on their clipboard, outside the history they can see and delete.
 
 ## Releasing

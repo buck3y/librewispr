@@ -1,0 +1,206 @@
+"""Asking what was said, for real on a hidden Linux display: nested.sh python memory.py MODELS_FOLDER
+Real keys, a spoken question, the built-in speech model and the notes model, and the made-up half year from evals/memory. It never sees your own history."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+here = Path(__file__).resolve().parent
+tmp = Path(tempfile.mkdtemp(prefix="sotto-memory-"))
+shots = Path(os.environ.get("SOTTO_SHOTS", tmp))
+for v in ("CONFIG", "DATA", "CACHE"):
+    os.environ[f"XDG_{v}_HOME"] = str(tmp)
+os.environ.update(HOME=str(tmp), SOTTO_DEBUG="1", SOTTO_MODELS=os.path.abspath(sys.argv[1]))
+sys.path[:0] = [str(here.parents[1]), str(here.parents[1] / "evals")]
+
+import memory as life  # noqa: E402
+from PySide6.QtCore import QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtGui import QCursor  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QPlainTextEdit  # noqa: E402
+from Xlib import XK, X, display  # noqa: E402
+from Xlib.ext import xtest  # noqa: E402
+
+(tmp / "sotto").mkdir()
+life.live(tmp / "sotto/sotto.db")
+(tmp / "now.pcm").write_bytes(b"")
+(tmp / "sotto/config.json").write_text(json.dumps({
+    "setup_done": True, "sound": "off", "cleanup": False, "stt_source": "builtin", "stt_local": "parakeet-small", "name": "Maya", "theme": "light",
+    "mic_command": f"{sys.executable} {here / 'fake_mic.py'} {tmp / 'now.pcm'}"}))
+
+from sotto import app, asking  # noqa: E402
+
+spoken = []  # what would be read aloud. Nobody wants to hear a test
+asking.aloud.say = spoken.append
+a = app.App(sys.argv[:1], hidden=True)
+d, failures = display.Display(), []
+box = QPlainTextEdit()
+box.setWindowTitle("Text box")
+box.resize(560, 260)
+box.move(20, 20)
+box.show()
+box.activateWindow()
+
+
+def pump(seconds, until=lambda: False):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        a.qt.processEvents()
+        if until():
+            return True
+        time.sleep(0.005)
+    return until()
+
+
+def expect(ok, what):
+    print(("ok   " if ok else "FAIL ") + what, flush=True)
+    ok or failures.append(what)
+
+
+def key(name, down):
+    xtest.fake_input(d, X.KeyPress if down else X.KeyRelease, d.keysym_to_keycode(XK.string_to_keysym(name)))
+    d.sync()
+
+
+def shot(name):
+    pump(0.3)
+    subprocess.run(["import", "-window", "root", str(shots / f"memory-{name}.png")])
+
+
+def ask_aloud(clip):
+    """Hold the key, tap ?, ask, let go. Returns the seconds until the answer was on the screen."""
+    pcm = (here.parent / f"data/{clip}.wav").read_bytes()[44:]
+    (tmp / "now.pcm").write_bytes(pcm)
+    key("Control_R", True)
+    pump(0.25)
+    key("question", True)
+    pump(0.06)
+    key("question", False)
+    expect(pump(1, lambda: a.asking.card["stage"] == "listening"), "the card opens and listens")
+    shot(f"{clip}-listening")
+    pump(len(pcm) / 32000 - 0.2)
+    key("Control_R", False)
+    begun = time.monotonic()
+    pump(20, lambda: a.asking.card["stage"] == "looking" and a.asking.card["sources"])
+    print(f"     the closest passages after {time.monotonic() - begun:.1f} s, for {a.asking.card['question']!r}", flush=True)
+    shot(f"{clip}-looking")
+    expect(pump(150, lambda: a.asking.card["stage"] == "done"), "the answer comes")
+    print(f"     the answer after {time.monotonic() - begun:.1f} s: {a.asking.card['text'] or a.asking.card['note']!r}\n     from {[s['label'] for s in a.asking.card['sources']]}. {a.asking.card['by']}", flush=True)
+    shot(clip)
+
+
+def find(window, name):
+    """Delegates aren't children of the window, only of what they are drawn in."""
+    def walk(i):
+        for c in i.childItems():
+            if c.isVisible():
+                if c.objectName() == name:
+                    return c
+                if got := walk(c):
+                    return got
+        return None
+    return walk(window.contentItem())
+
+
+def click(window, i):
+    at = window.position() + i.mapToScene(QPointF(i.width() / 2, i.height() / 2)).toPoint()
+    k = window.devicePixelRatio()
+    xtest.fake_input(d, X.MotionNotify, x=round(at.x() * k), y=round(at.y() * k))
+    d.sync()
+    pump(0.1)
+    for what in (X.ButtonPress, X.ButtonRelease):
+        xtest.fake_input(d, what, 1)
+    d.sync()
+    pump(0.2)
+
+
+pump(3)
+box.activateWindow()
+pump(0.4)
+before = len(a.store.history(limit=2000))
+
+# --- by voice, from another app's window ------------------------------------------------------------------------
+ask_aloud("ask-price")
+card = a.asking.card
+expect(a.asking._card.answer.found and any(w in card["text"].lower() for w in ("twelve", "12")), "it says what holds now, twelve dollars")
+expect(any("Pricing, second round" in s["label"] for s in card["sources"]), "and names the meeting where that was settled")
+expect(box.toPlainText() == "", "no ? and no words end up in the app in front")
+expect(len(a.store.history(limit=2000)) == before, "the question isn't kept as something the user said")
+
+# --- the link opens that moment --------------------------------------------------------------------------------------
+i = next(i for i, s in enumerate(card["sources"]) if "Pricing, second round" in s["label"])
+source = a.asking._card.answer.sources[i]
+click(a.answer_card, find(a.answer_card, f"source{i}"))
+expect(pump(5, lambda: a.window.isVisible() and a.window.property("recording") == source.ref), "a click on a source opens the recording")
+pump(1)
+if source.source == "parts":
+    row = find(a.window, "moment")
+    y = row.mapToScene(QPointF(0, 0)).y() if row else -1
+    expect(row is not None and row.property("modelData")["n"] == source.n and 0 < y < a.window.height() - 60, f"at that moment, in view: {row.property('modelData')['at'] if row else None}")
+else:
+    expect(True, f"at its notes: {source.heading!r}")
+shot("opened")
+expect(a.asking.card["stage"] == "", "and the card is gone")
+a.window.close()
+box.activateWindow()
+pump(0.5)
+
+# --- a question that leans on the last one, and "Type it here" ----------------------------------------------------------
+a.config.data["read_aloud"] = True
+ask_aloud("ask-more")
+expect("Okafor" in a.asking.card["text"] or "Jonas" in a.asking.card["text"], "it follows up")
+expect(spoken == [a.asking.card["text"]], "and would read it aloud, now that it's switched on")
+words = a.asking.card["text"]
+QCursor.setPos(QPoint(5, 5))
+click(a.answer_card, find(a.answer_card, "typeIt"))
+expect(pump(5, lambda: box.toPlainText() == words), f"'Type it here' types it into the app in front: {box.toPlainText()!r}")
+
+# --- an agent's card stays in view next to an answer ----------------------------------------------------------------------
+a.asking._card = asking.Asked("done", "What did we decide?", a.asking.recall.last)
+a.asking.changed.emit()
+a.cards.news({"event": "permission", "does": "run", "text": "git push --force", "name": "api"}, lambda got: None)
+pump(1)
+one, two = a.card.geometry(), a.answer_card.geometry()
+expect(a.card.isVisible() and a.answer_card.isVisible() and not one.intersects(two), "an answer never covers what an agent wants")
+shot("both")
+a.cards.later()
+a.asking.close()
+
+# --- on Home ----------------------------------------------------------------------------------------------------------------
+a.show()
+a.window.setProperty("page", 0)
+pump(1)
+search = find(a.window, "search")
+search.forceActiveFocus()
+QTest.keyClicks(a.window, "who has the spare key")
+pump(0.3)
+shot("home-typing")
+QTest.keyClick(a.window, Qt.Key.Key_Return)
+expect(pump(90, lambda: a.asking.home["stage"] == "done"), "Home answers a question")
+print(f"     {a.asking.home['text']!r}", flush=True)
+expect("Halloran" in a.asking.home["text"], "rightly")
+shot("home")
+click(a.window, find(a.window, "homeSource0"))
+pump(1)
+row = find(a.window, "moment")
+expect(row is not None and "Halloran" in row.property("modelData")["text"], "its link shows the dictation on its day")
+shot("home-opened")
+
+# --- in a terminal, next to the running app ------------------------------------------------------------------------------------
+p = subprocess.Popen([Path(sys.executable).parent / "sotto", "ask", "--json", "What size are the winter tyres?"], stdout=subprocess.PIPE, text=True)
+pump(120, lambda: p.poll() is not None)
+got = json.loads(p.stdout.read() or "{}")
+expect(got.get("found") and "205/55" in got["answer"], f"`sotto ask` gets its answer from the running app: {got.get('answer')!r}")
+a.store.delete_history()
+expect(not a.memory.find("spare key").moments or all(m.recorded for m in a.memory.find("spare key").moments), "deleted means gone from the index")
+
+a.qt.quit()
+a.notes.shutdown()
+a.engine.shutdown()
+for s in (a.client.local, a.client.local_llm, a.client.local_big):
+    s.stop()
+print(f"{len(failures)} failures" if failures else "all good")
+os._exit(bool(failures))

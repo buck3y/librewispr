@@ -1,0 +1,284 @@
+import re
+from pathlib import Path
+
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtGui import QAccessible
+
+from sotto import system
+
+UI = Path(system.__file__).parent / "ui"
+
+
+def test_less_movement_follows_the_system(monkeypatch, tmp_path):
+    for flag in ("WINDOWS", "MAC"):
+        monkeypatch.setattr(system, flag, False)
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "X-Cinnamon")
+    asked = []
+    monkeypatch.setattr(system, "_ask", lambda *cmd: asked.append(cmd) or "false\n")
+    assert system.prefers_still() and asked == [("gsettings", "get", "org.cinnamon.desktop.interface", "enable-animations")]
+    monkeypatch.setattr(system, "_ask", lambda *cmd: "true\n")
+    assert not system.prefers_still()
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "KDE")
+    monkeypatch.setattr(system, "folder", lambda kind: tmp_path / "sotto")
+    assert not system.prefers_still()  # no such file
+    for factor, still in (("0", True), ("0.5", False), ("1", False)):
+        (tmp_path / "kdeglobals").write_text(f"[KDE]\nAnimationDurationFactor={factor}\n")
+        assert system.prefers_still() == still
+
+
+def test_every_movement_obeys_it():
+    for f in UI.rglob("*.qml"):
+        for line in f.read_text(encoding="utf-8").splitlines():
+            for how_long in re.findall(r"(?<!Pause)Animation \{[^}]*?duration: ([^;}]+)", line):
+                if "root.v.sending" in how_long:  # a clock running down, which is started only when movement is fine
+                    continue
+                assert "Theme." in how_long or "Animation.Infinite" in line, f"{f.name}: {line.strip()}"
+            assert "Animation.Infinite" not in line or "Theme.still" in line, f"{f.name}: {line.strip()}"
+
+
+def test_the_window_opens_without_complaints(window):
+    w = window()
+    theme = w.qml.singletonInstance("Sotto", "Theme")
+    for n in range(w.win.property("pageCount")):
+        w.page(n)
+    assert w.complaints == []
+    assert theme.property("quick") == 140
+    w.still = True
+    w.hub.lookAtTheme()
+    assert w.wait(lambda: theme.property("quick") == 0, 2)
+
+
+def test_escape_goes_back_one_step_at_a_time(window):
+    w = window()
+    w.store.add("so lets meet on tuesday", "So let's meet on Tuesday.", "", 3, 500, True, True)
+    w.store.add("the plywood is here", "The plywood is here.", "", 3, 500, True, True)
+    w.hub.dataChanged.emit()
+    page = next(c for c in w.items() if c.property("bySession") is not None)
+    search = next(c for c in w.items() if c.property("placeholderText") == "Search, or ask what you've said")
+
+    w.press(Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
+    w.type("plywood")
+    assert w.wait(lambda: w.hub._rows.count == 1, 1)
+    row = next(c for c in w.items() if c.property("showRaw") is not None)
+    row.edit()
+    w.wait()
+    words = w.win.activeFocusItem()
+    w.type(" not")
+    assert words.property("text") == "The plywood is here. not" and page.property("edited")
+
+    w.press(Qt.Key.Key_Escape)  # 1: the correction
+    assert words.property("text") == "The plywood is here." and not row.property("editing") and search.property("text") == "plywood" and w.win.isVisible()
+    w.press(Qt.Key.Key_Escape)  # 2: the search
+    assert search.property("text") == "" and w.hub._rows.count == 2 and w.win.isVisible()
+    w.press(Qt.Key.Key_Escape)  # 3: the window
+    assert not w.win.isVisible()
+
+
+def test_escape_leaves_an_open_recording_before_the_window(window):
+    w = window()
+    note = w.store.new_note()
+    w.store.add_part(note, 0, 0, "x", "Notes for the shed.")
+    w.hub.dataChanged.emit()
+    w.page(1)
+    w.win.setProperty("recording", note)
+    w.wait()
+    title = next(c for c in w.items() if c.property("text") == "Notes for the shed" and c.property("readOnly") is not None)
+    title.forceActiveFocus()
+    w.type("!")
+    w.press(Qt.Key.Key_Escape)
+    assert title.property("text") == "Notes for the shed" and w.win.property("recording") == note
+    w.press(Qt.Key.Key_Escape)
+    assert w.win.property("recording") == 0 and w.win.isVisible()
+    w.press(Qt.Key.Key_Escape)
+    assert not w.win.isVisible()
+
+
+def test_escape_closes_an_open_list_first(window):
+    w = window().page(6)
+    dropdown = next(c for c in w.items() if c.property("displayText"))
+    dropdown.forceActiveFocus()
+    w.press(Qt.Key.Key_Space)
+    w.wait(seconds=0.3)
+    assert dropdown.property("down")
+    w.press(Qt.Key.Key_Escape)
+    w.wait(seconds=0.3)
+    assert not dropdown.property("down") and w.win.isVisible()
+
+
+def test_everything_the_keyboard_reaches_has_a_name(window):
+    QAccessible.setActive(True)  # as when a screen reader is running
+    w = window()
+    w.store.add("x", "The plywood is here.", "", 3, 500, True, True, "/home/sam/code/importer")
+    w.store.add_word("Cloudflare", "cloud flare")
+    w.store.add_snippet("my calendar link", "https://cal.example.com")
+    w.store.add_part(w.store.new_note(), 0, 0, "x", "Notes for the shed.")
+    w.hub.dataChanged.emit()
+    seen = set()
+    for n in range(w.win.property("pageCount")):
+        w.page(n)
+        for c in w.items():
+            if c.activeFocusOnTab() and c.isEnabled():
+                name = QAccessible.queryAccessibleInterface(c).text(QAccessible.Text.Name) or c.property("label")  # Qt keeps the name of a password field to itself
+                assert name, f"page {n}: {c.metaObject().className()}, {c.property('label')!r}, {c.property('placeholderText')!r}"
+                seen.add(name)
+    assert {"Say \"press enter\" to send", "Sound: None", "Appearance: Light", "Notes for the shed, Today" } <= {re.sub(r", \d.*", "", s) for s in seen}
+
+
+def test_the_keyboard_brings_what_it_reaches_into_view(window):
+    w = window().page(6)
+    page = next(c for c in w.items() if c.property("contentY") is not None and c.property("subtitle") is not None)
+    assert page.property("contentY") == 0
+    for _ in range(60):
+        w.press(Qt.Key.Key_Tab)
+        at = w.win.activeFocusItem()
+        if at.property("text") == "Delete history":
+            break
+    top = at.mapToItem(page, QPointF(0, 0)).y()
+    assert page.property("contentY") > 100 and 0 <= top <= page.height() - at.height()
+
+
+def test_spoken_words_have_their_line_height(window):
+    w = window()
+    w.store.add("x", "One.\nTwo " + "words " * 60 + ".", "", 3, 500, True, True)
+    w.hub.dataChanged.emit()
+    w.wait()
+    words = next(c for c in w.items() if str(c.property("text")).startswith("One."))
+    assert words.implicitHeight() % 22 == 0 and words.implicitHeight() >= 66
+    row = next(c for c in w.items() if c.property("showRaw") is not None)
+    row.edit()
+    w.type("!")
+    assert words.implicitHeight() % 22 == 0 and words.property("canUndo")
+    w.press(Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+    assert not words.property("text").endswith("!") and not words.property("canUndo")  # the line height isn't something to undo
+
+
+def test_home_counts_words_and_the_banner_steps_back(window):
+    w = window()
+    assert not any("said, not typed" in str(c.property("text")) for c in w.items())  # nothing said yet, nothing to count
+    banner = next(c for c in w.items() if c.property("known") is not None)
+    w.store.add("x", "word " * 499, "", 3, 500, True, True)
+    w.hub.dataChanged.emit()
+    w.wait()
+    assert w.find("499 words said, not typed") and banner.height() == 176
+    w.store.add("x", "Hello there", "", 3, 500, True, True)
+    w.hub.dataChanged.emit()
+    w.wait()
+    line, hello = w.find("501 words said, not typed"), w.find(w.hub.greeting)
+    assert banner.height() == 112 and line.x() > hello.x() and line.y() > hello.y()  # beside it, on its baseline
+    w.win.setWidth(820)
+    w.wait()
+    assert line.x() == hello.x() and line.y() >= hello.y() + hello.height()
+
+
+def test_search_works_by_project_too(window):
+    w = window()
+    for words, folder in (("Fix the import.", "importer"), ("Order plywood.", "shed"), ("And a hinge.", "shed")):
+        w.store.add(words, words, "", 3, 500, True, True, f"/home/sam/code/{folder}")
+    w.hub.dataChanged.emit()
+    w.wait()
+    assert [c.property("text") for c in w.items() if c.property("text") in ("importer", "shed")] == ["shed", "shed", "importer"]
+    next(c for c in w.items() if c.property("bySession") is not None).setProperty("bySession", True)
+    w.hub.search("hinge")
+    w.wait()
+    assert w.find("shed") and w.find("And a hinge.") and not w.find("importer")
+
+
+def test_the_history_shows_what_was_dropped_below_the_clean_sentence(window):
+    w = window()
+    w.store.add("um can you send me the draft by friday no wait thursday", "Can you send me the draft by Thursday?", "", 3, 500, True, True)
+    w.hub.dataChanged.emit()
+    w.wait()
+    row = next(c for c in w.items() if c.property("showRaw") is not None)
+    before = row.height()
+    row.setProperty("showRaw", True)
+    w.wait()
+    clean, heard = w.find("Can you send me the draft by Thursday?"), next(c for c in w.items() if c.property("groups") is not None)
+    assert heard.parentItem().y() >= clean.y() + clean.height() and row.height() > before
+    lines = [c for c in heard.childItems() if c.height() == 1 and c.width() > 0]
+    start, end = (heard.positionToRectangle(heard.property("text").index(t)).x() for t in ("friday", " thursday"))
+    assert len(lines) == 2 and abs(lines[1].x() - start) < 1 and abs(lines[1].x() + lines[1].width() - end) < 1
+    assert all(c.z() < 0 for c in lines)
+    name = QAccessible.queryAccessibleInterface(heard).text(QAccessible.Text.Name)
+    assert name.startswith("You said: um can you") and name.endswith("Sotto wrote: Can you send me the draft by Thursday?")
+    assert w.complaints == []
+
+
+def test_the_first_run_crosses_out_once_the_text_has_landed(window):
+    w = window(setup_done=False)
+    w.store.add("um can you send me the draft by friday no wait thursday", "Can you send me the draft by Thursday?", "", 3, 600, True, True)
+    w.engine.delivered.emit()
+    w.wait()
+    heard = next(c for c in w.items() if c.property("groups") is not None)
+    assert heard.property("done") == 0
+    next(c for c in w.items() if c.property("placeholderText")).setProperty("text", "Can you send me the draft by Thursday?")
+    w.wait(seconds=0.3)
+    assert heard.property("done") == 0  # a moment to read it first
+    assert w.wait(lambda: heard.property("done") == 2, 1.2)
+    assert w.find("Typed 0.6 seconds after you let go.") and w.complaints == []
+
+
+def test_the_three_styles_differ_and_stand_level(window):
+    w = window().page(4)
+    page = next(c for c in w.items() if c.property("kinds") is not None)
+    for tab in range(5):
+        page.setProperty("tab", tab)
+        w.wait()
+        shown = page.property("kind").toVariant()["samples"] if hasattr(page.property("kind"), "toVariant") else page.property("kind")["samples"]
+        assert len({re.sub(r"[.\s]+$", "", s) for s in shown}) == 3  # by more than a full stop
+        boxes = [w.find(s).parentItem() for s in shown]
+        assert len({b.height() for b in boxes}) == 1 and len({b.mapToScene(QPointF(0, 0)).y() for b in boxes}) == 1
+    assert w.complaints == []
+
+
+def test_controls_are_40_high_and_titles_come_in_three_sizes(window):
+    w = window()
+    w.store.add("x", "The plywood is here.", "", 3, 500, True, True, "/home/sam/code/importer")
+    w.store.add_part(w.store.new_note(), 0, 0, "x", "Notes for the shed.")
+    w.hub.dataChanged.emit()
+    serif = set()
+    for n in range(w.win.property("pageCount")):
+        w.page(n)
+        for c in w.items():
+            kind = c.metaObject().className().split("_")[0]
+            if kind in ("Btn", "Field", "Segments", "Dropdown", "ModelField"):
+                assert c.height() == 40, f"page {n}: {kind} {c.property('text')!r}"
+            if (font := c.property("font")) and font.family() == "EB Garamond":
+                serif.add(font.pixelSize())
+    assert serif == {40, 34, 29, 27}
+
+
+def test_words_learned_since_the_last_visit_are_new_once(window):
+    w = window()
+    w.store.add_word("Cloudflare", "cloud flare")
+    w.store._learn_word("Anoushka", "used", 5)
+    w.page(2)
+    assert w.find("also heard as cloud flare") and not w.find("new")  # nobody has been here before, so nothing is new
+    w.page(0)
+    w.store._learn_word("Tailscale", "fixed", 1)
+    w.store.add_word("Qwen")
+    w.page(2)
+    assert len([c for c in w.items() if c.property("text") == "new"]) == 1 and w.find("new").mapToScene(QPointF(0, 0)).y() - w.find("Tailscale").mapToScene(QPointF(0, 0)).y() < 10
+    w.page(0).page(2)
+    assert not w.find("new")
+
+
+def test_the_key_on_home_lights_up_while_it_is_held(window):
+    w = window()
+    banner = next(c for c in w.items() if c.property("known") is not None)
+    assert banner.property("key").name() == "#fdfcf0"
+    w.engine._set("recording")
+    w.wait(seconds=0.2)
+    assert banner.property("key").name() == "#e6cffb" and any("#e6cffb" in str(c.property("text")) and "</font></i> and say it" in str(c.property("text")) for c in w.items())
+    w.engine._set("idle")
+
+
+def test_empty_pages_say_something_kind(window):
+    w = window()
+    assert w.find("Nothing here yet")
+    assert w.page(1).find("Quiet so far. Press Record before the next lecture.")
+    assert w.page(2).find("Add your first word above") and w.page(3).find("What do you type every week?")
+    w.store.add("x", "The hinge is here.", "", 3, 500, True, True)
+    w.hub.dataChanged.emit()
+    w.page(0).press(Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
+    w.type("plywood")
+    assert w.wait(lambda: w.find("You haven't said 'plywood' yet."), 1) and w.complaints == []

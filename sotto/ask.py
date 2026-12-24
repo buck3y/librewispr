@@ -145,7 +145,7 @@ class Terminal:
             print(self._fill(got["text"].split("\n", 1)[0]))
         for s in got["sources"]:
             print(f"\n{self._paint(f'[{s["n"]}]', '35')} {self._paint(s['label'], '1')}")
-            words = " ".join(s["text"].replace("**", "").split())
+            words = (f"“{s['asked']}” " if s["asked"] else "") + " ".join(s["text"].replace("**", "").split())
             print(self._paint(self._fill(words if len(words) <= 240 else words[:240].rsplit(" ", 1)[0] + " …", "    "), "2"))
             if s["file"]:
                 print(self._paint(f"    {s['file']}" + (f" at {s['at']}" if s["at"] else ""), "2"))

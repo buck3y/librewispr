@@ -1,0 +1,211 @@
+"""Asking in the app: Home's search box, the card, and the links to where it was said."""
+import re
+from types import SimpleNamespace
+
+import pytest
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtQml import QQmlApplicationEngine
+
+from sotto import app, asking, recall
+from sotto.client import Client
+from sotto.engine import Engine
+from tests.test_memory import record, say
+from tests.test_recall import Model, citing
+
+
+@pytest.fixture
+def life(window, monkeypatch):
+    monkeypatch.setattr(Client, "writer", property(lambda c: "builtin"))
+    monkeypatch.setattr(Client, "warm_writer", lambda c: None)
+    w = window()
+    for i in range(30):
+        say(w.store, f"Nothing to see here, number {i}", f"2026-07-23 {9 + i // 6:02}:{i % 6 * 10:02}")
+    say(w.store, "The spare key is with Mrs. Halloran", "2026-07-23 08:40", "WhatsApp")
+    w.note = record(w.store, "Pricing, second round", "meeting", "2026-09-01 15:00", *((i * 60, f"We went on about the matter for a while, part {i}. " * 6) for i in range(12)), (840, "Then twelve dollars a month."),
+                    written="Costs and prices.\n\n" + "\n\n".join(f"### Topic {i} ({i}:00)\n\n- A line" for i in range(14)) + "\n\n### Price (14:00)\n\n- **$12**, all agreed")
+    w.hub.dataChanged.emit()
+    w.wait()
+    return w
+
+
+def named(w, name):
+    return next((c for c in w.items() if c.objectName() == name), None)
+
+
+def in_view(w, item):
+    y = item.mapToScene(QPointF(0, 0)).y()
+    return 40 < y < w.win.height() - 30
+
+
+def type_question(w, words):
+    w.page(0)
+    named(w, "search").forceActiveFocus()
+    w.type(words)
+
+
+def test_words_filter_and_a_question_gets_an_answer(life):
+    w = life
+    w.client.ask = Model("Mrs. Halloran has the spare key [1].")
+    type_question(w, "Halloran")
+    assert w.wait(lambda: w.hub._rows.count == 1, 1) and w.asking.home["stage"] == ""
+    w.press(Qt.Key.Key_Escape)
+    type_question(w, "who has the spare key")
+    assert w.hub._rows.count > 30 and w.asking.home["stage"] == "" and not w.client.ask.asked, "nothing is asked before Enter"
+    assert any("Press Enter to ask" in str(c.property("text")) and "on this computer" in c.property("text") for c in w.items())
+    w.press(Qt.Key.Key_Return)
+    assert w.wait(lambda: w.asking.home["stage"] == "done", 5)
+    assert named(w, "homeAnswer").property("text") == "Mrs. Halloran has the spare key."
+    assert w.asking.home["by"] == "Written on this computer"
+    w.press(Qt.Key.Key_Escape)
+    assert w.asking.home["stage"] == "" and w.win.isVisible() and w.complaints == []
+
+
+def test_a_link_opens_the_day_of_a_dictation(life):
+    w = life
+    w.client.ask = Model("Mrs. Halloran has the spare key [1].")
+    type_question(w, "who has the spare key?")
+    assert w.wait(lambda: w.asking.home["stage"] == "done", 5), "a question mark is enough"
+    w.asking.open(False, 0)
+    assert w.wait(lambda: named(w, "moment") is not None and in_view(w, named(w, "moment")), 3)
+    assert "Halloran" in named(w, "moment").property("modelData")["text"] and w.hub._rows.count == 31
+    w.asking.ask("")
+    named(w, "search").setProperty("text", "")
+    w.press(Qt.Key.Key_Escape)
+    assert w.hub.shownDay == "" and named(w, "moment") is None and w.win.isVisible()
+
+
+def test_a_link_opens_a_recording_at_that_moment(life):
+    w = life
+    w.hub.showMoment("parts", w.note, 12)
+    assert w.wait(lambda: named(w, "moment") is not None and in_view(w, named(w, "moment")), 3)
+    assert named(w, "moment").property("modelData")["at"] == "14:00" and w.win.property("recording") == w.note
+    page = named(w, "recordingsPage")
+    w.hub.showMoment("notes", w.note, 15)
+    assert w.wait(lambda: page.property("tab") == "notes" and page.property("contentY") > 300, 3), "the notes open at their heading"
+    w.hub.openRecording.emit(w.note)
+    w.page(0)
+    w.hub.openPage.emit("models")
+    w.wait()
+    assert w.win.property("page") == 5 and w.complaints == []
+
+
+def test_what_is_deleted_is_not_on_the_screen_any_more(life):
+    w = life
+    w.client.ask = Model("Mrs. Halloran has the spare key [1].")
+    type_question(w, "who has the spare key?")
+    assert w.wait(lambda: w.asking.home["stage"] == "done", 5)
+    w.hub.deleteEntry(next(h["id"] for h in w.store.history(limit=99) if "Halloran" in h["text"]))
+    assert w.asking.home["stage"] == "" and w.asking.recall.last is None
+
+
+def test_switches(life):
+    w = life
+    assert w.asking.searched == "Searches your dictations, recordings and work with agents, on this computer."
+    w.hub.set("memory_recordings", False)
+    w.hub.set("memory_agents", False)
+    w.asking.apply_config()
+    assert w.asking.searched == "Searches your dictations, on this computer."
+    assert not any(m.recorded for m in w.asking.recall.search("twelve dollars").moments)
+    w.hub.set("memory_dictations", False)
+    assert "nothing to search" in w.asking.searched
+    w.config.data.update(llm_source="server", llm_url="https://api.openai.com/v1", llm_model="x")
+
+
+def test_it_says_who_reads_the_passages(window, monkeypatch):
+    w = window(llm_source="server", llm_url="https://api.openai.com/v1", llm_model="x")
+    assert w.asking.writer.startswith("OpenAI writes it. It gets your question and up to 10 passages")
+    a = recall.Answer("?", "Twelve.", True, [], [], "OpenAI", 7)
+    assert w.asking._view(asking.Asked("done", "?", a))["by"] == "Written by OpenAI from 7 passages"
+
+
+# --- by voice -----------------------------------------------------------------------------------------------------
+
+def card(w):
+    qml = QQmlApplicationEngine()
+    qml.rootContext().setContextProperty("asking", w.asking)
+    qml.rootContext().setContextProperty("engine", w.engine)
+    qml.addImportPath(str(app.UI))
+    said = []
+    qml.warnings.connect(lambda found: said.extend(x.toString() for x in found))
+    qml.load(str(app.UI / "AnswerCard.qml"))
+    return qml, qml.rootObjects()[0], said
+
+
+def test_a_question_out_loud(life, monkeypatch):
+    w, spoken = life, []
+    monkeypatch.setattr(asking.aloud, "say", spoken.append)
+    w.client.ask = Model(citing("You settled on twelve dollars a month", "Then twelve"), "QUESTION: Who agreed to twelve dollars?\nWORDS: agreed", "NOT FOUND")
+    qml, window, complaints = card(w)
+    w.engine.keys.ask_label = "Right Ctrl + ?"
+    heard = w.asking.listen()
+    w.wait()
+    assert w.asking.card["stage"] == "listening" and window.isVisible()
+    heard({"text": "What did we decide about pricing?"})
+    assert w.wait(lambda: w.asking.card["stage"] == "done", 5) and w.asking.card["text"] == "You settled on twelve dollars a month."
+    assert "at 14:00" in w.asking.card["sources"][0]["label"] and spoken == []
+    w.config.data["read_aloud"] = True
+    w.asking.listen()({"text": "And who agreed to that?"})
+    assert w.wait(lambda: w.asking.card["stage"] == "done", 5) and w.asking.card["note"].startswith("I can't find that.") and spoken == ["I can't find that."]
+    opened = []
+    w.asking.opened.connect(lambda *a: opened.append(a))
+    w.asking.open(True, 0)
+    assert opened and w.asking.card["stage"] == "" and complaints == []
+    w.asking.listen()({"error": "Cancelled"})
+    assert w.asking.card["stage"] == ""
+
+
+def test_type_it_here(life, monkeypatch):
+    w, typed = life, []
+    monkeypatch.setattr(w.engine, "paste_text", typed.append)
+    w.client.ask = Model("Mrs. Halloran has it [1].")
+    w.asking.listen()({"text": "Who has the spare key?"})
+    assert w.wait(lambda: w.asking.card["stage"] == "done", 5)
+    w.asking.typeIt()
+    assert typed == ["Mrs. Halloran has it."] and w.asking.card["stage"] == ""
+
+
+class Voice:
+    """A session with a microphone that heard this much."""
+    def __init__(self, spoke=False, quiet=0):
+        self.vad, self.seconds = SimpleNamespace(spoke=spoke, quiet_ms=quiet), 1
+
+
+def test_the_key(life, monkeypatch):
+    e, stopped = life.engine, []
+    monkeypatch.setattr(Engine, "_settle", lambda s: None)
+    monkeypatch.setattr(Engine, "stop", lambda s: stopped.append(s.session.asking))
+    e.config.data["history"] = True
+
+    def hold(spoke=False):
+        e.recorder, e.session, e._free, e._pressed_at = Voice(spoke), e._new_session(None), False, 10.0
+        e._editing = False
+    hold()
+    e._on_key("ask", 10.3)
+    assert e.session.asking and life.asking.card["stage"] == "listening"
+    e.recorder.vad.spoke = True
+    e._on_key("up", 12.0)
+    assert stopped == [True]
+    hold()
+    e._on_key("ask", 10.2)
+    e._on_key("up", 10.4)
+    assert e._free and len(stopped) == 1, "both keys only tapped: it listens without them"
+    hold(spoke=True)
+    e._on_key("ask", 13.0)
+    assert not e.session.asking, "in the middle of a dictation it's a slip"
+    hold()
+    e._on_key("shift", 10.1)  # on the way to the ?
+    e._on_key("ask", 10.2)
+    assert e.session.asking and not e.session.editing
+    before = len(life.store.history(limit=99))
+    e.recorder = None
+    life.client.ask = Model("NOT FOUND")
+    e._deliver(e.session, {"raw": "x", "text": "What did we decide about pricing?", "polished": True})
+    assert len(life.store.history(limit=99)) == before, "a question isn't kept, or the next one would find it"
+    e.session = None
+
+
+def test_every_text_a_model_wrote_is_plain():
+    """Neither an answer nor a passage may turn into a picture or a link."""
+    for name in ("AnswerCard.qml", "Sotto/Answer.qml"):
+        code = (app.UI / name).read_text(encoding="utf-8")
+        assert "StyledText" not in code and "RichText" not in code and re.search(r"component Words: Text \{ textFormat: Text.PlainText", code)

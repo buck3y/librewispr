@@ -12,7 +12,7 @@ Window {
     readonly property bool up: v.stage !== ""
     readonly property bool listening: v.stage === "listening"
     readonly property var keys: engine.askLabel ? engine.askLabel.split(" + ") : []
-    onUpChanged: if (up && Theme.still !== true) rise.restart()
+    onUpChanged: if (up && !Theme.still) rise.restart()
 
     width: 440; height: card.height + 6
     x: centre - width / 2; y: (under && under.up ? under.y - 8 : base) - card.height
@@ -46,7 +46,7 @@ Window {
         objectName: "answerCard"
         width: root.width; height: col.implicitHeight + 32
         radius: 16; color: "#161614"; border.color: "#3DFDFCF0"
-        NumberAnimation on y { id: rise; from: 6; to: 0; duration: 120; easing.type: Easing.OutCubic; running: false }
+        NumberAnimation on y { id: rise; from: 6; to: 0; duration: Theme.ms(120); easing.type: Easing.OutCubic; running: false }
         HoverHandler { onHoveredChanged: asking.linger(hovered) }
         Accessible.role: Accessible.AlertMessage
         Accessible.name: root.v.question + " " + (root.v.text || root.v.note)
@@ -103,7 +103,7 @@ Window {
                 Row {
                     visible: root.v.stage === "done" && (root.v.text !== "" || root.v.sources.length > 0); anchors.right: parent.right; spacing: 8
                     Do { text: "Copy"; onClicked: asking.copy(true) }
-                    Do { text: "Type it here"; strong: true; onClicked: asking.typeIt() }
+                    Do { objectName: "typeIt"; text: "Type it here"; strong: true; onClicked: asking.typeIt() }
                 }
             }
         }

@@ -105,7 +105,7 @@ class Asking(QObject):
         if not a:
             return view
         by, away = recall.who_reads(self.recall.client)
-        view["sources"] = [{"label": recall.stamp(m), "words": " ".join(m.text.replace("**", "").replace("### ", "").split())[:400]} for m in a.sources[:4]]
+        view["sources"] = [{"label": recall.stamp(m), "words": recall.excerpt(m)} for m in a.sources[:4]]
         if asked.stage != "done":
             return {**view, "text": a.text, "note": "" if a.text else "This looks close:" if a.sources else ""}
         if a.found:

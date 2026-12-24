@@ -77,6 +77,12 @@ def stamp(m: Moment) -> str:
     return f"{d:%A}, {day}, {d.strftime('%I:%M %p').lstrip('0')}" + (f", {'in' if m.kind == 'agent' else 'on'} {m.place}" if m.place else "")
 
 
+def excerpt(m: Moment, most: int = 400) -> str:
+    """The words themselves, on one line. An answer comes with what an agent had asked."""
+    words = " ".join((f"“{m.title}” " if m.title and not m.recorded else "").split() + m.text.replace("**", "").replace("### ", "").split())
+    return words if len(words) <= most else words[:most].rsplit(" ", 1)[0] + " …"
+
+
 def clock(seconds: float) -> str:
     s = int(seconds)
     return f"{s // 3600}:{s // 60 % 60:02}:{s % 60:02}" if s >= 3600 else f"{s // 60}:{s % 60:02}"
@@ -89,6 +95,8 @@ def _shown(m: Moment) -> str:
     if m.recorded:
         what = {"lecture": "a lecture", "meeting": "a meeting", "talk": "a voice memo"}.get(m.kind, "a recording")
         return f"{day}, {'notes written from' if m.source == 'notes' else 'a slide in' if m.source == 'slides' else 'recorded in'} {what}" + (f' called "{m.title}"' if m.title else "") + (f', under "{m.heading}"' if m.heading else "")
+    if m.title:
+        return f"{day}, the user's answer to a coding agent" + (f" in the project {m.place}" if m.place else "")
     return f"{day}, dictated" + (f" to a coding agent in the project {m.place}" if m.kind == "agent" else f" in {m.place}" if m.place else "")
 
 
@@ -293,6 +301,9 @@ class Recall:
         for m in sorted(moments, key=lambda m: (m.ts, m.id)):
             if m.key in seen:
                 continue
+            if m.title and not m.recorded:
+                out.append((m, f"The agent asked: {m.title[:300]}\nThe user answered: {m.text}", [m]))
+                continue
             near = self.memory.shelf.around(m) if len(m.text.split()) < 80 else [m]
             seen |= {x.key for x in near}
             out.append((m, " ".join(" ".join(x.text for x in near).split()[:220]) if m.source != "notes" else " ".join(m.text.split(" ")[:220]), near))
@@ -338,9 +349,8 @@ def as_text(a: Answer, file_names: bool = True) -> str:
     else:
         lines += [NOT_FOUND, ""]
     for i, m in enumerate(a.sources, 1):
-        body = " ".join(m.text.split())
         lines.append(f"[{i}] {stamp(m)}" + (f"  ({Path(m.file)})" if m.file and file_names else ""))
-        lines.append("    " + (body if len(body) <= 300 else body[:300].rsplit(" ", 1)[0] + " …"))
+        lines.append("    " + excerpt(m, 300))
     return "\n".join(lines).rstrip()
 
 
@@ -348,8 +358,8 @@ def as_data(a: Answer) -> dict:
     """The same for programs. A source says what it is, when it was said, and which file and place it is in."""
     return {"question": a.question, "found": a.found, "answer": a.text if a.found else NOT_FOUND if a.by and not a.trouble or not a.sources else "", "by": a.by, "trouble": a.trouble, "ms": a.ms,
             "sentences": [{"text": words, "sources": [n + 1 for n in cited]} for words, cited in a.marks],
-            "sources": [{"n": i, "what": m.kind if not m.recorded else {"parts": "transcript", "slides": "slide", "notes": "notes"}[m.source], "label": stamp(m), "said": datetime.fromtimestamp(m.ts).isoformat(timespec="minutes"), "text": m.text[:1200],
-                         "place": m.place or m.title, "at": clock(m.start) if m.start >= 0 else "", "file": m.file, "id": m.ref, "n_in": m.n, "source": m.source} for i, m in enumerate(a.sources, 1)]}
+            "sources": [{"n": i, "what": m.kind if not m.recorded else {"parts": "transcript", "slides": "slide", "notes": "notes"}[m.source], "label": stamp(m), "said": datetime.fromtimestamp(m.ts).isoformat(timespec="minutes"), "text": m.text[:1200], "asked": "" if m.recorded else m.title,
+                         "place": m.place or m.title if m.recorded else m.place, "at": clock(m.start) if m.start >= 0 else "", "file": m.file, "id": m.ref, "n_in": m.n, "source": m.source} for i, m in enumerate(a.sources, 1)]}
 
 
 def for_agents(a: Answer) -> str:

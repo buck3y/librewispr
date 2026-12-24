@@ -22,7 +22,7 @@ from pathlib import Path
 import httpx
 
 from .localstt import DownloadError, _fetch, _Stopped, root
-from .system import LINUX, MAC, WINDOWS
+from .system import LINUX, MAC, WINDOWS, memory_gb
 
 _HF = "https://huggingface.co/OpenWhispr/"
 MODELS = {
@@ -90,6 +90,10 @@ def _eyes(name: str) -> Path | None:
 
 def installed(name: str) -> bool:
     return name in _ALL and _file(name).exists() and (not _eyes(name) or _eyes(name).exists()) and _engine(_ALL[name].get("since", 0)) is not None
+
+
+def recommended() -> str:
+    return "text-edit-2b" if memory_gb() > 9 else "text-edit-0.8b"
 
 
 def remove(name: str) -> None:
@@ -176,6 +180,7 @@ class LocalServer:
         self._proc: subprocess.Popen | None = None
         self._idle: threading.Timer | None = None
         self._cpu_only = False
+        self._closed = False
         self._ready = threading.Event()
         self.name = ""
         self.url = ""
@@ -206,7 +211,7 @@ class LocalServer:
         self._proc = subprocess.Popen(cmd, env=env, cwd=engine.parent, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **quiet)
         _started(self._proc.pid)
         end = time.monotonic() + 60
-        while time.monotonic() < end and self._proc.poll() is None:
+        while time.monotonic() < end and self._proc.poll() is None and not self._closed:
             try:
                 if httpx.get(f"http://127.0.0.1:{port}/health", timeout=1).is_success:
                     self._ready.set()
@@ -242,12 +247,12 @@ class LocalServer:
             if self._proc and self._proc.poll() is None and self.name == name:
                 return True
             self._end()
-            if not installed(name):
+            if self._closed or not installed(name):
                 return False
             try:
                 if self._launch(name):
                     return True
-                if not self._cpu_only:  # some graphics drivers crash it
+                if not self._cpu_only and not self._closed:  # some graphics drivers crash it
                     self._cpu_only = True
                     return self._launch(name)
             except OSError:
@@ -261,3 +266,10 @@ class LocalServer:
     def stop(self) -> None:
         with self._lock:
             self._end()
+
+    def close(self) -> None:
+        """Sotto is quitting: end it now, also in the middle of loading a large model, and start nothing any more."""
+        self._closed = True
+        if proc := self._proc:
+            proc.kill()
+        self.stop()

@@ -147,6 +147,12 @@ class Cards(QObject):
         threading.Thread(target=lambda: self._listed.emit(mine, route.agents()), daemon=True).start()
         return self._mine, card.folder if card else ""
 
+    @property
+    def question(self) -> str:
+        """What the user is about to answer."""
+        card = self._held
+        return card.questions[len(card.answers)]["text"] if card and card.questions and len(card.answers) < len(card.questions) else ""
+
     def _words(self, got: dict) -> str:
         words = got.get("text", "").strip()
         if not words and got.get("error") != "Cancelled":

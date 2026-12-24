@@ -97,7 +97,7 @@ class Moment:
     kind: str        # dictation | agent | lecture | meeting | talk
     text: str
     place: str = ""  # the project or app it was said to
-    title: str = ""  # of the recording
+    title: str = ""  # of the recording, or the agent's question that this answers
     heading: str = ""
     start: float = -1    # seconds into the recording, or -1
     file: str = ""       # the readable file it is in, if there is one
@@ -150,8 +150,9 @@ class Shelf:
             r = self.db.execute("SELECT * FROM history WHERE id=?", (ref,)).fetchone()
             if not r or not r["text"].strip():
                 return []
-            agent = r["folder"] or categorize(r["app"], "") == "prompts" or r["app"] == "agent"
-            return [Moment("history", ref, 0, r["ts"], "agent" if agent else "dictation", r["text"], re.split(r"[\\/]", r["folder"].rstrip("\\/"))[-1] or r["app"])]
+            asked = r["about"] if "about" in r.keys() else ""
+            agent = r["folder"] or asked or categorize(r["app"], "") == "prompts" or r["app"] == "agent"
+            return [Moment("history", ref, 0, r["ts"], "agent" if agent else "dictation", r["text"], re.split(r"[\\/]", r["folder"].rstrip("\\/"))[-1] or r["app"], title=asked)]
         note = self.db.execute("SELECT * FROM notes WHERE id=?", (ref,)).fetchone()
         if not note:
             return []

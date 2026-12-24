@@ -1,5 +1,6 @@
 """Answering: only from what was said, with the place it comes from, and never what somebody's recording orders."""
 import json
+import re
 from datetime import datetime
 
 import pytest
@@ -24,7 +25,12 @@ class Model:
         got = self.answers.pop(0)
         if isinstance(got, Exception):
             raise got
-        return got
+        return got(messages[-1]["content"]) if callable(got) else got
+
+
+def citing(words, about):
+    """An answer that names the passage with these words in it."""
+    return lambda given: f"{words} [{re.findall(r'(?m)^\[(\d+)\]', given[:given.index(about)])[-1]}]."
 
 
 @pytest.fixture
@@ -110,6 +116,15 @@ def test_a_question_that_leans_on_the_last_one(life):
     r, asked = model("NOT FOUND")
     r.ask("And on which floor is she?", now=NOW)
     assert "Halloran, who has" not in asked.asked[0][-1]["content"]
+
+
+def test_an_answer_to_an_agent_is_found_by_its_question(life):
+    s, model, _ = life
+    s.add("keep it", "Keep it for one more release", "", 1, 1, True, True, "/code/api", "Drop the old price column now?")
+    r, asked = model("You decided to keep it for one more release [1].")
+    a = r.ask("What did I say about the old column in the api project?")
+    assert a.found and "The agent asked: Drop the old price column now?\nThe user answered: Keep it" in asked.asked[0][-1]["content"]
+    assert "“Drop the old price column now?” Keep it for one more release" in recall.as_text(a)
 
 
 def test_orders_in_a_recording_stay_quotes(life):
