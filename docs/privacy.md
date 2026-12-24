@@ -1,0 +1,29 @@
+# Privacy
+
+Sotto has no account, no analytics and no server of its own. What leaves your computer depends only on the models you choose.
+
+| You choose | What is sent, and where |
+| --- | --- |
+| Built-in speech model | Nothing |
+| Ollama or LM Studio | Nothing |
+| Your own server | Audio or text, to that address only |
+| An API key (OpenAI, Groq, Anthropic, OpenRouter) | Speech: your audio. Clean-up: the transcript, the kind of app you're typing in (such as "an email"), and up to 40 words from your dictionary |
+
+The built-in model is downloaded once, from Hugging Face or GitHub.
+
+**On your computer** Sotto keeps your settings (with any API keys) and one database with your history, recordings, dictionary and snippets.
+Both can be read only by your user account. They aren't encrypted, so use disk encryption if others can get at the computer. API
+keys can be kept elsewhere: enter `$VARIABLE` or `!command` instead of the key.
+
+| | Settings | Database |
+| --- | --- | --- |
+| Linux | `~/.config/sotto` | `~/.local/share/sotto` |
+| macOS | `~/Library/Application Support/Sotto` | the same folder |
+| Windows | `%APPDATA%\Sotto` | `%LOCALAPPDATA%\Sotto` |
+
+**The keyboard.** To notice your dictation key, Sotto gets told about every key press, as any app with a global shortcut does. It checks whether
+the key is the dictation key, Space or Escape, and otherwise notes only that *something* was pressed. Which key it was is never
+stored, logged or sent. The code is in [`sotto/desktop`](../sotto/desktop).
+
+**The clipboard.** Sotto pastes your text through the clipboard, then puts back what you had there. The entry is marked so that clipboard
+managers skip it.

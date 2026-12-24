@@ -67,7 +67,10 @@ class Client:
             if not localstt.installed(c["stt_local"]):
                 speech = "The speech model isn't downloaded yet"
             elif warm:
-                self.local.load(c["stt_local"])
+                try:
+                    self.local.load(c["stt_local"])
+                except localstt.SpeechError as e:
+                    speech = str(e)
             self.away = False
         else:
             speech = self._probe("stt") if c["stt_url"] else "No speech server is set up"
@@ -109,7 +112,7 @@ class Client:
         if c["stt_source"] == "builtin":
             if not localstt.installed(c["stt_local"]):
                 raise ServerError("Download a speech model first")
-            return self._tidy(self.local.transcribe(c["stt_local"], pcm))
+            return self._tidy(self._local(c["stt_local"], pcm))
         backup = next((m for m in localstt.MODELS if localstt.installed(m)), "")
         try:
             if self.away and (backup or c["offline_command"]):
@@ -117,10 +120,17 @@ class Client:
             return self._tidy(self._ask_server(audio.wav_bytes(pcm)))
         except ServerError:
             if backup:
-                return self._tidy(self.local.transcribe(backup, pcm))
+                return self._tidy(self._local(backup, pcm))
             if c["offline_command"]:
                 return self._tidy(self._run_command(pcm))
             raise
+
+    def _local(self, model: str, pcm: bytes) -> str:
+        try:
+            # Cohere can leave out ums by itself. With a clean-up model on hand, let that decide instead.
+            return self.local.transcribe(model, pcm, self.config["language"], clean=self.config["cleanup"] and not self.llm_ready)
+        except localstt.SpeechError as e:
+            raise ServerError(str(e)) from None
 
     @staticmethod
     def _tidy(t: str) -> str:
@@ -130,7 +140,8 @@ class Client:
     def _ask_server(self, wav: bytes) -> str:
         if not self.config["stt_url"]:
             raise ServerError("Set up speech recognition first")
-        data = {"response_format": "json", **({"model": self.config["stt_model"]} if self.config["stt_model"] else {})}
+        data = {"response_format": "json", "model": self.config["stt_model"], "language": self.config["language"]}
+        data = {k: v for k, v in data.items() if v}
         for attempt in (1, 2):
             try:
                 r = self.http.post(self._url("stt", "/audio/transcriptions"), headers=self._headers("stt"), data=data,

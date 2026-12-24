@@ -181,6 +181,9 @@ class Desktop:
         code = keycode(self.d, name)
         return bool(self.d.query_keymap()[code // 8] & (1 << (code % 8)))
 
+    def clipboard_serial(self) -> int:
+        return 0  # X11 has no counter; Qt knows who owns the clipboard
+
     def clicked(self) -> bool:
         return False  # KeyWatcher reports clicks
 

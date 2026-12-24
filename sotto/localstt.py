@@ -1,30 +1,58 @@
-"""Speech-to-text inside the app: NVIDIA Parakeet through sherpa-onnx, on the CPU."""
+"""Speech-to-text on this computer's processor: Cohere Transcribe or NVIDIA Parakeet."""
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import shutil
+import subprocess
+import sys
 import tarfile
 import threading
 from collections.abc import Callable
+from importlib.util import find_spec
+from multiprocessing import AuthenticationError
+from multiprocessing.connection import Client, Listener
 from pathlib import Path
 
 import httpx
 import numpy as np
 
 from .config import DATA_DIR
+from .system import FROZEN, WINDOWS
 
-_BASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
+# Pinned to exact versions: "files" are fetched one by one from a fixed Hugging Face commit, "archive" is one .tar.bz2.
 MODELS = {
+    "cohere": {
+        "label": "Cohere Transcribe", "detail": "Most accurate. 14 languages. Best on a fairly recent computer.", "mb": 954,
+        "folder": "sherpa-onnx-cohere-transcribe-2.0-nano-int8",
+        "base": "https://huggingface.co/csukuangfj/sherpa-onnx-cohere-transcribe-2.0-nano-int8/resolve/e8087fbfca7657daa7b26e19b91f4c4ce4f366ac/",
+        "files": {"cohere-encoder.int8.onnx": "7625f9d004119645e2060e4838ac89eeece62b7908d69b210a4d33af56723104",
+                  "cohere-decoder.int8.onnx": "2cf352c3c11f894d5bee528a5adbaa66751dd541655996085e3fb0d7a52ed706",
+                  "tokens.txt": "21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899"}},
+    "parakeet-en": {
+        "label": "Parakeet Unified", "detail": "Fastest, and nearly as accurate. English only.", "mb": 663,
+        "folder": "sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming",
+        "base": "https://huggingface.co/csukuangfj2/sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming/resolve/8c3a10fb13408c7a7054f6898958bf1c64a8d6c7/",
+        "files": {"encoder.int8.onnx": "6716910b7a0833997fec7a410494c995d70124001a0e9b66d6370d6aced577e0",
+                  "decoder.int8.onnx": "a5e223392c90e75f8144cdb5eb95af7625db389e39edef2bd1a9c872b3298fe6",
+                  "joiner.int8.onnx": "869f43f7d24595c55581ad3bf249a935fb8a71389fbdaa7504b9f46f93140f8a",
+                  "tokens.txt": "dc0b4584ab2e4ddbf888425c076c61b736e7356a015250db7d307e6f1a8188ff"}},
     "parakeet-v3": {
-        "label": "Parakeet v3", "detail": "Most accurate. 25 European languages, picked up automatically.", "mb": 488,
-        "file": "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
-        "sha256": "a2bc508667e1016024d4a335627c1f3d866a0b9e70a2279fed299b18e756e3d1"},
+        "label": "Parakeet v3", "detail": "25 European languages, picked up automatically.", "mb": 672,
+        "folder": "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
+        "base": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/",
+        "files": {"encoder.int8.onnx": "269c3819b33395c9a85b68afa6378d76cb52ccb2f38cb9e657285c23e0a1ebe8",
+                  "decoder.int8.onnx": "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5",
+                  "joiner.int8.onnx": "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98",
+                  "tokens.txt": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"}},
     "parakeet-small": {
         "label": "Parakeet small", "detail": "For older or low-memory computers. English only.", "mb": 108,
-        "file": "sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8",
+        "folder": "sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8",
+        "archive": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8.tar.bz2",
         "sha256": "f628312e9fdf8686374cb01a69425c41732529d540860311f16f37cbc32cfe9b"},
 }
+IDLE_S = 1800  # give the memory back after half an hour of quiet; loading again takes a second or two
 
 
 class DownloadError(Exception):
@@ -36,7 +64,12 @@ def root() -> Path:
 
 
 def folder(name: str) -> Path:
-    return root() / MODELS[name]["file"]
+    return root() / MODELS[name]["folder"]
+
+
+def available() -> list[str]:
+    """Models that can run here. ONNX Runtime no longer supports Intel Macs, which rules Cohere out there."""
+    return [m for m in MODELS if m != "cohere" or find_spec("onnxruntime")]
 
 
 def installed(name: str) -> bool:
@@ -47,79 +80,216 @@ def remove(name: str) -> None:
     shutil.rmtree(folder(name), ignore_errors=True)
 
 
+def recommended() -> str:
+    """The best fit for this computer and the language it is set to."""
+    from PySide6.QtCore import QLocale
+    if "cohere" in available() and (os.cpu_count() or 0) >= 8:
+        return "cohere"
+    return "parakeet-en" if QLocale.system().language() in (QLocale.Language.English, QLocale.Language.C) else "parakeet-v3"
+
+
+class _Stopped(Exception):
+    pass
+
+
+def _fetch(url: str, to: Path, sha256: str, step: Callable[[int], None], stopped: Callable[[], bool]) -> None:
+    """Download one file, carrying on where an earlier attempt stopped, and check it."""
+    part = to.with_name(to.name + ".part")
+    have = part.stat().st_size if part.exists() else 0
+    try:
+        with httpx.stream("GET", url, headers={"Range": f"bytes={have}-"} if have else {}, follow_redirects=True, timeout=30) as r:
+            if r.status_code != 416:  # 416: nothing left to fetch
+                r.raise_for_status()
+                if r.status_code != 206:
+                    have = 0
+                step(have)
+                with open(part, "ab" if have else "wb") as f:
+                    for chunk in r.iter_bytes(1 << 18):
+                        if stopped():
+                            raise _Stopped
+                        f.write(chunk)
+                        step(len(chunk))
+    except httpx.HTTPError:
+        raise DownloadError("The download was interrupted. Try again to carry on") from None
+    with open(part, "rb") as f:
+        good = hashlib.file_digest(f, "sha256").hexdigest() == sha256
+    if not good:
+        part.unlink()
+        raise DownloadError("The download was damaged. Please try again")
+    part.replace(to)
+
+
 def download(name: str, progress: Callable[[float, str], None], stopped: Callable[[], bool] = lambda: False) -> None:
-    """Fetch, verify and unpack a model. Interrupted downloads carry on where they stopped."""
+    """Fetch, verify and put a model in place."""
     m = MODELS[name]
     root().mkdir(parents=True, exist_ok=True)
     if shutil.disk_usage(root()).free < m["mb"] * 3_000_000:
         raise DownloadError(f"Not enough disk space. This needs about {m['mb'] * 3 // 1000 + 1} GB free")
-    part = root() / (m["file"] + ".part")
+    done = 0
+
+    def step(n: int) -> None:
+        nonlocal done
+        done += n
+        progress(min(0.99, done / (m["mb"] * 1_000_000)), "Downloading")
+
+    tmp = root() / (m["folder"] + ".new")
     try:
-        have = part.stat().st_size if part.exists() else 0
-        headers = {"Range": f"bytes={have}-"} if have else {}
-        with httpx.stream("GET", _BASE + m["file"] + ".tar.bz2", headers=headers, follow_redirects=True, timeout=30) as r:
-            if r.status_code != 416:  # 416: the file was already complete
-                r.raise_for_status()
-                if r.status_code != 206:
-                    have = 0
-                total = have + int(r.headers.get("content-length", 0)) or m["mb"] * 1_000_000
-                with open(part, "ab" if have else "wb") as f:
-                    for chunk in r.iter_bytes(1 << 18):
-                        if stopped():
-                            return
-                        f.write(chunk)
-                        have += len(chunk)
-                        progress(0.9 * have / total, "Downloading")
-    except httpx.HTTPError:
-        raise DownloadError("The download was interrupted. Try again to carry on") from None
-    progress(0.9, "Checking")
-    with open(part, "rb") as f:
-        digest = hashlib.file_digest(f, "sha256").hexdigest()
-    if digest != m["sha256"]:
-        part.unlink()
-        raise DownloadError("The download was damaged. Please try again")
-    progress(0.92, "Unpacking")
-    tmp = root() / (m["file"] + ".unpacking")
-    shutil.rmtree(tmp, ignore_errors=True)
-    with tarfile.open(part, "r:bz2") as t:
-        t.extractall(tmp, filter="data")
+        if "archive" in m:
+            packed = root() / (m["folder"] + ".tar.bz2")
+            _fetch(m["archive"], packed, m["sha256"], step, stopped)
+            progress(0.99, "Unpacking")
+            shutil.rmtree(tmp, ignore_errors=True)
+            with tarfile.open(packed, "r:bz2") as t:
+                t.extractall(tmp, filter="data")
+            packed.unlink()
+            ready = tmp / m["folder"]
+        else:
+            tmp.mkdir(exist_ok=True)
+            for f, sha in m["files"].items():
+                if (tmp / f).exists():  # finished in an earlier attempt
+                    step((tmp / f).stat().st_size)
+                else:
+                    _fetch(m["base"] + f, tmp / f, sha, step, stopped)
+            ready = tmp
+    except _Stopped:
+        return
     remove(name)
-    (tmp / m["file"]).rename(folder(name))
+    ready.rename(folder(name))
     shutil.rmtree(tmp, ignore_errors=True)
-    part.unlink()
     progress(1.0, "Ready")
 
 
+class SpeechError(Exception):
+    """The speech process failed. Message is shown to the user."""
+
+
 class Recognizer:
-    """Loads a model on first use and keeps it in memory. Safe to call from several threads."""
+    """Runs a model in a helper process, started when first needed and ended after a while without use.
+
+    A process of its own gives back every byte when it ends, can't take the app down with it, and keeps the
+    keyboard hook responsive while the processor is busy."""
 
     def __init__(self):
         self._lock = threading.Lock()
-        self._name = ""
-        self._rec = None
+        self._proc: subprocess.Popen | None = None
+        self._pipe = None
+        self._idle: threading.Timer | None = None
+
+    def _start(self) -> None:
+        key = os.urandom(24)
+        with Listener(authkey=key) as door:
+            env = {**os.environ, "SOTTO_WORKER": json.dumps([door.address, key.hex(), os.getpid()]), "SOTTO_MODELS": str(root())}
+            quiet = {"creationflags": 0x08000000} if WINDOWS else {}
+            cmd = [sys.executable, "worker"] if FROZEN else [sys.executable, "-m", "sotto", "worker"]
+            self._proc = subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **quiet)
+            # accept() has no timeout of its own; if the helper dies at once, knock on the door ourselves.
+            watch = threading.Timer(30, self._unblock, [door.address])
+            watch.daemon = True
+            watch.start()
+            try:
+                self._pipe = door.accept()
+            except (OSError, EOFError, AuthenticationError):
+                self._end()
+                raise SpeechError("The speech model couldn't start") from None
+            finally:
+                watch.cancel()
+
+    @staticmethod
+    def _unblock(address) -> None:
+        try:
+            Client(address, authkey=b"no").close()
+        except (OSError, EOFError, AuthenticationError):
+            pass
+
+    def _end(self) -> None:
+        if self._pipe:
+            self._pipe.close()
+        if self._proc:
+            self._proc.kill()
+            self._proc.wait()
+        self._proc = self._pipe = None
+
+    def stop(self) -> None:
+        with self._lock:
+            self._end()
+
+    def _ask(self, request: dict, pcm: bytes) -> str:
+        with self._lock:
+            if self._idle:
+                self._idle.cancel()
+            try:
+                for attempt in (1, 2):
+                    try:
+                        if not self._proc or self._proc.poll() is not None:
+                            self._end()
+                            self._start()
+                        self._pipe.send_bytes(json.dumps(request).encode())
+                        self._pipe.send_bytes(pcm or b"-")
+                        if not self._pipe.poll(120):
+                            raise EOFError
+                        answer = json.loads(self._pipe.recv_bytes())
+                        break
+                    except (OSError, EOFError):
+                        self._end()
+                        if attempt == 2:
+                            raise SpeechError("The speech model stopped working") from None
+            finally:
+                self._idle = threading.Timer(IDLE_S, self.stop)
+                self._idle.daemon = True
+                self._idle.start()
+        if "error" in answer:
+            raise SpeechError(answer["error"])
+        return answer["text"]
 
     def load(self, name: str) -> None:
-        with self._lock:
-            self._load(name)
+        self._ask({"model": name}, b"")
 
-    def _load(self, name: str) -> None:
-        if self._name == name:
-            return
-        import sherpa_onnx
-        d = folder(name)
+    def transcribe(self, name: str, pcm: bytes, language: str = "", clean: bool = False) -> str:
+        return self._ask({"model": name, "language": language, "clean": clean}, pcm)
 
-        def find(part: str) -> str:
-            return str(next(iter(sorted(d.glob(f"{part}*.onnx")))))
-        self._rec = sherpa_onnx.OfflineRecognizer.from_transducer(
-            encoder=find("encoder"), decoder=find("decoder"), joiner=find("joiner"), tokens=str(d / "tokens.txt"),
-            model_type="nemo_transducer", num_threads=max(2, min(6, (os.cpu_count() or 4) // 2)))
-        self._name = name
 
-    def transcribe(self, name: str, pcm: bytes) -> str:
-        samples = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
-        with self._lock:
-            self._load(name)
-            s = self._rec.create_stream()
-            s.accept_waveform(16000, samples)
-            self._rec.decode_stream(s)
-            return s.result.text.strip()
+# --- inside the helper process --------------------------------------------------------------------------
+
+def _open(name: str) -> Callable[[np.ndarray, str, bool], str]:
+    d, threads = folder(name), max(2, min(8, (os.cpu_count() or 4) // 2))
+    if name == "cohere":
+        from .cohere import Cohere
+        return Cohere(d, threads).transcribe
+    import sherpa_onnx
+
+    def find(part: str) -> str:
+        return str(next(iter(sorted(d.glob(f"{part}*.onnx")))))
+    rec = sherpa_onnx.OfflineRecognizer.from_transducer(encoder=find("encoder"), decoder=find("decoder"), joiner=find("joiner"),
+                                                        tokens=str(d / "tokens.txt"), model_type="nemo_transducer", num_threads=threads)
+
+    def run(samples: np.ndarray, _language: str, _clean: bool) -> str:
+        s = rec.create_stream()
+        s.accept_waveform(16000, samples)
+        rec.decode_stream(s)
+        return s.result.text.strip()
+    return run
+
+
+def worker() -> int:
+    """`sotto worker`: started by Recognizer, never by hand."""
+    address, key, parent = json.loads(os.environ.pop("SOTTO_WORKER"))
+    pipe = Client(address, authkey=bytes.fromhex(key))
+    current, model = "", None
+    while True:
+        try:
+            request, pcm = json.loads(pipe.recv_bytes()), pipe.recv_bytes()
+        except (EOFError, OSError):  # the app is gone
+            return 0
+        try:
+            if request["model"] != current:
+                model = None  # free the old one first
+                model, current = _open(request["model"]), request["model"]
+            text = ""
+            if "language" in request:
+                text = model(np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768, request["language"], request["clean"])
+            answer = {"text": text}
+        except StopIteration:
+            answer = {"error": "The speech model is incomplete. Delete it and download it again"}
+        except Exception as e:
+            answer = {"error": f"The speech model failed: {type(e).__name__}"}
+        pipe.send_bytes(json.dumps(answer).encode())

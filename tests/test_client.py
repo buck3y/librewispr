@@ -87,7 +87,7 @@ def test_unreachable_server_falls_back_to_the_built_in_model(client, monkeypatch
     with pytest.raises(ServerError):
         client.transcribe(PCM)
     monkeypatch.setattr(localstt, "installed", lambda n: n == "parakeet-small")
-    monkeypatch.setattr(client.local, "transcribe", lambda name, pcm: f"heard by {name}")
+    monkeypatch.setattr(client.local, "transcribe", lambda name, pcm, *a, **k: f"heard by {name}")
     assert client.transcribe(PCM) == "heard by parakeet-small"
 
 

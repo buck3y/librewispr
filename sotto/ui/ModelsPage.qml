@@ -57,7 +57,7 @@ Page {
                         Body { text: card.modelData.detail + " " + card.modelData.mb + " MB." }
                     }
                     Btn {
-                        visible: !card.modelData.installed; primary: card.modelData.id === "parakeet-v3"
+                        visible: !card.modelData.installed; primary: card.modelData.best
                         readonly property bool busy: hub.jobs[card.modelData.id] !== undefined && !hub.jobs[card.modelData.id].error
                         text: busy ? "Cancel" : "Download"
                         onClicked: { if (busy) hub.cancelDownload(card.modelData.id); else { hub.configure({ stt_local: card.modelData.id, stt_source: "builtin" }); hub.downloadModel(card.modelData.id) } }

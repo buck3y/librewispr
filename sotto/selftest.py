@@ -50,7 +50,11 @@ def run(args: list[str]) -> int:
         name = next(m for m in localstt.MODELS if localstt.installed(m))
         with wave.open(args[0]) as f:
             assert (f.getframerate(), f.getnchannels(), f.getsampwidth()) == (16000, 1, 2), "need 16 kHz mono 16-bit"
-            return localstt.Recognizer().transcribe(name, f.readframes(f.getnframes()))
+            r = localstt.Recognizer()
+            try:
+                return r.transcribe(name, f.readframes(f.getnframes()), "en")
+            finally:
+                r.stop()
 
     def sound():
         if sys.platform.startswith("linux"):
@@ -64,7 +68,11 @@ def run(args: list[str]) -> int:
 
     step("sound", sound)
     step("learning", learning)
-    step("engine", lambda: __import__("sherpa_onnx").__version__)
+    def runtime():
+        from importlib.metadata import version
+        from importlib.util import find_spec
+        return "sherpa-onnx" + (", onnxruntime" if find_spec("onnxruntime") else ", no onnxruntime (no Cohere)") if find_spec("sherpa_onnx") else version("sherpa-onnx")
+    step("engine", runtime)
     if args:
         step("speech", speech)
     step("interface", interface)

@@ -38,3 +38,40 @@ def test_settings_are_private(tmp_path):
     c = Config(tmp_path / "c.json")
     c.set("llm_key", "secret")
     assert os.stat(c.path).st_mode & 0o077 == 0
+
+
+def test_downloads_resume_and_are_checked(tmp_path, monkeypatch):
+    import hashlib
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from sotto import localstt
+    files, asked = {"encoder.onnx": b"e" * 700_000, "tokens.txt": b"t" * 10}, []
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            body, start = files[self.path[1:]], int((self.headers.get("range") or "bytes=0-")[6:-1])
+            asked.append((self.path[1:], start))
+            self.send_response(206 if start else 200)
+            self.send_header("content-length", str(len(body) - start))
+            self.end_headers()
+            self.wfile.write(body[start:])
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setenv("SOTTO_MODELS", str(tmp_path))
+    monkeypatch.setitem(localstt.MODELS, "m", {"label": "", "detail": "", "mb": 1, "folder": "m", "base": f"http://127.0.0.1:{srv.server_port}/",
+                                               "files": {k: hashlib.sha256(v).hexdigest() for k, v in files.items()}})
+    (tmp_path / "m.new").mkdir()
+    (tmp_path / "m.new/encoder.onnx.part").write_bytes(b"e" * 300_000)  # an interrupted attempt
+    localstt.download("m", lambda *a: None)
+    assert localstt.installed("m") and (tmp_path / "m/encoder.onnx").read_bytes() == files["encoder.onnx"]
+    assert asked[0] == ("encoder.onnx", 300_000)
+    localstt.remove("m")
+    files["encoder.onnx"] = b"x" * 700_000
+    with pytest.raises(localstt.DownloadError, match="damaged"):
+        localstt.download("m", lambda *a: None)
+    assert not localstt.installed("m")
+    srv.shutdown()

@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import getpass
+import json
 import os
 import signal
 import threading
 import time
+import wave
 from datetime import datetime
 from pathlib import Path
 
@@ -16,8 +18,8 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
-from . import __version__, localstt, providers
-from .client import Client
+from . import __version__, localstt, providers, text
+from .client import Client, ServerError
 from .config import Config
 from .desktop import HOTKEYS, ask_permission
 from .desktop import permission as permission_needed
@@ -65,6 +67,7 @@ class Hub(QObject):
     _finished = Signal(str, str)
     _tried = Signal(dict)
     _studied = Signal(list)
+    answered = Signal(object, str)
 
     def __init__(self, config: Config, store: Store, client: Client, engine: Engine, notes: Notes):
         super().__init__()
@@ -266,8 +269,8 @@ class Hub(QObject):
     lists = Property(dict, lambda s: s._lists, notify=modelsChanged)
     trial = Property(dict, lambda s: s._trial, notify=modelsChanged)
     jobs = Property(dict, lambda s: s._jobs, notify=modelsChanged)
-    localModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "installed": localstt.installed(k)}
-                                            for k, m in localstt.MODELS.items()], notify=modelsChanged)
+    localModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "best": k == localstt.recommended(), "installed": localstt.installed(k)}
+                                            for k, m in localstt.MODELS.items() if k in localstt.available()], notify=modelsChanged)
 
     @Slot()
     def checkServer(self) -> None:
@@ -384,6 +387,8 @@ class App:
             QFontDatabase.addApplicationFont(str(f))
 
         self.config = Config()
+        if self.config["stt_local"] not in localstt.available() or not (self.config["setup_done"] or localstt.installed(self.config["stt_local"])):
+            self.config.data["stt_local"] = localstt.recommended()
         self.store = Store()
         self.client = Client(self.config)
         self.engine = Engine(self.config, self.store, self.client)
@@ -419,6 +424,8 @@ class App:
             self._mouse.start()
 
         self._tray()
+        self._asking: dict[int, QLocalSocket] = {}
+        self.hub.answered.connect(self._answer)
         self._listen()
         self.hub.checkServer()
         self.hub.poll.start()
@@ -481,10 +488,42 @@ class App:
         c = self.sock.nextPendingConnection()
         c.waitForReadyRead(300)
         cmd = bytes(c.readAll().data()).decode().strip()
+        if cmd.startswith("transcribe\t"):
+            return self._transcribe(c, cmd.split("\t", 1)[1])
         fn = {"show": self.show, "toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "quit": self.qt.quit}.get(cmd)
         c.disconnectFromServer()
         if fn:
             fn()
+
+    def _transcribe(self, c: QLocalSocket, path: str) -> None:
+        """`sotto transcribe file.wav`: the same models, dictionary and clean-up for other programs."""
+        key, personal = id(c), self.store.personal()
+        self._asking[key] = c
+        c.disconnected.connect(lambda: self._asking.pop(key, None))
+
+        def work():
+            try:
+                with wave.open(path) as f:
+                    if (f.getframerate(), f.getnchannels(), f.getsampwidth()) != (16000, 1, 2):
+                        raise ValueError
+                    pcm = f.readframes(f.getnframes())
+                self.client.check(warm=True)
+                raw = self.client.transcribe(pcm)
+                out = self.client.clean(raw, "prompts", self.config["styles"]["prompts"], personal)[0] if raw else ""
+                answer = {"text": text.expand_snippets(out, snippets), "raw": raw}
+            except ServerError as e:
+                answer = {"error": str(e)}
+            except (OSError, EOFError, ValueError, wave.Error):
+                answer = {"error": "Needs a 16 kHz mono 16-bit WAV file"}
+            self.hub.answered.emit(key, json.dumps(answer))
+        snippets = self.store.snippets()
+        threading.Thread(target=work, daemon=True).start()
+
+    def _answer(self, key: int, answer: str) -> None:
+        if c := self._asking.pop(key, None):
+            c.write(answer.encode())
+            c.flush()
+            c.disconnectFromServer()
 
     def show(self) -> None:
         self.hub.dataChanged.emit()
@@ -496,10 +535,30 @@ class App:
         code = self.qt.exec()
         self.notes.shutdown()
         self.engine.shutdown()
+        self.client.local.stop()
         self.tray.hide()
         # Tear the interface down before the objects it is bound to.
         del self.qml
         return code
+
+
+def ask(cmd: str, seconds: int = 90) -> dict | None:
+    """Send a command that has an answer. None when Sotto isn't running."""
+    s = QLocalSocket()
+    s.connectToServer(SOCKET)
+    if not s.waitForConnected(300):
+        return None
+    s.write(cmd.encode())
+    s.waitForBytesWritten(300)
+    got = b""
+    while s.waitForReadyRead(seconds * 1000):
+        got += bytes(s.readAll().data())
+        if got.endswith(b"}"):
+            break
+    try:
+        return json.loads(got)
+    except ValueError:
+        return {"error": "Sotto didn't answer"}
 
 
 def send(cmd: str) -> bool:

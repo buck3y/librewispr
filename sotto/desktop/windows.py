@@ -176,6 +176,10 @@ class Desktop:
     def key_down(self, name: str) -> bool:
         return bool(user32.GetAsyncKeyState(_VK.get(name, 0xA3)) & 0x8000)
 
+    def clipboard_serial(self) -> int:
+        """Goes up whenever anyone copies something."""
+        return int(user32.GetClipboardSequenceNumber())
+
     def clicked(self) -> bool:
         """Has the mouse been clicked since this was last asked?"""
         return bool(user32.GetAsyncKeyState(0x01) & 1)

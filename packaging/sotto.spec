@@ -2,6 +2,7 @@
 import os
 import re
 import sys
+from importlib.util import find_spec
 
 from PyInstaller.utils.hooks import collect_all, collect_dynamic_libs
 
@@ -10,7 +11,10 @@ version = re.search(r'"(.+)"', open(os.path.join(root, "sotto/__init__.py")).rea
 icon = os.path.join(root, "build/icon.png")
 datas, binaries, hidden = collect_all("sherpa_onnx")
 datas += [(os.path.join(root, "sotto/ui"), "sotto/ui"), (os.path.join(root, "sotto/data"), "sotto/data"), (os.path.join(root, "LICENSE"), ".")]
-hidden += ["PySide6.QtSvg"] + (["sotto.desktop.macos", "Quartz", "ApplicationServices", "AppKit"] if sys.platform == "darwin"
+if find_spec("onnxruntime"):
+    binaries += collect_dynamic_libs("onnxruntime")
+    hidden += ["onnxruntime"]
+hidden += ["PySide6.QtSvg", "sotto.cohere"] + (["sotto.desktop.macos", "Quartz", "ApplicationServices", "AppKit"] if sys.platform == "darwin"
                                else ["sotto.desktop.windows"] if sys.platform == "win32" else ["sotto.desktop.x11"])
 
 a = Analysis([os.path.join(root, "packaging/entry.py")], pathex=[root], datas=datas, binaries=binaries, hiddenimports=hidden,

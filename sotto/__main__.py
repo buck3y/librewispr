@@ -6,6 +6,7 @@ USAGE = """usage: sotto [command]
   toggle           start or stop hands-free dictation
   record           start or stop a long recording
   cancel           throw away the current dictation
+  transcribe FILE  print the text of a 16 kHz mono WAV file, using the running app
   show             open the window
   quit             stop the app
   install          add Sotto to the applications menu (Linux, when running from source)
@@ -40,6 +41,9 @@ def main() -> int:
         from . import __version__
         print(__version__)
         return 0
+    if cmd == "worker":
+        from .localstt import worker
+        return worker()
     if cmd == "selftest":
         from .selftest import run
         return run(args[1:])
@@ -51,6 +55,14 @@ def main() -> int:
             return 0
         print("Sotto isn't running", file=sys.stderr)
         return 1
+    if cmd == "transcribe" and len(args) == 2:
+        import os
+        got = app.ask("transcribe\t" + os.path.abspath(args[1]))
+        if got is None or "error" in got:
+            print(got["error"] if got else "Sotto isn't running", file=sys.stderr)
+            return 1
+        print(got["text"])
+        return 0
     if cmd != "run":
         print(USAGE, file=sys.stderr)
         return 2

@@ -14,7 +14,8 @@ CONFIG_DIR, DATA_DIR, CACHE_DIR = folder("CONFIG"), folder("DATA"), folder("CACH
 DEFAULTS: dict = {
     # Speech to text: "builtin" runs a model inside Sotto, "server" uses any OpenAI-compatible API.
     "stt_source": "builtin",
-    "stt_local": "parakeet-v3",
+    "stt_local": "cohere",
+    "language": "",  # what the user speaks, as "en" or "de"; empty = work it out from the sound
     "stt_url": "",
     "stt_key": "",  # keys: a literal key, "$ENV_VAR", or "!command" whose output is the key
     "stt_model": "",

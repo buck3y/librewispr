@@ -141,6 +141,10 @@ class Desktop:
             return bool(Q.CGEventSourceFlagsState(Q.kCGEventSourceStateCombinedSessionState) & _MASKS[name])
         return bool(Q.CGEventSourceKeyState(Q.kCGEventSourceStateCombinedSessionState, _CODES.get(name, 61)))
 
+    def clipboard_serial(self) -> int:
+        """Goes up whenever anyone copies something."""
+        return int(AppKit.NSPasteboard.generalPasteboard().changeCount())
+
     def clicked(self) -> bool:
         return False  # the event tap reports clicks
 

@@ -102,6 +102,7 @@ class ClipboardText(QMimeData):
     def __init__(self, value: str):
         super().__init__()
         self.asked = self.served = 0.0
+        self.serial = 0
         self.setText(value)
         # Clipboard managers and Windows' clipboard history skip entries marked like this.
         self.setData('application/x-qt-windows-mime;value="ExcludeClipboardContentFromMonitorProcessing"' if WINDOWS
@@ -418,7 +419,9 @@ class Engine(QObject):
                 self._pasting = False
                 if self.outbox:
                     return self._flush() if not self.recorder or self._free else QTimer.singleShot(60, step)
-            if not board.ownsClipboard():
+            serial = self.desktop.clipboard_serial()
+            mine.serial = mine.serial or serial
+            if serial != mine.serial if serial else not board.ownsClipboard():
                 self._ours = self._saved = None  # the user copied something meanwhile
                 return
             if (mine.served and now - mine.served > 0.3 and now - since > 0.4) or now - since > 2:
