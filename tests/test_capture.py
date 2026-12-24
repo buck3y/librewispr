@@ -245,6 +245,29 @@ def test_it_ends_with_the_window(made, monkeypatch):
     assert not notes.active and "window was closed" in engine.said[-1]
 
 
+def test_where_windows_cannot_be_seen(made):
+    c, engine, notes, config, tmp = made
+    c.sees = False  # Wayland
+    c.choose()
+    assert notes.active and notes.window == {} and not c.outline.visible and not c.picker.is_open
+    assert "Wayland only lets Sotto hear" in engine.said[-1] and Silent.made[0].what == (0, "", 0), "everything the computer plays"
+    c.choose()
+    assert not notes.active
+
+
+def test_a_part_of_the_screen(made):
+    c, engine, notes, config, tmp = made
+    c.picker.windows = [dict(w, rect=r) for w, r in zip(engine.desktop.here, ((0, 0, 800, 600), (900, 0, 500, 400)))]
+    c._picked({"area": "selection", "rect": (100, 100, 300, 200)})
+    assert notes.active and Silent.made[0].what == (1, "mpv", 1), "the app below its middle is heard"
+    assert c.outline.visible and c.outline.frame.getRect() == (97, 97, 306, 206) and next((tmp / "notes").glob("*.md")).name.endswith("CPU scheduling.md")
+    notes.stop()
+    c._picked({"area": "screen", "rect": (0, 0, 1500, 900)})
+    assert Silent.made[1].what == () and c.kind == "meeting" and engine.said[-1] == "Taking notes of this screen", "there's a call on it"
+    assert any(f.name.endswith("Screen.md") for f in (tmp / "notes").glob("*.md"))
+    notes.stop()
+
+
 def test_sound_and_voice(made):
     c, engine, notes, config, tmp = made
     c.toggle()

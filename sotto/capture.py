@@ -133,6 +133,7 @@ class Capture(QObject):
         self._ears: playing.Mixed | None = None  # the computer's sound
         self._mouth: playing.Mixed | None = None  # the microphone, kept apart: then the transcript can say who is who
         self._everything = False  # the sound of the whole computer, by choice
+        self._before = 0          # the window in front when pick mode began
         self._said_voice: bool | None = None  # the microphone switch in pick mode, once touched
         self.picker = Picker(self.desktop, lambda w: self._name(w))
         self.picker.chosen.connect(self._picked)

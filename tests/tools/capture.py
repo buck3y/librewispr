@@ -362,6 +362,8 @@ if "lecture" in wanted:
         a = shared.pixels(QImage(str(p)), 1)  # blue, green, red
         return float((np.abs(a - np.array([0xEE, 0xA9, 0xC9])).sum(2) < 40).mean())
     expect(all(lavender(p) < 0.0005 for p in pictures), "and the outline is in none of the pictures")
+    kept = sorted((tmp / "sotto/recordings").glob("*/slides/*.jpg"))
+    print("     kept in Sotto:", [(p.name, stand_in.which(p.read_bytes()), QImage(str(p)).size().toTuple()) for p in kept])
     expect("![Slide at" in body.split("## Transcript")[0], "the slides are with their topics in the notes")
     print(body[:2600])
     sotto("show")
@@ -565,6 +567,7 @@ if "selection" in wanted:
     shoot("selection")
     time.sleep(max(0, 36 - (time.monotonic() - begun)))
     streams = json.loads(subprocess.run(["pactl", "-f", "json", "list", "source-outputs"], capture_output=True, text=True).stdout)
+    print("     recorded:", [(x.get("source"), x["properties"].get("application.name"), x["properties"].get("media.name")) for x in streams])
     expect(len(streams) == 1 and "all sound" not in str([x.get_wm_name() for x in named("Sotto is taking notes")]), "only the sound of the app below it is recorded")
     move()
     file = written(before)
@@ -616,6 +619,8 @@ if "screens" in wanted:
         subprocess.run(["xrandr", "--delmonitor", name])
 
 other.kill()
+if failures:  # what the app had to say, without the keys
+    print("\n".join(line for line in log().splitlines() if " key " not in line and "portal" not in line)[-6000:])
 print(f"{len(failures)} failures: {failures}" if failures else "all good", tmp)
 if not failures and "KEEP" not in os.environ:
     shutil.rmtree(tmp, ignore_errors=True)
