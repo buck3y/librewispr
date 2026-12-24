@@ -1131,7 +1131,7 @@ class Engine(QObject):
     def give_back(self, front: dict) -> None:
         """The keyboard goes back to the window that had it before our card."""
         if front.get("window") and (to := getattr(self.desktop, "back_to" if MAC else "to_front", None)):
-            to(front["window"])
+            QTimer.singleShot(50, lambda: to(front["window"])) if MAC else to(front["window"])  # there, once the card has really gone
 
     def busy(self, on: bool) -> None:
         """Show that something is being worked on, such as the end of a long recording."""

@@ -339,13 +339,34 @@ if a.right:
     a.right.findChild(object, "edit").setProperty("text", "Ask Kowalski about it.")
     tap("enter")
     expect(pump(3, lambda: not a.fix.isOpen), "Enter closes it")
-    expect(pump(3, box.isActiveWindow), "and the app has the keyboard again")
     pump(1.5)
     if sys.platform == "linux":
         expect(box.toPlainText() == "Hello. Ask Kowalski about it.", f"the text is right where it was typed: {box.toPlainText()!r}")
     else:
         expect(box.toPlainText() == "Hello. Ask Kowalsky about it." and QGuiApplication.clipboard().text() == "Ask Kowalski about it.", f"the right version is on the clipboard, and the text is left alone: {box.toPlainText()!r}, {a.engine._notice!r}, {a.engine._detail!r}")
     expect("Kowalski" in [w["word"] for w in a.store.words()] and a.store.history()[0]["text"] == "Ask Kowalski about it.", "and it's learned")
+    # The keyboard has to go back to another program, and there it matters.
+    mirror = tmp / "other.txt"
+    program = subprocess.Popen([sys.executable, here / "boxes.py", "plain", mirror])
+    pump(5)
+    front = lambda: (a.engine.desktop.focused() or {}).get("window")  # noqa: E731
+    ours = os.getpid() if sys.platform == "darwin" else int(box.winId())
+    if sys.platform == "win32":  # a program that was started by another doesn't come to the front by itself
+        found = next((w["id"] for w in a.engine.desktop.windows() if w["title"] == "A box that plain"), 0)
+        a.engine.desktop.to_front(found) if found else None
+        pump(1)
+    there = front()
+    if there and there != ours:
+        a.fix.open()
+        expect(pump(4, lambda: a.fix.active), "the card opens over another program, and has the keyboard")
+        tap("escape")
+        expect(pump(3, lambda: not a.fix.isOpen) and pump(3, lambda: front() == there), "Escape closes it, and that program has the keyboard again")
+    else:
+        print("     another program didn't come to the front here", flush=True)
+    program.kill()
+    box.raise_()
+    box.activateWindow()
+    pump(1)
 
 
 def edit(select, first, second):
