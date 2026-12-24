@@ -117,6 +117,7 @@ guide "## Others on your server" | grep remove | sed "s/NUMBER/$number/" | run
 if command -v uv > /dev/null; then
   say "Without Docker"
   docker compose down
+  unset SSL_CERT_FILE  # uv talks to the real internet here
   { guide "## Without Docker" | sed "s#\$HOME/sotto-sync-data#$work/plain#; s#^export #export SOTTO_PORT=28000 #; \$s/\$/ \&/"; echo 'server=$!; for _ in $(seq 60); do uv run --no-project --with-requirements requirements.txt python -m sotto_server health && break; sleep 0.5; done; kill $server'; } | run
 fi
 say "All of it works"
