@@ -13,7 +13,7 @@ This is a first version. It has been tested on emulators with Android 9, 15 and 
 | --- | --- |
 | Needs | Android 9 or later, and a 64-bit phone |
 | Size | 30 MB (the debug build is 84 MB), plus the speech model you choose (108 to 663 MB) |
-| Memory while in use | About 300 MB with the small model, and up to 1.2 GB with the large ones. Given back after five minutes without use |
+| Memory while in use | About 300 MB with the small speech model, and up to 1.2 GB with the large ones. The clean-up model adds 230 MB (or 720 MB on phones with 8 GB, for twice the speed), and Android can use the memory its file is read into for other things. All of it is given back after a few minutes without use |
 | Uses the internet | To download a model, when you tap Download. And to look for a new version once a day, if you turn that on |
 
 ## Try it
@@ -28,9 +28,11 @@ to throw a dictation away.
 
 - Turns speech into text on the phone with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), using the same models as the desktop app. Long speech is cut at
   pauses and worked on while you are still talking.
-- Drops "um" and repeated words, and writes numbers the way you'd type them: "eighty dollars by three thirty pm" becomes "$80 by 3:30 PM". In English only; other languages stay
-  as they are.
-- With a second model, takes in your corrections: "Friday, no wait, Thursday" becomes "Thursday". It is optional, and offered on phones with 6 GB of memory or more.
+- Drops "um" and what people say to get going, and writes numbers the way you'd type them: "eighty dollars by three thirty pm" becomes "$80 by 3:30 PM". These rules only act where
+  nothing else can be meant, so "two eighty milligram pills" stays as it was said. In English only; other languages stay as they are.
+- With a second model, takes in your corrections: "Friday, no wait, Thursday" becomes "Thursday". It is optional, and offered on phones with 6 GB of memory or more. If it takes
+  longer than about three seconds, leaves something out or writes a number that nobody said, you get the text from the rules instead.
+- In terminals and AI chats, writes the names of common tools the way they are written: "cube control" becomes kubectl.
 - Types out snippets: say "my calendar link" and get the link.
 - Knows your names and terms, learns from your corrections, and picks up unusual words you keep using.
 - Takes your words and snippets over from another app, and gives them back: paste a list, choose a CSV, or share a file to Sotto.
@@ -77,13 +79,23 @@ to lose a dictation, and a picture of every screen in light and dark (in `build/
 ```sh
 ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
 PHONE=emulator-5554 tools/phone.sh          # about ten minutes
-PHONE=emulator-5554 tools/phone.sh models   # the two large models too: downloads more than a gigabyte
+PHONE=emulator-5554 tools/phone.sh models   # the two large speech models: downloads more than a gigabyte
+PHONE=emulator-5554 tools/phone.sh writer   # the clean-up model: another half
+PHONE=emulator-5554 tools/keyboards.sh      # the microphone keys of three other keyboards
 ```
 
 ### How fast it is
 
-Measured with the emulator on a laptop, which says little about a phone: a sentence of five seconds was in the text field about half a second after letting
-go with the small model (over a second when the laptop was busy), and the large ones took about 1.3 seconds. Loading a model takes 2 to 3 seconds and starts as soon as the keyboard opens.
+Not measured on a phone yet. What there is instead:
+
+| | |
+| --- | --- |
+| Listening to a sentence of five seconds, in the emulator on a laptop | About half a second with the small speech model, 1.3 seconds with the large ones |
+| Taking in the corrections, on four Arm cores like the fast ones in phones from 2022 on | 0.4 seconds for a usual sentence, 1.4 for the longest of the 30 test cases |
+| The same without the extra memory, as on phones with 6 GB | 0.7 seconds, and 2.8 for the longest |
+
+29 of the desktop app's 30 test cases for clean-up come out right, the same as on the desktop with this model. Loading takes one to three seconds and starts as soon as the keyboard opens.
+`tools/writer.py` measures the clean-up on any computer.
 
 ### Where things are
 
@@ -95,9 +107,9 @@ go with the small model (over a second when the laptop was busy), and the large 
 | `app/…/Writer.kt`, `app/src/main/cpp/` | The clean-up model, in another process: [llama.cpp](https://github.com/ggml-org/llama.cpp), and a small writer on top of it |
 | `app/…/SpeechService.kt` | The speech model, in a process of its own: it gives its memory back after five minutes without use, and can't take the keyboard down with it |
 | `app/…/ui/` | The app's own screens |
-| `tools/parity.py` | Writes down what the desktop app's Python answers to about a thousand questions, which the Kotlin tests then have to match |
+| `tools/parity.py` | Writes down what the desktop app's Python answers to nearly nine thousand questions, among them every sentence in its own tests. The Kotlin tests have to match them, on a computer and on Android |
 
-After changing `sotto/text.py`, `learn.py`, `audio.py` or `localstt.py`, run `uv run python android/tools/parity.py` and port the change. The workflow checks this.
+After changing `sotto/text.py`, `numbers.py`, `jargon.py`, `bring.py`, `learn.py`, `audio.py`, `localstt.py` or `locallm.py`, run `uv run python android/tools/parity.py` and port the change. The workflow checks this.
 
 ### Name and ID
 

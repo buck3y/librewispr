@@ -52,7 +52,7 @@ jobs:
       - name: Tests, checks, and the app
         run: ./gradlew --no-daemon :core:test :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
       - name: The app as it would be published, without a signature
-        run: ./gradlew --no-daemon :app:assembleRelease
+        run: ./gradlew --no-daemon :app:assembleRelease && ls -l app/build/outputs/apk/release/*.apk
       - uses: actions/upload-artifact@v4
         with: { name: sotto-android-debug, path: android/app/build/outputs/apk/debug/app-debug.apk, if-no-files-found: error }
       - uses: actions/upload-artifact@v4
