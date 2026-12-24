@@ -31,7 +31,7 @@ from .desktop import permission as permission_needed
 from .devices import Devices
 from .engine import Engine, plain
 from .learn import study
-from .notes import Notes
+from .notes import FULL, NO_MB, Notes
 from .outline import real
 from .rows import Rows
 from .store import Store, label
@@ -245,13 +245,13 @@ class Hub(QObject):
         if error or not row:
             self.dataChanged.emit()
             return tell(error or "It isn't in the history any more")
-        Path(row["audio"]).unlink(missing_ok=True)
         if out:
-            self.store.recovered(id_, raw, out)
             self.engine.paste_text(out) if wanted else self.copy(out)
+            self.store.recovered(id_, raw, out)
         else:
             self.store.delete_history(id_)
             tell("There was no speech in it")
+        Path(row["audio"]).unlink(missing_ok=True)  # last: on a full disk it can be tried again
         self.dataChanged.emit()
 
     @Slot(result=int)
@@ -1017,6 +1017,8 @@ class App:
         """A long recording has ended and is transcribed."""
         self._slow.stop()
         self.engine.busy(False)
+        if why := self.notes.cut_short.pop(note, ""):  # once more, because it was most likely gone by now
+            return self.engine.offer(why, "Open", lambda: self._open_recording(note))
         if not length:
             return self.engine.tell("There was nothing to hear" if note == self.capture.last else "Didn't catch that")
         if note == self.capture.last:
@@ -1146,7 +1148,7 @@ class App:
                 if q.get("slides") and notes.active and not notes.watch_named(str(q["slides"])):
                     return reply({"error": f"Recording, but there's no window called \"{q['slides']}\" to read slides from"})
                 info = self.store.note(notes.current) if notes.active else None
-                reply({"text": f"Recording to {info['file']}" if info["file"] else "Recording"} if info else {"error": "Can't open the microphone"})
+                reply({"text": f"Recording to {info['file']}" if info["file"] else "Recording"} if info else {"error": FULL if notes.room() < NO_MB else "Can't open the microphone"})
             elif what == "capture":
                 reply(self._capture(q))
             elif what in ("stop", "cancel"):

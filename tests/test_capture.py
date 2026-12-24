@@ -229,6 +229,32 @@ def test_escape_keeps_what_was_typed_meanwhile(made):
         assert not notes.active and file.read_text() == there
 
 
+def test_a_full_disk(made, qt, monkeypatch):
+    c, engine, notes, config, tmp = made
+    engine.desktop.one = 2
+    put, told = notes._put, []
+    notes.failed.connect(told.append)
+
+    def full(path, pcm):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(notes, "_put", full)
+    c.toggle()
+    loud = np.random.default_rng(1).normal(0, 6000, 16000 * 5).astype("<i2").tobytes()
+    for take in (notes._take, notes._voice):
+        take.recorder._buf += loud
+    notes.stop()
+    qt.processEvents()
+    assert not c.outline.visible and not c.running and told == ["The disk is full, so nothing was recorded"], "said once, for both streams"
+    monkeypatch.setattr(notes, "_put", put)
+    c.toggle()
+    assert notes.active and c.outline.visible, "the key still works"
+    c.toggle()
+    monkeypatch.setattr(notes, "room", lambda: 1)
+    Silent.made = []
+    c.toggle()
+    assert not notes.active and not c.running and Silent.made == [] and "disk is full" in engine.said[-1], "nothing listens, not even for a moment"
+
+
 def test_every_capture_gets_a_file_of_its_own(made):
     c, engine, notes, config, tmp = made
     for _ in range(3):

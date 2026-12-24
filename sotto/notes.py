@@ -12,16 +12,18 @@ import os
 import queue
 import re
 import shutil
+import sqlite3
 import threading
 import time
 import wave
 from collections import Counter
+from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote as urlquote
 
 import numpy as np
-from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
+from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
 
 from . import audio, handoff, localstt, playing, project, sheet, shared, slides, sounds, text, writer
 from .learn import Personal
@@ -34,6 +36,8 @@ from .store import Store, clock, label
 from .system import StayAwake
 
 RETRY_S = 20
+LOW_MB, NO_MB = 200, 5  # this little room on the disk is worth a word, and this little is none
+FULL = "The disk is full, so nothing can be recorded"
 TURNS = 1000  # a piece can be cut into this many, where one speaker follows another: its number and those after it are kept free
 
 
@@ -88,6 +92,7 @@ class Notes(QObject):
     _level = Signal(list)
     _part = Signal(int, int, float, str, str, str)
     _micError = Signal(str)
+    _full = Signal(object)  # a piece of this take didn't fit on the disk
     _fileEnd = Signal(object)
     _arrived = Signal(list)
 
@@ -116,11 +121,14 @@ class Notes(QObject):
         self._tick.timeout.connect(self._second)
         self._part.connect(self._save)
         self._micError.connect(self._mic_failed)
+        self._full.connect(self._disk_full, Qt.ConnectionType.QueuedConnection)  # not in the middle of stop()
         self._fileEnd.connect(self._file_done)
         self._level.connect(self._set_bands)
         self._bands = [0.0] * audio.BANDS
         self._said_to: dict[int, dict] = {}  # the window each recording was started in
         self._left: Counter = Counter()  # pieces still to transcribe, for each recording
+        self._missing: dict[int, float] = {}  # when the first piece began that didn't fit on the disk
+        self.cut_short: dict[int, str] = {}  # what to say about a recording that ended by itself
         self._ended: dict[int, bool] = {}  # recordings that have stopped but still have pieces to transcribe, and whether they were live
         self._drafts: dict[int, writer.Draft] = {}  # notes being written
         self._asked: dict[int, int] = {}  # how many stretches of each were handed to the writer
@@ -177,6 +185,9 @@ class Notes(QObject):
         sound of the computer, and `voice` the microphone."""
         if self._recorder:
             return
+        if self.room() < NO_MB:
+            self.failed.emit(FULL)
+            return
         try:
             source = captured or audio.open_source(self.config["mic"], self.config["mic_command"])
             if self.config["computer_sound"] and playing.available() and not captured:
@@ -208,6 +219,15 @@ class Notes(QObject):
         sounds.play("start", self.config["sound"])
         self.changed.emit()
         self.dataChanged.emit()
+        if not captured and (low := self.low()):
+            self.failed.emit(low)
+
+    def room(self) -> int:
+        """MB left for the sound."""
+        return shutil.disk_usage(self.folder.parent).free // 1_000_000
+
+    def low(self) -> str:
+        return f"Only {free} MB are left on the disk. When it's full, the recording ends" if (free := self.room()) < LOW_MB else ""
 
     def _look_in(self) -> None:
         """The watched folder: one file at a time, and nothing while the last one is still being read."""
@@ -246,7 +266,7 @@ class Notes(QObject):
         tail = take.recorder.stop()
         if len(tail) > audio.RATE // 2:
             self._segment(take, tail)
-        self.store.set_note(take.note, seconds=take.recorder.seconds)
+        self._set_seconds(take.note, take.recorder.seconds)
         self._ended[take.note] = False
         self._maybe_finished(take.note)
         self.changed.emit()
@@ -276,7 +296,7 @@ class Notes(QObject):
         self._look.stop()
         self._window = {}
         self._show_slides()
-        self.store.set_note(self.current, seconds=rec.seconds)
+        self._set_seconds(self.current, rec.seconds)
         self._ended[self.current] = True
         self.stopped.emit()
         self._maybe_finished(self.current)
@@ -289,10 +309,26 @@ class Notes(QObject):
             self.stop()  # keeps what was said so far
             self.failed.emit(f"{message}. The recording so far is saved")
 
+    def _disk_full(self, take: Take) -> None:
+        """The recording ends here, with everything that did fit."""
+        if take in self._files:
+            self._file_done(take)
+        elif self._recorder and take.note == self.current:
+            self.stop()
+        at = self._missing.pop(take.note, None)
+        if at is not None:  # said once, though the two takes of a capture both end with a piece that doesn't fit
+            self._set_seconds(take.note, at)
+            self.cut_short[take.note] = f"The disk is full, so the recording stopped at {clock(at)}. Everything until then is safe" if at else "The disk is full, so nothing was recorded"
+            self.failed.emit(self.cut_short[take.note])
+
+    def _set_seconds(self, note: int, seconds: float) -> None:
+        with suppress(sqlite3.OperationalError):  # the disk is full: _recover finds out how long it was
+            self.store.set_note(note, seconds=seconds)
+
     def _second(self) -> None:
         if self._recorder:
             if int(self._recorder.seconds) % 15 == 0:
-                self.store.set_note(self.current, seconds=self._recorder.seconds)
+                self._set_seconds(self.current, self._recorder.seconds)
             self.changed.emit()
 
     # --- pieces of audio ----------------------------------------------------------------------------------
@@ -304,14 +340,24 @@ class Notes(QObject):
             return
         n = next(take.count) * TURNS
         d = self.folder / str(note)
-        d.mkdir(parents=True, exist_ok=True, mode=0o700)
         said = "" if take.file else f"-{int((time.time() - len(pcm) / (audio.RATE * 2)) * 1000)}"  # the time of day it began
-        self._add(note, n, start, self._put(d / f"{n:08}-{int(start * 1000)}{said}{'-' if take.who else ''}{take.who}.wav", pcm))
+        try:
+            d.mkdir(parents=True, exist_ok=True, mode=0o700)
+            path = self._put(d / f"{n:08}-{int(start * 1000)}{said}{'-' if take.who else ''}{take.who}.wav", pcm)
+        except OSError:
+            self._missing[note] = min(start, self._missing.get(note, start))
+            self._full.emit(take)
+        else:
+            self._add(note, n, start, path)
 
     @staticmethod
     def _put(path: Path, pcm: bytes) -> Path:
         tmp = path.with_suffix(".tmp")
-        tmp.write_bytes(audio.wav_bytes(pcm))
+        try:
+            tmp.write_bytes(audio.wav_bytes(pcm))
+        except OSError:
+            tmp.unlink(missing_ok=True)
+            raise
         return tmp.replace(path)
 
     def _is_echo(self, voice: Take, start: float, seconds: float) -> bool:
@@ -419,19 +465,26 @@ class Notes(QObject):
                     break
 
     def _save(self, note: int, n: int, start: float, raw: str, out: str, path: str) -> None:
+        alone = path and not self.store.speakers(note)
+        try:
+            if path:
+                self.store.add_part(note, n, start, raw, out, _clock(path) / 1000, _who(path))
+        except sqlite3.OperationalError:  # the disk is full. The sound is safe on it, so there's time
+            self._trouble = "The disk is full"
+            self.changed.emit()
+            return self._closing.is_set() or QTimer.singleShot(int(RETRY_S * 1000), lambda: self._save(note, n, start, raw, out, path))
         with self._count:
             self._waiting -= 1
             self._left[note] -= 1
         self._trouble = ""
         if path:
-            alone = not self.store.speakers(note)
-            self.store.add_part(note, n, start, raw, out, _clock(path) / 1000, _who(path))
-            if alone and self.store.speakers(note):  # a second voice: now the lines before it need a name as well
-                self._refile(note, [({**p, "said": p["text"]}, p) for p in self.store.parts(note) if p["who"]])
-            self._append(note)
-            if out and self.config["learn"]:
-                self.store.learn_use(out)
-                self._personal = self.store.personal()
+            with suppress(sqlite3.OperationalError):  # what matters is saved
+                if alone and self.store.speakers(note):  # a second voice: now the lines before it need a name as well
+                    self._refile(note, [({**p, "said": p["text"]}, p) for p in self.store.parts(note) if p["who"]])
+                self._append(note)
+                if out and self.config["learn"]:
+                    self.store.learn_use(out)
+                    self._personal = self.store.personal()
             if not self.config["keep_audio"]:
                 Path(path).unlink(missing_ok=True)
                 try:
@@ -800,10 +853,13 @@ class Notes(QObject):
         if trouble:
             self.failed.emit(f"No notes this time. {trouble}")
         elif info and not draft.dropped:
-            self.store.set_note(note, written=body, **({} if info["title"] or not title else {"title": title}))
-            self.store.suggest_names(note, {f"s{k.split()[1]}": v for k, v in draft.suggestions().items()})
-            self._insert(note, info["written"], self.store.note(note)["written"])
-            self.written.emit(note)
+            try:
+                self.store.set_note(note, written=body, **({} if info["title"] or not title else {"title": title}))
+                self.store.suggest_names(note, {f"s{k.split()[1]}": v for k, v in draft.suggestions().items()})
+                self._insert(note, info["written"], self.store.note(note)["written"])
+                self.written.emit(note)
+            except sqlite3.OperationalError:
+                self.failed.emit("No notes this time. The disk is full")
         self._writing_changed.emit()
 
     def belongs_in(self, note: int, front: dict | None) -> bool:
