@@ -2,6 +2,7 @@ import re
 import time
 from pathlib import Path
 
+import pytest
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QAccessible
 
@@ -285,6 +286,12 @@ def test_empty_pages_say_something_kind(window):
     w.page(0).press(Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
     w.type("plywood")
     assert w.wait(lambda: w.find("You haven't said 'plywood' yet."), 1) and w.complaints == []
+
+
+@pytest.mark.parametrize("tag", ["<br>", "List<int>", "a <div> for boxes", "<b>"])
+def test_a_tag_in_the_notes_hides_nothing(window, tag):
+    page = window().hub.laidOut(f"- one {tag} two\n\nthree\n\n| a |\n|---|\n| four {tag} |\n\nfive", "#000000")
+    assert all(w in page for w in ("one", "two", "three", "four", "five")) and tag.replace("<", "&lt;").replace(">", "&gt;") in page
 
 
 def test_what_others_said_or_wrote_cannot_make_the_window_ask_the_network(window):
