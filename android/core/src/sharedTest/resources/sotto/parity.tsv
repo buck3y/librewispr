@@ -8751,7 +8751,7 @@ bring	word\nApple\nPear	[["Apple", ""], ["Pear", ""]]	[]	2 words
 bring	Term\nTo	[["To", ""]]	[]	1 word
 bring	José -> José\njose -> José	[["José", "jose"]]	[]	1 word
 bring	• Zoë\n1) Björk	[["Zoë", ""], ["Björk", ""]]	[]	2 words
-bring	heard,typed,starred\nzoey,Zoë,true\nomw,on my way!,false	[["Zoë", "zoey"], ["on my way!", "omw"]]	[]	2 words
+bring	heard,typed,starred\nzoey,Zoë,true\nomw,on my way!,false	[["Zoë", "zoey"]]	[["omw", "on my way!"]]	1 word and 1 snippet
 bring	https://a.example,link\nb,c/d	[]	[["https://a.example", "link"], ["b", "c/d"]]	2 snippets
 bring	- Priya\n- Kubernetes\n- Maple Avenue	[["Priya", ""], ["Kubernetes", ""], ["Maple Avenue", ""]]	[]	3 words
 bring	1. Priya\n2. Kubernetes\n3. Maple Avenue	[["Priya", ""], ["Kubernetes", ""], ["Maple Avenue", ""]]	[]	3 words
@@ -8759,6 +8759,7 @@ bring	Priya, Kubernetes, Maple Avenue	[["Priya", ""], ["Kubernetes", ""], ["Mapl
 bring	2 words and 2 snippets	[["2 words and 2 snippets", ""]]	[]	1 word
 bring	heard,typed,kind\nKubernetes,Kubernetes,word\narrow,a -> b,snippet\nzip,94110,snippet\n	[["Kubernetes", ""]]	[["arrow", "a -> b"], ["zip", "94110"]]	1 word and 2 snippets
 bring	heard;typed;kind\nKubernetes;Kubernetes;word\narrow;a -> b;snippet\nzip;94110;snippet\n	[["Kubernetes", ""]]	[["arrow", "a -> b"], ["zip", "94110"]]	1 word and 2 snippets
+bring	omw -> on my way\nCI -> continuous integration\ncooper netties -> Kubernetes	[["Kubernetes", "cooper netties"]]	[["omw", "on my way"], ["CI", "continuous integration"]]	1 word and 2 snippets
 bring	word	[]	[]	nothing
 bring	sounds	[]	[]	nothing
 bring	Kubernetes	[["Kubernetes", ""]]	[]	1 word
@@ -8808,6 +8809,10 @@ bring	1 Main St, Springfield	[["1 Main St", ""], ["Springfield", ""]]	[]	2 words
 bring	tab	[["tab", ""]]	[]	1 word
 bring	a\tb	[]	[["a", "b"]]	1 snippet
 bring	 	[]	[]	nothing
+bring	omw	[["omw", ""]]	[]	1 word
+bring	on my way	[["on my way", ""]]	[]	1 word
+bring	CI	[["CI", ""]]	[]	1 word
+bring	continuous integration	[["continuous integration", ""]]	[]	1 word
 bring	Maple Avenue	[["Maple Avenue", ""]]	[]	1 word
 take	"heard","typed","kind"\n"cooper netties","Kubernetes","word"\n"cuban eighties","Kubernetes","word"\n"Priya","Priya","word"\n"sign off","Best,\nSam ""the man""","snippet"\n"btw","by the way","snippet"\n
 relevant	open ghostty	Ghostty|Claude Code|Qwen|Cloudflare|llama-swap|Jellyfin	Ghostty|Claude Code|Qwen|Cloudflare|llama-swap|Jellyfin|SilverBullet|Anoushka|Parakeet|Kubernetes|Siobhán|GUI|Tailscale

@@ -28,6 +28,8 @@ class Found(val words: List<Pair<String, String>>, val snippets: List<Snippet>) 
 
 /** Could [b] be what [a] was misheard as? Then they belong together as a word and not as a snippet. */
 private fun alikeInLetters(a: String, b: String): Boolean {
+    val words = b.lowercase().split(BLANK).filter(String::isNotEmpty)
+    if (words.size > 1 && a.lowercase() == words.joinToString("") { it.take(it.offsetByCodePoints(0, 1)) }) return false // "omw" is short for "on my way"
     val x = NOT_WORDY.replace(a, "").lowercase()
     val y = NOT_WORDY.replace(b, "").lowercase()
     if (x.isEmpty() || y.isEmpty()) return false
