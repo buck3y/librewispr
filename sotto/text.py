@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from . import numbers
 from .learn import common
 
 # Kept identical between requests so the server can reuse its prompt cache; everything that varies
@@ -239,6 +240,11 @@ def quick_clean(raw: str) -> str:
     t = _REPEAT.sub(lambda m: m[0] if m[1].lower() in _KEEP_DOUBLE or m[1].isdigit() else m[1], t)
     t = re.sub(r"\s+([,.?!])", r"\1", re.sub(r"[ \t]+", " ", t)).strip(" ,")
     return t[:1].upper() + t[1:]
+
+
+def figures(t: str, words=()) -> str:
+    """Spoken numbers as people type them, in English."""
+    return numbers.write(t, words) if _english(t) else t
 
 
 def needs_llm(raw: str, style: str) -> bool:

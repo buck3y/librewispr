@@ -58,6 +58,10 @@ class Client:
             return "server"
         return "builtin" if self._built_in() else ""  # chosen, or standing in for a server that is away
 
+    @property
+    def _polish_model(self) -> str:
+        return self._built_in() if self.polisher == "builtin" else self.config["llm_model"]
+
     def _built_in(self) -> str:
         c = self.config
         return next((m for m in dict.fromkeys((c["llm_local"], *locallm.MODELS)) if locallm.installed(m)), "")
@@ -388,13 +392,18 @@ class Client:
                 done.append(self.clean(b, category, style, personal, " ".join(d[0] for d in done)[-300:], project))
             return text.join(d[0] for d in done), all(d[1] for d in done)
         fixed, hints = personal.fix(project.fix(raw) if project else raw)
-        done = None
+        done, named = None, personal.relevant(fixed)
+        own_way = bool(self.config["style_notes"].get(category))  # they may want their numbers written out
+        if not own_way and (not self.polisher or text.is_tuned(self._polish_model)):
+            fixed = text.figures(fixed, named)  # a small model does better with these done
         if self.polisher:
             if hints or self.config["style_notes"].get(category) or text.needs_llm(fixed, style):
-                done = self.polish(fixed, category, style, personal.relevant(fixed), before, hints)
+                done = self.polish(fixed, category, style, named, before, hints)
             else:
                 done = fixed
         out = done if done is not None else text.quick_clean(fixed)
+        if not own_way:
+            out = text.figures(out, named)
         if not before:
             out = text.drop_opener(out)
         return personal.fix(out)[0], done is not None
