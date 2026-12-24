@@ -66,14 +66,14 @@ class Kept:
         known = f"SELECT 1 FROM sync_items WHERE kind='{kind}' AND local="
         rules = {
             f"{table}_add AFTER INSERT ON {table}": f"INSERT INTO sync_items(id, kind, local) SELECT randomblob(16), '{kind}', {new} WHERE NOT EXISTS ({known}{new});"
-                                                    f"UPDATE sync_items SET dirty=1 WHERE kind='{kind}' AND local={new};",
-            f"{table}_set AFTER UPDATE ON {table}": f"UPDATE sync_items SET dirty=1, local={new} WHERE kind='{kind}' AND local={old};",
+                                                    f"UPDATE sync_items SET dirty=dirty|1 WHERE kind='{kind}' AND local={new};",
+            f"{table}_set AFTER UPDATE ON {table}": f"UPDATE sync_items SET dirty=dirty|1, local={new} WHERE kind='{kind}' AND local={old};",
             f"{table}_del AFTER DELETE ON {table}": f"DELETE FROM sync_items WHERE kind='{kind}' AND local={old} AND version=0 AND sent IS NULL;"
                                                     f"UPDATE sync_items SET state='gone', local=NULL, dirty=1 WHERE kind='{kind}' AND local={old};"}
         if kind == "note":
             for t in ("parts", "slides"):
                 for what, row in (("INSERT", "NEW"), ("UPDATE", "NEW"), ("DELETE", "OLD")):
-                    rules[f"{t}_{what.lower()} AFTER {what} ON {t}"] = f"UPDATE sync_items SET dirty=1 WHERE kind='note' AND local=CAST({row}.note AS TEXT);"
+                    rules[f"{t}_{what.lower()} AFTER {what} ON {t}"] = f"UPDATE sync_items SET dirty=dirty|1 WHERE kind='note' AND local=CAST({row}.note AS TEXT);"
         for rule, do in rules.items():
             self.db.execute(f"DROP TRIGGER IF EXISTS sync_{rule.split()[0]}")
             if on:

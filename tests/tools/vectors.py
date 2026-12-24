@@ -90,6 +90,9 @@ def _make() -> dict:
         "envelopes_refused": [{"why": why, "id": b64(i), "version": v, "epoch": e, "envelope": s} for why, i, v, e, s in (
             ("one bit changed", id_, 3, 1, flipped(env, 40)), ("under another id", other, 3, 1, b64(env)), ("called a newer version", id_, 4, 1, b64(env)),
             ("called an older version", id_, 2, 1, b64(env)), ("another epoch", id_, 3, 2, b64(env)), ("cut short", id_, 3, 1, b64(env[:-1])), ("another format", id_, 3, 1, flipped(env, 0)))],
+        "seen": [{"here": h, "there": t, "is": x} for h, t, x in (
+            ({}, {"rJfFDzvT": 1}, "newer"), ({"rJfFDzvT": 1}, {"rJfFDzvT": 1}, "the same"), ({"rJfFDzvT": 1}, {"rJfFDzvT": 1, "qAjb-1Fo": 2}, "newer"),
+            ({"rJfFDzvT": 2, "qAjb-1Fo": 1}, {"rJfFDzvT": 1, "qAjb-1Fo": 1}, "older"), ({"qAjb-1Fo": 1}, {}, "older"), ({"rJfFDzvT": 2}, {"rJfFDzvT": 1, "qAjb-1Fo": 1}, "both"))],
         "inventory": {"items": [{"id": b64(i), "version": v, "mark": b64(m)} for i, (v, m) in listed.items()], "list": b64(sealed.inventory(listed)), "hash": b64(H(sealed.inventory(listed)))},
         "register": {"pages": [p.wire() for p in (one, two, three, four)], "hashes": [b64(p.hash) for p in (one, two, three, four)],
                      "opens": [{"who": b64(k.sign), "page": n, "epochs": e} for k, n, e in ((laptop, 1, 1), (laptop, 2, 1), (phone, 2, 1), (phrase, 2, 1), (phone, 3, 2), (phrase, 3, 2), (phone, 4, 3), (phrase2, 4, 3))],

@@ -506,7 +506,7 @@ class Sync:
             try:
                 if item is None:
                     raise Broken("doesn't open")
-                i.take(id_, version, mark, item, unknown_base=version == have and mark != known["mark"])
+                i.take(id_, version, mark, item)
             except Broken:
                 self._send_again(id_, version)
                 return 0, 1

@@ -52,7 +52,7 @@ content:  item key = kdf(content key, 1, "sottosyn")
 
 ## Items and envelopes
 
-An item is JSON: `{"kind": "snippet", "data": {"trigger": "…", "text": "…"}}`, or `{"kind": "snippet", "gone": true}` once deleted. It is padded (a byte `0x80`, then zeros) to 256 bytes, or, when longer, to the next [Padmé](https://lbarman.ch/blog/padme/) size, which adds at most 12%.
+An item is JSON: `{"kind": "snippet", "data": {"trigger": "…", "text": "…"}, "seen": {"rJfFDzvT": 2}}`, or `{"kind": "snippet", "gone": true, "seen": …}` once deleted. [`seen`](#whose-changes-are-in-it) says whose changes are in it. The JSON is padded (a byte `0x80`, then zeros) to 256 bytes, or, when longer, to the next [Padmé](https://lbarman.ch/blog/padme/) size, which adds at most 12%.
 
 ```
 envelope = 0x01 ‖ nonce ‖ XChaCha20-Poly1305(item key, nonce, padded JSON, bound)
@@ -111,7 +111,7 @@ Where the first page comes from: the first device made it. A joining device gets
 Each device remembers the highest version and the mark of every item, also of deleted ones.
 
 - **An older version comes back**, or items vanish: refused. The device puts back what it knows and tells you, because a restored backup looks the same.
-- **A damaged or invented envelope**: doesn't open, so it's ignored, reported, and replaced if the device has the item.
+- **A damaged or invented envelope**: doesn't open, so it's ignored, reported, and replaced if the device has the item. If that was an older state of it, a device with a newer one notices by [`seen`](#whose-changes-are-in-it).
 - **Different things for different devices**: after syncing, a device leaves a receipt, `{"v": 1, "account", "device", "page", "page_hash", "seq", "inventory", "at"}`, signed with "sotto receipt 1". A device that is at the same point compares. If the inventories differ, it fetches everything again. If they still differ, or the page hashes do, it says so.
   A receipt that mentions something newer than what the server says it has gives the server away too.
 
@@ -171,6 +171,22 @@ JSON in both directions. Everything except the first three needs `Authorization:
 `error` is one of: `log in` (get a new token), `unknown` or `removed` (this device), `signature`, `invitation`, `changed` (someone else wrote a page, so look again), `page` (the epoch isn't the current one), `full`, `too big`, `room`, `taken`, `slow down`, `busy`, `not understood`, `server trouble`.
 
 One round: ask for items after the last `seq` you have. If `page` is higher than yours, read the pages first, and the inventory. Open and apply the items, send your own, and sign a receipt if something changed. Links look like `sotto:setup?server=…&invite=…` and `sotto:join?server=…&room=…&key=…`.
+
+## Whose changes are in it
+
+The version only gives changes an order. It doesn't say what a device knew when it made one: after a backup was restored, or if the server held something back, a device can go on from an older state, and its version is higher all the same.
+So each item says what is in it: `seen` counts, for each device that ever changed it, how many of its changes went into this content. A device is named by the first 8 characters of its public signing key. Whoever changes or deletes something, or merges two changes, adds one to its own number.
+Sending the same content once more, because the server lost it or there's a new key, adds nothing.
+
+A device that gets another envelope compares the numbers in it with those it has. A name that's missing counts as 0.
+
+| | |
+| --- | --- |
+| None is lower | It knows everything that is here, so it counts. Changes that weren't sent yet are merged with it |
+| Some are lower, none is higher | An older state. The device keeps its own, and sends that again |
+| Some are lower, some are higher | Neither knew of the other. They are merged, and the highest of each number is kept |
+
+This works whatever the server does, because it can't change what is in an envelope.
 
 ## When two devices change the same thing
 

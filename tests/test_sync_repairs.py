@@ -1,0 +1,122 @@
+"""Things that go wrong between devices and server, and what is left of the user's changes afterwards. Two devices, and the real server without a network."""
+import pytest
+
+from sotto import sync
+from syncing import Device, directly, let_in, settle
+
+
+@pytest.fixture
+def server(tmp_path, monkeypatch):
+    call = directly(None, tmp_path / "server")
+    monkeypatch.setattr(sync.Server, "call", call)
+    monkeypatch.setattr(sync, "AGAIN_S", 0)  # when something doesn't add up, look at everything at once, and not in an hour
+    return call.app
+
+
+@pytest.fixture
+def two(tmp_path, server):
+    """Both have a snippet and a recording."""
+    laptop, desktop = Device(tmp_path, "Laptop"), Device(tmp_path, "Desktop")
+    laptop.sync.set_up("http://localhost", server.store.invite(1), "Laptop")
+    let_in(laptop, desktop)
+    for d in (laptop, desktop):
+        d.sync.switch("history", True)
+        d.sync.switch("recordings", True)
+    n = laptop.store.new_note("meeting")
+    laptop.store.add_part(n, 0, 0, "", "Can you send the budget by Thursday, and the plan for the spring too?", who="s1")
+    laptop.store.add_part(n, 1000, 9, "", "Yes, both of them, first thing in the morning, before anybody is here.", who="s2")
+    laptop.store.set_note(n, title="Call", seconds=60)
+    laptop.store.add_snippet("address", "Old Street 1")
+    settle(laptop, desktop)
+    assert see(desktop) == see(laptop) == ("Old Street 1", "Call", 0)
+    return laptop, desktop
+
+
+def see(d: Device) -> tuple:
+    note = d.store.notes()[0]
+    return d.snippets()["address"], note["title"], note["private"]
+
+
+def change(d: Device) -> None:
+    """What the user does, and wouldn't want to lose."""
+    d.store.add_snippet("address", "New Street 2")
+    d.store.set_note(d.store.notes()[0]["id"], title="Salaries", private=1)
+
+
+CHANGED = ("New Street 2", "Salaries", 1)
+
+
+# --- something older in the place of a change -------------------------------------------------------------------
+def damage(server, version=None) -> None:
+    """One bit in every envelope that was changed. With a version, the server also claims that it's a newer one."""
+    with server.store.open(write=True) as db:
+        for r in db.execute("SELECT id, version, envelope FROM items WHERE version>1").fetchall():
+            db.execute("UPDATE items SET version=?, envelope=? WHERE id=?", (version or r["version"], r["envelope"][:-1] + bytes([r["envelope"][-1] ^ 1]), r["id"]))
+
+
+def test_a_damaged_envelope_does_not_undo_the_newest_change(two, server):
+    laptop, desktop = two
+    change(desktop)
+    desktop.round()
+    damage(server)
+    settle(laptop, desktop)
+    settle(laptop, desktop)
+    assert see(desktop) == see(laptop) == CHANGED and any("damaged" in n for n in laptop.notices)
+
+
+def test_an_invented_version_does_not_stand_in_the_way(two, server):
+    laptop, desktop = two
+    change(desktop)
+    desktop.round()
+    damage(server, version=900)
+    settle(laptop, desktop)
+    desktop.store.add_snippet("address", "Third Street 3")
+    settle(desktop, laptop)
+    assert see(desktop) == see(laptop) == ("Third Street 3", "Salaries", 1)
+
+
+def test_a_change_on_top_of_an_older_state(two, server):
+    """The server shows the laptop nothing of what the desktop did. So the laptop goes on from an older state, and its versions are higher in the end."""
+    laptop, desktop = two
+    with server.store.open() as db:
+        before = db.execute("SELECT * FROM items").fetchall()
+    change(desktop)
+    desktop.round()
+    with server.store.open(write=True) as db:
+        db.executemany("INSERT OR REPLACE INTO items VALUES(?,?,?,?,?,?)", [tuple(r) for r in before])
+    for title in ("Call one", "Call two"):
+        laptop.store.set_note(laptop.store.notes()[0]["id"], title=title)
+        laptop.round()
+    settle(desktop, laptop)
+    assert see(desktop) == see(laptop) == ("New Street 2", "Call two / Salaries", 1), "both titles are there, and it's still private"
+
+
+def test_deleted_on_top_of_an_older_state(two, server):
+    laptop, desktop = two
+    laptop.say("One that is corrected here, and deleted there")
+    settle(laptop, desktop)
+    with server.store.open() as db:
+        before = db.execute("SELECT * FROM items").fetchall()
+    desktop.store.edit_history(desktop.store.history()[0]["id"], "Corrected", learn=False)
+    desktop.round()
+    with server.store.open(write=True) as db:
+        db.executemany("INSERT OR REPLACE INTO items VALUES(?,?,?,?,?,?)", [tuple(r) for r in before])
+    laptop.store.delete_history(laptop.store.history()[0]["id"])
+    settle(laptop, desktop, laptop)
+    assert desktop.said() == laptop.said() == ["Corrected"], "a change made by a person stays"
+    laptop.store.delete_history(laptop.store.history()[0]["id"])
+    settle(laptop, desktop)
+    assert desktop.said() == laptop.said() == [], "and this time it's known"
+
+
+@pytest.mark.parametrize("here, there, both", [([1], [], 1), ([1, 0], [], 0), ([1, 0, 1], [], 1), ([1], [1, 0], 1), ([1, 0], [1, 0], 0)])
+def test_private_when_both_switched_it(two, here, there, both):
+    laptop, desktop = two
+    for d, switched in ((laptop, here), (desktop, there)):
+        for on in switched:
+            d.store.set_note(d.store.notes()[0]["id"], private=on)
+    settle(laptop, desktop)
+    assert see(laptop)[2] == see(desktop)[2] == both
+    desktop.store.set_note(desktop.store.notes()[0]["id"], private=1 - both)
+    settle(desktop, laptop)
+    assert see(laptop)[2] == see(desktop)[2] == 1 - both, "and it can be switched again"

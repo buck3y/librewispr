@@ -221,6 +221,62 @@
    "envelope": "AI5cAAepVUXEVzmq-dhrHt_aa9CpPzUVsc-qiyntAfKyq4-y5LtPsbR9bjdXGSfTIxJoswa_0J5uqWuxvsuLl72ybx-wR6Jc63qw_rbjLrrt4ssyh-W1hIUXBEvykcZup866DWMuXdYogfHzTzMUcvx5CmZBPfvsIRnxh35VXPlWwFMvWqL17p-_5RO7mgrfAREAA3eDSQIRIFlYlRhHxcHA1D4UDjmXOi48vKpa4UhPlCyUVD8t_edmeZHauhMu1IX5LBJSWNMUnnQDOvspDOgDxrVHlnh1gTOf3NuXXbTBY-g_UTWc569E6Bsh9snKsy4Sh9wJeSmqjta8lgwOBYuxcaVFTg8h2HtLF4BSUjBN0XSvfFW6oCOb1o9wG4kX-0GSiHJc6dOC"
   }
  ],
+ "seen": [
+  {
+   "here": {},
+   "there": {
+    "rJfFDzvT": 1
+   },
+   "is": "newer"
+  },
+  {
+   "here": {
+    "rJfFDzvT": 1
+   },
+   "there": {
+    "rJfFDzvT": 1
+   },
+   "is": "the same"
+  },
+  {
+   "here": {
+    "rJfFDzvT": 1
+   },
+   "there": {
+    "rJfFDzvT": 1,
+    "qAjb-1Fo": 2
+   },
+   "is": "newer"
+  },
+  {
+   "here": {
+    "rJfFDzvT": 2,
+    "qAjb-1Fo": 1
+   },
+   "there": {
+    "rJfFDzvT": 1,
+    "qAjb-1Fo": 1
+   },
+   "is": "older"
+  },
+  {
+   "here": {
+    "qAjb-1Fo": 1
+   },
+   "there": {},
+   "is": "older"
+  },
+  {
+   "here": {
+    "rJfFDzvT": 2
+   },
+   "there": {
+    "rJfFDzvT": 1,
+    "qAjb-1Fo": 1
+   },
+   "is": "both"
+  }
+ ],
  "inventory": {
   "items": [
    {
