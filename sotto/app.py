@@ -816,6 +816,7 @@ class App(core.Core):
         self._glance = QTimer(self, interval=600)  # is the mark of a coding agent in view? Then the resting pill isn't needed
         self._glance.timeout.connect(self._look)
         self._glance.start()
+        self.open()
         threading.Thread(target=self._bring_cli, daemon=True).start()
         self.hub.checkServer()
         self.hub.lookAtTheme()

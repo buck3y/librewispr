@@ -39,6 +39,7 @@ class Headless(Core):
         self.capture.changed.connect(self._capturing)
         self._captures = 0
         self.prune()
+        self.open()
 
     def _capturing(self) -> None:
         """Nothing on the screen shows that a window is being taken down, so this says when it begins and when it ends."""

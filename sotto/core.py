@@ -82,6 +82,11 @@ class Core(QObject):
         self.devices = Devices(self.config, self.store, self.notes, hub)
         self.capture = Capture(self.notes, self.engine, shows=self.has_window)
 
+    def open(self) -> None:
+        """Everything is there. From here on, others can ask for something."""
+        self.door.listen()
+        self._presence()
+
     # --- what the window does differently -------------------------------------------------------------------------
     def configure(self, values: dict) -> None:
         self.config.update(values)
@@ -135,8 +140,6 @@ class Core(QObject):
 
     # --- the end --------------------------------------------------------------------------------------------------
     def run(self) -> int:
-        self.door.listen()
-        self._presence()
         code = self.qt.exec()
         self.capture.shutdown()
         presence.gone()
