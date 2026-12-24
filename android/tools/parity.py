@@ -178,6 +178,24 @@ for|three|a couple|maybe|about|really|underscore|underscore|dot|dot|csv|js|env|f
 Quen|cloud code|Laura|laura|adapter|run|install|npm|.|.|,|?|!|-|:|café|is|was|that|made|thing|people|months""".replace("\n", "|").split("|")
 
 
+BEGIN = """|Okay, so |okay so |So |so, |So, |Right so |Right, okay, so |Well, so |Alright. so |And so |Yeah so |Oh, |Hey Tom, so |hi, okay, so |Good morning Jo Ann, so |Morning, so |Hello so, so |So hi Fatima, |So Tom,|so quick note, |So a quick question |so first |Um, so |Okay, """.split("|")
+SUBJECT = "I|we|they|it's|he|the plan|can you|could we|do|did they|do I|so|far|much|there|what if|what|how long|when we|let's|please|make|my brother|I'm|you|Tom|am|is|sorry|good|the end|write|open".split("|")
+LINK = """. Oh and |. Okay, so |. So okay, |. So yeah, |, and oh right, | and, oh, |, but oh |, so yeah|, so, yeah.|, so yeah, | and I mean, | but I mean | because, i mean |. And oh, right, |: okay so |\\nSo okay |. Yeah so |, like maybe |, like, about |, like I can |. |, | and the the | um, | uh-oh | to the ER | er, | and and | or, or | it's it's | I I | we're we're-| a a-b| """.split("|")
+AMOUNT = "for like three weeks|takes like, a couple hours|at like 5|is like two of the|has like, two other|cost, like, maybe ten|than like really|need like one different|with like super|in like 90 days|was like a mother|like 3".split("|")
+FILES = """guest underscore list dot csv|{a} underscore {b} dot py|{a} underscore {b} underscore {c} column|the function {a} underscore {b}|a file called {a} underscore {b}|{a} dot json|{a} dot {b} dot com|edit dot js|dot env|dot env dot local|{a} underscore instead
+{a} underscore|the {a} underscore {b}|variable named the underscore {b}|{a}-{b} dot tsx files|/{a} dot py|{a} dot PY|class {a} Underscore {b}|{a} dot net|save {a} underscore {b} dot md, then""".replace("\n", "|").split("|")
+
+
+def talking(dice, little) -> str:
+    """A sentence that the rules for fillers and file names have to think about."""
+    def few() -> str:
+        return " ".join(dice.choice(little) for _ in range(dice.randint(0, 5)))
+    out = dice.choice(BEGIN) + dice.choice(SUBJECT) + " " + few()
+    for _ in range(dice.randint(0, 3)):
+        out += dice.choice(LINK) + dice.choice([dice.choice(SUBJECT), dice.choice(AMOUNT), dice.choice(FILES).format(a=dice.choice(little), b=dice.choice(little), c=dice.choice(little)), ""]) + " " + few()
+    return out.replace("\\n", "\n").strip()
+
+
 def newer(dice, said, everyday) -> None:
     (HERE / "core/src/main/resources/sotto/tools-en.txt").write_bytes((Path(jargon.__file__).parent / "data/tools-en.txt").read_bytes())
     alone, person = NoModel(), Personal(PERSON, CONFUSIONS)
@@ -190,11 +208,12 @@ def newer(dice, said, everyday) -> None:
     for _ in range(1500):
         words = [dice.choice(TALK) if dice.random() < 0.8 else dice.choice(everyday) for _ in range(dice.randint(2, 12))]
         soup.append("".join(w + (" " if dice.random() < 0.93 else dice.choice(["", ". ", ", ", "\n", "-"])) for w in words).strip())
+    soup += [talking(dice, everyday[:250]) for _ in range(1500)]
     many = "Okay, so um at three thirty pm ghosty costs eighty dollars and and that is it. "
     for s in dict.fromkeys([*texts, *SPOKEN, *OPENERS, *SAID, *said[:200], *soup, many * 12, "the " * 300 + "end", "the the- the the the-"]):
-        rows.append(("rules", s, numbers.write(s), text.quick_clean(s), text.drop_fillers(s), text.drop_fillers(s, False), text.drop_opener(s), text.spelled(s), jargon.fix(s, ["Deep Seek", "Qwen"]),
-                     text.expand_snippets(alone.clean(s.strip(), "other", "formal", person)[0], SNIPPETS), text.expand_snippets(alone.clean(s.strip(), "prompts", "formal", person)[0], SNIPPETS),
-                     text.needs_llm(s, "formal"), text.depends_on_previous(s)))
+        got = (numbers.write(s), text.quick_clean(s), text.drop_fillers(s), text.drop_fillers(s, False), text.drop_opener(s), text.spelled(s), jargon.fix(s, ["Deep Seek", "Qwen"]),
+               text.expand_snippets(alone.clean(s.strip(), "other", "formal", person)[0], SNIPPETS), text.expand_snippets(alone.clean(s.strip(), "prompts", "formal", person)[0], SNIPPETS))
+        rows.append(("rules", s, *("=" if a == s else a for a in got), text.needs_llm(s, "formal"), text.depends_on_previous(s)))  # "=": nothing changes
     for s in SPOKEN:
         rows.append(("number", s, "Sector Twenty Two|x|7", numbers.write(s, ["Sector Twenty Two", "x", "7"])))
     for _ in range(2500):

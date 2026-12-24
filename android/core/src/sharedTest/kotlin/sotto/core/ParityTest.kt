@@ -95,14 +95,15 @@ class ParityTest {
     private fun all(kind: String, atLeast: Int, column: Int = -1, answer: (List<String>) -> String) {
         val some = rows.getValue(kind)
         assertTrue(some.size >= atLeast)
-        val wrong = some.filter { answer(it) != if (column < 0) it.last() else it[column] }
+        fun want(row: List<String>) = (if (column < 0) row.last() else row[column]).let { if (column in 1..9 && it == "=") row[0] else it }
+        val wrong = some.filter { answer(it) != want(it) }
         assertTrue(
-            "$kind $column: ${wrong.size} of ${some.size} differ\n" + wrong.take(12).joinToString("\n") { "${it[0]}\n  want ${if (column < 0) it.last() else it[column]}\n  got  ${answer(it)}" }, wrong.isEmpty(),
+            "$kind $column: ${wrong.size} of ${some.size} differ\n" + wrong.take(12).joinToString("\n") { "${it[0]}\n  want ${want(it)}\n  got  ${answer(it)}" }, wrong.isEmpty(),
         )
     }
 
     /** Every sentence in the desktop app's tests, above all those that must stay as they are, and two thousand made of the words that rules look for. */
-    private fun rule(column: Int, answer: (String) -> String) = all("rules", 2000, column) { answer(it[0]) }
+    private fun rule(column: Int, answer: (String) -> String) = all("rules", 3500, column) { answer(it[0]) }
 
     private fun list(cell: String) = cell.split("|").filter(String::isNotEmpty)
     private fun yes(it: Boolean) = if (it) "True" else "False"
