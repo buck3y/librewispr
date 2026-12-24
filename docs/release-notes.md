@@ -50,6 +50,8 @@ Answer your coding agents out loud, a calmer and faster Sotto, and better text w
 - On KDE with Wayland, the button on a message, such as **Paste for me**, sometimes didn't take a click
 - Now and then a dictation came out without clean-up, because the engine had dropped its connection
 - Amounts could change: if you had corrected "1GB" to "1 GB" once, "8GB" became "1 GB" from then on
+- What you copied soon after a paste could be replaced by what was on the clipboard before
+- In xterm, the text you had highlighted last was pasted instead of the dictation
 - Quitting while a large model was loading could take a minute
 - A file that called itself a recording, but was really a playlist, could make Sotto open other files
 - Pages were cut off in small windows
