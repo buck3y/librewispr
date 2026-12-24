@@ -2,6 +2,7 @@
 import secrets
 import socket
 import sqlite3
+import sys
 from pathlib import Path
 
 import httpx
@@ -10,6 +11,8 @@ import pytest
 from sotto import sealed
 from sotto.sealed import b64
 from syncing import HERE, RealServer
+
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="it runs in a Linux container, and .github/workflows/server.yml tries it there")
 
 
 class Client:
@@ -207,8 +210,8 @@ def test_no_addresses_and_no_times_are_kept(server):
 
 def test_the_folder_is_marked_with_its_own_licence():
     here = Path(HERE / "server")
-    assert "GNU AFFERO GENERAL PUBLIC LICENSE" in (here / "LICENSE").read_text()
+    assert "GNU AFFERO GENERAL PUBLIC LICENSE" in (here / "LICENSE").read_text(encoding="utf-8")
     for f in here.rglob("*.py"):
-        assert f.read_text().startswith("# SPDX-License-Identifier: AGPL-3.0-or-later"), f
+        assert f.read_text(encoding="utf-8").startswith("# SPDX-License-Identifier: AGPL-3.0-or-later"), f
     for f in Path(HERE / "sotto").rglob("*.py"):
-        assert "sotto_server" not in f.read_text(), "the app has nothing of the server in it"
+        assert "sotto_server" not in f.read_text(encoding="utf-8"), "the app has nothing of the server in it"
