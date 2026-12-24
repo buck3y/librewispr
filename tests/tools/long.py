@@ -72,7 +72,8 @@ box = tmp / "box.txt"
 box.write_text("")
 term = subprocess.Popen([*shlex.split(os.environ.get("SOTTO_TEST_TERMINAL", "ghostty --gtk-single-instance=false -e")), "bash", "-c",
                          f"cd {repo} && exec {sys.executable} {here / 'ttybox.py'} {box}"], env=env, stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
-time.sleep(3)
+wait(lambda: Path(f"{box}.ready").exists(), 40)  # its window can be there well before its program
+time.sleep(1)
 
 shortcut()
 time.sleep(seconds + 0.5)

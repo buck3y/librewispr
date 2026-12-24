@@ -75,7 +75,8 @@ box.write_text("")
 os.symlink(os.path.realpath(shutil.which("python3")), tmp / "herdr")  # shows what runs elsewhere, going by its name
 term = subprocess.Popen([*shlex.split(os.environ.get("SOTTO_TEST_TERMINAL", "ghostty --gtk-single-instance=false -e")), "bash", "-c", f"cd / && exec {tmp / 'herdr'} {here / 'ttybox.py'} {box}"],
                         env=env, stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
-time.sleep(3)
+wait(lambda: Path(f"{box}.ready").exists(), 40)  # its window can be there well before its program
+time.sleep(1)
 key("Control_R", True)
 expect(wait(lambda: "listening" in mark(), 2), f"it says listening while the key is down: {mark()!r}")
 time.sleep(seconds)

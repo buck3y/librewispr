@@ -107,6 +107,7 @@ class Session(threading.Thread):
                     self.project = project.of_terminal(self.target.get("pid", 0), told=text.categorize(window, "") == "prompts")
                 elif not window:  # Wayland doesn't say what is in front. Names can only help, but this may be an email: don't keep it with the project
                     self.project, self.guess = project.of_session(), True
+            log("session:", self.category, "with a project" if self.project else "without one", "" if self.target.get("pid") else "(window unknown)")
             self.client.check(warm=True)
             last = False
             while not last:

@@ -51,7 +51,16 @@ box = tmp / "box.txt"
 box.write_text("")
 term = subprocess.Popen([*shlex.split(os.environ.get("SOTTO_TEST_TERMINAL", "ghostty --gtk-single-instance=false -e")), "bash", "-c",
                          f"cd {repo} && exec {sys.executable} {here / 'ttybox.py'} {box}"], env=env, stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
-time.sleep(3)
+
+
+def terminal_is_open():
+    """In front, with its program running. Ghostty's window can be there for a second or two before that, and then nobody can know which folder it is about."""
+    window = d.screen().root.get_full_property(d.intern_atom("_NET_ACTIVE_WINDOW"), X.AnyPropertyType)
+    return bool(window and window.value and window.value[0]) and Path(f"{box}.ready").exists()
+
+
+expect(wait(terminal_is_open, 40), "a terminal is open")
+time.sleep(0.5)
 key("Control_R", True)
 time.sleep(seconds + 0.2)
 key("Control_R", False)
