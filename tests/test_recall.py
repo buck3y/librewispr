@@ -111,6 +111,15 @@ def test_what_was_never_said(life):
     assert not a.found and not a.sources and len(asked.asked) == 1, "with nothing to read, the model is only asked for other words"
 
 
+def test_the_rest_of_a_recording_is_evidence_too(life):
+    """"Barnacles" is only in the transcript, and the answer names the notes. That's no word copied from the question."""
+    s, model, _ = life
+    record(s, "Tides", "lecture", "2026-09-14 18:00", (0, "Barnacles are at the top of the beach, mussels in the middle."), written="### Bands (0:00)\n\n- High, middle and low, by who can stand the sun.")
+    r, _ = model(citing("Barnacles are in the high band", "High, middle and low"))
+    a = r.ask("In which band are the barnacles?", now=NOW)
+    assert a.found and a.sources[0].source == "notes"
+
+
 def test_a_second_look_with_other_words(life):
     s, model, _ = life
     for i in range(12):
