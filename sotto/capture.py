@@ -80,8 +80,9 @@ def label(app: str, title: str, area: str = "") -> str:
     return title if len(title) <= 34 else title[:33].rstrip(" -–—,.:") + "…"
 
 
-def file_name(app: str, title: str, kind: str, when: datetime) -> str:
+def file_name(app: str, title: str, kind: str, when: datetime, area: str = "") -> str:
     name = call_app(app, title)
+    title = title or area
     name = f"{name} {'call' if kind == 'meeting' else 'lecture'}" if name else _VIDEO.sub("", _plain(title))
     name = re.sub(r'[\\/:*?"<>|#^\[\]\x00-\x1f]+', " ", name)
     name = " ".join(name.split())[:60].strip(" .") or kind.capitalize()
@@ -424,7 +425,7 @@ class Capture(QObject):
         if self.note:
             return self._switch()
         self._remember()
-        to = self._to or (str(Path(self._folder) / file_name(self._window.get("app", ""), self._window.get("title", ""), self._kind, datetime.now())) if self._folder else "")
+        to = self._to or (str(Path(self._folder) / file_name(self._window.get("app", ""), self._window.get("title", ""), self._kind, datetime.now(), self._window.get("area", "").capitalize())) if self._folder else "")
         self._ears, self._mouth = playing.Mixed(), playing.Mixed(lambda why: self.notes.failed.emit(f"{why}. The rest goes on"))
         trouble = self._hear()
         self.notes.start(to, self._kind, self._ears, self._mouth)

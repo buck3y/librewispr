@@ -120,7 +120,7 @@ Window {
         detail: deaf ? "" : engine.detail
         action: deaf ? "" : engine.action
         room: win.width - 12
-        lift: win.gap + (deaf ? win.tall : 8) + 10
+        lift: win.gap + (deaf || win.note ? win.tall : 8) + 10
         onActed: engine.act()
         onClosed: engine.dismiss()
         onHoveredChanged: engine.linger(hovered)

@@ -36,8 +36,7 @@ Window {
             id: col
             x: 12; y: 12; spacing: 6
             Row {
-                id: areas
-                spacing: 6
+                anchors.horizontalCenter: parent.horizontalCenter; spacing: 6
                 Repeater {
                     model: [{ value: "screen", label: "Screen" }, { value: "window", label: "Window" }, { value: "selection", label: "Selection" }]
                     AbstractButton {

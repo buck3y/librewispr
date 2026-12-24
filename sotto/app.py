@@ -12,7 +12,7 @@ import wave
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import Property, QObject, QRect, QRectF, QStandardPaths, QTimer, QUrl, Qt, Signal, Slot
+from PySide6.QtCore import Property, QObject, QPoint, QRect, QRectF, QStandardPaths, QTimer, QUrl, Qt, Signal, Slot
 from PySide6.QtGui import QAction, QColor, QCursor, QDesktopServices, QFont, QFontDatabase, QGuiApplication, QIcon, QPainter, QPixmap, QTextBlockFormat, QTextCharFormat, QTextCursor, QTextDocument
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtQml import QQmlApplicationEngine
@@ -987,14 +987,15 @@ class App:
 
     def _place_bar(self) -> None:
         """The three choices, at the bottom of the screen the pointer is on."""
-        if not self.capture.picker.is_open:
+        if not self.capture.picker.cover:
             return self.bar.hide() if self.bar else None
         if not self.bar:
             self.qml.load(QUrl.fromLocalFile(str(UI / "PickBar.qml")))
             self.bar = self.qml.rootObjects()[-1]
-        if not self.bar.isVisible():
-            a = (QGuiApplication.screenAt(QCursor.pos()) or self.qt.primaryScreen()).availableGeometry()
-            self.bar.setPosition(a.x() + (a.width() - self.bar.width()) // 2, a.y() + a.height() - self.bar.height() - 64)
+        a = self.capture.picker.cover.screen().availableGeometry()
+        at = QPoint(a.x() + (a.width() - self.bar.width()) // 2, a.y() + a.height() - self.bar.height() - 64)
+        if not self.bar.isVisible() or at != self.bar.position():
+            self.bar.setPosition(at)
             self.bar.show()
             self.engine.desktop.overlay(int(self.bar.winId()))
             if not LINUX:

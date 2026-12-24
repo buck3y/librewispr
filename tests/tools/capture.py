@@ -258,6 +258,15 @@ def end(p):
     p.wait(15)
 
 
+def written(before):
+    """The new file with notes in it."""
+    return wait(lambda: next((f for f in docs.glob("*.md") if f not in before and "## Notes" in f.read_text()), None), 60)
+
+
+def files():
+    return set(docs.glob("*.md")) if docs.exists() else set()
+
+
 def log():
     return (tmp / "log").read_text()
 
@@ -365,7 +374,7 @@ if "escape" in wanted:
     print("--- a second time, and Escape")
     app = run(capture_known=["lecture", "meeting"])
     player, w = film("Rivers and rocks")
-    files = set(docs.glob("*")) if docs.exists() else set()
+    before = files()
     begun = time.monotonic()
     move()
     expect(wait(outline, 3) and not named("Take notes of a window"), f"known already: it starts at once ({(time.monotonic() - begun) * 1000:.0f} ms from the first key)")
@@ -374,7 +383,7 @@ if "escape" in wanted:
     expect(wait(lambda: not outline(), 2), "Escape in the first seconds ends it")
     time.sleep(1.5)
     shoot("thrown-away")
-    expect("Thrown away" in log() and set(docs.glob("*") if docs.exists() else []) == files, "says so, and leaves no file behind")
+    expect("Thrown away" in log() and files() == before, "says so, and leaves no file behind")
     expect("Rivers" in sotto("capture", "rivers") and wait(outline, 3), "`sotto capture rivers` starts it from a terminal")
     expect(sotto("capture") == "Stopped" and wait(lambda: not outline(), 3), "and `sotto capture` ends it")
     expect("no window" in sotto("capture", "nonsense"), "a window that isn't there is said so")
@@ -434,7 +443,7 @@ if "pick" in wanted:
     app = run(capture_known=["lecture", "meeting"])
     call = plain("Zoom Meeting", 60, 90, 620, 400)
     player, w = film("Rivers and rocks", loop=0)
-    w.configure(x=720, y=330)
+    w.configure(x=690, y=330)
     d.sync()
     time.sleep(0.5)
     noticed()
@@ -502,6 +511,7 @@ if "pick" in wanted:
     end(app)
 
 if "screen" in wanted:
+    before = files()
     print("--- the whole screen")
     app = run(capture_known=["lecture", "meeting"])
     player, w = film("Rivers and rocks", loop=2)
@@ -521,8 +531,8 @@ if "screen" in wanted:
     shoot("screen")
     time.sleep(max(0, 36 - (time.monotonic() - begun)))
     move()
-    file = wait(lambda: next((f for f in sorted(docs.glob("*.md"), reverse=True) if "creen" in f.name and "## Notes" in f.read_text()), None), 60)
-    expect(file, f"its notes: {file and file.name}")
+    file = written(before)
+    expect(file and "Screen" in file.name, f"its notes: {file and file.name}")
     pictures = sorted((docs / f"{file.stem} slides").glob("*.jpg")) if file else []
     seen = [stand_in.which(p.read_bytes()) for p in pictures]
     expect(sorted({s for s in seen if s is not None}) == [0, 1, 2, 3] and len(seen) == len(set(seen)), f"each slide once: {[(p.name, s) for p, s in zip(pictures, seen)]}")
@@ -534,6 +544,7 @@ if "screen" in wanted:
     end(app)
 
 if "selection" in wanted:
+    before = files()
     print("--- a part of the screen")
     app = run(capture_known=["lecture", "meeting"])
     player, w = film("Rivers and rocks", loop=2)
@@ -556,7 +567,7 @@ if "selection" in wanted:
     streams = json.loads(subprocess.run(["pactl", "-f", "json", "list", "source-outputs"], capture_output=True, text=True).stdout)
     expect(len(streams) == 1 and "all sound" not in str([x.get_wm_name() for x in named("Sotto is taking notes")]), "only the sound of the app below it is recorded")
     move()
-    file = wait(lambda: next((f for f in sorted(docs.glob("*.md"), reverse=True) if "Rivers" in f.name and "## Notes" in f.read_text()), None), 60)
+    file = written(before)
     pictures = sorted((docs / f"{file.stem} slides").glob("*.jpg")) if file else []
     seen = [stand_in.which(p.read_bytes()) for p in pictures]
     expect(sorted({s for s in seen if s is not None}) == [0, 1, 2, 3] and len(seen) == len(set(seen)), f"each slide once: {[(p.name, s) for p, s in zip(pictures, seen)]}")
@@ -574,7 +585,7 @@ if "screens" in wanted:
     left, right = plain("Zoom Meeting", 40, 90, 480, 360), plain("Notes of the call", half + 60, 160, 560, 380)
     for w in (left, right):
         move(shift=True)
-        expect(len(wait(covers, 3)) == 2, "both screens are covered")
+        expect(wait(lambda: len(covers()) == 2, 3), "both screens are covered")
         x, y, a, b = with_frame(w)
         pointer(x + a // 2, y + b // 2)
         time.sleep(0.5)

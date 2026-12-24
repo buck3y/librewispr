@@ -128,6 +128,7 @@ class Picker(QObject):
         self.at: QRectF | None = None  # where the outline is now, on its way to the hot one
         self.words = ""
         self._from: QPointF | None = None
+        self.cover: _Cover | None = None  # the screen the pointer is on
         self._down = 0        # the key that will end this once it's let go
         self._slide = QVariantAnimation(self, duration=MOVE_MS, easingCurve=QEasingCurve.Type.OutCubic)
         self._slide.valueChanged.connect(self._move)
@@ -179,6 +180,9 @@ class Picker(QObject):
             self.changed.emit()
 
     def point(self, cover: _Cover, p: QPointF, held: bool) -> None:
+        if cover is not self.cover:
+            self.cover = cover  # the choices follow the pointer to another screen
+            self.changed.emit()
         if self.mode == "window":
             self._go(under(p.x(), p.y(), self.windows) or {})
         elif self.mode == "screen":
@@ -281,5 +285,5 @@ class Picker(QObject):
         for c in self.covers:
             c.hide()
             c.deleteLater()
-        self.covers = []
+        self.covers, self.cover = [], None
         self.changed.emit()
