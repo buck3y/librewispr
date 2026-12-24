@@ -12,6 +12,7 @@ def test_settings_from_0_1_keep_working(tmp_path):
     p.write_text(json.dumps({"server_url": "http://rig:8080/v1", "api_key": "k", "llm_model": "qwen", "llm_guard": "q", "hotkey": "F9", "styles": {"chat": "formal"}}))
     c = Config(p)
     assert (c["stt_source"], c["stt_url"], c["stt_model"], c["llm_url"], c["llm_model"], c["llm_guard"]) == ("server", "http://rig:8080/v1", "stt", "http://rig:8080/v1", "qwen", "q")
+    assert c["llm_source"] == "server"
     assert c.secret("stt_key") == c.secret("llm_key") == "k"
     assert c["setup_done"] and c["hotkey"] == "F9" and c["styles"]["chat"] == "formal" and c["styles"]["email"] == "formal"
     c.set("sounds", False)
@@ -21,7 +22,7 @@ def test_settings_from_0_1_keep_working(tmp_path):
 
 def test_new_users_start_with_the_built_in_model(tmp_path):
     c = Config(tmp_path / "none.json")
-    assert c["stt_source"] == "builtin" and not c["setup_done"] and not c.can_polish
+    assert c["stt_source"] == "builtin" and not c["setup_done"] and c["llm_source"] == "builtin"
 
 
 def test_keys_from_environment_and_commands(tmp_path, monkeypatch):

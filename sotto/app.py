@@ -18,7 +18,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
-from . import __version__, audio, localstt, providers, text
+from . import __version__, audio, locallm, localstt, providers, text
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, ask_permission
@@ -347,6 +347,9 @@ class Hub(QObject):
     localModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "best": k == localstt.recommended(), "installed": localstt.installed(k)}
                                             for k, m in localstt.MODELS.items() if k in localstt.available()], notify=modelsChanged)
 
+    cleanupModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "installed": locallm.installed(k)}
+                                              for k, m in locallm.MODELS.items()] if locallm.available() else [], notify=modelsChanged)
+
     @Slot()
     def checkServer(self) -> None:
         self._run(lambda: self._status.emit({**self.client.check(), "permission": permission_needed()}))
@@ -374,7 +377,11 @@ class Hub(QObject):
 
         def work():
             try:
-                localstt.download(name, lambda p, stage: self._progress.emit(name, p, stage), lambda: name in self._stop)
+                kind = locallm if name in locallm.MODELS else localstt
+                kind.download(name, lambda p, stage: self._progress.emit(name, p, stage), lambda: name in self._stop)
+                if kind is locallm:  # the first start prepares the graphics chip, which takes a while: do that now, not mid-sentence
+                    self._progress.emit(name, 0.99, "Getting ready")
+                    self.client.warm_up()
                 self._finished.emit(name, "")
             except localstt.DownloadError as e:
                 self._finished.emit(name, str(e))
@@ -388,7 +395,11 @@ class Hub(QObject):
 
     @Slot(str)
     def removeModel(self, name: str) -> None:
-        localstt.remove(name)
+        if name in locallm.MODELS:
+            self.client.local_llm.stop()
+            locallm.remove(name)
+        else:
+            localstt.remove(name)
         self.modelsChanged.emit()
         self.checkServer()
 
@@ -615,6 +626,7 @@ class App:
         self.notes.shutdown()
         self.engine.shutdown()
         self.client.local.stop()
+        self.client.local_llm.stop()
         self.tray.hide()
         # Tear the interface down before the objects it is bound to.
         del self.qml

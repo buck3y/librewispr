@@ -15,7 +15,7 @@ ColumnLayout {
     function save(values) {
         const out = {}
         for (const k in values) out[which + "_" + k] = values[k]
-        if (which === "stt") out.stt_source = "server"; else out.cleanup = true
+        if (which === "stt") out.stt_source = "server"; else { out.cleanup = true; out.llm_source = "server" }
         hub.configure(out)
     }
     onUrlChanged: hub.listModels(which)
