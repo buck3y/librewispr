@@ -11,6 +11,7 @@ from collections import Counter
 import numpy as np
 from PySide6.QtCore import QRect
 from PySide6.QtGui import QImage
+from sotto_cli import project as spelling
 
 from . import project, slides
 from .learn import Personal, Term, unusual
@@ -215,5 +216,5 @@ def terms(seen: dict[str, int], known: Personal) -> list[Term]:
 
 def spelled(seen: dict[str, int]) -> project.Project | None:
     """Identifiers with several parts, which people say word by word."""
-    found = {project._letters(w): w for w in list(seen) if len(project._parts(w)) > 1}
+    found = {spelling.letters(w): w for w in list(seen) if len(spelling.parts(w)) > 1}
     return project.Project(names=found) if found else None

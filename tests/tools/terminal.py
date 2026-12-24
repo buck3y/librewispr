@@ -57,7 +57,7 @@ state = tmp / "sotto/state"
 expect(wait(lambda: state.exists() and state.read_text().split("\n")[1], 20), "the engine runs")
 
 # --- words, snippets, history ---------------------------------------------------------------------------------------
-(tmp / "flow.csv").write_text("Qwen,quen\nmy address,1 Main Street\n")
+(tmp / "flow.csv").write_text("quen,Qwen\nmy address,1 Main Street\n")
 expect("Added" in sotto("words", tmp / "flow.csv") and "Qwen: quen" in sotto("words") and "my address: 1 Main Street" in sotto("snippets"), "a list from another app: words and snippets")
 expect("Saved" in sotto("words", "--save", "mine.csv") and "Qwen" in (tmp / "mine.csv").read_text(), "and yours as a file")
 (tmp / "own").mkdir()
