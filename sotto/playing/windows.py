@@ -19,6 +19,7 @@ _kernel.CreateEventW.restype = w.HANDLE
 _kernel.CreateEventW.argtypes = [c_void_p, w.BOOL, w.BOOL, w.LPCWSTR]
 _kernel.WaitForSingleObject.argtypes = [w.HANDLE, w.DWORD]
 _kernel.CloseHandle.argtypes = [w.HANDLE]
+_us = os.getpid()  # left out when everything is recorded, with everything it started
 _LOOPBACK, _EVENT, _CONVERT, _GOOD = 0x00020000, 0x00040000, 0x80000000, 0x08000000  # AUDCLNT_STREAMFLAGS_…
 _SILENT = 2  # AUDCLNT_BUFFERFLAGS_SILENT
 
@@ -224,7 +225,7 @@ class Playing:
             while not self._stopped and (own or not self.alone):  # again when the speakers change
                 try:
                     try:
-                        client = _process_client(self.pid if own else os.getpid(), others=not own)
+                        client = _process_client(self.pid if own else _us, others=not own)
                     except (OSError, AttributeError):
                         if own:
                             return

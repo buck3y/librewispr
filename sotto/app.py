@@ -749,7 +749,7 @@ class App:
         self._slow.stop()
         self.engine.busy(False)
         if not length:
-            return self.engine.tell("Didn't catch that")
+            return self.engine.tell("There was nothing to hear" if note == self.capture.last else "Didn't catch that")
         if note == self.capture.last:
             return self.engine.tell(f"Saved, {length}. Writing your notes") if note in self.notes.writing else \
                 self.engine.offer(f"Saved to Recordings, {length}", "Open", lambda: self._open_recording(note))

@@ -22,6 +22,8 @@ def player(tone, wait, title):
     return subprocess.Popen([sys.executable, here / "player.py", str(tone), str(wait), title], stdout=subprocess.PIPE, text=True)
 
 
+if sys.platform == "win32":  # both players are children of this program, so somebody else has to be the one that's left out
+    playing.windows._us = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"]).pid
 other, mine = player(1500, 0, "Somebody else's music"), player(440, 9, "The lecture")
 if other.stdout.readline().strip() != "playing":
     print("NOT PROVEN: there are no speakers on this machine")

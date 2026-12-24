@@ -12,13 +12,14 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QRect, QSocketNotifier, QStandardPaths, QTimer, Signal, Slot
-from PySide6.QtGui import QAccessible, QImage, QPainter
+from PySide6.QtGui import QImage, QPainter
 from PySide6.QtWidgets import QFileDialog
 
 from . import audio, locallm, playing
 from .notes import Notes
 from .outline import Outline, real
 from .pick import Picker, under
+from .system import screen_reader
 
 UNDO_S = 5   # Escape throws it all away for this long
 GONE_S = 4   # calls sometimes move to a new window: wait this long for it before stopping
@@ -189,7 +190,11 @@ class Capture(QObject):
     def _folders(self) -> list:
         own, folder = documents(), self._folder
         home = str(Path.home())
-        return [{"value": f, "label": f.replace(home, "~", 1) if f.startswith(home) else f} for f in dict.fromkeys((own, folder)) if f] + \
+
+        def short(f: str) -> str:
+            f = f.replace(home, "~", 1) if f.startswith(home) else f
+            return f if len(f) < 46 else "…" + f[-44:]
+        return [{"value": f, "label": short(f)} for f in dict.fromkeys((own, folder)) if f] + \
             [{"value": "", "label": "Only in Sotto"}, {"value": "?", "label": "Another folder…"}]
     folders = Property(list, _folders, notify=changed)
     folder = Property(str, lambda s: s._folder, notify=changed)
@@ -271,7 +276,7 @@ class Capture(QObject):
             return self.toggle()
         if self.picker.is_open:
             return self.picker.leave()
-        if not self.sees or QAccessible.isActive() or playing.permission():
+        if not self.sees or screen_reader() or playing.permission():
             self.begin(among=among or [-1])
             return
         self._everything, self._said_voice = False, None
