@@ -57,14 +57,44 @@ def reason(said: str) -> str:
 
 # --- showing exactly what is asked for -----------------------------------------------------------------------
 
-ACROSS, LINES = 54, 9  # characters that surely fit on a line of the card, and lines on a card
+# Measured: in nearly every monospace font 13 pixels high a character is 7.8 wide, and the card has 384 for them. Cards.qml changes with these.
+ACROSS, LINES = 49, 9
 
 
 def visible(words: str) -> str:
-    """Written out in full: characters that can't be seen, or that turn the text around, get their number."""
-    return "".join(c if c == "\n" or c.isprintable() else f"\\u{ord(c):04x}" for c in words)
+    """Written out in full: characters that can't be seen, or that turn the text around, get their number. So does the sign that rows() uses."""
+    return "".join(c if c == "\n" or c.isprintable() and c != RETURN else f"\\u{ord(c):04x}" for c in words)
+
+
+RETURN = "\u21b5"
+
+
+def _wide(words: str) -> int:
+    return sum(1 if ord(c) < 0x300 else 2 for c in words)
+
+
+def rows(shown: str) -> list[str]:
+    """The lines as the card shows them, wrapped only at spaces: left to itself, Qt also breaks "--force" after the dashes. A word that's too long for a line
+    begins on its own and is broken. A line break in a command starts another command, so where it could be taken for a wrapped line, it gets a sign."""
+    out: list[str] = []
+    lines = shown.split("\n")
+    room = ACROSS - (len(lines) > 1)  # for the sign
+    for i, line in enumerate(lines):
+        row = None
+        for word in line.split(" "):
+            if row is not None and _wide(row) + 1 + _wide(word) > room:
+                out.append(row)
+                row = None
+            row = word if row is None else f"{row} {word}"
+            while _wide(row) > room:
+                n = next(n for n in range(len(row), 0, -1) if _wide(row[:n]) <= room)
+                out.append(row[:n])
+                row = row[n:]
+        after = lines[i + 1].split(" ")[0] if i + 1 < len(lines) else ""
+        out.append(row + RETURN if i + 1 < len(lines) and _wide(row) + 1 + _wide(after) > room else row)
+    return out
 
 
 def fits(shown: str) -> bool:
     """Can the card show all of it? What can't be seen can't be allowed there."""
-    return sum(max(1, -(-sum(1 if ord(c) < 0x300 else 2 for c in line) // ACROSS)) for line in shown.split("\n")) <= LINES
+    return len(rows(shown)) <= LINES

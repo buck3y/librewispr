@@ -68,13 +68,13 @@ from sotto import app, desktop  # noqa: E402
 
 if sys.platform == "win32":
     from sotto.desktop import windows as W
-    CODES = {"hot": 0xA3, "space": 0x20, "escape": 0x1B, "shift": 0xA0, "reply": 0xA4, "enter": 0x0D}
+    CODES = {"hot": 0xA3, "space": 0x20, "escape": 0x1B, "shift": 0xA0, "reply": 0xA4, "enter": 0x0D, "two": 0x32}
 
     def key(name, down):
         W.send_keys([(CODES[name], down)], tag=0)
 elif sys.platform == "darwin":
     import Quartz as Q
-    CODES = {"hot": 61, "space": 49, "escape": 53, "shift": 56, "reply": 55, "enter": 36}
+    CODES = {"hot": 61, "space": 49, "escape": 53, "shift": 56, "reply": 55, "enter": 36, "two": 19}
     FLAGS = {"hot": Q.kCGEventFlagMaskAlternate | 0x40, "shift": Q.kCGEventFlagMaskShift | 0x2, "reply": Q.kCGEventFlagMaskCommand | 0x8}
     held = set()
 
@@ -89,7 +89,7 @@ else:
     from Xlib import XK, X, display
     from Xlib.ext import xtest
     _d = display.Display()
-    CODES = {"hot": "Control_R", "space": "space", "escape": "Escape", "shift": "Shift_L", "reply": "Alt_L", "enter": "Return"}
+    CODES = {"hot": "Control_R", "space": "space", "escape": "Escape", "shift": "Shift_L", "reply": "Alt_L", "enter": "Return", "two": "2"}
 
     def key(name, down):
         xtest.fake_input(_d, X.KeyPress if down else X.KeyRelease, _d.keysym_to_keycode(XK.string_to_keysym(CODES[name])))
@@ -228,7 +228,9 @@ for order in (("shift", "hot"), ("hot", "shift")):
     expect(pump(9, lambda: QGuiApplication.clipboard().text() == "ORIGINAL"), "the clipboard is put back")
 edit(False, "shift", "hot")
 expect(pump(10, lambda: "WRITTEN" in box.toPlainText()) and box.toPlainText() == "keep this. change thisWRITTEN", f"with nothing selected it writes at the cursor: {box.toPlainText()!r}")
-from sotto import agent  # noqa: E402
+from PySide6.QtCore import QObject  # noqa: E402
+
+from sotto import agent, consent  # noqa: E402
 
 shots = Path(os.environ.get("SOTTO_SHOTS", tmp))
 shots.mkdir(exist_ok=True)
@@ -263,6 +265,25 @@ expect(pump(2, lambda: a.engine.state == "recording") and a.engine.free, "the bu
 pump(5.4)
 a.engine.stop()
 expect(pump(10, lambda: got) and got[0]["answers"][0], f"and answers that card: {got}")
+got = []
+a.cards.news({"event": "asks", "name": "api", "questions": [{"text": "Which one?", "options": ["This", "That"]}]}, got.append)
+pump(1)
+key("reply", True)
+pump(0.05)
+key("hot", True)
+pump(0.4)
+tap("two")
+pump(0.2)
+key("hot", False)
+key("reply", False)
+expect(got == [{"answers": ["That"]}] and box.toPlainText() == before, f"a digit with the reply key picks an answer: {got}")
+code = a.card.contentItem().findChild(QObject, "command")
+for text in ("x" * consent.ACROSS * consent.LINES, ("y" * 30 + " ") * consent.LINES):
+    a.cards.news({"event": "permission", "name": "api", "does": "run", "text": text.strip()}, lambda got: None)
+    pump(0.5)
+    expect(consent.fits(text.strip()) and code.property("text") == "\n".join(consent.rows(text.strip())) and code.property("lineCount") <= consent.LINES and not code.property("truncated") and a.cards.shown,
+           f"the longest command that can be allowed is all there: {code.property('lineCount')} lines")
+    a.cards.later()
 got = []
 a.cards.news({"event": "permission", "name": "api", "does": "run", "text": "git push"}, got.append)
 pump(1)

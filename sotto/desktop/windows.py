@@ -17,7 +17,8 @@ HOTKEYS = {
 }
 _VK = {"Control_R": 0xA3, "Alt_R": 0xA5, "Shift_R": 0xA1, "Menu": 0x5D, "Pause": 0x13, "Insert": 0x2D, "Scroll_Lock": 0x91,
        **{f"F{n}": 0x6F + n for n in range(1, 25)}}
-_ESC, _SPACE, _ENTER, _ALTS = 0x1B, 0x20, 0x0D, (0xA4, 0xA5)
+_ESC, _SPACE, _ALTS = 0x1B, 0x20, (0xA4, 0xA5)
+_WITH_REPLY = {0x0D: "enter", **{first + n: str(n) for first in (0x30, 0x60) for n in range(1, 10)}}  # both rows of digits
 _OURS = 0x50770  # marks our own synthetic keys, so they aren't taken for the user typing
 _LRESULT = ctypes.c_ssize_t
 _ULONG_PTR = ctypes.c_size_t
@@ -128,9 +129,9 @@ class KeyWatcher(threading.Thread):
             return swallow
         if k.vk in self._swallowed:
             return True
-        if k.vk == _ESC and self._escape or k.vk == _SPACE and self._down and not self._reply or k.vk == _ENTER and self._reply:
+        if k.vk == _ESC and self._escape or k.vk == _SPACE and self._down and not self._reply or k.vk in _WITH_REPLY and self._reply:
             self._swallowed.add(k.vk)
-            self.on_key({_ESC: "escape", _SPACE: "space", _ENTER: "enter"}[k.vk], now)
+            self.on_key({_ESC: "escape", _SPACE: "space", **_WITH_REPLY}[k.vk], now)
             return True
         if k.vk in _ALTS and self._down:
             self._reply = True

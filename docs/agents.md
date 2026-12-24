@@ -16,9 +16,10 @@ When an agent has a question or needs your permission, a card appears above the 
 (on a Mac, Command and the dictation key), say your answer and let go. It goes to that agent, and the next card appears. A normal dictation, without Alt, still goes to the app you're in, cards or not.
 The agent has to tell Sotto when it needs you, through [hooks in its settings](#the-hooks-behind-it).
 
-- **Later:** hold the two keys and press Esc before you've said anything, or click the ×. The question is still open in the agent's own terminal.
+- **Later:** hold the two keys and press Esc before you've said anything, or click the ×. The question is still open in the agent's own terminal, and as long as it is, the resting pill shows a small lavender bar.
 - **In the terminal:** Claude Code's own prompt stays there too. Answer it there and the card goes away by itself. Codex shows its own once you've set the card aside, or after two minutes.
-- **Choices** can be clicked, or read out loud, or answered with something else altogether.
+- **Choices** are numbered: hold the two keys and press 1 for the first. You can also click one, read it out loud, or answer with something else altogether.
+- **Can't hold two keys?** Click **Answer** and talk, then press the pill's stop button.
 - **Too late?** If the agent has moved on while you were talking, your words go nowhere, and a button copies them.
 
 What you said is kept in your history, like any dictation.
@@ -31,8 +32,8 @@ What you said is kept in your history, like any dictation.
 | Anything else: delete, install, push, publish, fetch, edit, or any command that Sotto doesn't know to be harmless | Hold the two keys and press Enter |
 | Something too long to show on the card | Only the terminal |
 
-"Okay", "sure" and "go ahead" decide nothing. "No" refuses, and so does anything longer, such as "use yarn instead": the agent is told what you said. The card shows the exact command, not the agent's description of it, and
-characters that can't be seen are written out. There's no "always allow". The list of harmless commands is short on purpose, and it's in [`sotto/consent.py`](../sotto/consent.py).
+"Okay", "sure" and "go ahead" decide nothing. "No" refuses, and so does anything longer, such as "use yarn instead": the agent is told what you said. The card shows the exact command, not the agent's description of it.
+Characters that can't be seen are written out, and ↵ marks a line break that could pass for a wrapped line. The digits only pick answers, they never allow anything. There's no "always allow". The list of harmless commands is short on purpose, and it's in [`sotto/consent.py`](../sotto/consent.py).
 It knows whole commands, not just their first word: `make test` is on it, `make test deploy` isn't. A test or a build runs whatever the project's own scripts say, and may fetch the packages the project lists, so say yes only
 in projects you trust.
 

@@ -1,7 +1,7 @@
 """What a spoken yes may allow. The most important test here: add to it before adding to the list of harmless commands."""
 import pytest
 
-from sotto.consent import fits, harmless, reason, verdict, visible
+from sotto.consent import fits, harmless, reason, rows, verdict, visible
 
 
 @pytest.mark.parametrize("command", [
@@ -72,5 +72,31 @@ def test_the_reason():
 
 def test_nothing_on_a_card_is_hidden():
     assert visible("ls\u202e\u200b\x1b[2K\tx\n") == "ls\\u202e\\u200b\\u001b[2K\\u0009x\n"
-    assert fits("npm test") and fits("x" * 54 * 9) and not fits("x" * (54 * 9 + 1))
-    assert fits("\n" * 8) and not fits("\n" * 9) and not fits("漢" * 54 * 5)
+    assert fits("npm test") and fits("x" * 49 * 9) and not fits("x" * (49 * 9 + 1))
+    assert fits("\n" * 8) and not fits("\n" * 9) and not fits("漢" * 49 * 5)
+
+
+def test_a_command_is_wrapped_at_spaces_and_nowhere_else():
+    assert rows("npm test") == ["npm test"] and rows("") == [""]
+    assert rows("git push --force origin main && rm -rf build/old-assets && ls") == ["git push --force origin main && rm -rf", "build/old-assets && ls"]
+    assert rows("a" * 46 + " --force x") == ["a" * 46, "--force x"]
+    assert rows("a" * 24 + " " + "b" * 24) == ["a" * 24 + " " + "b" * 24]
+    assert rows("git " + "a" * 60 + " b") == ["git", "a" * 49, "a" * 11 + " b"]
+    assert not fits(" ".join(["x" * 30] * 10))  # 309 characters, but ten lines
+
+
+def test_a_line_break_cant_pass_for_a_wrapped_line():
+    assert rows("ls\nrm x") == ["ls", "rm x"]  # there was plenty of room, so it's plain to see
+    assert rows("echo " + "a" * 40 + "\nremove everything") == ["echo " + "a" * 40 + "\u21b5", "remove everything"]
+    assert visible("a \u21b5 b") == "a \\u21b5 b"  # and the sign itself can't be faked
+
+
+def test_nothing_gets_lost_in_wrapping():
+    import random
+    r = random.Random(1)
+    for _ in range(500):
+        words = visible("".join(r.choice("ab-/. \n漢") for _ in range(r.randrange(200))))
+        shown = rows(words)
+        assert "".join(shown).replace("\u21b5", "").replace(" ", "") == words.replace("\n", "").replace(" ", "")
+        assert all(sum(2 if c == "漢" else 1 for c in row) <= 49 for row in shown)
+    assert not fits("ls" + " " * 600 + "rm x")  # a gap that pushes something out of sight

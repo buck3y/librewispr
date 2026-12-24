@@ -253,6 +253,9 @@ class Engine(QObject):
         elif what == "enter":
             if self.cards:
                 self.cards.allow()
+        elif what.isdigit():
+            if self.cards:
+                self.cards.digit(int(what))
         elif what == "down":
             if not active:
                 self._pressed_at = at

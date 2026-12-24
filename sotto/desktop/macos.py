@@ -20,7 +20,8 @@ _CODES = {"Alt_R": 61, "Super_R": 54, "Fn": 63, "Control_R": 62, "Shift_R": 60, 
 _BITS = {"Alt_R": 0x40, "Super_R": 0x10, "Fn": 0x800000, "Control_R": 0x2000, "Shift_R": 0x4}
 _MASKS = {"Alt_R": Q.kCGEventFlagMaskAlternate, "Super_R": Q.kCGEventFlagMaskCommand, "Fn": Q.kCGEventFlagMaskSecondaryFn,
           "Control_R": Q.kCGEventFlagMaskControl, "Shift_R": Q.kCGEventFlagMaskShift}
-_ESC, _SPACE, _V, _ENTERS = 53, 49, 9, (36, 76)
+_ESC, _SPACE, _V = 53, 49, 9
+_WITH_REPLY = {36: "enter", 76: "enter", **{code: str(n) for row in ((18, 19, 20, 21, 23, 22, 26, 28, 25), (83, 84, 85, 86, 87, 88, 89, 91, 92)) for n, code in enumerate(row, 1)}}
 _COMMANDS = {55: 0x8, 54: 0x10}  # the left and the right one, and their bits
 _OURS = 0x50770
 _MODS = Q.kCGEventFlagMaskCommand | Q.kCGEventFlagMaskControl | Q.kCGEventFlagMaskAlternate | Q.kCGEventFlagMaskShift
@@ -99,9 +100,9 @@ class KeyWatcher(threading.Thread):
             return swallow
         if code in self._swallowed:
             return True
-        if code == _ESC and self._escape or code == _SPACE and self._down and not self._reply or code in _ENTERS and self._reply:
+        if code == _ESC and self._escape or code == _SPACE and self._down and not self._reply or code in _WITH_REPLY and self._reply:
             self._swallowed.add(code)
-            self.on_key({_ESC: "escape", _SPACE: "space"}.get(code, "enter"), time.monotonic())
+            self.on_key({_ESC: "escape", _SPACE: "space", **_WITH_REPLY}[code], time.monotonic())
             return True
         self.on_key("other", time.monotonic())
         return False

@@ -132,6 +132,7 @@ class KeyWatcher(threading.Thread):
     def run(self) -> None:
         esc, space = self.d.keysym_to_keycode(XK.XK_Escape), self.d.keysym_to_keycode(XK.XK_space)
         enters = {self.d.keysym_to_keycode(k) for k in (XK.XK_Return, XK.XK_KP_Enter)}
+        digits = {self.d.keysym_to_keycode(key + n): str(n) for key in (XK.XK_0, XK.XK_KP_0) for n in range(1, 10)}
         alts = {keycode(self.d, "Alt_R"), self.d.keysym_to_keycode(XK.XK_Alt_L)} - {0}
         shifts = {self.d.keysym_to_keycode(k) for k in (XK.XK_Shift_L, XK.XK_Shift_R)}
         while self._running:
@@ -167,8 +168,8 @@ class KeyWatcher(threading.Thread):
                     self.on_key("down" if down else "up", now)
             elif kind == _RAW_PRESS and self._down and code in alts:
                 self.on_key("reply" if self._hold(True) else "other", now)
-            elif kind == _RAW_PRESS and self._holding and code in enters:
-                self.on_key("enter", now)
+            elif kind == _RAW_PRESS and self._holding and (code in enters or code in digits):
+                self.on_key(digits.get(code, "enter"), now)
             elif kind == _RAW_PRESS and now >= self._muted_until:
                 self.on_key("escape" if code == esc and self._has_escape else "space" if code == space and self._down and not self._holding
                             else "shift" if code in shifts else "other", now)

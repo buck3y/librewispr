@@ -23,11 +23,11 @@ Window {
     Rectangle {
         id: pill
         readonly property real goalWidth: win.note ? noteRow.implicitWidth + 92 : win.open ? hint.implicitWidth + 36
-            : win.resting ? 46
+            : win.resting ? (cards.aside ? 41 : 46)
             : win.mode === "notice" ? noticeRow.implicitWidth + (engine.action ? 26 : 40)
             : win.mode === "recording" && engine.quiet ? quietText.implicitWidth + (engine.buttons ? 100 : 40)
             : win.mode === "recording" && engine.buttons ? 168 : win.mode === "recording" && engine.editing ? 146 : 112
-        readonly property real goalHeight: win.note ? 40 : win.open ? 36 : win.resting ? 10 : 40
+        readonly property real goalHeight: win.note ? 40 : win.open ? 36 : win.resting ? (cards.aside ? 8 : 10) : 40
         width: goalWidth; height: goalHeight
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 14 }
         radius: height / 2
@@ -53,9 +53,10 @@ Window {
             Row {
                 id: hint
                 anchors.centerIn: parent; spacing: 6
-                Text { text: "Hold"; color: "#B9B7A8"; font.family: Theme.sans; font.pixelSize: 13 }
-                Text { text: engine.hotkeyLabel; color: "#E6CFFB"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold }
-                Text { text: "or click to dictate"; color: "#B9B7A8"; font.family: Theme.sans; font.pixelSize: 13 }
+                Text { visible: cards.aside; text: cards.aside; textFormat: Text.PlainText; color: "#E6CFFB"; font.family: Theme.sans; font.pixelSize: 13 }
+                Text { visible: !cards.aside; text: "Hold"; color: "#B9B7A8"; font.family: Theme.sans; font.pixelSize: 13 }
+                Text { visible: !cards.aside; text: engine.hotkeyLabel; color: "#E6CFFB"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold }
+                Text { visible: !cards.aside; text: "or click to dictate"; color: "#B9B7A8"; font.family: Theme.sans; font.pixelSize: 13 }
             }
         }
         Face {
@@ -119,6 +120,8 @@ Window {
                 }
             }
         }
+        // An agent's question was set aside, and is still open in its terminal.
+        Rectangle { visible: cards.aside && win.resting && !win.open && !win.note; anchors.centerIn: parent; width: 13; height: 2; radius: 1; color: "#E6CFFB" }
         HoverHandler { id: hover; margin: 6 }
     }
 }

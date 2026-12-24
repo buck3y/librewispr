@@ -765,7 +765,12 @@ class App:
                 if not engine.listen(str(q.get("folder", "")), reply):
                     reply({"error": "The microphone is already in use"})
             elif what == "hook":
-                if card := self.cards.news(q, reply):
+                def answer(got: dict) -> None:  # set aside, the hook stays connected for as long as the agent's own prompt is open
+                    if "later" not in got or q.get("hides"):
+                        return reply(got)
+                    c.write(b'{"later": true}\n')
+                    c.flush()
+                if card := self.cards.news(q, answer):
                     c.disconnected.connect(lambda: self.cards.drop(card))
                     c.write(b'{"card": true}\n')  # so that the agent knows it's worth waiting
                     c.flush()
