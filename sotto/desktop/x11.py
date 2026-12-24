@@ -170,8 +170,10 @@ class KeyWatcher(threading.Thread):
                 self.on_key("reply" if self._hold(True) else "other", now)
             elif kind == _RAW_PRESS and self._holding and (code in enters or code in digits):
                 self.on_key(digits.get(code, "enter"), now)
+            elif kind == _RAW_PRESS and code == esc and self._has_escape:  # never one of our own keys
+                self.on_key("escape", now)
             elif kind == _RAW_PRESS and now >= self._muted_until:
-                self.on_key("escape" if code == esc and self._has_escape else "space" if code == space and self._down and not self._holding
+                self.on_key("space" if code == space and self._down and not self._holding
                             else "shift" if code in shifts else "other", now)
 
 
