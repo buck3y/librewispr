@@ -84,6 +84,7 @@ _LINE = re.compile(r"^\s*(?:[-*+]\s+)?(?:\[.?\]\s*)?(\*\*)?(todo|to-do|decided|d
 _LITTLE = set("the and for will with that this from has have are was its into about out not but should also until before after they their them who what when".split())
 _HEAD = re.compile(r"^#{1,6}\s+(.+?)\s*#*$")
 _NAME = r"[^\W\d_a-z][\w'\u2019-]*(?: [^\W\d_a-z][\w'\u2019-]*){0,2}"
+_WILL = re.compile(rf"(Speaker \d+|You|{_NAME}) will (?!not\b|be\b|stay\b|remain\b|cost\b|happen\b|start\b|take place\b|include\b|get\b)(\w.+)")
 _DAYS = r"(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day"
 _DATES = r"(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}"
 _TIME = re.compile(r"\s*[(\[](?:\d+:)?\d{1,2}:\d{2}(?: [AP]M)?[)\]]\s*$")
@@ -159,6 +160,8 @@ class Draft:
         answer, tasks = (re.sub(rf"({_NAME}) \((Speaker \d+)\)", lambda m: self._called(m[2], m[1], said),  # it knew the name, and wrote both
                                 re.sub(rf"(Speaker \d+) \(({_NAME})\)(?=:)", r"\2 (\1)", x)) for x in (answer, tasks))
         for mark, item in _marked(tasks, said):
+            if mark.startswith("deci") and (m := _WILL.match(item)) and _person(m[1], said):  # "Lena will have a fix by Thursday": that's hers to do
+                mark, item = "todo", f"{m[1]}: {m[2]}"
             _add_new(self._list(mark), item)
         for line in study.splitlines():
             line = re.sub(r"^\s*(?:[-*+]|\d+\.)\s+|\*\*", "", line).strip()
@@ -306,6 +309,12 @@ def _heard(item: str, said: str) -> bool:
     """Is a line about something that was said? At least half of its longer words, by how they begin."""
     words, low = [w[:5] for w in re.findall(r"\w{5,}", item.lower())], said.lower()
     return not words or sum(w in low for w in words) * 2 >= len(words)
+
+
+def _person(name: str, said: str) -> bool:
+    """One of the speakers, or somebody who is spoken to: "Lena, can you…", "thanks, Tom."."""
+    n = re.escape(name)
+    return bool(re.match(r"(Speaker \d+|You)$", name) or re.search(rf"(?:^|[.?!:\n] ?){n}, |, {n}[.?!]", said))
 
 
 def _facts(t: str) -> set[str]:

@@ -65,7 +65,7 @@ them only while you're dictating. It uses your graphics chip if it can, and is q
 \* The same test as [below](#how-good-does-the-clean-up-model-need-to-be), on a Framework 13 laptop (AMD).
 
 These models were trained by [OpenWhispr](https://github.com/OpenWhispr/openwhispr) for this one job (AGPL-3.0). They tidy dictation and nothing else, so they never answer what you say,
-but they can't follow your own instructions from the Style page, [edit by voice](editing.md) or write [notes](recordings.md#written-notes). **Qwen 3.5 4B**, further down on the same page (3.4 GB, better with 16 GB of memory), does the last two and reads slides, all on this computer. Or add a larger general model in one of the ways below. If you use your own server and it's
+but they can't follow your own instructions from the Style page, [edit by voice](editing.md) or write [notes](recordings.md#written-notes). The models under **Notes**, further down on the same page, do the last two and read slides, all on this computer: **Qwen 3.5 9B** (6.6 GB, better with 24 GB of memory) writes clearly better notes than **Qwen 3.5 4B** (3.4 GB, better with 16 GB). [The difference](recordings.md#written-notes). Or add a larger general model in one of the ways below. If you use your own server and it's
 away, Sotto uses the model on this computer until it's back.
 
 ### Ollama

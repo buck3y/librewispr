@@ -201,8 +201,8 @@ class Capture(QObject):
     folders = Property(list, _folders, notify=changed)
     folder = Property(str, lambda s: s._folder, notify=changed)
     offersModel = Property(bool, lambda s: s.config["notes_write"] and not s.notes.client.writer and locallm.available(), notify=changed)
-    model = Property(str, lambda s: locallm.NOTES, constant=True)
-    modelSize = Property(str, lambda s: f"{locallm.NOTES_MODELS[locallm.NOTES]['mb'] / 1000:.1f} GB", constant=True)
+    model = Property(str, lambda s: locallm.recommended_for_notes(), constant=True)
+    modelSize = Property(str, lambda s: f"{locallm.NOTES_MODELS[locallm.recommended_for_notes()]['mb'] / 1000:.1f} GB", constant=True)
 
     @Slot(str, "QVariant")
     def set(self, what: str, value) -> None:

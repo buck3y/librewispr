@@ -74,3 +74,16 @@ def test_the_engine_may_not_fill_the_memory_with_earlier_prompts(tmp_path, monke
     for name in locallm._ALL:
         locallm.LocalServer()._launch(name)
         assert int(started[-1][started[-1].index("--cache-ram") + 1]) <= 512
+
+
+def test_the_best_notes_model_is_used_unless_another_was_chosen(monkeypatch):
+    here = set()
+    monkeypatch.setattr(locallm, "installed", lambda m: m in here)
+    assert locallm.for_notes() == ""
+    here.add("qwen3.5-4b")
+    assert locallm.for_notes() == locallm.for_notes("qwen3.5-9b") == "qwen3.5-4b"  # the chosen one was deleted, or is still on its way
+    here.add("qwen3.5-9b")
+    assert locallm.for_notes() == "qwen3.5-9b" and locallm.for_notes("qwen3.5-4b") == "qwen3.5-4b"
+    for memory, best in ((16, "qwen3.5-4b"), (31, "qwen3.5-9b")):
+        monkeypatch.setattr(locallm, "memory_gb", lambda m=memory: m)
+        assert locallm.recommended_for_notes() == best

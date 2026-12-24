@@ -52,7 +52,7 @@ An agent that's [connected to Sotto](connect.md) gets the tool `ask_memory`. Bef
 
 **Finding needs no model.** Sotto keeps an index of all words, on your computer, and finds the best moments in a few hundredths of a second, even among fifty thousand dictations. They come up at once.
 
-**A general model writes the answer**, from those moments and nothing else. It's the same one that writes your notes: Qwen 3.5 4B on this computer, your own server, or the service you've set up for clean-up. Sotto always says which. It gets your question and up to ten passages at a time, never the
+**A general model writes the answer**, from those moments and nothing else. It's the same one that writes your notes: one of the two under **Notes** on the Models page, on this computer, your own server, or the service you've set up for clean-up. Sotto always says which. It gets your question and up to ten passages at a time, never the
 whole history. Without such a model, or with **Write an answer** switched off, you see the passages themselves.
 
 Then Sotto checks what the model wrote, mostly without asking the model. A sentence that names no passage is dropped, and so is one with a number or a name that isn't in there. The passages have to have something of your question in them, and the names above all.
@@ -64,13 +64,13 @@ We made up half a year of a person: some 470 dictations and orders to agents and
 
 | | Right | "I can't find that" | Wrong |
 | --- | --- | --- | --- |
-| **Qwen 3.5 4B**, the one Sotto installs: with an answer | **58** of 70 | 7 | 5 |
+| **Qwen 3.5 4B** on this computer: with an answer | **58** of 70 | 7 | 5 |
 | without one | **41** of 48 | | 7 |
-| **Qwen 3.5 9B**, on a server of your own: with an answer | **54** of 70 | 15 | 1 |
+| **Qwen 3.5 9B** on this computer: with an answer | **54** of 70 | 15 | 1 |
 | without one | **48** of 48 | | 0 |
 
 So with the small model about one answer in ten is wrong. Most of these are true sentences that don't answer the question, and a few are simply false: asked for somebody's last name, it once gave the neighbour's. That's why the sources are always there. **Look at them before you rely on an answer.**
-The larger model says more often that it can't find something, and hardly ever something wrong.
+The larger one says more often that it can't find something, and hardly ever something wrong. If your computer has the memory for it, take that one: **Models > Notes**.
 
 The closest passages come up after half a second. On a laptop the 4B then takes about 5 seconds for the answer, 10 to 15 when it has to look twice, and up to half a minute if it has to start first. The 9B takes about half as long again.
 
