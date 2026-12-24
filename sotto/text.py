@@ -498,3 +498,15 @@ def tidy(clean: str, style: str = "formal") -> str:
     if style == "very_casual" or style == "casual" and "\n" not in t and not re.search(r"[.!?]\s", t):
         t = re.sub(r"(?<!\.)\.$", "", t)
     return t
+
+
+def stuck(text: str) -> int | None:
+    """Where a model began to write the same few letters again and again, such as the bars of a chart made of blocks. None if it didn't."""
+    tail = text[-240:]
+    for n in range(1, 41):
+        if len(tail) == 240 and tail[n:] == tail[:-n]:
+            at = len(text) - 240
+            while at > 0 and text[at - 1] == text[at - 1 + n]:
+                at -= 1
+            return text.rfind("\n", 0, at + (text[at] == "\n")) + 1  # the line it happened in goes too
+    return None

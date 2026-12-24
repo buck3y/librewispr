@@ -397,20 +397,20 @@ class Client:
         url, model = self.config["llm_url"], self.config["llm_model"]
         if self.writer == "server" and (url, model) not in self._blind and self._editor_up():
             for plain in dict.fromkeys(((url, model) in self._plain or urlsplit(url).hostname == "api.anthropic.com", True)):
-                status, out = self._stream(self._body(msgs, 1200, plain, url, model), 1200, first=60, pace=8)
+                status, out = self._stream(self._body(msgs, 1200, plain, url, model), 1200, first=60, pace=8, cut=True, seen=True)
                 if out is not None:
                     return out
             if 400 <= status < 500:
                 self._blind.add((url, model))
         try:
-            return self._ask_big(msgs, 1200) if locallm.for_notes(self.config["notes_model"]) else None
+            return self._ask_big(msgs, 1200, cut=True, seen=True) if locallm.for_notes(self.config["notes_model"]) else None
         except ServerError:
             return None
 
-    def _ask_big(self, messages: list[dict], limit: int, cut: bool = False) -> str:
+    def _ask_big(self, messages: list[dict], limit: int, cut: bool = False, seen: bool = False) -> str:
         if not self.local_big.ensure(locallm.for_notes(self.config["notes_model"])):
             raise ServerError("The notes model couldn't start")
-        _, out = self._stream(self._body(messages, limit, False, "http://127.0.0.1", "local"), limit, first=400, pace=2, local=self.local_big, cut=cut)
+        _, out = self._stream(self._body(messages, limit, False, "http://127.0.0.1", "local"), limit, first=400, pace=2, local=self.local_big, cut=cut, seen=seen)
         if not out or not out.strip():
             raise ServerError("The model didn't answer")
         return out
@@ -418,8 +418,8 @@ class Client:
     def _editor_up(self) -> bool:
         return self._guard_ok() if self.config["llm_guard"] else self._probe("llm") == ""
 
-    def _stream(self, body: dict, limit: int, first: float = FIRST_TOKEN_S, builtin: bool = False, pace: float = 25, local=None, cut: bool = False) -> tuple[int, str | None]:
-        """first: seconds to wait for the first word; pace: the fewest tokens a second worth waiting for."""
+    def _stream(self, body: dict, limit: int, first: float = FIRST_TOKEN_S, builtin: bool = False, pace: float = 25, local=None, cut: bool = False, seen: bool = False) -> tuple[int, str | None]:
+        """seen: it's about a picture, where a model can get stuck: then what it wrote before that counts. first: seconds to wait for the first word; pace: the fewest tokens a second worth waiting for."""
         local = local or (self.local_llm if builtin else None)
         if local:
             url, headers = local.url + "/chat/completions", {"Authorization": f"Bearer {local.key}"}
@@ -440,6 +440,9 @@ class Client:
                             continue
                         choice = (json.loads(line[5:]).get("choices") or [{}])[0]
                         out.append((choice.get("delta") or {}).get("content") or "")
+                        if seen and len(out) % 20 == 0 and (at := text.stuck("".join(out))) is not None:
+                            out[:] = ["".join(out)[:at]]
+                            break
                         if choice.get("finish_reason") == "length" and not cut:
                             return 0, None
                 break

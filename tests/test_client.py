@@ -41,7 +41,8 @@ class Fake(BaseHTTPRequestHandler):
         if Fake.picky and "temperature" in d:
             return self._send(400, b'{"error": "temperature"}')
         reply = Fake.reply if isinstance(Fake.reply, str) else Fake.reply.pop(0)
-        chunks = [{"choices": [{"delta": {"content": w}}]} for w in ("<think>hm</think>", reply)]
+        pieces = [reply[i:i + 4] for i in range(0, len(reply), 4)] if len(reply) > 400 else [reply]
+        chunks = [{"choices": [{"delta": {"content": w}}]} for w in ("<think>hm</think>", *pieces)]
         self._send(200, b"".join(b"data: " + json.dumps(c).encode() + b"\n\n" for c in chunks) + b"data: [DONE]\n\n", "text/event-stream")
 
 
@@ -204,3 +205,20 @@ def test_a_connection_that_drops_as_it_is_used_is_made_again(tmp_path):
     c._editor_up = lambda: True
     c.config.data.update(llm_source="server", llm_url=f"http://127.0.0.1:{door.getsockname()[1]}/v1", llm_model="big")
     assert [c.ask([{"role": "user", "content": "?"}], 50) for _ in range(4)] == ["Yes."] * 4 and dropped
+
+
+def test_a_model_that_gets_stuck_on_a_chart(client):
+    """It drew the bars of a timeline with blocks and didn't stop. What it had written before that is kept, and nobody waits for the rest."""
+    head = "# Schedule\n\n| | Jan 4 | Jan 5 |\n|---|---|---|\n"
+    Fake.reply = head + "| Testing | " + "\u2588" * 4000
+    assert client.look(b"x", "What is on it?") == head
+    long = "# A page\n\n" + "\n".join(f"- Point {i} says something about {i * 7 % 13} other things" for i in range(40))
+    Fake.reply = long
+    assert client.look(b"x", "What is on it?") == long
+
+
+def test_stuck():
+    from sotto.text import stuck
+    assert stuck("") is None and stuck("ha " * 50) is None and stuck("ha " * 200) == 0
+    assert not stuck("|" + "---|" * 30) and not stuck("- one\n- two\n" + "".join(f"- number {i}\n" for i in range(99)))
+    assert stuck("Title\nsame line\n" + "again and again\n" * 30) == len("Title\nsame line\n")
