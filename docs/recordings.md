@@ -22,9 +22,19 @@ You can turn this off in Settings. On Wayland, Sotto can't tell which window is 
 
 A lecture video, a Zoom call, a webinar: one move turns it into a transcript and notes.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/capture-dark.webp">
+  <img src="images/capture-light.webp" width="100%" alt="A lecture video in a browser window, with a thin lavender outline around the window. A label at its top edge says: Sotto is taking notes, 0:12, Change.">
+</picture>
+
 **Hold the dictation key and press N** (Right Ctrl + N, or Right Option + N on a Mac). Sotto starts at once with the window in front: what it plays, the slides it shows, and in calls your
 own voice too. The same again, or the pill's stop button, ends it. A minute or two later the notes are there: a summary, what was decided and what there is to do, or the key terms and what
 will be on the exam, and then the topics with their times and the slides beside them.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/notes-dark.webp">
+  <img src="images/notes-light.webp" width="100%" alt="The finished notes of a lecture: a summary, what there is to do, what will be on the exam, key terms, and the first topic with its slide beside it.">
+</picture>
 
 **To choose what to capture,** press Shift as well, or use the small button that appears when the mouse is on the pill, the tray icon, or **Take notes of a window** on the Recordings page.
 Then point at it like in a screenshot tool and click. At the bottom you can switch between **Screen**, **Window** and **Selection**, where you drag a rectangle, for example around a video in a web page.

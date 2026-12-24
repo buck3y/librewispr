@@ -150,6 +150,7 @@ def made(qt, tmp_path, monkeypatch):
     monkeypatch.setattr(playing, "available", lambda: True)
     monkeypatch.setattr(playing, "permission", lambda: "")
     monkeypatch.setattr(audio, "Later", lambda open_: Silent("mic"))
+    monkeypatch.setattr(audio, "open_source", lambda *a: Silent("mic"))  # never the real one
     monkeypatch.setattr(StayAwake, "__init__", lambda self: setattr(self, "_proc", None))
     Silent.made = []
     config = Config(tmp_path / "config.json")
