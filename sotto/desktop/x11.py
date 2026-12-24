@@ -80,6 +80,7 @@ class KeyWatcher(threading.Thread):
     def set_hotkey(self, name: str) -> None:
         self.code = keycode(self.d, name)
         self._down = False
+        self._mask = next((1 << n for n, codes in enumerate(self.d.get_modifier_mapping()) if self.code and self.code in codes), 0)  # how other keys see it while it's held
 
     def set_letter(self, letter: str) -> None:
         """The key that takes notes of a window, together with the dictation key."""
@@ -115,14 +116,17 @@ class KeyWatcher(threading.Thread):
         """Keep keys from reaching other apps, or let them through again."""
         codes = [self.d.keysym_to_keycode(k) for k in keysyms]
         # One grab per modifier state: window managers own Alt+Escape, and AnyModifier fails if any
-        # combination is taken. The held hotkey itself is usually a modifier.
-        for code in codes:
-            for held in (0, X.ControlMask, X.ShiftMask, X.Mod1Mask, X.Mod4Mask, X.Mod5Mask, *(m | X.ShiftMask for m in (X.ControlMask, X.Mod1Mask, X.Mod4Mask, X.Mod5Mask))):
+        # combination is taken. The held hotkey itself is usually a modifier, and that one comes first:
+        # someone may press both keys at almost the same moment.
+        states = [0, X.ControlMask, X.ShiftMask, X.Mod1Mask, X.Mod4Mask, X.Mod5Mask, *(m | X.ShiftMask for m in (X.ControlMask, X.Mod1Mask, X.Mod4Mask, X.Mod5Mask))]
+        for held in sorted(states, key=lambda s: s != self._mask):
+            for code in codes:
                 for lock in (0, X.LockMask, X.Mod2Mask, X.LockMask | X.Mod2Mask):
                     if on:
                         self.root.grab_key(code, held | lock, False, X.GrabModeAsync, X.GrabModeAsync, onerror=_ignore)
                     else:
                         self.root.ungrab_key(code, held | lock, onerror=_ignore)
+            self.d.flush()
         self.d.sync()
 
     def _hold(self, on: bool) -> bool:
