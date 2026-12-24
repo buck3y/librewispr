@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from . import numbers
 from .learn import common
 
 # Kept identical between requests so the server can reuse its prompt cache; everything that varies
@@ -218,7 +219,7 @@ def blocks(raw: str, most: int = 260) -> list[str]:
     return [*out, " ".join(now)] if now else out
 
 
-_OPENER = re.compile(r"^(?:(?:ok(?:ay)?|alright|all right|well|oh|yeah|um+|uh+)[,.]? )?(?:and )?so,? (?=(?:i|i'm|i've|we|we're|you|he|she|they|there|can|could|would|do|did|the|this|my|our|for|what|how|when|let's|please|make)\b)"
+_OPENER = re.compile(r"^(?:(?:ok(?:ay)?|alright|all right|right|well|oh|yeah|um+|uh+)[,.]? ){0,2}(?:and )?so,? (?=(?:i|i'm|i've|we|we're|you|he|she|they|there|can|could|would|do|did|the|this|my|our|for|what|how|when|let's|please|make)\b)"
                      r"|^(?:ok(?:ay)?|alright|all right)[,.] (?=(?:can|could|would|please|make|write|add|remove|change|open|run|create|fix|for)\b)", re.I)
 
 
@@ -231,6 +232,57 @@ def drop_opener(t: str) -> str:
     return rest[:1].upper() + rest[1:] if t[:1].isupper() else rest
 
 
+_GREETED = re.compile(r"^((?:hi|hey|hello|morning|good (?:morning|afternoon|evening))(?: (?!so\b|okay\b|right\b)[^\W\d_][\w'-]*){0,2}), (?:ok(?:ay)?,? )?so,? (?=\w)", re.I)
+_START = re.compile(r"^so,? (?=(?:hi|hey|hello|good news|bad news|(?:a )?quick (?:update|note|question|one|heads)|meeting notes|regarding|first|today|tomorrow|yesterday|just|[A-Z][a-z]+,)\b)", re.I)
+_EDGE = r"(?:(?<=^)|(?<=[.!?:] )|(?<=\n))"  # where a sentence starts
+_TALK = re.compile(_EDGE + r"(?:(?:ok(?:ay)?|right|alright|yeah|oh|well),? (?:ok(?:ay)?,? )?so,? |so,? (?:ok(?:ay)?|right|yeah),? |oh,? and |(?:and )?oh,? right,? )(?=\w)", re.I)
+_LIKE = re.compile(r"\b(?P<a>is|was|are|were|it's|that's|be|been|for|at|in|by|to|up|takes?|took|got|have|has|had|need|than|and|after|only|with|costs?|spent|gives? me|gets?)(?P<c>,?) like,? "
+                   r"(?=(?:\d|\$|maybe\b|about\b|around\b|under\b|over\b|really\b|super\b|at least\b|(?:one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|a (?:hundred|thousand|million|couple|few|bit))\b))"
+                   r"|, like,? (?=(?:\d|\$|maybe|about|around|after|before|under|over|only|really|super|at least|probably|literally|i can|it's|it was)\b)", re.I)
+_YEAH = re.compile(r"(?:, so,? yeah| so yeah)(?=[.!?]?\s*$)|(?<=\w), so,? yeah(?=, \w)", re.I)
+_MEAN = re.compile(r"\b(and|but|so|because),? i mean,? (?=\w)", re.I)
+_AND_OH = re.compile(r"\b(and|but),? oh,?(?: right,?)? (?=\w)", re.I)
+
+
+def drop_fillers(t: str, start: bool = True) -> str:
+    """What people say to get going, or while they think: "Okay, so", "oh and", "for like three months". Only where it can't mean anything."""
+    if not _english(t):
+        return t
+
+    def big(m, rest: str) -> str:
+        return rest[:1].upper() + rest[1:] if m[0][:1].isupper() else rest
+    if start:
+        t = drop_opener(t)
+        if m := _GREETED.match(t):
+            t = f"{m[1]}, {t[m.end():]}"
+        if (m := _START.match(t)) and not (m[0][:1].islower() and re.match(r"[a-z]+,", t[m.end():])):
+            t = big(m, t[m.end():])
+    out, done = [], 0
+    for m in _TALK.finditer(t):
+        if m.start() == 0 and not start:
+            continue
+        out.append(t[done:m.start()])
+        done = m.end()
+        if m[0][:1].isupper():
+            out.append(t[done].upper())
+            done += 1
+    t = "".join(out) + t[done:]
+    t = _LIKE.sub(lambda m: f"{m['a']}{m['c']} " if m["a"] else ", ", t)
+    t = _MEAN.sub(lambda m: f"{m[1]} ", _AND_OH.sub(lambda m: f"{m[1]} ", t))
+    return _YEAH.sub(lambda m: ", so" if m.end() < len(t) and t[m.end()] == "," else "", t).replace(", so, ", ", so ")
+
+
+_NAMED = r"(?:py|js|ts|tsx|jsx|json|csv|md|txt|ya?ml|toml|pdf|html|css|sh|xlsx|docx|png|jpe?g|svg|go|rs|java|rb|php|cpp|log|env|lock|cfg|ini|sql|xml|com|org|net|io|dev|app|ai|co)"
+
+
+def spelled(t: str) -> str:
+    """File names as they are said: "guest underscore list dot csv" -> guest_list.csv. Small models lose the underscore."""
+    if not _english(t):
+        return t
+    t = re.sub(r"(?<![\w-])(?!(?:to|will|would|should|must|can|could|may|might|and|not|i|we|they|you|that|which)\b)(\w+)((?: underscore \w+)+)\b", lambda m: m[1] + m[2].replace(" underscore ", "_"), t, flags=re.I)
+    return re.sub(rf"\b(\w[\w-]*) dot ({_NAMED})\b(?! dot\b)", lambda m: f"{m[1]}.{m[2].lower()}", t, flags=re.I)
+
+
 def quick_clean(raw: str) -> str:
     """Fillers and stutters only. Used when the LLM is off, unavailable or too slow."""
     if not _english(raw):  # "um" is a word in Portuguese and German, and French says "nous nous"
@@ -239,6 +291,11 @@ def quick_clean(raw: str) -> str:
     t = _REPEAT.sub(lambda m: m[0] if m[1].lower() in _KEEP_DOUBLE or m[1].isdigit() else m[1], t)
     t = re.sub(r"\s+([,.?!])", r"\1", re.sub(r"[ \t]+", " ", t)).strip(" ,")
     return t[:1].upper() + t[1:]
+
+
+def figures(t: str, words=()) -> str:
+    """Spoken numbers as people type them, in English."""
+    return numbers.write(t, words) if _english(t) else t
 
 
 def needs_llm(raw: str, style: str) -> bool:
@@ -319,6 +376,23 @@ def lost(raw: str, clean: str) -> list[str]:
         if len(w) < 4 or not w.isalpha() or w in _EMPTY or _NUM.match(w) or w[:5] in kept or w in joined or any(t - 12 <= i <= t + 4 for t in turns):
             continue
         out.append(w)
+    return out
+
+
+_ROUGHLY = re.compile(r"\b(half|quarter|dozen|noon|midnight|hundred|thousand|grand|k|million|billion|double|triple|twice|\w+(?:ties|teens)|percent)\b", re.I)
+
+
+def invented(raw: str, clean: str) -> list[str]:
+    """Numbers of two digits or more that were typed but not said. The worst mistake there is: it looks right, and nobody checks it."""
+    typed = numbers.write(raw)
+    if not _english(raw) or _ROUGHLY.search(typed):  # "half past three", "a dozen": there's too much to work out
+        return []
+    row = "".join(numbers.said(typed))
+    out = []
+    for n in re.findall(r"\d[\d,.:]*", clean):
+        d = re.sub(r"\D", "", n.removesuffix(":00"))
+        if len(d) > 1 and d not in row:
+            out.append(n.rstrip(".,:"))
     return out
 
 

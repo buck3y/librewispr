@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Sotto
 
@@ -51,6 +52,43 @@ Page {
                 Text { Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft; text: hub.jobs.study && hub.jobs.study.error ? hub.jobs.study.error : "Choose a folder of your own writing and Sotto picks out the names and jargon you use. It's read on this computer, and only the words are kept." }
             }
             Btn { text: hub.jobs.study && !hub.jobs.study.error ? "Reading" : "Choose folder"; enabled: text !== "Reading"; onClicked: hub.studyFolder() }
+        }
+    }
+    Card {
+        Layout.topMargin: 10
+        ColumnLayout {
+            id: bringing; objectName: "bringing"
+            property bool open: false
+            property string found: ""
+            spacing: 12
+            RowLayout {
+                spacing: 14
+                ColumnLayout {
+                    spacing: 3
+                    Text { text: "Bring your words from another app"; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
+                    Text { Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft; text: "Paste a list or choose a CSV, in any layout. Words go here, and longer replacements become snippets. Yours can leave the same way." }
+                }
+                Btn { visible: !bringing.open; text: "Save mine"; enabled: hub.words.length + hub.snippets.length > 0; onClicked: hub.saveList() }
+                Btn { visible: !bringing.open; text: "Bring a list"; onClicked: { bringing.open = true; list.forceActiveFocus() } }
+            }
+            ScrollView {
+                visible: bringing.open; Layout.fillWidth: true; Layout.preferredHeight: 128
+                TextArea {
+                    id: list
+                    Accessible.name: "Your list"; placeholderText: "Priya\nKubernetes\nbtw -> by the way"; wrapMode: TextEdit.Wrap; padding: 13; textFormat: TextEdit.PlainText
+                    font.family: Theme.sans; font.pixelSize: 14; color: Theme.ink; placeholderTextColor: Theme.faint; selectionColor: Theme.lavender; selectedTextColor: Theme.lavenderInk
+                    onTextChanged: bringing.found = hub.lookOver(text)
+                    KeyNavigation.priority: KeyNavigation.BeforeItem; KeyNavigation.tab: file
+                    background: Rectangle { radius: 11; color: Theme.well; border.color: list.activeFocus ? Theme.ink : Theme.line }
+                }
+            }
+            RowLayout {
+                visible: bringing.open; spacing: 10
+                Btn { id: file; text: "Choose a file"; onClicked: { const t = hub.readList(); if (t) list.text = t } }
+                Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft; text: bringing.found ? "Found " + bringing.found : list.text.trim() ? "No words in this yet" : "" }
+                Btn { text: "Cancel"; onClicked: { list.clear(); bringing.open = false } }
+                Btn { text: "Add them"; primary: true; enabled: bringing.found !== ""; onClicked: { hub.bringList(list.text); list.clear(); bringing.open = false } }
+            }
         }
     }
 }

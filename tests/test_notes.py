@@ -147,6 +147,20 @@ def test_long_sound_is_cut_without_losing_any():
     assert b"".join(parts) == pcm and len(parts) >= 3 and max(map(len, parts)) <= 61 * 32000
     assert audio.split(pcm[:32000]) == [pcm[:32000]]
 
+    class Source:
+        def __init__(self):
+            self.rest = pcm + bytes(-len(pcm) % audio.CHUNK)
+
+        def read(self):
+            out, self.rest = self.rest[:audio.CHUNK], self.rest[audio.CHUNK:]
+            return out
+
+        def close(self):
+            self.rest = None
+    got = list(audio.pieces(Source()))
+    assert b"".join(p for _, p in got).startswith(pcm) and len(got) >= 3 and max(len(p) for _, p in got) <= 61 * 32000
+    assert [round(at * 32000) for at, _ in got] == [sum(len(p) for _, p in got[:i]) for i in range(len(got))], "each one knows when it began"
+
 
 # --- the Markdown file, and written notes ---------------------------------------------------------------------
 def recording(tmp_path, client=None, **settings):

@@ -8,6 +8,7 @@ from collections import Counter
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from . import bring
 from .config import DATA_DIR
 from .learn import WORD, Personal, Term, alike, common, corrections, ordinary, sound, unusual
 
@@ -342,6 +343,23 @@ class Store:
             with self.db:
                 self.db.execute("INSERT INTO snippets(trigger,text) VALUES(?,?) ON CONFLICT(trigger) DO UPDATE SET text=excluded.text",
                                 (trigger.strip(), text))
+
+    def reread(self) -> None:
+        self._personal = None
+
+    def bring(self, text: str) -> bring.Found:
+        """Words and snippets from a list out of another app. What is there already stays, and gains what the list adds."""
+        got = bring.read(text)
+        have = {w["word"].lower(): w for w in self.words()}
+        for word, sounds in got.words:
+            old = have.get(word.lower())
+            known = [s.strip() for s in old["sounds"].split(",") if s.strip()] if old else []
+            new = [s.strip() for s in sounds.split(",") if s.strip() and s.strip().lower() not in {k.lower() for k in known}]
+            if not old or new or old["source"] != "you":
+                self.add_word(old["word"] if old else word, ", ".join([*known, *new]))
+        for trigger, value in got.snippets:
+            self.add_snippet(trigger, value)
+        return got
 
     def delete_snippet(self, id_: int) -> None:
         with self.db:

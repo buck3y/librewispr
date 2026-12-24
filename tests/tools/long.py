@@ -8,6 +8,7 @@ import tempfile
 import time
 from pathlib import Path
 
+import numpy as np
 from PySide6.QtGui import QImage
 from Xlib import XK, X, display
 from Xlib.ext import xtest
@@ -93,6 +94,20 @@ if spot:
     xtest.fake_input(d, X.ButtonRelease, 1)
     d.sync()
 expect(wait(lambda: box.read_text().count("read_selection") == 2, 10), "stopping with the pill's button types it too")
+
+# any file, from the command line: a minute and a half of it as compressed sound
+import av  # noqa: E402
+
+with av.open(str(tmp / "talk.m4a"), "w") as f:
+    stream, pcm = f.add_stream("aac", rate=16000, layout="mono"), (tmp / "speech.pcm").read_bytes() * 14
+    frame = av.AudioFrame.from_ndarray(np.frombuffer(pcm[:len(pcm) // 2 * 2], dtype="<i2").reshape(1, -1), format="s16", layout="mono")
+    frame.rate = 16000
+    f.mux([*stream.encode(frame), *stream.encode(None)])
+got = subprocess.run([SOTTO, "transcribe", "--times", str(tmp / "talk.m4a")], env=env, capture_output=True, text=True, timeout=90)
+rows = got.stdout.strip().splitlines()
+expect(got.returncode == 0 and len(rows) >= 2 and rows[0].startswith("[0:00] ") and got.stdout.lower().count("selection") >= 12, f"a compressed file is read in {len(rows)} pieces: {got.stdout[:160]!r} {got.stderr}")
+got = subprocess.run([SOTTO, "transcribe", str(box)], env=env, capture_output=True, text=True, timeout=30)
+expect(got.returncode == 1 and "no sound" in got.stderr, f"a file without sound says so: {got.stderr.strip()!r}")
 
 other = tmp / "other.txt"
 other.write_text("")

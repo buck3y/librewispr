@@ -93,10 +93,10 @@ def test_openers_go_and_words_that_mean_something_stay():
     from sotto.text import drop_opener
     for said, typed in (("Okay, so can you send it?", "Can you send it?"), ("So I was thinking we wait.", "I was thinking we wait."), ("okay so we need chairs", "we need chairs"),
                         ("Alright, so the invoice is late.", "The invoice is late."), ("Okay, can you look at this?", "Can you look at this?"), ("Well, so what if we stop?", "What if we stop?"),
-                        ("Okay, open the file.", "Open the file.")):
+                        ("Okay, open the file.", "Open the file."), ("Right, so the boiler is fixed.", "The boiler is fixed."), ("Right, okay, so we need chairs.", "We need chairs.")):
         assert drop_opener(said) == typed
     for kept in ("Okay, I'll do it.", "So that's why it failed.", "So much for that.", "Okay, let's go.", "Well done!", "Oh no, not again.", "Okay.", "So far so good.", "Some people left.", "Sofia can do it.",
-                 "Yeah, that works.", "So long, and thanks.", "Also the door squeaks."):
+                 "Yeah, that works.", "So long, and thanks.", "Also the door squeaks.", "Right.", "Right, that one."):
         assert drop_opener(kept) == kept
 
 
@@ -109,3 +109,37 @@ def test_a_word_that_disappears_is_noticed():
                 "Get milk and call the plumber tomorrow morning first.") == ["boiler", "basement"], "far from the correction, so really lost"
     assert lost("we deployed the web socket server", "We deployed the WebSocket server.") == [] and lost("she sings and sang", "She sings and sang.") == []
     assert lost("it costs forty two dollars", "It costs $42.") == []
+
+
+def test_numbers_that_nobody_said_are_noticed():
+    from sotto.text import invented
+    assert invented("it's twelve oh five a month on birch street", "It's 12,050 a month on Birch Street.") == ["12,050"]
+    assert invented("it's 1,200 a month", "It's 12,000 a month.") == ["12,000"]
+    assert invented("the router is at 192.168.0.1", "The router is at 1.168.0.1.") == ["1.168.0.1"]
+    for said, typed in (("it returns four twenty nine when it's too much", "It returns 429 when it's too much."), ("let's meet at three pm", "Let's meet at 3:00 PM."), ("the call is at three thirty", "The call is at 3:30."),
+                        ("half past three is fine", "3:30 is fine."), ("get a dozen eggs", "Get 12 eggs."), ("call five five five oh one four two", "Call 555-0142."), ("we have forty two of them", "We have 42 of them."),
+                        ("first the bug second the docs third ship it", "1. The bug\n2. The docs\n3. Ship it"), ("in twenty twenty six", "In 2026."), ("the build is two point one", "The build is 2.1."), ("wir treffen uns um halb vier", "Wir treffen uns um 15:30.")):
+        assert invented(said, typed) == [], (said, typed)
+
+
+def test_what_people_say_while_they_think_goes():
+    from sotto.text import drop_fillers
+    for said, typed in (("Okay, so remember to call Dave.", "Remember to call Dave."), ("Right so physio notes, session four.", "Physio notes, session four."), ("So okay, I want a workflow.", "I want a workflow."),
+                        ("Hey Tom, so I took the bike there.", "Hey Tom, I took the bike there."), ("Hi everyone, okay so the office is closed.", "Hi everyone, the office is closed."), ("So hi Fatima, I checked it.", "Hi Fatima, I checked it."),
+                        ("Add a menu. Oh and use flexbox, not grid.", "Add a menu. Use flexbox, not grid."), ("Add a menu.\nOkay, so first item, revenue.", "Add a menu.\nFirst item, revenue."),
+                        ("I've been waiting for like three months now.", "I've been waiting for three months now."), ("It's like 90 degrees now.", "It's 90 degrees now."), ("It went up, like 0.3%.", "It went up, 0.3%."),
+                        ("Run it after hours, like after 8 PM.", "Run it after hours, after 8 PM."), ("It's ridiculous but it's done, so yeah.", "It's ridiculous but it's done."), ("It wasn't that bad, so yeah, bring your helmet.", "It wasn't that bad, so bring your helmet."),
+                        ("He did a massage and I mean it hurt.", "He did a massage and it hurt."), ("Cancel the paper, and oh right, book the van.", "Cancel the paper, and book the van.")):
+        assert drop_fillers(said) == typed
+        assert drop_fillers(typed) == typed
+    for kept in ("It's down. So we can't deploy.", "It looks like 5 people came.", "Something like 90 degrees.", "Not 6, like the flyer says.", "Bring something warm, like a jacket.", "I like 3 of them.", "Do it like before.", "It tastes like maybe there's salt in it.",
+                 "So much for that.", "So far, so good.", "Is that right? So be it.", "Tuesday, I mean Wednesday.", "I know what I mean.", "Okay, that works.", "Right, that one.", "Oh, that's nice.", "She said so, yeah.", "Would you like two or three?", "I'd like 2 tickets."):
+        assert drop_fillers(kept) == kept
+    assert drop_fillers("Okay, so the next one", start=False) == "Okay, so the next one", "in the middle of a long dictation it may answer what was before"
+
+
+def test_file_names_said_out_loud():
+    from sotto.text import spelled
+    assert spelled("put it in guest underscore list dot csv") == "put it in guest_list.csv"
+    assert spelled("rename my underscore old underscore file dot py to new.py") == "rename my_old_file.py to new.py"
+    assert spelled("I want to underscore the point. The red dot goes here.") == "I want to underscore the point. The red dot goes here."

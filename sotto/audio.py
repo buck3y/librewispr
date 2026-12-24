@@ -167,6 +167,23 @@ class FileSource:
         self._file.close()
 
 
+def pieces(source):
+    """Any length of sound as (seconds from the start, sound), cut at pauses in the same way as while somebody is talking."""
+    vad, buf, start = PauseDetector(), bytearray(), 0
+    while len(chunk := source.read()) == CHUNK:
+        buf += chunk
+        x = np.frombuffer(chunk, dtype="<i2").astype(np.float32)
+        vad.feed(float(20 * np.log10(np.sqrt(np.mean(x * x)) / 32768 + 1e-9)))
+        if vad.quiet_ms >= Recorder.pause_needed(len(buf) / (RATE * 2)):
+            keep = max(CHUNK, min(vad.quiet_ms, 600) // 40 * CHUNK)
+            yield start / (RATE * 2), bytes(buf[:-keep])
+            start += len(buf) - keep
+            buf = buf[-keep:]
+    source.close()
+    if len(buf) > RATE // 2:
+        yield start / (RATE * 2), bytes(buf)
+
+
 class WithComputerSound:
     """The microphone plus whatever this computer is playing: both sides of a call. Linux only."""
 
