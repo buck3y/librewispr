@@ -6,6 +6,7 @@ import pytest
 from sotto import fix, project
 from sotto.engine import Caret
 from sotto.learn import Personal, Term
+from sotto.system import MAC
 
 OLD, NEW = "Please ask Kowalsky about it.", "Please ask Kowalski about it."
 
@@ -203,7 +204,7 @@ def test_otherwise_it_is_copied(card, what):
     card.fix.save(NEW), card.fix.close()
     assert card.wait(lambda: "copied" in card.engine._detail, 3), (card.engine._notice, card.engine._detail)
     assert QGuiApplication.clipboard().text() == NEW and (what in ("refuses", "locked") or not card.desk.swapped)
-    assert ("Ctrl+Shift+V" in card.engine._detail) is (what == "terminal")
+    assert ("Ctrl+Shift+V" in card.engine._detail) is (what == "terminal" and not MAC)
     assert card.store.entry(card.engine._last_id)["text"] == NEW  # learned all the same
     card.wait(seconds=1.2)
     assert QGuiApplication.clipboard().text() == NEW, "and it stays there"
@@ -294,9 +295,15 @@ def test_a_full_disk_still_puts_the_text_right(card, monkeypatch):
 
 
 def test_the_two_keys_never_share_a_letter(card):
-    assert card.engine._letters() == {"j": "fix", "n": "notes"} and card.engine.fixLabel == "Right Ctrl + J"
+    assert card.engine._letters() == {"j": "fix", "n": "notes"} and card.engine.fixLabel == f"{card.engine.hotkeyLabel} + J"
     card.config.data["notes_key"] = "j"
     assert card.engine._letters() == {"j": "notes"} and card.engine.fixLabel == ""
+
+
+def test_nothing_ever_holds_the_x_server():
+    """It would be tempting, and it freezes the whole screen as soon as Qt asks the server something at that moment: see swap() in x11.py."""
+    from pathlib import Path
+    assert not [f for f in Path(fix.__file__).parent.rglob("*.py") if "grab_server(" in f.read_text(encoding="utf-8")]
 
 
 @pytest.mark.skipif(not __import__("os").path.isdir("/proc"), reason="Linux")

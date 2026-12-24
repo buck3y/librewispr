@@ -434,8 +434,11 @@ def swap(words: str, target: dict, stopped, done) -> None:
 
     What is highlighted can be read here without copying: X11 has a selection of its own for it. So the first key, one Shift+Left, already shows
     whether this is a text box, and whether our own last character is what stands before the cursor. If not, that one key is taken back, and
-    nothing else happens. The rest goes in steps. Each has to have arrived, and to be what was typed, before the next. Every step holds the X
-    server while it presses its keys, so that no window can come to the front between looking and pressing. For a thread.
+    nothing else happens. The rest goes in steps. Each has to have arrived, and to be what was typed, before the next, and right before each one
+    the window has to be in front. For a thread.
+
+    Never grab the X server here, to make sure that nothing comes between looking and pressing: if the main thread is waiting for the server at that
+    moment, it keeps Python's lock, this thread can't let go of the server any more, and the whole screen stands still.
 
     Whoever types at that very moment types over what is highlighted, so it has to be over quickly, and `stopped` says when a key was pressed by
     hand. Holding the real keyboards still for as long would be possible (XIGrabDevice), but it brought the X server down in a test."""
@@ -460,20 +463,17 @@ def swap(words: str, target: dict, stopped, done) -> None:
         return now.id == focus
 
     def press(name: str, times: int, *with_it: str) -> bool:
-        d.grab_server()
-        try:
-            if ok := in_front() and not stopped():
-                for h in with_it:
-                    xtest.fake_input(d, X.KeyPress, codes[h])
-                for _ in range(times):
-                    xtest.fake_input(d, X.KeyPress, codes[name])
-                    xtest.fake_input(d, X.KeyRelease, codes[name])
-                for h in reversed(with_it):
-                    xtest.fake_input(d, X.KeyRelease, codes[h])
-            return ok
-        finally:
-            d.ungrab_server()
-            d.sync()
+        if stopped() or not in_front():
+            return False
+        for h in with_it:
+            xtest.fake_input(d, X.KeyPress, codes[h])
+        for _ in range(times):
+            xtest.fake_input(d, X.KeyPress, codes[name])
+            xtest.fake_input(d, X.KeyRelease, codes[name])
+        for h in reversed(with_it):
+            xtest.fake_input(d, X.KeyRelease, codes[h])
+        d.sync()
+        return True
 
     def highlighted() -> str:
         w.convert_selection(XK_PRIMARY, utf8, slot, X.CurrentTime)
