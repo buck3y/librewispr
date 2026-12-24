@@ -1,7 +1,7 @@
 """Three devices and a real server."""
 import pytest
 
-from sotto.sync import ComeIn, LetIn, Server, Trouble, check_address, read_link
+from sotto.sync import ComeIn, LetIn, Server, Sync, Trouble, check_address, read_link
 from syncing import Device, RealServer, let_in, settle
 
 
@@ -126,7 +126,7 @@ def test_history_and_recordings_only_when_switched_on(three, server):
     settle(laptop, desktop, phone)
     assert phone.said() == ["Look at the parser"] and desktop.said() == [] and len(laptop.sync.items.marks()) == before + 1
     assert phone.store.history()[0]["from"] == "Laptop" and laptop.store.history()[0]["from"] == ""
-    assert phone.store.stats()["words"] == 0, "counts belong to the device where you spoke"
+    assert phone.store.words_said() == 0, "counts belong to the device where you spoke"
     desktop.sync.switch("history", True)  # later, and it still gets everything
     for d in three[:3]:
         d.sync.switch("recordings", True)
@@ -234,8 +234,10 @@ def test_the_phrase_brings_everything_back(three, tmp_path, server):
     laptop.store.add_word("Later")
     settle(laptop, desktop)
     new = Device(tmp_path, "New laptop")
-    with pytest.raises(Trouble, match="belong together|isn't one of"):
-        new.sync.recover(server.url, " ".join(reversed(phrase.split())), "New laptop")
+    with pytest.raises(Trouble, match="isn't one of the words"):
+        new.sync.recover(server.url, phrase.rsplit(" ", 1)[0] + " sotto", "New laptop")
+    with pytest.raises(Trouble, match="has 12 words"):
+        new.sync.recover(server.url, phrase.rsplit(" ", 1)[0], "New laptop")
     new.sync.recover(server.url, phrase, "New laptop")
     new.sync.switch("history", True)
     settle(new, desktop)
@@ -461,7 +463,7 @@ def test_dictating_while_a_lot_comes_in(three):
         phone.store.history(limit=20)
         slowest, n = max(slowest, time.monotonic() - begun), n + 1
     assert not failed and n > 5 and slowest < 0.5, (failed, n, slowest)
-    phone.again()
+    phone.sync = Sync(phone.folder, Styles(phone.config), phone.notices.append)
     settle(phone, laptop)
     assert len(laptop.said()) == len(phone.said()) == 300 and laptop.store.db.execute("SELECT COUNT(*) FROM history").fetchone()[0] == 3000 + n
 
