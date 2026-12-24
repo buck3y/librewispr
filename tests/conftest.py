@@ -118,6 +118,7 @@ class Window:
         return next((c for c in self.items() if c.property("text") == text), None)
 
     def close(self) -> None:
+        self.qt.clipboard().clear()  # without a screen, Qt lets go of what is on it only after Python has gone, and crashes
         self.notes.shutdown()
         self.win.close()
         self.win = self.qml = None  # before what it is bound to
