@@ -1,0 +1,17 @@
+name: An idea
+description: Something Sotto should do, or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The situation matters more than the solution. When does it come up, and what do you do now?
+      placeholder: I dictate notes in two languages, and have to open Settings each time I switch.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: Leave this empty if you don't know yet.

@@ -8,7 +8,7 @@ Dictation that knows your project, and agents you can talk to. Clean-up is now o
 | Mac, Apple silicon, macOS 14+ | `Sotto-0.5.0-apple-silicon.dmg` |
 | Mac, Intel, macOS 14+ | `Sotto-0.5.0-intel.dmg` |
 | Ubuntu, Debian, Mint | `sotto_0.5.0_amd64.deb` |
-| Other Linux (X11) | `Sotto-0.5.0-x86_64.AppImage` |
+| Other Linux | `Sotto-0.5.0-x86_64.AppImage` |
 
 **These files aren't signed with a paid certificate**, so Windows and macOS will ask you to confirm. The
 [install guide](https://github.com/buck3y/sotto/blob/main/docs/install.md) shows how.
@@ -18,7 +18,7 @@ Dictation that knows your project, and agents you can talk to. Clean-up is now o
 - **Made for terminals and coding agents.** In a terminal, "engine dot py" comes out as `engine.py` and "the read selection function" as `read_selection`, because Sotto knows the open project's names. Agents such as Claude Code can
   ask you a question that you answer out loud, and `claude "$(sotto listen)"` turns speech into any command's input. [How it works](https://github.com/buck3y/sotto/blob/main/docs/agents.md)
 - **Pick up where you left off.** If a terminal closes or crashes, `claude "$(sotto recap)"` starts a new session with everything you said in the old one.
-- **One-click clean-up.** A small model tidies your dictation on your own computer in about half a second: no Ollama, server, API key or graphics card. By [OpenWhispr](https://github.com/OpenWhispr/openwhispr).
+- **One-click clean-up.** A small model tidies your dictation on your own computer in under a second: no Ollama, server, API key or graphics card. By [OpenWhispr](https://github.com/OpenWhispr/openwhispr).
 - **Softer sounds**, made to be heard hundreds of times a day, with three to choose from.
 - **Dark mode** that follows your system, with a switch at the top of the window.
 - **A better pill for long recordings**, with the sound level, time, pause and stop. When you stop, it can paste all of the text.
