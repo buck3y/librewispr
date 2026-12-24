@@ -18,9 +18,9 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
-from . import __version__, localstt, providers, text
+from . import __version__, audio, localstt, providers, text
 from .client import Client, ServerError
-from .config import Config
+from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, ask_permission
 from .desktop import permission as permission_needed
 from .engine import Engine
@@ -67,6 +67,7 @@ class Hub(QObject):
     _finished = Signal(str, str)
     _tried = Signal(dict)
     _studied = Signal(list)
+    _retried = Signal(int, str, str, str)
     answered = Signal(object, str)
 
     def __init__(self, config: Config, store: Store, client: Client, engine: Engine, notes: Notes):
@@ -86,6 +87,8 @@ class Hub(QObject):
         self._finished.connect(self._set_finished)
         self._tried.connect(self._set_tried)
         self._studied.connect(self._set_studied)
+        self._retried.connect(self._set_retried)
+        self._retrying: set[int] = set()
         engine.delivered.connect(self.dataChanged)
         notes.dataChanged.connect(self.dataChanged)
         self.poll = QTimer(self, interval=30000)
@@ -124,7 +127,54 @@ class Hub(QObject):
     @Slot(int)
     def deleteEntry(self, id_: int) -> None:
         self.store.delete_history(id_)
+        self.prune()
+
+    @Slot(int)
+    def retryEntry(self, id_: int) -> None:
+        """Transcribe a dictation that failed earlier, from the sound that was kept."""
+        row, personal = self.store.entry(id_), self.store.personal()
+        if not row or not row["audio"] or id_ in self._retrying:
+            return
+        self._retrying.add(id_)
+
+        def work():
+            try:
+                with wave.open(row["audio"]) as f:
+                    pcm = f.readframes(f.getnframes())
+                self.client.check(warm=True)
+                raw = self.client.transcribe(pcm)
+                self._retried.emit(id_, raw, self.client.clean(raw, "other", "formal", personal)[0] if raw else "", "")
+            except ServerError as e:
+                self._retried.emit(id_, "", "", str(e))
+            except (OSError, EOFError, wave.Error):
+                self._retried.emit(id_, "", "", "The recording is gone")
+        self._run(work)
+
+    def _set_retried(self, id_: int, raw: str, out: str, error: str) -> None:
+        self._retrying.discard(id_)
+        row = self.store.entry(id_)
+        if error or not row:
+            return self.toast.emit(error)
+        Path(row["audio"]).unlink(missing_ok=True)
+        if out:
+            self.store.recovered(id_, raw, out)
+            self.copy(out)
+        else:
+            self.store.delete_history(id_)
+            self.toast.emit("There was no speech in it")
         self.dataChanged.emit()
+
+    @Slot(result=int)
+    def importRecording(self) -> int:
+        path, _ = QFileDialog.getOpenFileName(None, "Choose a recording or video", str(Path.home()),
+                                              "Audio and video (*.wav *.mp3 *.m4a *.aac *.flac *.ogg *.opus *.wma *.aiff *.mp4 *.mov *.mkv *.webm *.avi *.m4v);;All files (*)")
+        return self.notes.importFile(path) if path else 0
+
+    @Slot(str, str)
+    def setStyleNote(self, category: str, note: str) -> None:
+        self.configure({"style_notes": {**self.config["style_notes"], category: note.strip()}})
+
+    canHearComputer = Property(bool, lambda s: audio.can_hear_computer(), constant=True)
 
     @Slot(int, str)
     def editEntry(self, id_: int, value: str) -> None:
@@ -163,13 +213,17 @@ class Hub(QObject):
     @Slot()
     def clearHistory(self) -> None:
         self.store.delete_history()
-        self.dataChanged.emit()
+        self.prune()
         self.toast.emit("History deleted")
 
     @Slot()
     def prune(self) -> None:
         gone = self.store.prune(int(self.config["keep_days"]), skip=self.notes.current if self.notes.active else 0)
         self.notes.forget_audio(gone)
+        kept = self.store.kept_audio()  # sound whose history entry was deleted
+        for f in (DATA_DIR / "untranscribed").glob("*.wav"):
+            if str(f) not in kept:
+                f.unlink(missing_ok=True)
         self.dataChanged.emit()
 
     @Slot(str, str)

@@ -75,11 +75,13 @@ def categorize(wm_class: str, title: str) -> str:
     return "other"
 
 
-def messages(raw: str, category: str, style: str, words: list[str], before: str = "", hints=()) -> list[dict]:
+def messages(raw: str, category: str, style: str, words: list[str], before: str = "", hints=(), wish: str = "") -> list[dict]:
     out = [{"role": "system", "content": SYSTEM}]
     for heard, typed in EXAMPLES:
         out += [{"role": "user", "content": f"<transcript>{heard}</transcript>"}, {"role": "assistant", "content": typed}]
     notes = [f"Going into: {CATEGORIES.get(category, CATEGORIES['other'])}.", f"Style: {STYLES.get(style, STYLES['formal'])}"]
+    if wish.strip():
+        notes.append(f"The speaker's own wishes for this kind of text, which come before the style: {wish.strip()[:600]}")
     if words:
         notes.append("The speaker's vocabulary. Use these spellings when the transcript has something that sounds like them, "
                      "and ignore the rest: " + ", ".join(words[:200]))

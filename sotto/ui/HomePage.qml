@@ -79,7 +79,7 @@ Page {
                 font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.faint
             }
             Rectangle {
-                Layout.fillWidth: true; implicitHeight: words.implicitHeight + 28; radius: 12
+                Layout.fillWidth: true; implicitHeight: Math.max(46, words.implicitHeight + 28); radius: 12
                 color: over.hovered ? Theme.hover : "transparent"
                 HoverHandler { id: over }
                 Text { x: 14; y: 15; text: entry.modelData.time; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
@@ -94,11 +94,16 @@ Page {
                     Rectangle { visible: entry.editing; z: -1; anchors { fill: parent; margins: -8 } radius: 9; color: Theme.raised; border.color: Theme.ink }
                 }
                 Row {
+                    visible: entry.modelData.failed !== ""; x: 104; y: 7; spacing: 14
+                    Text { text: entry.modelData.failed + ". Your " + Math.max(1, Math.round(entry.modelData.speech_s)) + " seconds are saved"; anchors.verticalCenter: parent.verticalCenter; font.family: Theme.sans; font.pixelSize: 15; color: Theme.bad }
+                    Btn { text: "Try again"; implicitHeight: 32; onClicked: { hub.retryEntry(entry.modelData.id); text = "Trying" } }
+                }
+                Row {
                     anchors { right: parent.right; rightMargin: 8; top: parent.top; topMargin: 7 } opacity: over.hovered || entry.editing ? 1 : 0
                     Behavior on opacity { NumberAnimation { duration: 100 } }
-                    IconBtn { visible: !entry.showRaw; glyph: entry.editing ? "check" : "pen"; text: entry.editing ? "Save, and learn from it" : "Fix a word"; onClicked: { if (entry.editing) entry.save(); else { entry.editing = true; words.forceActiveFocus(); words.cursorPosition = words.length } } }
-                    IconBtn { visible: !entry.editing; glyph: "mic"; text: entry.showRaw ? "Show cleaned text" : "Show what was heard"; onClicked: entry.showRaw = !entry.showRaw }
-                    IconBtn { glyph: "copy"; text: "Copy"; onClicked: hub.copy(words.text) }
+                    IconBtn { visible: !entry.showRaw && !entry.modelData.failed; glyph: entry.editing ? "check" : "pen"; text: entry.editing ? "Save, and learn from it" : "Fix a word"; onClicked: { if (entry.editing) entry.save(); else { entry.editing = true; words.forceActiveFocus(); words.cursorPosition = words.length } } }
+                    IconBtn { visible: !entry.editing && !entry.modelData.failed; glyph: "mic"; text: entry.showRaw ? "Show cleaned text" : "Show what was heard"; onClicked: entry.showRaw = !entry.showRaw }
+                    IconBtn { visible: !entry.modelData.failed; glyph: "copy"; text: "Copy"; onClicked: hub.copy(words.text) }
                     IconBtn { glyph: "trash"; text: "Delete"; onClicked: hub.deleteEntry(entry.modelData.id) }
                 }
             }

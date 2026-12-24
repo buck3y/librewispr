@@ -75,6 +75,7 @@ class Client:
         else:
             speech = self._probe("stt") if c["stt_url"] else "No speech server is set up"
             self.away = speech == "Can't reach it"
+            speech = {"Can't reach it": "Can't reach the speech server", "It rejected the API key": "The speech server rejected the API key"}.get(speech, speech)
         clean = ""
         if not c["cleanup"]:
             clean = "off"
@@ -195,7 +196,7 @@ class Client:
         """Cleaned text, or None when the model is unavailable, slow or produced something suspicious."""
         url, model = self.config["llm_url"], self.config["llm_model"]
         limit = len(raw.split()) * 3 + 80
-        msgs = text.messages(raw, category, style, words, before, hints)
+        msgs = text.messages(raw, category, style, words, before, hints, self.config["style_notes"].get(category, ""))
         # Current Claude and OpenAI reasoning models refuse a temperature or max_tokens. Learn that once.
         plain = (url, model) in self._plain or urlsplit(url).hostname == "api.anthropic.com"
         for attempt in (1, 2):
@@ -256,7 +257,7 @@ class Client:
         fixed, hints = personal.fix(raw)
         done = None
         if self.config.can_polish and self.llm_ready:
-            if hints or text.needs_llm(fixed, style):
+            if hints or self.config["style_notes"].get(category) or text.needs_llm(fixed, style):
                 done = self.polish(fixed, category, style, personal.relevant(fixed), before, hints)
             else:
                 done = fixed

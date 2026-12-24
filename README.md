@@ -17,10 +17,13 @@ that aren't signed with a paid certificate.
 
 - **Dictate anywhere.** Hold Right Ctrl (Right Option on a Mac) and talk. Double-tap to go hands-free. Esc cancels, and Undo brings it back.
 - **Types what you meant.** Drops the ums, applies "no wait, Thursday", formats lists, and writes numbers and paths the way you would.
+- **Edits by voice.** Select text, hold Shift and the key, and say "make this shorter" or "reply that Thursday works". [Editing](docs/editing.md)
 - **Learns your words.** Names, products and jargon come out right after one correction, or sooner if you let it read your notes.
   [How it learns](docs/learning.md)
-- **Records for hours.** Add Space to the key for a lecture or meeting. The text is saved as you go. [Long recordings](docs/recordings.md)
-- **Fits the app.** Formal in email, relaxed in chat, exact in a terminal. You choose the style for each.
+- **Records for hours.** Add Space to the key for a lecture or meeting. The text is saved as you go, and audio and video files work too.
+  [Long recordings](docs/recordings.md)
+- **Never loses what you said.** If a dictation fails, the sound is kept and you can try again from the history.
+- **Fits the app.** Formal in email, relaxed in chat, exact in a terminal, plus your own instructions for each.
 - **Your models.** Use the built-in speech models, Ollama, LM Studio, your own server, or an API key. [Choosing models](docs/models.md)
 - **Private.** No account and no analytics. History stays on your computer for as long as you want. [Privacy](docs/privacy.md)
 

@@ -66,6 +66,13 @@ Page {
             Btn { primary: true; text: notes.active ? "Stop" : "Record"; enabled: notes.active || hub.server.ok; onClicked: notes.toggle() }
         }
     }
+    RowLayout {
+        visible: page.open === null; Layout.fillWidth: true; Layout.bottomMargin: 18; spacing: 14
+        Btn { text: "Transcribe a file"; enabled: hub.server.ok; onClicked: { const id = hub.importRecording(); if (id) page.show(id) } }
+        Item { Layout.fillWidth: true }
+        Text { visible: hub.canHearComputer; text: "Also record what this computer plays"; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
+        Toggle { visible: hub.canHearComputer; checked: hub.settings.computer_sound; enabled: !notes.active; onClicked: hub.set("computer_sound", checked) }
+    }
     Text { visible: page.open === null && notes.waiting > 0 && !notes.active; text: "Still transcribing. " + notes.waiting + (notes.waiting === 1 ? " piece" : " pieces") + " to go"; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft; Layout.bottomMargin: 12 }
     Repeater {
         model: page.open === null ? hub.recordings : []

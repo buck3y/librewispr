@@ -1,0 +1,22 @@
+# Editing by voice
+
+Select some text in any app, hold **Shift and the dictation key** (Shift + Right Ctrl, or Shift + Right Option on a Mac), and say what you want done
+with it. When you let go, the result replaces the selection.
+
+> "Make this shorter." "Turn this into bullet points." "Translate this to Spanish." "Rename x to total."
+> "Reply saying Thursday works, but not before two."
+
+With nothing selected, it writes at the cursor: "Write a short thank-you note to the team."
+
+- It needs a [clean-up model](models.md#clean-up), because a language model does the editing.
+- You can press the two keys in either order. The pill shows a pen while you're talking.
+- Didn't like it? The app's own undo (Ctrl+Z) brings your text back.
+- In a terminal the result is typed at the prompt, because a terminal can't replace what's on the screen.
+- If you select more than about 4,000 words, Sotto asks you to choose less.
+
+Unlike dictation, editing gives the model a free hand, so read the result before you send it.
+
+## Say "press enter"
+
+Turn this on in Settings and end a dictation with "press enter" to send it: "Sounds good, see you there, press enter." It's off to begin with,
+because it can send something you'd have liked to read first.

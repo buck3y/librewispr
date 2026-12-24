@@ -90,6 +90,87 @@ class DeviceSource:
         self._stream.close()
 
 
+class FileSource:
+    """The sound in any audio or video file, as fast as it can be decoded."""
+
+    def __init__(self, path: str):
+        import av
+        try:
+            self._file = av.open(path)
+            stream = self._file.streams.audio[0]
+        except (av.FFmpegError, IndexError, OSError) as e:
+            raise RuntimeError("There's no sound in that file that Sotto can read") from e
+        self._frames = self._file.decode(stream)
+        self._resampler = av.AudioResampler(format="s16", layout="mono", rate=RATE)
+        self._rest = b""
+        self._stopped = False
+
+    def read(self) -> bytes:
+        import av
+        while len(self._rest) < CHUNK and not self._stopped:
+            try:
+                frame = next(self._frames, None)
+                blocks = self._resampler.resample(frame)
+            except av.InvalidDataError:  # a damaged stretch: go on after it
+                continue
+            except (av.FFmpegError, EOFError, ValueError):
+                frame, blocks = None, []
+            self._rest += b"".join(b.to_ndarray().tobytes() for b in blocks)
+            if frame is None:
+                self._stopped = True
+        out, self._rest = self._rest[:CHUNK], self._rest[CHUNK:]
+        return out.ljust(CHUNK, b"\0") if out else b""
+
+    def stop(self) -> None:
+        self._stopped, self._rest = True, b""
+
+    def close(self) -> None:
+        self._file.close()
+
+
+class WithComputerSound:
+    """The microphone plus whatever this computer is playing: both sides of a call. Linux only."""
+
+    def __init__(self, mic):
+        self._mic = mic
+        self._playing = CommandSource(["parecord", "--raw", f"--rate={RATE}", "--channels=1", "--format=s16le", "--latency-msec=40",
+                                       "--client-name=Sotto", "--device=@DEFAULT_MONITOR@"])
+        self._q: queue.Queue[bytes] = queue.Queue(maxsize=50)  # a second; the microphone sets the pace
+        threading.Thread(target=self._listen, name="sotto-monitor", daemon=True).start()
+
+    def _listen(self) -> None:
+        while chunk := self._playing.read():
+            if self._q.full():
+                try:
+                    self._q.get_nowait()
+                except queue.Empty:
+                    pass
+            self._q.put(chunk)
+
+    def read(self) -> bytes:
+        a = self._mic.read()
+        try:
+            b = self._q.get_nowait()
+        except queue.Empty:  # nothing is playing
+            return a
+        if len(a) != len(b):
+            return a
+        both = np.frombuffer(a, "<i2").astype(np.int32) + np.frombuffer(b, "<i2")
+        return np.clip(both, -32768, 32767).astype("<i2").tobytes()
+
+    def stop(self) -> None:
+        self._mic.stop()
+        self._playing.stop()
+
+    def close(self) -> None:
+        self._mic.close()
+        self._playing.close()
+
+
+def can_hear_computer() -> bool:
+    return LINUX and bool(shutil.which("parecord"))
+
+
 def open_source(mic: str = "", override: str = ""):
     if override:
         return CommandSource(shlex.split(override, posix=not WINDOWS))

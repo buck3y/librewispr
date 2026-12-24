@@ -6,13 +6,14 @@ import queue
 import sys
 import threading
 import time
+from pathlib import Path
 
 from PySide6.QtCore import Property, QMimeData, QObject, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from . import audio, sounds, text
 from .client import Client, ServerError
-from .config import Config
+from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, Desktop, KeyWatcher
 from .learn import Personal
 from .store import Store
@@ -50,6 +51,7 @@ class Session(threading.Thread):
         self.press_enter = cfg["press_enter"] and not editing
         self.selection = ""  # what the instruction is about; filled in once `selected` is set
         self.selected = threading.Event()
+        self.kept = 0  # history entry holding this dictation's sound after a failure
         self.pcm: list[bytes] = []
         self.seconds = 0.0
         self.released = 0.0
@@ -349,6 +351,7 @@ class Engine(QObject):
             return self._dismiss()
         session = self._new_session(old.target, old.editing)
         session.selection = old.selection
+        session.kept = old.kept
         session.selected.set()
         self.pending.append(session)
         session.start()
@@ -384,7 +387,9 @@ class Engine(QObject):
         if "error" in result:
             if not result.get("final"):
                 self.last = session
+                self._keep_failed(session, result["error"])
             return show("notice", result["error"], "" if result.get("final") else "Retry")
+        self._drop_failed(session)
         out = result["text"]
         if not out.strip():
             if result.get("enter"):
@@ -410,6 +415,22 @@ class Engine(QObject):
         self._enter_after = result.get("enter", False)
         self._paste(out, target)
         show("idle")
+
+    def _keep_failed(self, session: Session, why: str) -> None:
+        """Nothing said should get lost: keep the sound, so it can be tried again from the history, even tomorrow."""
+        if session.kept or session.editing or not self.config["history"]:
+            return
+        folder = DATA_DIR / "untranscribed"
+        folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        path = folder / f"{time.time_ns()}.wav"
+        path.write_bytes(audio.wav_bytes(b"".join(session.pcm)))
+        session.kept = self.store.add_failed(session.target.get("class", ""), session.seconds, why, str(path))
+        self.delivered.emit()
+
+    def _drop_failed(self, session: Session) -> None:
+        if session.kept and (row := self.store.entry(session.kept)):
+            Path(row["audio"]).unlink(missing_ok=True) if row["audio"] else None
+            self.store.delete_history(session.kept)
 
     def _keep_clipboard(self) -> None:
         """Remember what the user had copied, unless one of our own entries is on the clipboard now."""

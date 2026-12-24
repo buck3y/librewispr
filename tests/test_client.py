@@ -82,7 +82,7 @@ def test_model_names_are_listed(client):
 
 def test_unreachable_server_falls_back_to_the_built_in_model(client, monkeypatch):
     client.config.set("stt_url", "http://127.0.0.1:9/v1")
-    assert client.check()["message"] == "Can't reach it" and client.away
+    assert client.check()["message"] == "Can't reach the speech server" and client.away
     monkeypatch.setattr(localstt, "installed", lambda n: False)
     with pytest.raises(ServerError):
         client.transcribe(PCM)

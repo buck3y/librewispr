@@ -13,5 +13,15 @@ or `sotto record`.
 - **The computer won't fall asleep by itself** while recording. Closing a laptop's lid still suspends it.
 - **Audio is deleted** once it's text, unless you turn on "Keep the sound of long recordings" (about 115 MB an hour).
 
-It records your microphone, not the sound coming out of your speakers, so on a call it hears you and whatever your
-microphone picks up. Ask before you record other people. In many places the law requires it.
+## Calls and online lectures
+
+On Linux, turn on **Also record what this computer plays** on the Recordings page, and Sotto hears both you and the other side, in Zoom, a browser or
+any other app. It doesn't join the call or label who said what. On Windows and macOS it records only the microphone for now, so use speakers rather than
+headphones if you want the others in the text.
+
+**Ask before you record other people.** Nobody on the call is told by Sotto, and in many places the law requires everyone's consent.
+
+## Files
+
+**Transcribe a file** turns a voice memo, a Zoom recording, a podcast or a video into the same kind of text. It reads almost any format, including MP3, M4A, MP4
+and WebM, and works through an hour in a few minutes. Your file isn't changed or copied.
