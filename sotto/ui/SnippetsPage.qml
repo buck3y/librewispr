@@ -30,6 +30,7 @@ Page {
             }
         }
     }
+    Empty { visible: hub.snippets.length === 0; Layout.topMargin: 16; text: "What do you type every week?" }
     Repeater {
         model: hub.snippets
         Rectangle {

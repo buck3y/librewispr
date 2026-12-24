@@ -114,6 +114,7 @@ Page {
             Btn { text: page.options ? "Hide options" : "Options"; onClicked: page.options = !page.options }
         }
     }
+    Empty { visible: page.open === null && hub.recordings.length === 0; Layout.topMargin: 16; Layout.bottomMargin: 20; text: "Quiet so far. Press Record before the next lecture." }
     SettingRow {
         visible: page.open === null && notes.active && notes.canWatch; Layout.bottomMargin: 14; last: true
         title: "Keep the slides"; detail: notes.watching ? "Watching only this window. Each new slide is kept with its text." : "Choose the window they're shown in. Nothing else on your screen is looked at."

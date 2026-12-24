@@ -102,10 +102,10 @@ Page {
             }
         }
     }
-    Column {
-        visible: page.bySession ? hub.sessions.length === 0 : hub.history.count === 0; Layout.fillWidth: true; Layout.topMargin: 34; spacing: 6
-        Text { anchors.horizontalCenter: parent.horizontalCenter; text: search.text ? "Nothing found" : "Nothing here yet"; font.family: Theme.serif; font.pixelSize: 27; color: Theme.ink }
-        Text { visible: !search.text; anchors.horizontalCenter: parent.horizontalCenter; text: hub.settings.history ? "Your dictations will show up here, on this computer only." : "History is off. You can turn it on in Settings."; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
+    Empty {
+        visible: page.bySession ? hub.sessions.length === 0 : hub.history.count === 0
+        text: search.text.trim() ? "You haven't said '" + search.text.trim() + "' yet." : "Nothing here yet"
+        detail: search.text.trim() ? "" : hub.settings.history ? "Your dictations will show up here, on this computer only." : "History is off. You can turn it on in Settings."
     }
     Repeater {
         model: page.bySession ? null : hub.history

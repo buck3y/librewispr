@@ -268,3 +268,15 @@ def test_the_key_on_home_lights_up_while_it_is_held(window):
     w.wait(seconds=0.2)
     assert banner.property("key").name() == "#e6cffb" and any("#e6cffb" in str(c.property("text")) and "</font></i> and say it" in str(c.property("text")) for c in w.items())
     w.engine._set("idle")
+
+
+def test_empty_pages_say_something_kind(window):
+    w = window()
+    assert w.find("Nothing here yet")
+    assert w.page(1).find("Quiet so far. Press Record before the next lecture.")
+    assert w.page(2).find("Add your first word above") and w.page(3).find("What do you type every week?")
+    w.store.add("x", "The hinge is here.", "", 3, 500, True, True)
+    w.hub.dataChanged.emit()
+    w.page(0).press(Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
+    w.type("plywood")
+    assert w.wait(lambda: w.find("You haven't said 'plywood' yet."), 1) and w.complaints == []

@@ -21,7 +21,7 @@ Page {
         Field { id: sounds; Layout.fillWidth: true; Layout.preferredWidth: 3; placeholderText: width > 300 ? "Misheard as (optional, comma separated)" : "Misheard as (optional)"; onAccepted: form.add() }
         Btn { text: "Add word"; primary: true; enabled: word.text.trim() !== ""; onClicked: form.add() }
     }
-    Text { visible: hub.words.length === 0; Layout.topMargin: 30; Layout.alignment: Qt.AlignHCenter; text: "Add your first word above"; font.family: Theme.serif; font.pixelSize: 27; color: Theme.soft }
+    Empty { visible: hub.words.length === 0; Layout.topMargin: 16; Layout.bottomMargin: 24; text: "Add your first word above" }
     component Words: ColumnLayout {
         id: group
         property string heading
