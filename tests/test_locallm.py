@@ -52,3 +52,25 @@ def test_quitting_does_not_wait_for_a_model_that_is_still_loading(tmp_path, monk
     loading.join(5)
     assert time.monotonic() - t < 2 and got == [False] and not server.running
     assert not server.ensure("text-edit-0.8b"), "and it doesn't start again"
+
+
+def test_the_engine_may_not_fill_the_memory_with_earlier_prompts(tmp_path, monkeypatch):
+    """llama.cpp's own default is 8 GB of main memory, on top of the model."""
+    started = []
+
+    class Ended:
+        pid, returncode = 1, 1
+
+        def __init__(self, cmd, **_):
+            started.append(cmd)
+
+        def poll(self):
+            return 1
+
+        kill = wait = lambda self, *_: 1
+    monkeypatch.setattr(locallm.subprocess, "Popen", Ended)
+    monkeypatch.setattr(locallm, "_engine", lambda since=0: tmp_path / "llama-server")
+    monkeypatch.setattr(locallm, "root", lambda: tmp_path)
+    for name in locallm._ALL:
+        locallm.LocalServer()._launch(name)
+        assert int(started[-1][started[-1].index("--cache-ram") + 1]) <= 512

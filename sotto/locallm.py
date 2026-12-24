@@ -59,6 +59,7 @@ _RUNTIMES = {  # build, file, checksum, MB. Each can use the graphics chip and f
 }
 _EARLIER = (12110,)  # still good for the models that came with them, so that nobody has to download again
 IDLE_S = 1800
+CACHE_MB = 256  # for earlier prompts, in main memory. Left to itself, llama.cpp fills up to 8 GB with them: 45 questions to the notes model took 6
 
 
 def _runtime() -> tuple[int, str, str, int] | None:
@@ -193,7 +194,7 @@ class LocalServer:
             port = s.getsockname()[1]
         self.key, self.url, self.name = secrets.token_urlsafe(24), f"http://127.0.0.1:{port}/v1", name
         cmd = [str(engine), "--model", str(_file(name)), "--host", "127.0.0.1", "--port", str(port), "--parallel", "1", "--sleep-idle-seconds", str(int(self._idle_s)),
-               "--jinja", "--threads", str(max(2, min(8, (os.cpu_count() or 4) // 2)))]
+               "--cache-ram", str(CACHE_MB), "--jinja", "--threads", str(max(2, min(8, (os.cpu_count() or 4) // 2)))]
         big = name in NOTES_MODELS
         if name in _SPEECH:
             cmd += ["--ctx-size", "4096", "--mmproj", str(_eyes(name))]
