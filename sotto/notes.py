@@ -35,6 +35,7 @@ class Take:
     def __init__(self, note: int):
         self.note, self.n, self.bytes = note, 0, 0
         self.recorder: audio.Recorder | None = None
+        self.file = False  # it was said some other time
         self.target: dict = {}  # the window in front when it started
 
 
@@ -59,6 +60,7 @@ class Notes(QObject):
     _part = Signal(int, int, float, str, str, str)
     _micError = Signal(str)
     _fileEnd = Signal(object)
+    _arrived = Signal(list)
 
     def __init__(self, config: Config, store: Store, client: Client, folder: Path | None = None):
         super().__init__()
@@ -106,6 +108,8 @@ class Notes(QObject):
         self.inbox = Inbox(store)
         self._arrivals = QTimer(self, interval=INBOX_S * 1000)
         self._arrivals.timeout.connect(self._look_in)
+        self._looking = False
+        self._arrived.connect(self._take_in)
         self._arrivals.start()
         threading.Thread(target=self._write_work, name="sotto-writer", daemon=True).start()
         threading.Thread(target=self._work, name="sotto-notes", daemon=True).start()
@@ -160,7 +164,13 @@ class Notes(QObject):
 
     def _look_in(self) -> None:
         """The watched folder: one file at a time, and nothing while the last one is still being read."""
-        if self.config["inbox"] and not self._files and (path := self.inbox.look(self.config["inbox"])):
+        if self.config["inbox"] and not self._files and not self._looking:
+            self._looking = True  # in a thread, because a network drive can take its time to answer
+            threading.Thread(target=lambda: self._arrived.emit(self.inbox.look(self.config["inbox"])), daemon=True).start()
+
+    def _take_in(self, there: list) -> None:
+        self._looking = False
+        if path := self.inbox.take(there):
             self.importFile(path)
 
     @Slot(str, result=int)
@@ -172,6 +182,7 @@ class Notes(QObject):
             self.failed.emit(str(e))
             return 0
         take = Take(self.store.new_note(self.config["notes_kind"]))
+        take.file = True
         self.store.set_note(take.note, title=Path(path).stem[:80])
         self._personal = self.store.personal()
         take.recorder = audio.Recorder(source, lambda pcm: self._segment(take, pcm), lambda _: None, lambda _: self._fileEnd.emit(take))
@@ -241,7 +252,7 @@ class Notes(QObject):
         take.bytes += len(pcm)
         d = self.folder / str(note)
         d.mkdir(parents=True, exist_ok=True, mode=0o700)
-        said = "" if take in self._files else f"-{int((time.time() - len(pcm) / (audio.RATE * 2)) * 1000)}"  # the time of day it began
+        said = "" if take.file else f"-{int((time.time() - len(pcm) / (audio.RATE * 2)) * 1000)}"  # the time of day it began
         path = d / f"{n:05}-{int(start * 1000)}{said}.wav"
         tmp = path.with_suffix(".tmp")
         tmp.write_bytes(audio.wav_bytes(pcm))
@@ -419,7 +430,7 @@ class Notes(QObject):
             try:
                 folder = path.with_name(f"{path.stem} slides")
                 folder.mkdir(exist_ok=True)
-                name = f"{s['at'].replace(':', '.')}.jpg"
+                name = f"{clock(s['start']).replace(':', '.')}.jpg"
                 shutil.copyfile(s["picture"], folder / name)
                 before, self._filed_slides[s["n"]] = self._filed_slides.get(s["n"]), s["text"]
                 lines = s["text"].splitlines()
@@ -560,7 +571,10 @@ class Notes(QObject):
                 else:
                     if last and not draft.dropped:
                         if ask := draft.merge_messages():
-                            draft.merge(self.client.ask(ask, 900))
+                            try:
+                                draft.merge(self.client.ask(ask, 400 + 40 * (len(draft.decided) + len(draft.todo) + len(draft.open))))
+                            except ServerError:
+                                pass  # the lists stay as they were found, which is only less tidy
                         title, body = draft.finish(self.client.ask(draft.top_messages(), 400)) if draft.sections else ("", "")
                         self._wrote.emit(draft, title, body, "" if body else "There was nothing to write notes about")
             except ServerError as e:  # while it's still recording, the next stretch tries again

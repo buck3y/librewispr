@@ -131,6 +131,7 @@ def split(pcm: bytes) -> list[bytes]:
 
 # A playlist can call itself talk.mp3 and have the decoder open other files or addresses. So only formats that hold their own sound are read.
 _FORMATS = ("wav,w64,mp3,mov,mp4,m4a,3gp,aac,flac,ogg,matroska,webm,asf,aiff,avi,caf,amr,au,mpeg,mpegts,flv,wv,ape,tta,ac3,eac3,dts,rm,gsm,voc")
+_CHANNELS = 24
 
 
 class FileSource:
@@ -141,26 +142,52 @@ class FileSource:
         try:
             self._file = av.open(path, options={"format_whitelist": _FORMATS, "protocol_whitelist": "file"})
             stream = self._file.streams.audio[0]
-        except (av.FFmpegError, IndexError, OSError) as e:
+            if not 0 < stream.codec_context.channels <= _CHANNELS:  # the converter crashes on absurd numbers
+                raise OSError
+        except (av.FFmpegError, IndexError, OSError, ValueError) as e:
             raise RuntimeError("There's no sound in that file that Sotto can read") from e
-        self._frames = self._file.decode(stream)
-        self._resampler = av.AudioResampler(format="s16", layout="mono", rate=RATE)
+        self._sound = self._decode(stream)
         self._rest = b""
         self._stopped = False
 
-    def read(self) -> bytes:
+    def _decode(self, stream):
+        """The sound, one packet after the other: a damaged one costs only itself, and not everything after it."""
         import av
-        while len(self._rest) < CHUNK and not self._stopped:
+        shape, resampler = None, None
+
+        def convert(frame) -> list[bytes]:
+            nonlocal shape, resampler
             try:
-                frame = next(self._frames, None)
-                blocks = self._resampler.resample(frame)
-            except av.InvalidDataError:  # a damaged stretch: go on after it
-                continue
+                return [b.to_ndarray().tobytes() for b in resampler.resample(frame)] if resampler else []
+            except (av.FFmpegError, ValueError):
+                shape = resampler = None  # one that has failed must not be asked again: that can crash
+                return []
+        packets = self._file.demux(stream)
+        while True:
+            try:
+                packet = next(packets, None)
+            except (av.FFmpegError, EOFError):  # the file ends in the middle of something
+                packet = None
+            try:
+                frames = packet.decode() if packet is not None else []
             except (av.FFmpegError, EOFError, ValueError):
-                frame, blocks = None, []
-            self._rest += b"".join(b.to_ndarray().tobytes() for b in blocks)
-            if frame is None:
-                self._stopped = True
+                continue
+            for frame in frames:
+                if not 0 < frame.layout.nb_channels <= _CHANNELS or not 1000 <= frame.sample_rate <= 800_000:
+                    continue
+                if shape != (now := (frame.format.name, frame.layout.name, frame.sample_rate)):  # two recordings joined into one file
+                    yield from convert(None)
+                    shape, resampler = now, av.AudioResampler(format="s16", layout="mono", rate=RATE)
+                yield from convert(frame)
+            if packet is None:
+                yield from convert(None)
+                return
+
+    def read(self) -> bytes:
+        while len(self._rest) < CHUNK and not self._stopped:
+            got = next(self._sound, None)
+            self._rest += got or b""
+            self._stopped = got is None
         out, self._rest = self._rest[:CHUNK], self._rest[CHUNK:]
         return out.ljust(CHUNK, b"\0") if out else b""
 

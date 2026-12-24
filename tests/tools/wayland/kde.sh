@@ -21,7 +21,7 @@ sleep 5
 $H shot /shots/kde-keys.png tap Return wait 1.5
 : > /tmp/box; python3 $W/gtkbox.py /tmp/box > /tmp/gtk.log 2>&1 & box=$!
 sleep 2.5
-$H hold $K 5.6 wait 1.4 shot /shots/kde-offer.png click 752 684 wait 2.5 shot /shots/kde-allow.png tap Return wait 2.5
+$H hold $K 5.6 wait 1.4 shot /shots/kde-offer.png click 747 659 wait 2.5 shot /shots/kde-allow.png tap Return wait 2.5
 expect has /tmp/box "report" "once allowed, the text is pasted: $(cat /tmp/box)"
 history clearClipboardHistory > /dev/null; magick -size 300x200 xc:red /tmp/red.png; wl-copy -t image/png < /tmp/red.png; sleep 0.5
 $H hold $K 5.6 wait 3 shot /shots/kde.png
@@ -40,7 +40,7 @@ expect "$(timeout 3 wl-paste -n)" ORIGINAL "text copied in a Wayland app is put 
 $H hold $K 5.6 & for _ in $(seq 100); do [ "$(sent)" = 2 ] && break; sleep 0.1; done
 sleep 0.2; wl-copy NEWER; wait $!; sleep 2.5
 expect "$(timeout 3 wl-paste -n)" NEWER "something copied right after a paste is left alone"
-$H click 1050 738 wait 0.7 shot /shots/kde-end.png tap Down tap Return wait 0.7 hold $K 5.6 wait 1.4 shot /shots/kde-ended.png click 752 684 wait 2.5 shot /shots/kde-again.png
+$H click 1050 738 wait 0.7 shot /shots/kde-end.png tap Down tap Return wait 0.7 hold $K 5.6 wait 1.4 shot /shots/kde-ended.png click 747 640 wait 0.3 click 747 659 wait 2.5 shot /shots/kde-again.png
 expect "$(grep -c 'notice Copied' /tmp/sotto.log) $(sent)" "1 3" "after End on the Remote Control icon, the text is copied, and pasting can be allowed again"
 $H tap Control_L+a wait 0.3 hold Control_L+Alt_L+e 1 wait 1
 expect "$(grep -o 'selection: .*' /tmp/sotto.log)" "selection: $(timeout 3 wl-paste --primary -n | wc -m) characters" "highlighted text can be edited"

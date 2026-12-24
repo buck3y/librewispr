@@ -31,3 +31,21 @@ def test_what_goes_out_comes_back_in():
     assert got.words == [("Kubernetes", "cooper netties, cuban eighties"), ("Priya", "")]
     assert got.snippets == [("sign off", 'Best,\nSam "the man"'), ("btw", "by the way")]
     assert str(got) == "2 words and 2 snippets"
+    snippets = [{"trigger": k, "text": v} for k, v in (("arrow", "a -> b"), ("equals", "x = 1"), ("my phone", "+1 555 123 4567"), ("zip", "94110"), ("answer", "yes"), ("my address", "1 Main St, Springfield"), ("tab", "a\tb"))]
+    assert dict(bring.read(bring.write(words, snippets)).snippets) == {s["trigger"]: s["text"] for s in snippets}
+
+
+def test_odd_files_are_no_trouble():
+    import time
+    t = time.monotonic()
+    for text in ("a" * 200_000, "x," + "y" * 200_000, "word" + " " * 40_000 + "x", 'a,"b\n' * 50, "a\rb\rc"):
+        bring.read(text)
+    assert time.monotonic() - t < 2
+    assert bring.read("my phone,+1 555 123 4567\nmy zip code,94110-1234").snippets == [("my phone", "+1 555 123 4567"), ("my zip code", "94110-1234")]
+
+
+def test_our_own_file_after_a_spreadsheet_had_it():
+    for text in ("heard,typed,kind\nKubernetes,Kubernetes,word\narrow,a -> b,snippet\nzip,94110,snippet\n", "heard;typed;kind\nKubernetes;Kubernetes;word\narrow;a -> b;snippet\nzip;94110;snippet\n"):
+        assert bring.read(text) == ([("Kubernetes", "")], [("arrow", "a -> b"), ("zip", "94110")])
+    assert bring.read("door code -> 4711").snippets == [("door code", "4711")]
+    assert bring.read('"hi, there" -> "hello, my friend"').snippets == [("hi, there", "hello, my friend")]

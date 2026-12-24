@@ -3,6 +3,7 @@ import io
 import json
 import socket
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 
 import httpx
@@ -27,8 +28,9 @@ class Models:
         self.asked.append((model, language))
         return [{"start": 0.0, "end": round(seconds, 1), "text": "Hello there."}, {"start": 5.0, "end": 6.0, "text": "Caf\u00e9."}]
 
+    @contextmanager
     def writer(self, model):
-        return None
+        yield None
 
 
 @pytest.fixture
@@ -115,4 +117,52 @@ def test_forms_with_binary_in_them():
     kind, sound = 'multipart/form-data; boundary="x y"', b"\r\n--x\r\n\r\n\0\xff"
     body = b'--x y\r\nContent-Disposition: form-data; name="model"\r\n\r\nribbon\r\n--x y\r\nContent-Disposition: form-data; name="file"; filename="a"\r\nContent-Type: audio/wav\r\n\r\n' + sound + b"\r\n--x y--\r\n"
     assert serve.form(kind, body) == {"model": b"ribbon", "file": sound}
+    assert serve.form("multipart/form-data; boundary=b", b"--b\r\nContent-Disposition: form-data; name=model\r\n\r\nribbon\r\n--b--\r\n") == {"model": b"ribbon"}, "as .NET sends it"
     assert serve.form("text/plain", body) == {} and serve.form(kind, b"") == {} and json.dumps(list(serve.form(kind, b"--x y"))) == "[]"
+
+
+def encoded(path, *parts, codec="libmp3lame"):
+    """Sound files, one after the other in one file. Each part is (rate, layout)."""
+    import av
+    import numpy as np
+    for rate, layout in parts:
+        with av.open(str(path) + ".one", "w", format="mp3") as f:
+            stream = f.add_stream(codec, rate=rate, layout=layout)
+            sound = (np.random.default_rng(1).normal(0, 3000, rate * 20 * (2 if layout == "stereo" else 1))).astype("<i2").reshape(1, -1)
+            frame = av.AudioFrame.from_ndarray(sound, format="s16", layout=layout)
+            frame.rate = rate
+            f.mux([*stream.encode(frame), *stream.encode(None)])
+        with open(path, "ab") as whole, open(str(path) + ".one", "rb") as one:
+            whole.write(one.read())
+
+
+def length(path):
+    return sum(len(pcm) for _, pcm in audio.pieces(audio.FileSource(str(path)))) / 32000
+
+
+def test_damage_costs_only_what_is_damaged(tmp_path):
+    encoded(tmp_path / "talk.mp3", (16000, "mono"))
+    whole = length(tmp_path / "talk.mp3")
+    data = bytearray((tmp_path / "talk.mp3").read_bytes())
+    at = len(data) // 3
+    data[at:at + 900] = bytes(range(256)) * 3 + bytes(132)
+    (tmp_path / "damaged.mp3").write_bytes(data)
+    assert 19 < whole < 21 and length(tmp_path / "damaged.mp3") > whole - 2
+
+
+def test_two_recordings_joined_into_one_file(tmp_path):
+    encoded(tmp_path / "joined.mp3", (44100, "stereo"), (22050, "mono"))
+    assert 39 < length(tmp_path / "joined.mp3") < 41
+
+
+def test_absurd_files_are_refused_and_never_crash(tmp_path):
+    import wave
+    for channels, fine in ((8, True), (64, False), (90, False)):  # more than 64 used to take the whole app down
+        with wave.open(str(tmp_path / "x.wav"), "wb") as w:
+            w.setnchannels(channels), w.setsampwidth(2), w.setframerate(44100)
+            w.writeframes(bytes(channels * 2 * 44100))
+        if fine:
+            assert length(tmp_path / "x.wav") > 0.9
+        else:
+            with pytest.raises(RuntimeError):
+                audio.FileSource(str(tmp_path / "x.wav"))

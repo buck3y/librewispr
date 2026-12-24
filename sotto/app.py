@@ -989,7 +989,7 @@ class App:
                     pcm = f.readframes(f.getnframes())
                 self.client.check(warm=True)
                 raw = self.client.transcribe(pcm)
-                out = self.client.clean(raw, "prompts", self.config["styles"]["prompts"], personal)[0] if raw else ""
+                out = self.client.clean(raw, "other", "formal", personal)[0] if raw else ""
                 answer = {"text": text.expand_snippets(out, snippets), "raw": raw}
             except ServerError as e:
                 answer = {"error": str(e)}

@@ -240,11 +240,17 @@ class Desktop(x11.Desktop):
 
     def read_clipboard(self, found: dict[str, bytes], until: float) -> bool:
         """KDE shows X11 programs only part of it, so the desktop itself is asked first."""
-        seen = self.copied()
-        if seen is None:
+        offer = None if WLROOTS else datacontrol.look()
+        if offer is None:
             return x11.read_clipboard(found, until)
-        found.update(seen)
-        return True
+        with offer:
+            if datacontrol.OURS in offer.types:
+                return x11.read_clipboard(found, until)
+            names = x11.worth_keeping(offer.types)
+            for name in names:  # one after the other, the text first: a slow app may not get to the end
+                if (left := until - time.monotonic()) > 0:
+                    found.update(offer.read([name], left))
+            return all(n in found for n in names)
 
     def copied_since(self) -> bool:
         """Has someone else copied something after we did? KDE doesn't tell X11 programs."""
@@ -264,8 +270,13 @@ class Desktop(x11.Desktop):
                 if _run("wtype", "-d", "12", "--", words[i:i + 60]) is None:
                     return False
             return True
-        with self._lock:
-            return bool(self._remote) and self._remote.type_out(words, stopped)
+        for i in range(0, len(words), 20):  # in short stretches: whoever wants to paste or stop meanwhile needs the lock too
+            with self._lock:
+                if not self._remote or not self._remote.type_out(words[i:i + 20], stopped):
+                    return False
+            if stopped():
+                break
+        return True
 
     def press_enter(self) -> None:
         self._press(["enter"])

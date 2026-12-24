@@ -18,18 +18,21 @@ from sotto.numbers import write
     ("from eleven am to two pm.", "from 11 AM to 2 PM."),
     ("between eleven pm and one am UTC", "between 11 PM and 1 AM UTC"),
     ("around two fifteen am to three thirty am", "around 2:15 AM to 3:30 AM"),
-    ("I'll join around nine thirty instead of nine", "I'll join around 9:30 instead of nine"),
-    ("at five forty five", "at 5:45"),
-    ("at seven oh five", "at 7:05"),
+    ("Let's have the call at nine thirty", "Let's have the call at 9:30"),
+    ("her flight lands at five forty five", "her flight lands at 5:45"),
+    ("let's meet at seven oh five", "let's meet at 7:05"),
     ("at eleven forty seven pm which", "at 11:47 PM which"),
+    ("the lesson is at three or four pm", "the lesson is at 3 or 4 PM"),
     ("until 3 30 pm", "until 3 30 pm"),
     ("My number is five five five dash zero one four two", "My number is 555-0142"),
     ("call me at five five five oh one four two", "call me at 555-0142"),
     ("five five five two three four nine eight seven six", "555-234-9876"),
-    ("a four oh three or five hundred error", "a 403 or 500 error"),
+    ("my account number is four five six seven eight nine zero", "my account number is 4567890"),
+    ("the code is two two seven", "the code is 227"),
+    ("a four oh three or a five hundred error", "a 403 or a 500 error"),
     ("four twenty nine errors", "429 errors"),
     ("below seven sixty eight pixels", "below 768 pixels"),
-    ("one ninety two", "192"),
+    ("settings at one ninety two dot one sixty eight dot zero dot one", "settings at 192.168.0.1"),
     ("Expose port five thousand", "Expose port 5000"),
     ("port eight zero eighty", "port 8080"),
     ("raised to five thousand requests", "raised to 5,000 requests"),
@@ -40,15 +43,35 @@ from sotto.numbers import write
     ("exiting with code one.", "exiting with code 1."),
     ("in twenty twenty six", "in 2026"),
     ("back in nineteen eighty four", "back in 1984"),
+    ("In two thousand and eight the market crashed.", "In 2008 the market crashed."),
+    ("I graduated in two thousand and twelve.", "I graduated in 2012."),
     ("on November fifteenth with", "on November 15th with"),
     ("on May twenty second, the", "on May 22nd, the"),
     ("until the twentieth, no wait the twenty third", "until the 20th, no wait the 23rd"),
-    ("Kwame said the twenty second.", "Kwame said the 22nd."),
     ("between two hundred and three hundred people", "between 200 and 300 people"),
+    ("Between one hundred and fifty and two hundred people.", "Between 150 and 200 people."),
     ("one hundred and twenty people", "120 people"),
+    ("It costs a hundred and fifty dollars.", "It costs $150."),
+    ("He owes me a hundred and fifty thousand dollars.", "He owes me $150,000."),
+    ("It's a hundred fifty dollars.", "It's $150."),
+    ("I gave a hundred and ten percent.", "I gave 110%."),
+    ("I weigh a hundred and sixty pounds.", "I weigh 160 pounds."),
+    ("It costs ten to twenty dollars.", "It costs $10 to $20."),
+    ("five to ten percent of users", "5 to 10% of users"),
+    ("eight to twelve weeks", "8 to 12 weeks"),
+    ("It costs two hundred and ten thousand dollars.", "It costs $210,000."),
+    ("About one hundred and fifteen thousand people came.", "About 115,000 people came."),
+    ("Two hundred and sixteen million firearms", "216 million firearms"),
+    ("three million four hundred and ten thousand dollars", "$3,410,000"),
+    ("It cost one million dollars and twenty five cents.", "It cost $1 million and 25 cents."),
+    ("From two thousand five to two thousand twelve", "From 2005 to 2012"),
+    ("in one thousand nine hundred and eleven", "in 1911"),
+    ("He was born in nineteen hundred and eight.", "He was born in 1908."),
+    ("meet me at six p.m. and bring it", "meet me at 6 PM and bring it"),
+    ("a ten dollar gift card", "a $10 gift card"),
+    ("the phone is zero seven seven nine one two three four five six seven", "the phone is 07791234567"),
     ("support is twenty four seven", "support is 24/7"),
     ("we split it fifty fifty", "we split it 50/50"),
-    ("a hundred percent", "a hundred percent"),
 ])
 def test_numbers_are_written_as_people_type_them(said, typed):
     assert write(said) == typed
@@ -56,12 +79,43 @@ def test_numbers_are_written_as_people_type_them(said, typed):
 
 
 @pytest.mark.parametrize("said", [
-    "It starts in January. Second, we hire.", "one of them said no", "I need one or two more", "three callers, no wait, four callers", "it's two on two", "testing one two three", "the one am I looking for",
-    "in ten fifteen minutes", "give me two three days", "second, we should go", "a twenty second clip", "you may first want to look", "at this point five people left", "the third floor",
-    "number one fan", "version", "oh I see", "a hundred of them", "at one point we had", "nine to five", "Can you open it at 9?", "It's 3.5 stars", "on the one hand", "v2.1.3 and 10.0.0.1", "",
+    # A count and a size
+    "The patient takes two eighty milligram pills in the morning.", "Give two seventy five milligram doses an hour apart.", "We admitted three eighty year old men.", "We saw six ninety year old patients today.",
+    "I need three sixty watt bulbs.", "We do two ninety minute sessions a week.", "We ordered six eighty inch TVs", "Get me three ninety degree elbows and two sixty amp breakers.", "I bought twenty ten dollar gift cards.",
+    "There were twenty fifty year olds in the room.", "It takes twenty thirty minutes.", "In twenty thirty minutes we leave.", "We booked twenty fifteen minute slots.", "There is one thirty minute slot left.",
+    "I'll call you in about five ten minutes.", "It's two twenty dollar bills.", "We have twenty four seven year olds.",
+    # Prices, weights, vitals and temperatures aren't times
+    "The price is nineteen ninety nine.", "Hindsight is twenty twenty.", "His BP is one forty over ninety.", "Her heart rate is one ten.", "His blood sugar is two ten.", "Run the infusion at one fifty.", "My weight is one forty five.",
+    "The total is two twenty five.", "The stock closed at two fifteen.", "We bought the house at four fifty and sold it at six thirty.",
+    # Half of a range
+    "It costs two or three hundred dollars.", "between two and three million dollars", "They have five to six thousand users.", "Ten to twenty thousand dollars", "five or six people",
+    # "At one point"
+    "At one point five people were in the room.", "At one point two of us left.",
+    # Ordinals
+    "We have twenty third party vendors.", "There are thirty first graders on the bus.", "We had fifty first time buyers this month.", "May third parties access this data?", "In June third party vendors must register.",
+    "a twenty second clip", "you may first want to look", "the third floor", "the tenth floor", "It starts in January. Second, we hire.",
+    # The second round of review
+    "It costs between one hundred and two hundred thousand dollars.", "three hundred to four hundred thousand dollars", "two hundred to three hundred million euros", "It is off by point one percent.",
+    "His blood sugar was at two ten before lunch.", "Dinner was around one fifty with the tip.", "The flight is around three fifty if you book now.", "We start the bidding at two fifty.", "We bought the calls at four fifty.",
+    "The class average was around two fifty.", "We lost by one point two years in a row.", "We won by one point two games in a row.", "The number one seed won six four six three.", "In that case the score was six three six two.",
+    "Repeat step one two and three.", "See chapter three sixteen for more.", "In room four twenty of us were waiting.", "There are two dollar stores in town.", "I have three dollar bills in my wallet.", "He had one hundred twenty dollar bills in the bag.",
+    "In 1990 dollars that is a lot.", "In May first of all we need a plan.", "In June first and foremost we rest.", "Out of twenty eighteen passed the test.", "It cost eight thousand, four hundred dollars.", "The two thousand sixteen election was wild.",
+    "That is twenty eleven's most famous song.", "On row three k two together", "forty dollars' worth",
+    # Decades, scores, lumber
+    "the nineteen eighties", "the sixteen hundreds", "The match ended six four six three.", "The final was seven five six four.", "I need twenty two by fours.", "I had twenty one on ones this month.",
+    # Names
+    "We watched Ocean's Eleven.", "the Forty Niners won",
+    "one of them said no", "I need one or two more", "three callers, no wait, four callers", "it's two on two", "testing one two three", "the one am I looking for", "in ten fifteen minutes", "give me two three days",
+    "second, we should go", "at this point five people left", "number one fan", "version", "oh I see", "a hundred of them", "a hundred percent", "a couple hundred and fifty", "a hundred and fifty pound man", "at one point we had", "nine to five",
+    "Can you open it at 9?", "It's 3.5 stars", "on the one hand", "v2.1.3 and 10.0.0.1", "",
 ])
-def test_what_is_unclear_stays_as_it_was_said(said):
+def test_what_can_be_read_in_two_ways_stays_as_it_was_said(said):
     assert write(said) == said
+
+
+def test_only_the_part_that_is_certain_changes():
+    assert write("Bake it at four twenty five for twenty minutes.") == "Bake it at four twenty five for 20 minutes."
+    assert write("The room was twelve by fourteen feet and cost nine hundred.") == "The room was 12 by 14 feet and cost 900."
 
 
 def test_names_with_numbers_in_them_are_left_alone():
