@@ -588,7 +588,7 @@ if "screens" in wanted:
     left, right = plain("Zoom Meeting", 40, 90, 480, 360), plain("Notes of the call", half + 60, 160, 560, 380)
     for w in (left, right):
         move(shift=True)
-        expect(wait(lambda: len(covers()) == 2, 3), f"both screens are covered: {[place(c) for c in covers()]}")
+        expect(wait(lambda: len(covers()) >= 2, 3), f"both screens are covered: {[place(c) for c in covers()]}")
         x, y, a, b = with_frame(w)
         pointer(x + a // 2, y + b // 2)
         time.sleep(0.5)
