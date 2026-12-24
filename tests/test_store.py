@@ -81,3 +81,14 @@ def test_the_sounds_are_soft():
             hz = np.fft.rfftfreq(len(x), 1 / 48000)
             assert (power * hz).sum() / power.sum() < 520, "low pitched"
             assert np.abs(x).max() < 0.1 and abs(x[0]) < 1e-3 and abs(x[-1]) < 1e-3 and len(x) < 0.45 * 48000, "quiet, short, no clicks"
+
+
+def test_a_list_from_another_app_joins_what_is_there():
+    s = Store(":memory:")
+    s.add_word("Kubernetes", "cuban eighties")
+    got = s.bring("cooper netties -> Kubernetes\nPriya\nbtw -> by the way")
+    assert str(got) == "2 words and 1 snippet"
+    assert [(w["word"], w["sounds"]) for w in s.words()] == [("Kubernetes", "cuban eighties, cooper netties"), ("Priya", "")]
+    assert s.personal().fix("ask pria about cooper netties")[0] == "ask Priya about Kubernetes"
+    s.bring("cooper netties -> Kubernetes\nPriya\nbtw -> by the way")
+    assert len(s.words()) == 2 and s.words()[0]["sounds"] == "cuban eighties, cooper netties", "bringing it twice changes nothing"

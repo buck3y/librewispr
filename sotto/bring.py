@@ -1,0 +1,86 @@
+"""Words and snippets from somewhere else: a list out of another dictation app, a spreadsheet, or typed by hand. And back out again, because they are yours.
+
+People have these in every shape: a CSV with or without headings, "btw -> by the way", or one name per line. What each line means is worked out here."""
+from __future__ import annotations
+
+import csv
+import difflib
+import io
+import re
+from typing import NamedTuple
+
+_ARROW = re.compile(r"\s*(?:->|=>|\u2192|\u21d2|\t)\s*|\s+=\s+")
+_BULLET = re.compile(r"^\s*(?:[-*\u2022]\s+|\d+[.)]\s+)")
+_HEARD = {"heard", "misheard", "misheard as", "sounds", "sounds like", "from", "original", "phrase", "trigger", "shortcut", "say", "find", "incorrect"}
+_TYPED = {"word", "words", "term", "replacement", "replace", "replace with", "to", "typed", "text", "snippet", "expansion", "correct", "value", "content", "dictionary"}
+MOST = 5000  # lines; nobody has more words than this, but someone will choose the wrong file
+
+
+class Found(NamedTuple):
+    words: list[tuple[str, str]]     # word, what it is misheard as (comma separated)
+    snippets: list[tuple[str, str]]  # what is said, what is typed
+
+    def __str__(self) -> str:
+        said = [f"{len(x)} {name}{'' if len(x) == 1 else 's'}" for x, name in ((self.words, "word"), (self.snippets, "snippet")) if x]
+        return " and ".join(said) or "nothing"
+
+
+def _alike(a: str, b: str) -> bool:
+    """Could b be what a was misheard as? Then they belong together as a word and not as a snippet."""
+    x, y = (re.sub(r"\W", "", t).lower() for t in (a, b))
+    return bool(x and y) and (x == y or difflib.SequenceMatcher(None, x, y, autojunk=False).ratio() >= 0.55)
+
+
+def _rows(text: str) -> list[list[str]]:
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    if any(_ARROW.search(_BULLET.sub("", ln).strip()) for ln in lines):
+        return [[c.strip().strip('"') for c in _ARROW.split(_BULLET.sub("", ln).strip(), maxsplit=1)] for ln in lines]
+    quoted = '"' in text
+    commas = [ln.count(",") for ln in lines]
+    table = quoted or len(lines) > 1 and commas and min(commas) == max(commas) > 0
+    if not table:
+        if len(lines) == 1 and "," in text:  # "Priya, Kubernetes, Framework"
+            return [[w.strip()] for w in text.split(",") if w.strip()]
+        return [[_BULLET.sub("", ln).strip()] for ln in lines]
+    return [[c.strip() for c in row] for row in csv.reader(io.StringIO(text)) if any(c.strip() for c in row)]
+
+
+def read(text: str) -> Found:
+    """Everything usable in a pasted list or a file."""
+    rows = _rows(text.lstrip("\ufeff").replace("\0", ""))[:MOST]
+    words: dict[str, tuple[str, str]] = {}
+    snippets: dict[str, tuple[str, str]] = {}
+    heard, typed = 0, 1
+    if rows and (head := [c.lower() for c in rows[0]]) and all(c in _HEARD | _TYPED or not c for c in head[:2]):
+        if len(head) > 1 and head[0] in _TYPED and head[1] in _HEARD:
+            heard, typed = 1, 0
+        rows = rows[1:]
+    for row in rows:
+        a, b = (row[heard] if len(row) > heard else "", row[typed] if len(row) > typed else "")
+        a, b = (a, b) if a else (b, "")
+        if b.lower() in ("true", "false", "yes", "no") or re.fullmatch(r"[\d\s:./TZ+-]*", b):  # some other column: a star, a date
+            b = ""
+        if not re.search(r"\w", a) or len(a) > 200:
+            continue
+        if not b or a == b:
+            if len(a.split()) <= 6:
+                words.setdefault(a.lower(), (a, ""))
+        elif len(b.split()) <= 4 and "\n" not in b and not re.search(r"[@/]", b) and _alike(a, b):
+            had = words.get(b.lower(), (b, ""))[1]
+            words[b.lower()] = (b, ", ".join(filter(None, [had, "" if a.lower() == b.lower() else a.replace(",", " ")])))
+        else:
+            snippets[a.lower()] = (a, b.replace("\\n", "\n"))
+    return Found(list(words.values()), list(snippets.values()))
+
+
+def write(words: list[dict], snippets: list[dict]) -> str:
+    """All of it as one CSV that read() and every spreadsheet understand."""
+    out = io.StringIO()
+    table = csv.writer(out, quoting=csv.QUOTE_ALL, lineterminator="\n")
+    table.writerow(["heard", "typed"])
+    for w in words:
+        for s in [s.strip() for s in w["sounds"].split(",") if s.strip()] or [w["word"]]:
+            table.writerow([s, w["word"]])
+    for s in snippets:
+        table.writerow([s["trigger"], s["text"]])
+    return out.getvalue()

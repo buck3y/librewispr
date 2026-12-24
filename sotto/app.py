@@ -18,7 +18,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
-from . import __version__, audio, locallm, localstt, project, providers, sounds, text
+from . import __version__, audio, bring, locallm, localstt, project, providers, sounds, text
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, ask_permission
@@ -263,6 +263,37 @@ class Hub(QObject):
     def deleteSnippet(self, id_: int) -> None:
         self.store.delete_snippet(id_)
         self.dataChanged.emit()
+
+    @Slot(str, result=str)
+    def lookOver(self, value: str) -> str:
+        """What a pasted list would add, before anything is added."""
+        found = bring.read(value)
+        return str(found) if found.words or found.snippets else ""
+
+    @Slot(result=str)
+    def readList(self) -> str:
+        path, _ = QFileDialog.getOpenFileName(None, "Choose a list of words", str(Path.home()), "Lists (*.csv *.tsv *.txt *.md);;All files (*)")
+        try:
+            return Path(path).read_text(encoding="utf-8-sig", errors="replace")[:1_000_000] if path else ""
+        except OSError as e:
+            self.toast.emit(e.strerror or "Couldn't read that file")
+            return ""
+
+    @Slot(str)
+    def bringList(self, value: str) -> None:
+        found = self.store.bring(value)
+        self.dataChanged.emit()
+        self.toast.emit(f"Added {found}")
+
+    @Slot()
+    def saveList(self) -> None:
+        path, _ = QFileDialog.getSaveFileName(None, "Save your words and snippets", str(Path.home() / "sotto-words.csv"), "CSV (*.csv)")
+        if path:
+            try:
+                Path(path).write_text(bring.write(self.store.words(), self.store.snippets()), encoding="utf-8")
+                self.toast.emit("Saved")
+            except OSError as e:
+                self.toast.emit(e.strerror or "Couldn't save there")
 
     # --- recordings ---------------------------------------------------------------------------------------
     @Slot(int, result=list)
@@ -681,10 +712,15 @@ class App:
             return self._bound_key(*cmd.split(" "))
         if cmd.startswith("transcribe\t"):
             return self._transcribe(c, cmd.split("\t", 1)[1])
-        fn = {"show": self.show, "toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "quit": self.qt.quit}.get(cmd)
+        fn = {"show": self.show, "toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "words": self._words_changed, "quit": self.qt.quit}.get(cmd)
         c.disconnectFromServer()
         if fn:
             fn()
+
+    def _words_changed(self) -> None:
+        """`sotto words` has written to the dictionary from outside."""
+        self.store.reread()
+        self.hub.dataChanged.emit()
 
     def _bound_key(self, what: str, at: str = "") -> None:
         """`sotto press` and `sotto release`, run by a desktop's key bindings. Each is a program of its own, so after a quick tap
@@ -699,7 +735,7 @@ class App:
                 self.engine._on_key("up", self._released)
 
     def _transcribe(self, c: QLocalSocket, path: str) -> None:
-        """`sotto transcribe file.wav`: the same models, dictionary and clean-up for other programs."""
+        """One piece of `sotto transcribe`, cut and converted by that command: the same models, dictionary and clean-up for other programs."""
         key, personal = id(c), self.store.personal()
         self._asking[key] = c
         c.disconnected.connect(lambda: self._asking.pop(key, None))
@@ -718,7 +754,7 @@ class App:
                 answer = {"error": str(e)}
             except (OSError, EOFError, ValueError, wave.Error):
                 answer = {"error": "Needs a 16 kHz mono 16-bit WAV file"}
-            self.hub.answered.emit(key, json.dumps(answer))
+            self.hub.answered.emit(key, json.dumps(answer) + "\n")
         snippets = self.store.snippets()
         threading.Thread(target=work, daemon=True).start()
 
@@ -819,25 +855,6 @@ class App:
         # Tear the interface down before the objects it is bound to.
         del self.qml
         return code
-
-
-def ask(cmd: str, seconds: int = 90) -> dict | None:
-    """Send a command that has an answer. None when Sotto isn't running."""
-    s = QLocalSocket()
-    s.connectToServer(SOCKET)
-    if not s.waitForConnected(300):
-        return None
-    s.write(cmd.encode())
-    s.waitForBytesWritten(300)
-    got = b""
-    while s.waitForReadyRead(seconds * 1000):
-        got += bytes(s.readAll().data())
-        if got.endswith(b"}"):
-            break
-    try:
-        return json.loads(got)
-    except ValueError:
-        return {"error": "Sotto didn't answer"}
 
 
 def send(cmd: str) -> bool:
