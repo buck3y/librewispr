@@ -53,13 +53,18 @@ def _wait_for_enter(over: Callable[[], bool]) -> None:
             return
 
 
+def kinds_now(path: Path | None = None) -> Callable[[], list[str]]:
+    """What may be searched, by the settings as they are at the moment. A switch may be changed in the app while a conversation goes on here, and there's only one index."""
+    return lambda: recall.kinds(Config(path))
+
+
 class Terminal:
     """Where questions come from and answers go."""
 
     def __init__(self, folder: Path | None = None):
         from .store import Store
         self.config, self.store = Config(), Store(folder and folder / "sotto.db")
-        self.memory = Memory((folder or DATA_DIR) / "sotto.db", lambda: recall.kinds(self.config))
+        self.memory = Memory((folder or DATA_DIR) / "sotto.db", kinds_now())
         self.program = not (sys.stdin and sys.stdin.isatty() or sys.stdout and sys.stdout.isatty())  # such as an agent. A person has a terminal
         self.recall = Recall(Client(self.config), self.memory, for_agent=self.program)
         self.personal: Personal = self.store.personal()
