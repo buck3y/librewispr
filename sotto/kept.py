@@ -81,7 +81,7 @@ class Kept:
                 self.db.execute(f"CREATE TRIGGER sync_{rule} BEGIN {do} END")
 
     def read(self, kind: str, local: str) -> dict | None:
-        """The row as it goes into an envelope. None if it isn't there, or not finished."""
+        """The row as it goes into an envelope. None if it isn't there, or there's nothing to send of it yet. See also `unfinished`."""
         if kind == "style":
             return self.styles.read(local)
         if kind == "heard":
@@ -105,14 +105,12 @@ class Kept:
                 return None
             return {**{f: d[f] for f in ("ts", "raw", "text", "app", "words", "speech_s", "latency_ms", "polished", "folder")}, "device": d["device"] or self.me}
         if kind == "note":
-            if d["id"] in self.busy():
-                return None
             parts = [list(p) for p in self.db.execute("SELECT n, start, raw, text, COALESCE((SELECT at FROM clocks c WHERE c.kind='part' AND c.note=p.note AND c.n=p.n), 0) FROM parts p WHERE note=? ORDER BY n", (d["id"],))]
             slides = [list(p) for p in self.db.execute("SELECT n, start, text, COALESCE((SELECT at FROM clocks c WHERE c.kind='slide' AND c.note=s.note AND c.n=s.n), 0) FROM slides s WHERE note=? AND text<>'' ORDER BY n", (d["id"],))]
             return {**{f: d[f] for f in ("started", "title", "seconds", "kind", "written", "private")}, "parts": parts, "slides": slides, "device": d["device"] or self.me} if parts else None
         if kind == "speakers":
             voices = sorted([int(n), who] for n, who in json.loads(d["voices"]).items())
-            if len({who for _, who in voices}) < 2 or self.unfinished(kind, local):
+            if len({who for _, who in voices}) < 2:
                 return None
             return {"started": d["started"], "voices": voices, "names": json.loads(d["names"]), "device": d["device"] or self.me}
         return d

@@ -277,10 +277,10 @@ class Items:
                     elif r["state"] != "here" or r["kind"] not in self.kinds:
                         self.db.execute(clean, (id_,))
                         continue
+                    elif self.kept.unfinished(r["kind"], r["local"]):
+                        continue  # later, when it's finished
                     else:
                         data = self.kept.read(r["kind"], r["local"])
-                        if data is None and self.kept.unfinished(r["kind"], r["local"]):
-                            continue  # later, when it's finished
                         news = changed(json.loads(r["base"]), data) if data else set()
                         if not news and r["dirty"] < 2:
                             self.db.execute(clean, (id_,))

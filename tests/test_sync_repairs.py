@@ -268,3 +268,36 @@ def test_something_that_was_about_to_be_sent_again(two):
     assert after == laptop.sync.items.marks() and all(after[id_][0] == version + 1 for id_, (version, _) in before.items())
     laptop.round()
     assert laptop.sync.items.marks() == after, "once"
+
+
+# --- a recording that is still being worked on --------------------------------------------------------------------
+@pytest.mark.parametrize("busy", [False, True])
+def test_a_change_that_arrives_while_notes_are_being_written(two, busy):
+    laptop, desktop = two
+    n = laptop.store.notes()[0]["id"]
+    writing = {n} if busy else set()
+    laptop.sync.items.kept.busy = lambda: writing
+    laptop.store.set_note(n, private=1, title="Salaries")
+    laptop.store.name_speaker(n, "s1", "Dana")
+    there = desktop.store.notes()[0]["id"]
+    desktop.store.set_note(there, title="Budget")
+    desktop.store.name_speaker(there, "s2", "Priya")
+    desktop.round()
+    laptop.round()
+    assert see(laptop)[1:] == ("Budget / Salaries", 1) and set(laptop.store.speakers(n).values()) == {"Dana", "Priya"}
+    settle(desktop)
+    assert see(desktop)[1] == ("Budget" if busy else "Budget / Salaries"), "nothing is sent before it's finished"
+    writing.clear()
+    settle(laptop, desktop)
+    assert see(desktop) == see(laptop) and set(desktop.store.speakers(there).values()) == {"Dana", "Priya"}
+
+
+def test_deleted_there_while_it_is_changed_and_worked_on_here(two):
+    laptop, desktop = two
+    n = laptop.store.notes()[0]["id"]
+    laptop.sync.items.kept.busy = lambda: {n}
+    laptop.store.set_note(n, written="My own corrections")
+    desktop.store.delete_note(desktop.store.notes()[0]["id"])
+    desktop.round()
+    laptop.round()
+    assert laptop.store.note(n)["written"] == "My own corrections", "a change made by a person stays"
