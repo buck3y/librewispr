@@ -131,7 +131,7 @@ class Desktop:
         if not err and window is not None:
             err, value = AX.AXUIElementCopyAttributeValue(window, "AXTitle", None)
             title = str(value or "") if not err else ""
-        return {"class": name, "title": title, "terminal": False}
+        return {"class": name, "title": title, "terminal": False, "window": int(app.processIdentifier())}
 
     def windows(self) -> list[dict]:
         """[{"id", "app", "title"}] of the windows someone could be showing slides in. Titles need the Screen Recording permission."""

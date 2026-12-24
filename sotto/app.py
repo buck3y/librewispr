@@ -572,8 +572,11 @@ class App:
         self.engine.longRecording.connect(self.notes.toggle)
         self.notes.desktop = self.engine.desktop
         self.notes.failed.connect(self.engine.tell)
-        self.notes.finished.connect(lambda note, length: self.engine.offer(
-            f"Saved to Recordings, {length}", "Paste it", lambda: self.engine.paste_text(self.notes.as_text(note))))
+        self.notes.stopped.connect(lambda: self.engine.busy(True))
+        self._slow = QTimer(interval=30_000, singleShot=True)  # the speech server is away or there's a lot to do: don't keep the pill waiting
+        self._slow.timeout.connect(lambda: self.engine.busy(False))
+        self.notes.stopped.connect(self._slow.start)
+        self.notes.finished.connect(self._recorded)
         self.hub = Hub(self.config, self.store, self.client, self.engine, self.notes)
         self.hub.configChanged.connect(self.notes.changed)
         self.notes.written.connect(lambda note: self.engine.offer("Your notes are ready", "Open", lambda: self._open_recording(note)))
@@ -718,6 +721,17 @@ class App:
             self.hub.answered.emit(key, json.dumps(answer))
         snippets = self.store.snippets()
         threading.Thread(target=work, daemon=True).start()
+
+    def _recorded(self, note: int, length: str) -> None:
+        """A long recording has ended and is transcribed."""
+        self._slow.stop()
+        self.engine.busy(False)
+        if not length:
+            return self.engine.tell("Didn't catch that")
+        words = self.notes.as_text(note)
+        if self.notes.belongs_in(note, self.engine.desktop.focused()):
+            return self.engine.paste_text(words)
+        self.engine.offer(f"Saved to Recordings, {length}", "Paste it", lambda: self.engine.paste_text(words))
 
     def _open_recording(self, note: int) -> None:
         self.show()

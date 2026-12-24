@@ -160,6 +160,7 @@ class Desktop:
                 w = self.d.get_input_focus().focus
             if w is None or isinstance(w, int) or w == self.root:
                 return None
+            window = w.id
             cls = w.get_wm_class()
             while cls is None:
                 w = w.query_tree().parent
@@ -173,7 +174,7 @@ class Desktop:
             joined = " ".join(cls).lower()
             owner = w.get_full_property(self.d.intern_atom("_NET_WM_PID"), X.AnyPropertyType)
             return {"class": cls[1], "title": str(title), "terminal": any(n in joined for n in _TERMINALS), "xterm": "xterm" in joined,
-                    "pid": int(owner.value[0]) if owner and owner.value else 0}
+                    "pid": int(owner.value[0]) if owner and owner.value else 0, "window": window}
         except (error.XError, AttributeError):
             return {"class": "", "title": "", "terminal": False}
 

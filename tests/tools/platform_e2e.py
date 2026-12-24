@@ -170,6 +170,7 @@ tap("space")
 key("hot", False)
 expect(pump(2, lambda: not a.notes.active), "the same again stops it")
 expect(pump(10, lambda: a.notes.waiting == 0 and a.store.notes()[0]["parts"] > 0), "and its text is saved")
+expect(pump(5, lambda: len(box.toPlainText()) > len(before) + 15), f"and typed where it was started: {box.toPlainText()[len(before):]!r}")
 
 
 def edit(select, first, second):

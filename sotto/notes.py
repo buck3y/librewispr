@@ -18,7 +18,7 @@ from urllib.parse import quote as urlquote
 
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
-from . import audio, slides, sounds, text, writer
+from . import audio, project, slides, sounds, text, writer
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .store import Store, clock
@@ -33,6 +33,7 @@ class Take:
     def __init__(self, note: int):
         self.note, self.n, self.bytes = note, 0, 0
         self.recorder: audio.Recorder | None = None
+        self.target: dict = {}  # the window in front when it started
 
 
 def stamp(started: float) -> str:
@@ -45,7 +46,8 @@ class Notes(QObject):
     dataChanged = Signal()   # a recording or its text changed
     failed = Signal(str)
     bandsChanged = Signal()
-    finished = Signal(int, str)  # a live recording is fully transcribed: its id and length
+    stopped = Signal()
+    finished = Signal(int, str)  # a live recording is fully transcribed: its id and length ("" if nobody spoke)
     written = Signal(int)        # its notes are ready
     _wrote = Signal(object, str, str, str)  # draft, title, notes, trouble
     _writing_changed = Signal()
@@ -79,6 +81,7 @@ class Notes(QObject):
         self._fileEnd.connect(self._file_done)
         self._level.connect(self._set_bands)
         self._bands = [0.0] * audio.BANDS
+        self._said_to: dict[int, dict] = {}  # the window each recording was started in
         self._left: Counter = Counter()  # pieces still to transcribe, for each recording
         self._ended: dict[int, bool] = {}  # recordings that have stopped but still have pieces to transcribe, and whether they were live
         self._drafts: dict[int, writer.Draft] = {}  # notes being written
@@ -133,6 +136,10 @@ class Notes(QObject):
             self.save_to(self.current, to or self.config["notes_folder"])
         self._watcher, self._slide, self._unshown = slides.Watcher(), 0, {}
         self._take = take = Take(self.current)
+        take.target = self.desktop and self.desktop.focused() or {}
+        if take.target.get("class", "").lower() == "sotto":  # started from our own window
+            take.target = {}
+        self._said_to[self.current] = take.target
         self._paused = False
         self._personal = self.store.personal()
         self._recorder = audio.Recorder(source, lambda pcm: self._segment(take, pcm), self._level.emit, self._micError.emit, lambda: self._paused)
@@ -196,6 +203,7 @@ class Notes(QObject):
         self._show_slides()
         self.store.set_note(self.current, seconds=rec.seconds)
         self._ended[self.current] = True
+        self.stopped.emit()
         self._maybe_finished(self.current)
         sounds.play("stop", self.config["sound"])
         self.changed.emit()
@@ -254,6 +262,7 @@ class Notes(QObject):
 
     def _work(self) -> None:
         before: dict[int, str] = {}
+        where: dict[int, tuple] = {}  # the kind of app a recording is meant for, and the project open in it
         while not self._closing.is_set():
             note, n, start, path = self._jobs.get()
             while not self._closing.is_set():
@@ -262,7 +271,13 @@ class Notes(QObject):
                         pcm = f.readframes(f.getnframes())
                     self.client.check(warm=True)
                     raw = self.client.transcribe(pcm)
-                    out = self.client.clean(raw, "other", "formal", self._personal, before.get(note, ""))[0] if raw else ""
+                    if note not in where:
+                        to = self._said_to.get(note, {})
+                        kind = text.categorize(to.get("class", ""), to.get("title", "")) if to else "other"
+                        names = kind == "prompts" and self.config["project_names"]
+                        where[note] = kind, self.config["styles"].get(kind, "formal"), project.of_terminal(to.get("pid", 0)) if names else None
+                    kind, style, names = where[note]
+                    out = self.client.clean(raw, kind, style, self._personal, before.get(note, ""), names)[0] if raw else ""
                     before[note] = (before.get(note, "") + " " + out)[-400:]
                     self._part.emit(note, n, start, raw, out, str(path))
                     break
@@ -302,9 +317,9 @@ class Notes(QObject):
         if self._left[note] or note not in self._ended:
             return
         live, info = self._ended.pop(note), next((n for n in self.store.notes() if n["id"] == note), None)
+        if live and info:
+            self.finished.emit(note, info["length"] if info["parts"] else "")
         if info and info["parts"]:
-            if live:
-                self.finished.emit(note, info["length"])
             if self.config["notes_write"] and self.client.writer:
                 self._feed(note, last=True)
 
@@ -543,6 +558,12 @@ class Notes(QObject):
             self._insert(note, info["written"], body)
             self.written.emit(note)
         self._writing_changed.emit()
+
+    def belongs_in(self, note: int, front: dict | None) -> bool:
+        """Should its text be typed into the window in front? Only if it was started there, and is something said to it rather than a lecture."""
+        to, info = self._said_to.get(note, {}), self.store.note(note)
+        return bool(self.config["paste_long"] and front and to.get("window") and to["window"] == front.get("window")
+                    and info and info["seconds"] <= 1800 and not info["file"] and not self.store.slides(note))
 
     # --- managing recordings -------------------------------------------------------------------------------
     @Slot(int)

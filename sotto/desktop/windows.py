@@ -168,7 +168,7 @@ class Desktop:
             kernel32.CloseHandle(proc)
         low = name.lower()
         return {"class": name, "title": title, "terminal": low in ("alacritty", "wezterm-gui", "ghostty", "kitty", "hyper", "tabby"),
-                "mintty": low == "mintty"}
+                "mintty": low == "mintty", "window": int(hwnd)}
 
     def windows(self) -> list[dict]:
         """[{"id", "app", "title"}] of the windows someone could be showing slides in."""

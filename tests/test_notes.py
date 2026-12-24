@@ -279,3 +279,22 @@ def test_a_busy_model_costs_nothing_but_the_notes(qt, tmp_path):
     n.write(note)
     assert spin(qt, lambda: store.note(note)["written"])
     n.shutdown()
+
+
+def test_a_recording_is_typed_only_into_the_window_it_was_started_in(qt, tmp_path):
+    store, n, note = recording(tmp_path)
+    chat, other = {"class": "ghostty", "window": 7}, {"class": "firefox", "window": 9}
+    n._said_to[note] = chat
+    store.set_note(note, seconds=90)
+    assert n.belongs_in(note, dict(chat)) and not n.belongs_in(note, other) and not n.belongs_in(note, None)
+    store.set_note(note, seconds=3600)
+    assert not n.belongs_in(note, chat), "a lecture is offered, not typed"
+    store.set_note(note, seconds=90, file="/x/notes.md")
+    assert not n.belongs_in(note, chat), "it already has a place to go"
+    store.set_note(note, file="")
+    n.config.set("paste_long", False)
+    assert not n.belongs_in(note, chat)
+    n.config.set("paste_long", True)
+    n._said_to[note] = {"class": "", "title": ""}
+    assert not n.belongs_in(note, {"class": "", "title": ""}), "on Wayland the window can't be known"
+    n.shutdown()
