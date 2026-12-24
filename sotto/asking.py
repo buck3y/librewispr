@@ -4,7 +4,9 @@ Nothing happens here with what is found except showing it. It's typed into anoth
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import partial
 
@@ -37,7 +39,7 @@ class Asking(QObject):
         self.engine, self.config, self.recall = engine, engine.config, recall_
         self._card: Asked | None = None
         self._home: Asked | None = None
-        self.one = threading.Lock()  # one question at a time: there is one model
+        self._one = threading.Lock()
         self._leave = QTimer(self, interval=STAY_MS, singleShot=True)
         self._leave.timeout.connect(self.close)
         self._first.connect(self._on_first)
@@ -84,7 +86,7 @@ class Asking(QObject):
         personal = self.engine.store.personal()
 
         def work() -> None:
-            with self.one:
+            with self.turn():
                 if asked in (self._card, self._home):  # not closed, and no newer question
                     self._done.emit(asked, self.recall.ask(question, personal, first=lambda a: self._first.emit(asked, a)))
         threading.Thread(target=work, name="sotto-recall", daemon=True).start()
@@ -102,6 +104,19 @@ class Asking(QObject):
             if self.config["read_aloud"] and not (self._notes and self._notes.active):
                 aloud.say(answer.text if answer.found else answer.trouble or recall.NOT_FOUND)
         self.changed.emit()
+
+    @contextmanager
+    def turn(self, for_agent: bool = False):
+        """One question at a time: there is one model. A person comes before all the agents that wait."""
+        if for_agent:
+            while any(asked and asked.stage == "looking" for asked in (self._card, self._home)) or not self._one.acquire(blocking=False):
+                time.sleep(0.05)
+        else:
+            self._one.acquire()
+        try:
+            yield
+        finally:
+            self._one.release()
 
     # --- what the card and Home show -----------------------------------------------------------------------------
     def _view(self, asked: Asked | None) -> dict:

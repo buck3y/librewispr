@@ -1276,7 +1276,7 @@ class App:
         asker, personal = self._askers.setdefault(who, recall.Recall(self.client, self.memory, for_agent)), self.store.personal()
 
         def work() -> None:
-            with self.asking.one:
+            with self.asking.turn(for_agent):
                 a = asker.ask(question, personal, write=q.get("write", True))
             reply({"text": recall.for_agents(a)} if q["do"] == "ask_memory" else {**recall.as_data(a), "text": recall.as_text(a)})
         threading.Thread(target=work, daemon=True).start()

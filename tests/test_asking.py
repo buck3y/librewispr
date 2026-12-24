@@ -330,3 +330,26 @@ def test_neither_a_passage_nor_an_answer_can_load_a_picture(life):
                 seen += 1
     w.hub.showMoment("notes", note, 1)
     assert w.wait(lambda: w.win.property("recording") == note, 3) and seen >= 6 and complaints == [] and w.complaints == []
+
+
+def test_a_person_does_not_wait_for_a_row_of_agents(life):
+    """There's one model. At most the question it's working on comes first."""
+    w, order = life, []
+    go = threading.Event()
+
+    def ask(messages, limit, cut=False):
+        order.append(re.search(r"Question: (.*)", messages[-1]["content"])[1])
+        go.wait(10)
+        return "NOT FOUND"
+    w.client.ask = ask
+    here = SimpleNamespace(asking=w.asking, client=w.client, memory=w.asking.recall.memory, store=w.store, _askers={})
+    got = []
+    for i in range(6):
+        app.App._recall(here, {"do": "ask_memory", "question": f"Who has the spare key number {i}?", "who": f"agent {i}"}, got.append)
+        assert w.wait(lambda: order, 5)
+    w.asking.ask("Who has the spare key?")
+    w.wait(seconds=0.2)
+    go.set()
+    assert w.wait(lambda: w.asking.home["stage"] == "done" and len(got) == 6, 20)
+    questions = list(dict.fromkeys(order))
+    assert questions.index("Who has the spare key?") == 1, questions
