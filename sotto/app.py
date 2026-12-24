@@ -216,7 +216,9 @@ class Hub(QObject):
     @Slot()
     def nightShift(self, now: bool = False) -> None:
         """Go over the corrections, if this is a good moment."""
-        if self._studying or not self.config["overnight"] or not now and not overnight.good_moment(self.engine.last_input, self._looked):
+        if self._studying or not self.config["overnight"] or self.notes.active or self.engine.recorder:
+            return
+        if not now and not overnight.good_moment(self.engine.last_input, self._looked):
             return
         examples, seen, upto = self.store.examples()
         habits, never, since, personal = self.store.habits().all, self.store.unwanted(), self.engine.last_input, self.store.personal()
@@ -235,6 +237,7 @@ class Hub(QObject):
                 night = overnight.study(examples, seen, habits, never, back)
                 if night:
                     night.shown = shown
+                    self.client.wake()
                     if self.client.shows_earlier and NO_SHOWING not in never and (got := overnight.try_showing(examples, Habits(night.habits if night.better else habits), clean, back)):
                         night.shown = got[2] < got[1]
                         if night.shown and not shown:  # that's the news

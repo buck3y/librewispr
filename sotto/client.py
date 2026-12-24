@@ -136,6 +136,12 @@ class Client:
             msgs = text.tuned_messages("", "other", "formal", [])
             self._stream({"model": "local", "messages": msgs, "stream": True, "max_tokens": 1, "temperature": 0}, 1, builtin=True)
 
+    def wake(self) -> None:
+        """Have the clean-up model ready before going on. check() only starts it."""
+        self.check()
+        if self.polisher == "builtin":
+            self.warm_up()
+
     def _wake_ollama(self) -> None:
         """Ollama drops idle models after five minutes; have it load ours while the user is talking."""
         try:

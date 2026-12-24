@@ -29,7 +29,7 @@ from sotto.learn import Personal  # noqa: E402
 from sotto.overnight import study  # noqa: E402
 from sotto.store import Store  # noqa: E402
 
-CACHE = Path(os.environ.get("CACHE", Path.home() / ".cache/sotto-dev/work/overnight/runs"))
+CACHE = Path(os.environ.get("CACHE", Path.home() / ".cache/sotto-overnight"))
 MODEL = os.environ.get("CLEANER", "text-edit-2b")  # or text-edit-0.8b, qwen3.5-4b, none
 STORES = Path(os.environ.get("STORES", CACHE / f"month-{MODEL}"))
 DAY = 86400
