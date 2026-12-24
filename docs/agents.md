@@ -50,7 +50,7 @@ An agent is called what you named it in Herdr, or its tmux window, or else its p
 
 - **Wayland:** cards appear, but the reply key doesn't work there, because a Wayland desktop lets no app keep a key from the others. Click **Answer** on the card and talk. What needs a key press has to be allowed in the terminal, and "say who" isn't available.
 - **Windows and macOS:** the cards and the reply key are there but new. Try them on something unimportant first.
-- **Agents:** Claude Code asks questions and permission through cards. Codex only asks permission, and that part is written from its documentation and not yet tried with a real one. Other agents can use the `ask_by_voice` tool below.
+- **Agents:** Claude Code asks questions and permission through cards. Codex only asks permission, and since it mostly asks to leave its sandbox, that always takes the key press. Other agents can use the `ask_by_voice` tool below.
 - **Terminals:** other terminals, tmux servers with a name of their own and Herdr's new app aren't searched for agents. Their questions still come through.
 - **Yes and no** are understood in English. In other languages use the key.
 - `claude -p`, which scripts use, puts up no cards: there may be nobody to answer them.
@@ -125,8 +125,10 @@ Don't use `PreToolUse` for questions: Claude Code hides its own question for as 
 | `Stop` | none | 10 | "Finished" |
 | `SessionStart` | `startup\|resume` | 10 | Knowing which agent is in which terminal |
 
-Codex only runs hooks that you have looked at and trusted, with `/hooks`. By its documentation, its own prompt appears once the hook has given up. So Sotto lets go after 110 seconds, and at once if you typed in that terminal
+Codex only runs hooks that you have looked at and trusted, with `/hooks`. Its own prompt only appears once the hook has given up. So Sotto lets go after 110 seconds, and at once if you typed in that terminal
 in the last 20 seconds (Linux). Codex has no hook for questions.
+
+Tried with Claude Code 2.1.356 and Codex 0.180.
 
 ## Where the command is
 
