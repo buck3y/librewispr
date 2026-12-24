@@ -110,10 +110,17 @@ def test_a_dictation_does_not_wait_until_everything_is_read(tmp_path, monkeypatc
     s, m, pauses, real = Store(tmp_path / "sotto.db"), Memory(tmp_path / "sotto.db"), [], time.sleep
     with s.db:
         s.db.executemany("INSERT INTO history(ts,raw,text,app,words,speech_s,latency_ms) VALUES(?,'',?,'Slack',1,1,1)", ((NOW - i * 900, f"The walrus number {i} is on the beach") for i in range(1100)))
-    monkeypatch.setattr(memory.time, "sleep", lambda s: (pauses.append(s), real(s)))
+    slept = []
+
+    def sleep(seconds):
+        pauses.append(seconds)
+        began = time.monotonic()
+        real(seconds)
+        slept.append(time.monotonic() - began)  # a busy computer sleeps longer than it was told to
+    monkeypatch.setattr(memory.time, "sleep", sleep)
     began = time.monotonic()
     assert m.refresh() == 1100
-    held = time.monotonic() - began - sum(pauses)
+    held = time.monotonic() - began - sum(slept)
     assert len(pauses) == 5 and all(0 < p <= 0.12 for p in pauses) and sum(pauses) > min(0.3, held / 2)
     m.close()
 
