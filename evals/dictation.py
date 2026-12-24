@@ -100,7 +100,7 @@ else:
     def ask(r, model=os.environ["JUDGE_MODEL"]):
         d = drafts[r["clip"]]["text"]
         said = base.format(lenient=lenient, spoken=f"<spoken>\n{r['spoken_text']}\n</spoken>\n\n", intended=r["intended_text"], draft=d)
-        body = {"model": model, "temperature": 0, "max_tokens": 16000, "presence_penalty": 0, "frequency_penalty": 0, "repeat_penalty": 1.0, "messages": [{"role": "user", "content": said}], "response_format": {
+        body = {"model": model, "temperature": 0, "max_tokens": 16000, "messages": [{"role": "user", "content": said}], "response_format": {
             "type": "json_schema", "json_schema": {"name": "fixed", "schema": {"type": "object", "properties": {"fixed": {"type": "string"}}, "required": ["fixed"]}}}}
         got = http.post(os.environ["SOTTO_LLM_URL"] + "/chat/completions", json=body)
         got.raise_for_status()

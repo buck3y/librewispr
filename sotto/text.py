@@ -235,8 +235,8 @@ def drop_opener(t: str) -> str:
     """"Okay, so can you…" -> "Can you…". Only at the very start, and only before words that can begin the sentence by themselves."""
     m = _OPENER.match(t) or _RUN_UP.match(t)
     if m and m.re is _RUN_UP:  # "Okay, so machen wir das" means something, so be sure that it's English
-        rest = re.findall(r"[a-z]+", t[m.end():].lower())
-        m = m if len(rest) > 2 and is_english(t[m.end():]) and _ENGLISH & set(rest) else None
+        rest = t[m.end():].split()[:12]
+        m = m if len(rest) > 2 and is_english(" ".join(rest)) and _ENGLISH & {w.lower() for w in rest} else None
     if not m:
         return t
     rest = t[m.end():]
