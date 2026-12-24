@@ -243,8 +243,8 @@ def handle(msg: dict, footer: bool = False) -> dict | None:
     return {"jsonrpc": "2.0", "id": id_, "result": result}
 
 
-def mcp(args: list[str] = []) -> int:
-    lock, footer = threading.Lock(), "--footer" in args
+def mcp(args: list[str] | None = None) -> int:
+    lock, footer = threading.Lock(), "--footer" in (args or [])
 
     def answer(msg):
         if (out := handle(msg, footer)) is not None:

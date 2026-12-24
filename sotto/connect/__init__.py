@@ -363,7 +363,7 @@ def connect(args: list[str]) -> int:
         seen = _proof(p.agent)
         failed |= seen is False or bool(p.trouble)
         gives = [GIVES[g] for g in p.agent.gives if not (g == "icon" and WINDOWS and p.agent.look_needs_a_shell)]
-        print(f"{'✗' if seen is False else '✓'} {p.agent.name}: {', '.join(gives)}" + (f". It doesn't list Sotto, though. Try: sotto connect --status" if seen is False else ""))
+        print(f"{'✗' if seen is False else '✓'} {p.agent.name}: {', '.join(gives)}" + (". It doesn't list Sotto, though. Try: sotto connect --status" if seen is False else ""))
         if "icon" in p.agent.gives and not (WINDOWS and p.agent.look_needs_a_shell):
             print(f"  The mark is {p.agent.look}.")
         for more in (p.agent.after, p.agent.hint(p.home)):

@@ -27,10 +27,10 @@ class Gemini(Agent):
     def changes(self, home: Path, me: Me, version: tuple[int, ...]) -> list[Change]:
         return [
             Change(home / "settings.json", "its tools, and which project a session is in", take=self._take, put=lambda t: self._put(t, me)),
-            Change(home / "commands/sotto-recap.toml", "/sotto-recap", f"""# Written by `sotto connect`, taken away by `sotto disconnect`.
+            Change(home / "commands/sotto-recap.toml", "/sotto-recap", """# Written by `sotto connect`, taken away by `sotto disconnect`.
 description = "Go on where you left off, from what you said with Sotto"
 prompt = \"\"\"
-Call the recall_session tool of the sotto MCP server (back: {{{{args}}}}, or 1 when that is empty). It returns what I dictated in this project's last working
+Call the recall_session tool of the sotto MCP server (back: {{args}}, or 1 when that is empty). It returns what I dictated in this project's last working
 session. Look in the project at what has been done already, tell me in two or three sentences where things stand, and ask before you go on.
 \"\"\"
 """)]
