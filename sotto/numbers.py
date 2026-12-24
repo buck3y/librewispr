@@ -248,6 +248,8 @@ def _single(w: _Words, i: int, j: int, n: int, prev: str) -> tuple[str, int] | N
     if n < 10 and prev in _LABEL or n < 5 and prev == "q":
         return str(n), j
     figure = str(n) if prev in _CODES else f"{n:,}"
+    if 1000 < n < 2040 and w.low[i:i + 2] == ["one", "thousand"] and prev_year(w, i) and w.free(j):
+        return str(n), j  # "in one thousand nine hundred and eleven"
     if 1900 < n < 2040 and n != 2000 and w.low[i:i + 2] in (["two", "thousand"], ["nineteen", "hundred"]) and prev not in _CODES:
         if prev_year(w, i) and w.free(j):
             return str(n), j  # "in two thousand and eight"
