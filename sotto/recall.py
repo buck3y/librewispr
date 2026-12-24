@@ -132,8 +132,20 @@ def who_reads(client: Client) -> tuple[str, bool]:
     return "this computer" if who else "", False
 
 
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+
+
+def harmless(text: str) -> str:
+    """Without the characters that move the cursor of a terminal, or do worse there. A title may come from any window."""
+    return _CONTROL.sub("", text)
+
+
 def stamp(m: Moment) -> str:
     """When and where it was said, for a person: "Monday, May 4, 9:12 AM in api", "Pricing, round two, 12:40"."""
+    return harmless(_stamp(m))
+
+
+def _stamp(m: Moment) -> str:
     d = datetime.fromtimestamp(m.ts)
     day = f"{d:%B} {d.day}" + (f", {d.year}" if d.year != datetime.now().year else "")
     if m.recorded:
@@ -143,7 +155,7 @@ def stamp(m: Moment) -> str:
 
 def excerpt(m: Moment, most: int = 400) -> str:
     """The words themselves, on one line. An answer comes with what an agent had asked."""
-    words = " ".join((f"“{m.title}” " if m.title and not m.recorded else f"{m.who}: " if m.who else "").split() + (m.extract or m.text).replace("**", "").replace("### ", "").split())
+    words = harmless(" ".join((f"“{m.title}” " if m.title and not m.recorded else f"{m.who}: " if m.who else "").split() + (m.extract or m.text).replace("**", "").replace("### ", "").split()))
     return words if len(words) <= most else words[:most].rsplit(" ", 1)[0] + " …"
 
 
@@ -283,7 +295,7 @@ _CITED = r"\[[\d,\s]+\]"
 
 def sentences(written: str) -> list[tuple[str, list[int]]]:
     """What the model wrote, sentence by sentence, with the numbers it gave to each. One without any belongs to the next that has some; at the end, it has none."""
-    text = re.sub(rf"([.!?。！？]+)((?:\s*{_CITED})+)", r"\2\1", re.sub(r"\s+", " ", written.replace("**", "").replace("`", "")).strip())
+    text = re.sub(rf"([.!?。！？]+)((?:\s*{_CITED})+)", r"\2\1", re.sub(r"\s+", " ", harmless(written).replace("**", "").replace("`", "")).strip())
     bits, at = [], 0
     for m in _STOP.finditer(text):
         if not _NO_STOP.search(text[at:m.end()]):

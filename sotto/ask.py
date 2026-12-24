@@ -151,7 +151,7 @@ class Terminal:
             print(f"\n{self._paint(f'[{s["n"]}]', '35')} {self._paint(s['label'], '1')}")
             print(self._paint(self._fill(s["extract"], "    "), "2"))
             if s["file"]:
-                print(self._paint(f"    {s['file']}" + (f" at {s['at']}" if s["at"] else ""), "2"))
+                print(self._paint(f"    {recall.harmless(s['file'])}" + (f" at {s['at']}" if s["at"] else ""), "2"))
 
     def open(self, source: dict) -> None:
         """The moment an answer came from, with what was said around it. The terminal's own link."""
@@ -160,10 +160,10 @@ class Terminal:
         if not found:
             return print("That has been deleted.")
         m: Moment = found[0]
-        print(self._paint(recall.stamp(m), "1") + (f"\n{m.file}" if m.file else ""))
+        print(self._paint(recall.stamp(m), "1") + (f"\n{recall.harmless(m.file)}" if m.file else ""))
         for x in shelf.around(m, 3, 5):
             at = recall.clock(x.start) if x.recorded and x.start >= 0 else datetime.fromtimestamp(x.ts).strftime("%H:%M")
-            body = self._fill(" ".join(x.said.split()), " " * 10) if x.source != "notes" else textwrap.indent(x.text, " " * 10)
+            body = recall.harmless(self._fill(" ".join(x.said.split()), " " * 10) if x.source != "notes" else textwrap.indent(x.text, " " * 10))
             print("\n" + self._paint(f"{'>' if x.n == m.n else ' '} {at:>7}", "35" if x.n == m.n else "2") + body[9:])
 
     def talk(self, voice: bool, write: bool) -> int:

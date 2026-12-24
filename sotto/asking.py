@@ -190,7 +190,7 @@ class Asking(QObject):
     @Slot()
     def typeIt(self) -> None:
         """Into the app in front, like a dictation. On one line: in a terminal, a line break sends it off."""
-        words = " ".join("".join(c for c in self._words(self._card) if c.isprintable() or c.isspace()).split())
+        words = " ".join(recall.harmless(self._words(self._card)).split())
         front = self.engine.desktop.focused() or {}
         if front.get("terminal") and self._card and self._card.answer and self.recall.memory.private(self._card.answer.sources):
             return self.engine.tell("That's from a private recording, so it isn't typed into a terminal", "An agent may be running there. You can copy it.")

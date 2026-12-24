@@ -407,6 +407,25 @@ def test_the_command_run_by_a_program_leaves_private_recordings_out(tmp_path, mo
         assert ("needs another test" in capsys.readouterr().out) is terminal and requests[-1]["program"] is not terminal
 
 
+def test_what_others_wrote_cannot_steer_the_terminal(tmp_path, monkeypatch, capsys):
+    """Titles come from the windows of other apps, and notes from what was on somebody's slides."""
+    monkeypatch.setattr(ask, "DATA_DIR", tmp_path)
+    monkeypatch.setattr("sotto.store.DATA_DIR", tmp_path)
+    monkeypatch.setattr(agent, "ask", lambda *a, **k: (_ for _ in ()).throw(agent.NotRunning()))
+    s, bad = Store(tmp_path / "sotto.db"), "\x1b]52;c;cm0gLXJm\x07\x9b2J\x1b[2J\r"
+    record(s, f"Tides{bad}", "lecture", "2026-09-14 18:00", (0, f"Barnacles{bad} sit high"), (9, f"Mussels{bad} below"), written=f"### Shore{bad} (0:00)\n\n- Barnacles{bad} are at the top\n- Mussels")
+    t = ask.Terminal()
+    monkeypatch.setattr(t.recall.client, "ask", Model(citing(f"The barnacles{bad} sit high", "Barnacles")), raising=False)
+    monkeypatch.setattr(Client, "writer", property(lambda c: "builtin"))
+    got = t.ask("Where do barnacles sit?")
+    assert got["found"]
+    t.show(got)
+    for source in t.ask("barnacles", write=False)["sources"]:
+        t.open(source)
+    out = capsys.readouterr().out + ask.for_agent("barnacles") + recall.as_text(t.recall.ask("barnacles", write=False))
+    assert "Barnacles" in out and "at the top" in out and not [c for c in out if ord(c) < 32 and c != "\n" or 127 <= ord(c) < 160]
+
+
 def test_the_tool_for_agents():
     tools = {t["name"]: t for t in agent.handle({"id": 1, "method": "tools/list"})["result"]["tools"]}
     assert tools["ask_memory"]["inputSchema"]["required"] == ["question"]
