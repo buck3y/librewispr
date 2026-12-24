@@ -53,18 +53,23 @@ SAYS = {  # what the server's refusals mean
 
 
 def check_address(typed: str) -> str:
-    """https://host[:port][/path], or http:// for a server on this computer, in this house or in a private network."""
+    """https://host[:port][/path], or http:// for a server on this computer, in this house or in a private network. A name with an umlaut becomes its xn-- form."""
     typed = typed.strip()
-    u = urlsplit(typed if "://" in typed else f"https://{typed}")
     try:
-        host, _ = u.hostname, u.port
-    except ValueError:
-        host = None
+        u = urlsplit(typed if "://" in typed else f"https://{typed}")
+        host, _, sent = _host(u.geturl()), u.port, httpx.URL(u.geturl()).netloc.decode()
+    except (ValueError, httpx.InvalidURL):
+        host = ""
     if not host or u.scheme not in ("http", "https") or u.username or u.query or " " in typed:
         raise Trouble("That doesn't look like the address of a server")
     if u.scheme == "http" and not _private(host):
         raise Trouble("Use an address that starts with https:// so that others on the network can't watch or interfere")
-    return f"{u.scheme}://{u.netloc}{u.path.rstrip('/')}"
+    return f"{u.scheme}://{sent}{u.path.rstrip('/')}"
+
+
+def _host(address: str) -> str:
+    """The name of the server as it goes into the Host header, without the port."""
+    return httpx.URL(address).raw_host.decode().lower()
 
 
 def _private(host: str) -> bool:
@@ -145,7 +150,7 @@ class Server:
     def log_in(self, me: Keys) -> bytes:
         self.token = ""
         challenge = unb64(self.call("POST", "/v1/challenge", {}).get("challenge"), 32)
-        got = self.call("POST", "/v1/login", {"device": b64(me.sign), "challenge": b64(challenge), "sig": b64(sealed.login_proof(me, challenge, urlsplit(self.address).hostname))})
+        got = self.call("POST", "/v1/login", {"device": b64(me.sign), "challenge": b64(challenge), "sig": b64(sealed.login_proof(me, challenge, _host(self.address)))})
         self.token = str(got.get("token"))
         return unb64(got.get("account"), 16)
 
