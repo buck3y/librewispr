@@ -52,6 +52,37 @@ Other agents take the same command, `sotto mcp`, in their own settings.
 
 An agent you add can read everything you've dictated and recorded, and sends what it reads to its own model. Add only agents you trust with that. The microphone never starts without the pill showing.
 
+## The hooks behind it
+
+Agents tell Sotto what they need by running `sotto hook AGENT` from their own hooks. It reads the hook's input, passes it on to the running app and prints your answer the way that agent expects it.
+It takes a few hundredths of a second, and prints nothing and exits with 0 if Sotto isn't running or anything is wrong. Only while you have a card to answer does it wait.
+
+**Claude Code**, `hooks` in `~/.claude/settings.json`. The command is `sotto`, or whatever starts your copy, with `hook` and `claude-code` as its arguments:
+
+| Event | Matcher | Timeout | For |
+| --- | --- | --- | --- |
+| `PermissionRequest` | none, so every tool | 14400 | Questions and approvals |
+| `PostToolUse` | `AskUserQuestion` | 10 | Taking the card away when you answered in the terminal |
+| `Stop` | none | 10 | "Finished" |
+| `SessionStart` | `startup\|resume` | 10 | Knowing which agent is in which terminal |
+
+```json
+{"type": "command", "command": "sotto", "args": ["hook", "claude-code"], "timeout": 14400}
+```
+
+Don't use `PreToolUse` for questions: Claude Code hides its own question for as long as such a hook waits. With `PermissionRequest` the question stays in the terminal as well, and whoever answers first decides.
+
+**Codex**, `~/.codex/hooks.json`, with the command `sotto hook codex`:
+
+| Event | Matcher | Timeout | For |
+| --- | --- | --- | --- |
+| `PermissionRequest` | none | 120 | Approvals |
+| `Stop` | none | 10 | "Finished" |
+| `SessionStart` | `startup\|resume` | 10 | Knowing which agent is in which terminal |
+
+Codex only runs hooks that you have looked at and trusted, with `/hooks`. By its documentation, its own prompt appears once the hook has given up. So Sotto lets go after 110 seconds, and at once if you typed in that terminal
+in the last 20 seconds (Linux). Codex has no hook for questions.
+
 ## Where the command is
 
 | Installed with | Use |

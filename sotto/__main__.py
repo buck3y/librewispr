@@ -12,6 +12,7 @@ USAGE = """usage: sotto [command]
   listen           speak, press Enter, and print the text: claude "$(sotto listen)"
   recap [N]        print what you said in this project's last session: claude "$(sotto recap)"
   mcp              let coding agents use Sotto: claude mcp add sotto -- sotto mcp
+  hook AGENT       run by an agent's own hooks: passes its questions to the running app, and your answers back
   transcribe FILE  print the text of a 16 kHz mono WAV file, using the running app
   show             open the window
   quit             stop the app
@@ -62,6 +63,9 @@ def main() -> int:
         if cmd == "recap":
             return agent.recap(args[1:])
         return agent.listen(args[1:]) if cmd == "listen" else agent.mcp()
+    if cmd == "hook":
+        from . import hooks
+        return hooks.run(args[1:])
     if cmd in COMMANDS and sys.platform.startswith("linux"):
         if quick(cmd):
             return 0

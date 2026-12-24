@@ -18,7 +18,7 @@ class NotRunning(Exception):
     pass
 
 
-def _connect(timeout: float | None):
+def connect(timeout: float | None):
     name = f"sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '')}"
     if sys.platform == "win32":
         try:
@@ -35,9 +35,17 @@ def _connect(timeout: float | None):
     return s
 
 
+def lines(c):
+    """The app's answers, one for each line, until it hangs up."""
+    got = b""
+    while chunk := c.recv(65536) if isinstance(c, socket.socket) else c.read(65536):
+        *done, got = (got + chunk).split(b"\n")
+        yield from map(json.loads, done)
+
+
 def ask(request: dict, timeout: float | None = 60) -> dict:
     """Send one request to the app and wait for its answer."""
-    c = _connect(timeout)
+    c = connect(timeout)
     data = b"json\t" + json.dumps(request).encode() + b"\n"
     got = b""
     try:
