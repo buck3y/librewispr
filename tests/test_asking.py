@@ -16,7 +16,7 @@ from tests.test_recall import Model, citing
 @pytest.fixture
 def life(window, monkeypatch):
     monkeypatch.setattr(Client, "writer", property(lambda c: "builtin"))
-    monkeypatch.setattr(Client, "warm_writer", lambda c: None)
+    monkeypatch.setattr(Client, "warm_writer", lambda c, m: None)
     w = window()
     for i in range(30):
         say(w.store, f"Nothing to see here, number {i}", f"2026-07-23 {9 + i // 6:02}:{i % 6 * 10:02}")

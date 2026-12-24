@@ -318,10 +318,10 @@ class Client:
             return "server"
         return "builtin" if locallm.installed(locallm.NOTES) else ""
 
-    def warm_writer(self) -> None:
-        """Get the general model into memory if it runs here."""
-        if self.writer == "builtin":
-            self.local_big.ensure(locallm.NOTES)
+    def warm_writer(self, messages: list[dict]) -> None:
+        """Get the general model into memory if it runs here, and have it read the beginning of what it will be asked."""
+        if self.writer == "builtin" and self.local_big.ensure(locallm.NOTES):
+            self._stream(self._body(messages, 1, False, "http://127.0.0.1", "local"), 1, first=60, local=self.local_big, cut=True)
 
     def ask(self, messages: list[dict], limit: int, cut: bool = False) -> str:
         """An answer from a general model, however long it takes. With `cut`, one that ran into the limit is fine too."""

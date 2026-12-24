@@ -53,7 +53,7 @@ class Asking(QObject):
         aloud.hush()
         self._leave.stop()
         self._card = asked = Asked("listening", answer=self._card.answer if self._card else None)
-        threading.Thread(target=self.recall.client.warm_writer, daemon=True).start()  # it can load while they talk
+        threading.Thread(target=self.recall.warm, daemon=True).start()  # it can load while they talk
         self.engine.raisePill.emit()
         self.changed.emit()
         return partial(self._heard, asked)

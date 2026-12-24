@@ -108,7 +108,7 @@ class Terminal:
             raise ServerError("Can't open the microphone") from None
         rec = audio.Recorder(source, heard.append, lambda bands: None, lambda why: None)
         rec.start()
-        threading.Thread(target=lambda: (client.check(warm=True), client.warm_writer()), daemon=True).start()  # it can load while they talk
+        threading.Thread(target=lambda: (client.check(warm=True), self.recall.warm()), daemon=True).start()  # it can load while they talk
         self._note("Listening. Press Enter when you're done")
         try:
             if sys.stdin.isatty():
