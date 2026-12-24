@@ -1,5 +1,6 @@
 """Three devices and a real server."""
 import os
+import socket
 from itertools import pairwise
 
 import pytest
@@ -247,7 +248,7 @@ def test_the_phrase_brings_everything_back(three, tmp_path, server):
     assert new.words() == {"Qwen": "quen", "Later": ""} and new.said() == ["Remember the milk"] and new.store.history()[0]["from"] == "Laptop"
     assert [d["name"] for d in desktop.sync.devices()] == ["Laptop", "Desktop", "New laptop"]
     # A new phrase replaces the old one.
-    second = new.sync.new_phrase()
+    second = new.new_phrase()
     settle(new, desktop)
     late = Device(tmp_path, "Late")
     with pytest.raises(Trouble, match="No account"):
@@ -375,13 +376,26 @@ def test_someone_in_between(three, tmp_path, server):
 def test_addresses_and_links():
     assert check_address(" sync.example.com/ ") == "https://sync.example.com" and check_address("https://home.example.com:8443/sotto/") == "https://home.example.com:8443/sotto"
     assert check_address("http://192.168.1.5:8000") and check_address("http://100.90.1.2:8000") and check_address("http://localhost:8000") and check_address("http://box.local")
-    for wrong in ("http://sync.example.com", "http://8.8.8.8", "ftp://x", "", "https://", "http://a b", "https://me:pw@x.com", "https://x:99999999"):
+    for wrong in ("http://sync.example.com", "http://8.8.8.8", "ftp://x", "", "https://", "http://a b", "https://me:pw@x.com", "https://x:99999999", "https://x\u2100.com", "https://[fd00::1", "https://\u2603.com"):
         with pytest.raises(Trouble):
             check_address(wrong)
     assert read_link("sotto:setup?server=https%3A%2F%2Fsync.example.com&invite=ABC") == {"do": "setup", "server": "https://sync.example.com", "invite": "ABC"}
     for wrong in ("https://example.com", "sotto:setup?server=https%3A%2F%2Fx.com", "sotto:join?room=ABC", "sotto:format?server=x"):
         with pytest.raises(Trouble):
             read_link(wrong)
+
+
+def test_a_server_whose_name_has_an_umlaut(tmp_path, server, monkeypatch):
+    find = socket.getaddrinfo
+    monkeypatch.setattr(socket, "getaddrinfo", lambda host, *a, **k: find("127.0.0.1" if host in ("xn--mller-kva.local", b"xn--mller-kva.local") else host, *a, **k))
+    laptop, typed = Device(tmp_path, "Laptop"), server.url.replace("127.0.0.1", "Müller.local")
+    laptop.sync.set_up(typed, server.invite(), "Laptop")
+    laptop.round()
+    assert laptop.sync.data["server"] == server.url.replace("127.0.0.1", "xn--mller-kva.local")
+    laptop.sync.data["server"] = typed  # as an earlier version kept it
+    laptop.sync._save()
+    laptop.again()
+    laptop.round()
 
 
 def test_without_a_server(three, server, tmp_path):
@@ -476,7 +490,7 @@ def test_other_devices_hear_about_a_new_one(three, tmp_path):
     laptop, desktop, phone, _ = three
     phone.notices.clear()
     let_in(laptop, Device(tmp_path, "Tablet"))
-    laptop.sync.new_phrase()
+    laptop.new_phrase()
     settle(phone)
     assert any("let in" in n for n in phone.notices) and any("phrase was changed" in n for n in phone.notices)
 

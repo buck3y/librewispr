@@ -50,16 +50,17 @@ def _yes(question: str) -> bool:
         return False
 
 
-def _show_words(state: dict) -> None:
+def _show_words(state: dict) -> bool:
+    """Returns whether they are on paper now."""
     words = state["words"].split()
     print("\nYour recovery phrase. Write these 12 words down, on paper:\n")
     for row in range(0, 12, 4):
         print("   " + "".join(f"{n + 1:3}. {words[n]:<10}" for n in range(row, row + 4)))
-    print("\nIt's the only way back if you lose all your devices, and it gives access to everything, so keep it somewhere safe.\nIt won't be shown again. Nobody can reset it for you.\n")
-    while not _yes("Have you written it down?"):
-        if not sys.stdin.isatty():
-            break
-    _do("written")
+    print("\nIt's the only way back if you lose all your devices, and it gives access to everything, so keep it somewhere safe.\nIt won't be shown again. Nobody can reset it for you.\n" + "Until you say that you have it, the old one works.\n" * (state["replaces"] and not state["unwritten"]))
+    while not (sure := _yes("Have you written it down?")) and sys.stdin.isatty():
+        pass
+    _do("written" if sure else "keep")
+    return sure
 
 
 def _meet(state: dict) -> None:
@@ -96,6 +97,8 @@ def _status(s: dict) -> None:
     print(f"History: {'on' if s['history'] else 'off'}. Recordings: {'on' if s['recordings'] else 'off'}. Words, snippets and styles always sync\n")
     for d in s["devices"]:
         print(f"  {d['name']}" + (" (this one)" if d["here"] else f", last synced {d['seen']}" if d["seen"] else ", hasn't synced yet"))
+    if s["unwritten"]:
+        print("\nYou haven't written down your 12 words yet. Without them, nobody can get your things back if you lose your devices. `sotto sync phrase` shows you new ones")
     for n in s["notices"]:
         print(f"\nNote: {n}")
     if s["notices"] and sys.stdout.isatty():
@@ -150,7 +153,12 @@ def command(args: list[str]) -> int:
             _do("remove", device=found[0]["id"])
             print(f"{found[0]['name']} is out, and there's a new key. What was already on it stays on it")
         elif cmd == "phrase" and not rest:
-            _show_words(_do("phrase"))
+            try:
+                if not _show_words(_do("phrase")):
+                    raise Failed("Nothing was changed")
+            except KeyboardInterrupt:
+                _do("keep")
+                raise
             print("The old phrase doesn't work any more")
         elif cmd == "address" and len(rest) == 1:
             print(f"Syncing with {_do('address', address=rest[0])['server']}")

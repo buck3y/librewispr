@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import queue
+import secrets
 import threading
 import time
 from datetime import date, datetime
@@ -9,6 +10,7 @@ from datetime import date, datetime
 import segno
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
+from . import sealed
 from .config import DATA_DIR, Config
 from .kept import Styles
 from .store import Store, day_name
@@ -19,7 +21,7 @@ AT_MOST_S = 900          # and this often when the server can't be reached
 SOON_MS = 3000           # after a change here, wait for more of them before sending
 LOOK_S = 1.5             # while another device is being let in
 NOTHING = {"on": False, "stage": "", "busy": False, "error": "", "notices": [], "server": "", "name": "", "devices": [], "history": False, "recordings": False,
-           "last": "", "link": "", "qr": "", "code": "", "number": "", "words": "", "guest": False, "agreed": False}
+           "last": "", "link": "", "qr": "", "code": "", "number": "", "words": "", "replaces": False, "unwritten": False, "guest": False, "agreed": False}
 
 
 def when(at: float) -> str:
@@ -33,7 +35,7 @@ def when(at: float) -> str:
 
 class Devices(QObject):
     """`state` is all that the interface and the command line see. stage: empty, "phrase" (show the words), "waiting" (for the other device),
-    "check" (compare the number) or "finishing". busy: something was asked for and isn't done."""
+    "check" (compare the number) or "finishing". replaces: the words that are shown don't count until the user has them. unwritten: nobody has said that the words from the set-up are on paper. busy: something was asked for and isn't done."""
     changed = Signal()
     _told = Signal(dict)
     _put = Signal(object, object)
@@ -171,8 +173,17 @@ class Devices(QObject):
     @Slot()
     def wordsWritten(self) -> None:
         def job():
-            self._words = self._stage = ""
+            if self._replaces:
+                self.sync.new_phrase(self._words)
+            elif self._words:
+                self.sync.written()
+            self._no_words()
         self._ask(job)
+
+    @Slot()
+    def dropWords(self) -> None:
+        """Not written down. After the set-up a reminder stays, and otherwise the old recovery phrase goes on working."""
+        self._ask(self._no_words)
 
     @Slot(str)
     def remove(self, device: str) -> None:
@@ -184,7 +195,7 @@ class Devices(QObject):
     @Slot()
     def newPhrase(self) -> None:
         def job():
-            self._words, self._stage = self.sync.new_phrase(), "phrase"
+            self._words, self._stage, self._replaces = sealed.phrase_of(secrets.token_bytes(16)), "phrase", True
         self._ask(job)
 
     @Slot(str, bool)
@@ -214,8 +225,8 @@ class Devices(QObject):
     @Slot(bool)
     def stop(self, delete: bool) -> None:
         def job():
-            self._meeting, self._words, self._stage, self._last = None, "", "", 0
-            self._notices = []
+            self._meeting, self._last, self._notices = None, 0, []
+            self._no_words()
             self.sync.stop(delete)
         self._ask(job)
 
@@ -229,7 +240,7 @@ class Devices(QObject):
             return {**self._state, "refused": "Sync isn't set up on this device"}
         {"setup": lambda: self.setUp(text["address"], text["code"], text["name"]), "join": lambda: self.join(text["address"], text["code"], text["name"]),
          "recover": lambda: self.recover(text["address"], text["words"], text["name"]), "connect": lambda: self.connectDevice(not q.get("typed")), "yes": lambda: self.answer(True),
-         "no": lambda: self.answer(False), "written": self.wordsWritten, "remove": lambda: self.remove(text["device"]), "phrase": self.newPhrase, "now": self.syncNow, "noticed": self.noticed,
+         "no": lambda: self.answer(False), "written": self.wordsWritten, "keep": self.dropWords, "remove": lambda: self.remove(text["device"]), "phrase": self.newPhrase, "now": self.syncNow, "noticed": self.noticed,
          "history": lambda: self.switch("history", bool(q.get("on"))), "recordings": lambda: self.switch("recordings", bool(q.get("on"))),
          "address": lambda: self.move(text["address"]), "stop": lambda: self.stop(bool(q.get("delete")))}.get(act, lambda: None)()
         return self._state
@@ -240,6 +251,9 @@ class Devices(QObject):
             self._thread.join(1)
 
     # --- on the thread for sync -----------------------------------------------------------------------------
+    def _no_words(self) -> None:
+        self._words, self._stage, self._replaces = "", "", False
+
     def _not_yet(self) -> None:
         if self.sync.on:
             raise Trouble("This device already syncs. Stop that first")
@@ -249,7 +263,8 @@ class Devices(QObject):
 
     def _work(self) -> None:
         self._meeting: LetIn | ComeIn | None = None
-        self._words = self._stage = self._error = ""
+        self._error = ""
+        self._no_words()
         self._notices: list[str] = []
         self._last = self._looked = self._wait = 0.0  # when it last worked, when it was last tried, how much longer to wait after trouble
         self._halted = False
@@ -320,9 +335,9 @@ class Devices(QObject):
 
     def _report(self) -> None:
         s, m = self.sync, self._meeting
-        now = {**NOTHING, "done": self._done, "error": self._error, "notices": list(self._notices), "stage": m.stage if m else self._stage, "words": self._words, "name": device_name()}
+        now = {**NOTHING, "done": self._done, "error": self._error, "notices": list(self._notices), "stage": m.stage if m else self._stage, "words": self._words, "replaces": self._replaces, "name": device_name()}
         if s.on:
-            now |= {"on": True, "server": s.data["server"], "name": s.data["name"], "history": s.data["on"]["history"], "recordings": s.data["on"]["recordings"], "last": when(self._last),
+            now |= {"on": True, "unwritten": s.unwritten, "server": s.data["server"], "name": s.data["name"], "history": s.data["on"]["history"], "recordings": s.data["on"]["recordings"], "last": when(self._last),
                     "devices": [{**d, "seen": when(d["seen"])} for d in s.devices()]}
         if m:
             now |= {"guest": isinstance(m, ComeIn), "number": f"{m.number[:3]} {m.number[3:]}" if m.stage == "check" else "", "stage": "waiting" if m.stage == "meeting" else m.stage,

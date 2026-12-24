@@ -1,8 +1,9 @@
-"""Writes docs/sync-vectors.json: fixed examples of everything in sotto/sealed.py, for apps in other languages. Run it only when the format changes."""
+"""Writes docs/sync-vectors.json: fixed examples of everything in sotto/sealed.py, and of the rules in items.py and sync.py, for apps in other languages. Run it only when the format changes."""
 import json
 from pathlib import Path
 
-from sotto import sealed
+from sotto import sealed, sync
+from sotto.items import agreed, merge
 from sotto.sealed import H, Joining, Keys, b64, sodium
 
 OUT = Path(__file__).parents[2] / "docs/sync-vectors.json"
@@ -37,10 +38,15 @@ def _make() -> dict:
     phrase, phrase2 = sealed.phrase_keys(entropy), sealed.phrase_keys(entropy2)
     account, id_, other = fixed("account", 16), fixed("item", 16), fixed("other item", 16)
     keys = {1: fixed("content key 1"), 2: fixed("content key 2"), 3: fixed("content key 3")}
-    item = {"kind": "snippet", "data": {"trigger": "my café", "text": "Zoë’s, 12 Quay St\nask for “Sam” ☕"}}
+    me, also = b64(laptop.sign)[:8], b64(phone.sign)[:8]
+    item = {"kind": "snippet", "data": {"trigger": "my café", "text": "Zoë’s, 12 Quay St\nask for “Sam” ☕"}, "seen": {me: 2, also: 1}}
     env = sealed.seal(keys[1], account, id_, 3, 1, item)
-    env2 = sealed.seal(keys[2], account, other, 1, 2, {"kind": "word", "gone": True})
-    long = sealed.seal(keys[2], account, other, 2, 2, {"kind": "snippet", "data": {"trigger": "long", "text": "word " * 100}})
+    env2 = sealed.seal(keys[2], account, other, 1, 2, {"kind": "word", "gone": True, "seen": {also: 1}})
+    long = sealed.seal(keys[2], account, other, 2, 2, {"kind": "snippet", "data": {"trigger": "long", "text": "word " * 100}, "seen": {also: 2}})
+
+    def of_size(n: int) -> bytes:
+        empty = {"kind": "ignored", "data": {"word": ""}, "seen": {me: 1}}
+        return sealed.seal(keys[1], account, id_, 7, 1, {**empty, "data": {"word": "x" * (n - len(sealed.dumps(empty)))}})
     listed = {id_: (3, H(env)), other: (1, H(env2))}
 
     def names(*ks: Keys) -> dict:
@@ -86,10 +92,15 @@ def _make() -> dict:
         "devices": {n: {"sign_seed": b64(k.sign_seed), "sign": b64(k.sign), "box_secret": b64(k.box_secret), "box": b64(k.box)} for n, k in (("laptop", laptop), ("phone", phone))},
         "account": b64(account), "content_keys": {str(e): b64(k) for e, k in keys.items()},
         "envelopes": [{"id": b64(i), "version": v, "epoch": e, "nonce": b64(x[1:25]), "item": sealed.unseal(keys[e], account, i, v, e, x), "envelope": b64(x), "mark": b64(H(x))}
-                      for i, v, e, x in ((id_, 3, 1, env), (other, 1, 2, env2), (other, 2, 2, long))],
+                      for i, v, e, x in ((id_, 3, 1, env), (other, 1, 2, env2), (other, 2, 2, long), *((id_, 7, 1, of_size(n)) for n in (254, 255, 256, 271, 272)))],
         "envelopes_refused": [{"why": why, "id": b64(i), "version": v, "epoch": e, "envelope": s} for why, i, v, e, s in (
             ("one bit changed", id_, 3, 1, flipped(env, 40)), ("under another id", other, 3, 1, b64(env)), ("called a newer version", id_, 4, 1, b64(env)),
             ("called an older version", id_, 2, 1, b64(env)), ("another epoch", id_, 3, 2, b64(env)), ("cut short", id_, 3, 1, b64(env[:-1])), ("another format", id_, 3, 1, flipped(env, 0)))],
+        "items_refused": [{"why": w, "item": i} for w, i in (
+            ("no seen", {"kind": "snippet", "data": {"trigger": "a", "text": "b"}}), ("seen isn't numbers", {"kind": "snippet", "data": {"trigger": "a", "text": "b"}, "seen": {me: "1"}}),
+            ("seen below zero", {"kind": "snippet", "data": {"trigger": "a", "text": "b"}, "seen": {me: -1}}), ("no kind", {"data": {"trigger": "a", "text": "b"}, "seen": {me: 1}}),
+            ("a field is missing", {"kind": "snippet", "data": {"trigger": "a"}, "seen": {me: 1}}), ("no data, and not deleted either", {"kind": "snippet", "seen": {me: 1}}))],
+        "next_version": [{"newest_seen": a, "on_the_server": b, "over": b, "version": max(a, b) + 1} for a, b in ((0, 0), (3, 3), (7, 2), (5, 0))],
         "seen": [{"here": h, "there": t, "is": x} for h, t, x in (
             ({}, {"rJfFDzvT": 1}, "newer"), ({"rJfFDzvT": 1}, {"rJfFDzvT": 1}, "the same"), ({"rJfFDzvT": 1}, {"rJfFDzvT": 1, "qAjb-1Fo": 2}, "newer"),
             ({"rJfFDzvT": 2, "qAjb-1Fo": 1}, {"rJfFDzvT": 1, "qAjb-1Fo": 1}, "older"), ({"qAjb-1Fo": 1}, {}, "older"), ({"rJfFDzvT": 2}, {"rJfFDzvT": 1, "qAjb-1Fo": 1}, "both"))],
@@ -102,7 +113,54 @@ def _make() -> dict:
         "login": {"device": b64(phone.sign), "challenge": b64(challenge), "host": "sync.example.com", "sig": b64(sealed.login_proof(phone, challenge, "sync.example.com"))},
         "joining": {"room": "K7QM2XPD", "there_secret": b64(a), "there": b64(pa), "new_secret": b64(b), "new": b64(pb), "commit": b64(sealed.commitment(pb)),
                     "hello": hello, "welcome": welcome, "link": joined(link), "typed": joined(b"")},
+        "rooms": [{"typed": t, "room": sync.room_code(t)} for t in ("K7QM2XPD", "k7qm-2xpd", " k7qm 2xpd ", "kOqm-lxpi")],
+        "numbers": [{"secret": b64(s), "number": Joining(s).number} for s in map(fixed, ("number 1", "number 2", small_number()))],
+        "addresses": {"good": {a: sync.check_address(a) for a in GOOD}, "wrong": WRONG},
+        "login_hosts": [{"address": a, "host": sync._host(a)} for a in ("https://sync.example.com", "https://Sync.Example.COM:8443/sotto", "http://192.168.1.5:8000", "http://[fd00::1]:8000", "https://müller.example")],
+        "merges": [merged(*c) for c in CASES],
     }
+
+
+def small_number() -> str:
+    return next(n for n in (f"number {i}" for i in range(3, 10**6)) if Joining(fixed(n)).number.startswith("00"))
+
+
+GOOD = [" sync.example.com/ ", "https://home.example.com:8443/sotto/", "https://müller.example", "http://192.168.1.5:8000", "http://10.0.0.7", "http://172.16.3.4", "http://169.254.1.2", "http://100.90.1.2:8000", "http://127.0.0.1:8000",
+        "http://localhost:8000", "http://box.local", "http://box.localhost", "http://[fd00::1]:8000", "http://[fe80::1]", "http://[::1]:8000"]
+WRONG = ["http://sync.example.com", "http://box", "http://8.8.8.8", "http://172.32.0.1", "http://100.128.0.1", "http://[2001:4860:4860::8888]", "http://box.local.example.com", "ftp://x", "", "https://", "http://a b",
+         "https://me:pw@x.com", "https://x:99999999", "https://x.com/?a=b"]
+
+# Two devices changed the same thing. base: what both last had, None if they never agreed on anything. Then what is here, and what comes from the server.
+WORD = {"word": "Qwen", "sounds": "quen", "source": "used", "uses": 5, "near": {"model": 3}}
+HEARD = {"heard": "clothe", "typed": "Claude", "n": 1}
+STYLE = {"category": "chat", "style": "casual", "note": ""}
+NOTE = {"started": 1766570000.25, "title": "Call", "seconds": 60.0, "kind": "meeting", "written": "", "private": 0, "parts": [[0, 0.0, "", "Hello", 0.0]], "slides": [], "device": "A"}
+SAID = {"ts": 1766570000.25, "raw": "hello", "text": "Hello", "app": "", "words": 1, "speech_s": 1.0, "latency_ms": 5, "polished": 1, "folder": "", "device": "A"}
+PEOPLE = {"started": 1.5, "voices": [[0, "s1"], [1, "s2"]], "names": {}, "device": "A"}
+CASES = [
+    ("only the other side changed it", "snippet", {"trigger": "sig", "text": "Best"}, {}, {"text": "Cheers"}),
+    ("only this side changed it", "snippet", {"trigger": "sig", "text": "Best"}, {"text": "Regards"}, {}),
+    ("both changed a snippet", "snippet", {"trigger": "sig", "text": "Best"}, {"text": "Regards"}, {"text": "Cheers"}),
+    ("both changed how it's misheard, and used it", "word", WORD, {"sounds": "quen, kwen", "uses": 7, "near": {"model": 4, "slow": 1}}, {"sounds": "queen, quen", "uses": 6, "near": {"model": 3, "fast": 2}}),
+    ("only the 30 largest counts of near are kept", "word", WORD, {"near": {f"w{n:02}": n for n in range(1, 21)}}, {"near": {f"v{n:02}": n for n in range(1, 21)}}),
+    ("both added the same word", "word", None, {**WORD, "uses": 2}, {**WORD, "uses": 9, "source": "you", "sounds": ""}),
+    ("a correction that was undone here", "heard", HEARD, {"n": -1}, {"n": 2}),
+    ("both learned the same correction before they met", "heard", None, {**HEARD, "n": -2}, HEARD),
+    ("wishes for a style", "style", STYLE, {"style": "formal", "note": "Lower case"}, {"style": "very_casual", "note": "No emoji"}),
+    ("one wish has the other in it", "style", STYLE, {"note": "No emoji"}, {"note": "No emoji, and short"}),
+    ("a dictation that was corrected on both", "history", SAID, {"text": "Hallo"}, {"text": "Hello there"}),
+    ("title, notes and private", "note", NOTE, {"title": "Salaries", "private": 1, "written": "A"}, {"title": "Budget", "written": "B"}),
+    ("private was on, and the other side switched it off", "note", {**NOTE, "private": 1}, {}, {"private": 0}),
+    ("neither knew of the other, and one says private", "note", None, {**NOTE, "private": 1}, {**NOTE, "title": "Budget"}),
+    ("names of the same speaker", "speakers", PEOPLE, {"names": {"s1": "Dana", "s2": "Priya"}}, {"names": {"s1": "Dan"}}),
+    ("parts of a recording", "note", NOTE, {"parts": [[0, 0.0, "", "Hello", 0.0], [2, 9.0, "", "Here", 0.0]]}, {"parts": [[0, 0.0, "", "Hello!", 0.0], [1, 5.0, "", "There", 0.0]]}),
+]
+
+
+def merged(what: str, kind: str, base: dict | None, here: dict, there: dict) -> dict:
+    here, there = {**(base or {}), **here}, {**(base or {}), **there}
+    becomes, beside = merge(kind, agreed(base or {}), here, there)
+    return {"what": what, "kind": kind, "base": base, "here": here, "there": there, "becomes": becomes, "beside": beside}
 
 
 if __name__ == "__main__":

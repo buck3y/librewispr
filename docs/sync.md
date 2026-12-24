@@ -112,3 +112,4 @@ sotto sync remove Phone
 | … different lists of devices | Sync has stopped for safety. Don't go on until you know why |
 | … that you had taken away changed your list of devices | An old backup of the server let a removed device or an old phrase back in, and it was used. If you don't know by whom, count it as stolen. Stop sync on all your devices and set it up again |
 | There's no recovery phrase any more | The phrase was changed after the backup was made. Choose **More > New recovery phrase** |
+| Keep both recovery phrases | The connection broke just as the phrase was being changed. Sotto tells you which of the two works as soon as it reaches the server again |

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from sotto.config import Config
 from sotto.items import Styles
+from sotto.sealed import phrase_of
 from sotto.store import Store
 from sotto.sync import ComeIn, LetIn, Sync
 
@@ -63,6 +64,11 @@ class Device:
     def say(self, words: str, folder: str = "") -> None:
         self.store.add(words.lower(), words, "ghostty", 3, 500, True, True, folder)
         time.sleep(0.002)
+
+    def new_phrase(self) -> str:
+        words = phrase_of(os.urandom(16))
+        self.sync.new_phrase(words)
+        return words
 
     # what can be seen on it
     def words(self) -> dict:

@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from sotto import items, sync
+from sotto import items, sealed, sync
 from sotto.habits import Habit
 from sotto.sync import Trouble
 from syncing import Device, directly, let_in
@@ -128,7 +128,7 @@ def test_they_agree_after_trouble(tmp_path, monkeypatch, seed):
     monkeypatch.setattr(sync, "AGAIN_S", 0)
     devices = [Device(tmp_path, n) for n in ("A", "B", "C", "D")]
     a = devices[0]
-    a.sync.set_up("http://localhost", call.app.store.invite(1), "A")
+    papers = {a.sync.set_up("http://localhost", call.app.store.invite(1), "A")}
 
     removed = set()
 
@@ -189,7 +189,8 @@ def test_they_agree_after_trouble(tmp_path, monkeypatch, seed):
                 next(d.sync.items.outgoing(d.sync.over), None)  # marked as sent, and then killed
                 d.again()
             elif do < 0.87 and d.sync.id not in removed:  # what a removed device does with an old register is in test_sync_repairs.py
-                d.sync.new_phrase()
+                papers.add(words := sealed.phrase_of(rng.randbytes(16)))
+                d.sync.new_phrase(words)
             elif do < 0.90 and saved:
                 store.restore(server.parent, saved)
                 call.app.logins.things.clear()
@@ -238,6 +239,7 @@ def test_they_agree_after_trouble(tmp_path, monkeypatch, seed):
         assert on or started not in private, title
         for who, part in zip(("s1", "s2"), parts):
             assert (started, who) not in named or part.partition(":")[0] in named[started, who], part
+    assert here[0].sync.page.ways.keys() <= {sealed.phrase_keys(sealed.entropy_of(p)).sign for p in papers}, "a recovery phrase that nobody has seen"
     for d in here:
         d.notices.clear()
         d.round()

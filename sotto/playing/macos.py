@@ -3,10 +3,14 @@
 Sound is told apart by app, never by window. That's Apple's rule for every kind of stream."""
 from __future__ import annotations
 
+import atexit
 import ctypes
 import subprocess
 import threading
+import warnings
+import weakref
 from collections.abc import Callable
+from contextlib import suppress
 
 import numpy as np
 import objc
@@ -22,6 +26,7 @@ _media.CMBlockBufferCopyDataBytes.argtypes = [ctypes.c_void_p, ctypes.c_size_t, 
 
 
 _HEARD = 30  # of 32768: quieter than this is silence
+warnings.filterwarnings("ignore", category=objc.ObjCPointerWarning)  # one for every piece of sound
 
 
 def available() -> bool:
@@ -125,7 +130,10 @@ class _Stream:
             raise OSError(str(error.localizedDescription()))
 
     def stop(self) -> None:
-        self._stream.stopCaptureWithCompletionHandler_(lambda error: None)
+        """And wait until macOS has: up to then it calls the listener, and crashes if Python is gone by that time."""
+        self._listener.put = lambda pcm: None
+        with suppress(OSError):
+            _wait(self._stream.stopCaptureWithCompletionHandler_, 3)
 
 
 class Playing:
@@ -137,14 +145,18 @@ class Playing:
         self.trouble = ""
         self.ways: list[str] = []  # what was started, for the test
         self._wake = threading.Event()
+        self._overs: list[threading.Event] = []
+        self._threads: list[threading.Thread] = []
+        _all.add(self)
 
     def start(self, new_lane: Callable) -> None:
-        if self.window:
-            threading.Thread(target=self._run, args=(new_lane(), True), name="sotto-playing", daemon=True).start()
-        threading.Thread(target=self._run, args=(new_lane(), False), name="sotto-playing-all", daemon=True).start()
+        for own in (True, False) if self.window else (False,):
+            self._threads.append(threading.Thread(target=self._run, args=(new_lane(), own), name="sotto-playing" if own else "sotto-playing-all", daemon=True))
+            self._threads[-1].start()
 
     def _run(self, lane, own: bool) -> None:
         over = threading.Event()
+        self._overs.append(over)
 
         def put(pcm: bytes) -> None:
             if own and not self.alone and np.abs(np.frombuffer(pcm, "<i2").astype(np.int32)).max(initial=0) > _HEARD:
@@ -176,4 +188,18 @@ class Playing:
 
     def stop(self) -> None:
         self._stopped = True
-        self._wake.set()
+        for e in (self._wake, *self._overs):
+            e.set()
+
+
+_all: weakref.WeakSet[Playing] = weakref.WeakSet()
+
+
+@atexit.register
+def _end() -> None:
+    """Sotto quits, perhaps in the middle of a capture."""
+    for p in list(_all):
+        p.stop()
+    for p in list(_all):
+        for t in p._threads:
+            t.join(4)

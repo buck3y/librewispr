@@ -79,7 +79,7 @@ jobs:
         if: runner.os != 'Linux' && !cancelled()
         shell: bash
         run: |  # 3: this machine has no speakers after all, so nothing was proven
-          uv run python tests/tools/hearing.py || { [ $? = 3 ] && echo "::warning::The sound of an app couldn't be tested here"; }
+          uv run python tests/tools/hearing.py || { c=$?; echo "ended with $c"; [ $c = 3 ] && echo "::warning::The sound of an app couldn't be tested here"; }
       - uses: actions/cache@v4
         with: { path: models/openwhispr-text-edit-0.8b-v1-Q4_K_M.gguf, key: text-edit-0.8b-1, enableCrossOsArchive: true }
       - name: One-click clean-up

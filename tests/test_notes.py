@@ -796,3 +796,16 @@ def test_one_piece_that_breaks_something_doesnt_stop_the_rest(qt, tmp_path, monk
     assert len(calls) >= 3 and len(list((tmp_path / "recordings").rglob("*.wav"))) == 1
     assert "nobody thought of this" in capsys.readouterr().err
     n.shutdown()
+
+
+def test_nothing_is_learned_from_a_private_recording(qt, tmp_path):
+    store, client = Store(":memory:"), FakeClient()
+    learned = []
+    store.learn_use = learned.append
+    n = make(tmp_path, client, store)
+    n.start()
+    store.set_note(n.current, private=1)
+    assert spin(qt, lambda: len(store.parts(n.current)) >= 3)
+    n.stop()
+    assert spin(qt, lambda: n.waiting == 0) and learned == []
+    n.shutdown()
