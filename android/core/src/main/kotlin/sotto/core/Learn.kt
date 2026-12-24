@@ -166,15 +166,13 @@ class Personal(val terms: List<Term> = emptyList(), private val confusions: Map<
         return 1 / (1 + exp(-x))
     }
 
-    private class Spot(val start: Int, val end: Int, val text: String)
     private class Found(val sure: Double, val at: Int, val length: Int, val term: Term)
 
     /** Put sure mishearings right; return the text and the maybes. */
     fun fix(said: String): Pair<String, List<Hint>> {
         if (terms.isEmpty() && confusions.isEmpty()) return said to emptyList()
         // Paths, addresses, flags and handles are exact: ~/.config/ghostty must not become ~/.config/Ghostty.
-        var spots = WORD.findAll(said).map { Spot(it.range.first, it.range.last + 1, it.value) }
-            .filterNot { exactBefore(said, it.start) || exactAfter(said, it.end) }.toList()
+        var spots = WORD.each(said).filterNot { exactBefore(said, it.start) || exactAfter(said, it.end) }
         // The same for paths said out loud: "tilde slash dot config slash ghostty".
         val saidPath = HashSet<Int>()
         spots.forEachIndexed { i, s -> if (s.text.lowercase() in PATH_WORDS) saidPath += listOf(i - 1, i, i + 1) }
@@ -250,8 +248,8 @@ class Personal(val terms: List<Term> = emptyList(), private val confusions: Map<
 
 /** (heard, typed) for changes that look like a misheard word, not a change of mind. */
 fun corrections(before: String, after: String): List<Pair<String, String>> {
-    val a = WORD.findAll(before).map { it.value }.toList()
-    val b = WORD.findAll(after).map { it.value }.toList()
+    val a = WORD.each(before).map { it.text }
+    val b = WORD.each(after).map { it.text }
     val out = ArrayList<Pair<String, String>>()
 
     fun pair(xs: List<String>, ys: List<String>) {
@@ -303,7 +301,7 @@ private val ENDS_LIKE_A_FILE = Regex("\\.[$W]{2,4}$|’|'")
 
 /** Words in a finished text that aren't everyday English: names, products, jargon. */
 fun unusual(text: String): List<String> {
-    val words = WORD.findAll(text).map { it.value }.toList()
+    val words = WORD.each(text).map { it.text }
     val odd = words.filter { w -> !ordinary(w) && w.length in 3..24 && w.count(Char::isDigit) <= 2 && !ENDS_LIKE_A_FILE.containsMatchIn(w) }
     return if (odd.size > max(3.0, 0.45 * words.size)) emptyList() else odd // probably another language
 }

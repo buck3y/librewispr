@@ -15,6 +15,7 @@ import sotto.core.Term
 import sotto.core.WORD
 import sotto.core.alike
 import sotto.core.corrections
+import sotto.core.each
 import sotto.core.ordinary
 import sotto.core.seconds
 import sotto.core.sound
@@ -224,7 +225,7 @@ class Store(context: Context, private val sounds: File, name: String? = "sotto.d
     /** After a dictation: which of their words did they use, near what, and is there a new one? */
     fun learnUse(text: String) {
         val mine = personal().terms
-        val words = WORD.findAll(text).map { it.value }.toList()
+        val words = WORD.each(text).map { it.text }
         val low = words.map(String::lowercase)
         change {
             for (t in mine) {

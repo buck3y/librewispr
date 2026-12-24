@@ -10,7 +10,6 @@ private const val EDGE = "(?![$W])" // \b, after a word character
 
 private val FILLER = Regex("(?:^|(?<=[\\s,.?!]))(?:u+m+|u+h+|e+r+m*|h+m+|mhm)$EDGE[,.]?\\s*", RegexOption.IGNORE_CASE)
 private val WHOLE_WORD = Regex("[$W]+")
-private val GAP = Regex(",?\\s+")
 private val KEEP_DOUBLE = setOf(
     "that", "had", "very", "really", "no", "so", "bye", "ha", "yeah", "knock", "go", "wait", "ok", "okay", "is", "many", "far",
 )
@@ -25,8 +24,9 @@ private val ENGLISH = (
 private fun String.isAscii() = all { it.code < 128 }
 
 internal fun english(raw: String): Boolean {
-    if (!raw.isAscii()) return LETTERS.findAll(raw).all { FILLER.matches(it.value) }
-    val words = LETTERS.findAll(raw).map { it.value }.filterNot { FILLER.matches(it) }.toList()
+    val filler = FILLER.toPattern().matcher("")
+    val words = LETTERS.each(raw).map { it.text }.filterNot { filler.reset(it).matches() }
+    if (!raw.isAscii()) return words.isEmpty()
     return words.size < 3 ||
         words.count { it.lowercase() in Common.rank } >= 0.7 * words.size && words.any { it.lowercase() in ENGLISH }
 }
@@ -36,17 +36,22 @@ internal fun english(raw: String): Boolean {
  * that gets stuck says the same word a thousand times, and on that Java's engine runs out of stack.
  */
 private fun unstutter(t: String): String {
-    val words = WHOLE_WORD.findAll(t).map { it.range }.toList()
+    val words = WHOLE_WORD.each(t)
+    /** Only blanks, or a comma and blanks. */
+    fun together(a: Hit, b: Hit): Boolean {
+        val from = if (t[a.end] == ',') a.end + 1 else a.end
+        return from < b.start && (from until b.start).all { t[it].isWhitespace() }
+    }
     val out = StringBuilder()
     var copied = 0
     var i = 0
     while (i < words.size) {
-        val word = t.substring(words[i])
+        val word = words[i].text
         var j = i
-        while (j + 1 < words.size && t.substring(words[j + 1]).equals(word, ignoreCase = true) && GAP.matches(t.substring(words[j].last + 1, words[j + 1].first))) j++
+        while (j + 1 < words.size && words[j + 1].text.equals(word, ignoreCase = true) && together(words[j], words[j + 1])) j++
         if (j > i && word.lowercase() !in KEEP_DOUBLE && !word.all(Char::isDigit)) {
-            out.append(t, copied, words[i].last + 1)
-            copied = words[j].last + 1
+            out.append(t, copied, words[i].end)
+            copied = words[j].end
         }
         i = j + 1
     }

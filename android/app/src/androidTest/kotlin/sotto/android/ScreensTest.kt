@@ -101,9 +101,11 @@ class ScreensTest {
         key("cancel").click()
         SystemClock.sleep(400)
         shot("cancelled")
+        Phone.openPad()
+        tap("note")
         hold(Phone.speech.size / 32L)
         Phone.picture("$theme-keyboard-thinking", settle = 0)
-        until("the sentence arrives") { Phone.textIn("note").contains("report") }
+        until("the sentence arrives") { Phone.textIn("note").contains("Friday") }
         shot("typed")
         assertEquals("the keys never moved", place, key("space").visibleBounds)
         tap("secret")

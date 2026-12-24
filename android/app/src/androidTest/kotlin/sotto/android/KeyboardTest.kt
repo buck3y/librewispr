@@ -56,7 +56,7 @@ class KeyboardTest {
         assertEquals(textIn("note"), entry.text)
         assertEquals("", entry.failed)
         assertEquals("the sound is gone", 0, File(app.noBackupFilesDir, "sound").list().orEmpty().size)
-        fun mb(pid: Int) = Regex("TOTAL PSS:\\s+(\\d+)").find(shell("dumpsys meminfo $pid"))?.let { it.groupValues[1].toInt() / 1024 } ?: "?"
+        fun mb(pid: Int) = Regex("TOTAL(?: PSS)?:?\\s+(\\d+)").find(shell("dumpsys meminfo $pid"))?.let { it.groupValues[1].toInt() / 1024 } ?: "?"
         Phone.report("MB of memory, the app with its keyboard" to mb(Process.myPid()), "MB of memory, the speech model" to mb(app.recognizer.process))
         app.recognizer.stop()
         val cold = SystemClock.uptimeMillis()
@@ -208,6 +208,25 @@ class KeyboardTest {
         key("action").click()
         until("the sentence arrives") { sentence.containsMatchIn(textIn("note")) }
         until("only the good one stays") { history().singleOrNull()?.failed == "" }
+    }
+
+    @Test fun withoutAHistoryAFailureWaitsOnTheKeyboard() {
+        app.prefs.history = false
+        val encoder = app.models.part(Phone.small, "encoder")!!
+        val away = File(encoder.path + ".away")
+        app.recognizer.stop()
+        assertTrue(encoder.renameTo(away))
+        try {
+            hold(spoken)
+            says("damaged")
+        } finally {
+            assertTrue(away.renameTo(encoder))
+        }
+        SystemClock.sleep(8000) // longer than other notices stay
+        assertEquals("nothing of it is on disk", 0, File(app.noBackupFilesDir, "sound").list().orEmpty().size)
+        key("action").click()
+        until("the sentence arrives") { sentence.containsMatchIn(textIn("note")) }
+        assertEquals(0, history().size)
     }
 
     @Test fun theModelsProcessCanDie() {

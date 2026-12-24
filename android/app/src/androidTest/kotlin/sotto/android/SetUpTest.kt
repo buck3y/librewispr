@@ -54,14 +54,15 @@ class SetUpTest {
         picture("setup-3-model")
         if (Phone.find(Phone.small.label, 1) == null) press("Show the others") // a strong phone, or another language
         press("Download")
-        seen("Downloading.*")
-        press("Pause")
-        until("it stops") { app.downloads.jobs.isEmpty() }
+        fun coming() = (app.downloads.jobs[Phone.small.id]?.progress ?: 0f) > 0.05f
+        until("it is on its way", 60, ::coming)
+        // Not by pressing Pause: the tests see the screen once it stands still, and on Android 9 the download is over by then.
+        Phone.onMain { app.downloads.pause(Phone.small) }
         assertFalse(app.models.installed(Phone.small))
         press("Carry on")
-        seen("Downloading.*")
-        picture("setup-3-downloading")
         val from = SystemClock.uptimeMillis()
+        until("it goes on", 60, ::coming)
+        picture("setup-3-downloading")
         until("the model is here", 240) { app.models.installed(Phone.small) }
         Phone.report("s to download and unpack the small model" to (SystemClock.uptimeMillis() - from) / 1000)
 
