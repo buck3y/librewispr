@@ -59,6 +59,7 @@ object Glyphs {
     const val SEARCH = "M21 21l-4.3-4.3M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z"
     const val HOME = "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"
     const val BOOK = "M4 19V5a2 2 0 0 1 2-2h14v18H6a2 2 0 0 1 0-4h14M9 7.5h6"
+    const val ZAP = "M13 2 4 14h7l-1 8 9-12h-7z"
     const val SLIDERS = "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"
     const val CPU = "M6 6h12v12H6zM10 10h4v4h-4zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"
     const val PEN = "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"

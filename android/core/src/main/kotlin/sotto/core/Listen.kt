@@ -57,6 +57,10 @@ class Listener(private val onSegment: (ByteArray) -> Unit, private val onLevel: 
     @Volatile var spoke = false
         private set
 
+    /** How long nobody has said anything, in ms. */
+    @Volatile var quietMs = 0
+        private set
+
     @Volatile private var peak = -90.0
 
     /** The microphone is on but there isn't even a hiss: something is blocking it. */
@@ -73,6 +77,7 @@ class Listener(private val onSegment: (ByteArray) -> Unit, private val onLevel: 
         if (bytes > BYTES_PER_SECOND / 10) { // ignore the microphone's switch-on pop
             pauses.feed(20 * log10(sqrt(x.sumOf { (it * it).toDouble() } / x.size) / 32768 + 1e-9))
             spoke = pauses.spoke
+            quietMs = pauses.quietMs
             peak = pauses.peak
         }
         bands.push(x)

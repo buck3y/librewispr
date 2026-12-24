@@ -28,10 +28,28 @@ to throw a dictation away.
 
 - Turns speech into text on the phone with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), using the same models as the desktop app. Long speech is cut at
   pauses and worked on while you are still talking.
-- Drops "um" and repeated words in English, and leaves other languages alone.
+- Drops "um" and repeated words, and writes numbers the way you'd type them: "eighty dollars by three thirty pm" becomes "$80 by 3:30 PM". In English only; other languages stay
+  as they are.
+- With a second model, takes in your corrections: "Friday, no wait, Thursday" becomes "Thursday". It is optional, and offered on phones with 6 GB of memory or more.
+- Types out snippets: say "my calendar link" and get the link.
 - Knows your names and terms, learns from your corrections, and picks up unusual words you keep using.
+- Takes your words and snippets over from another app, and gives them back: paste a list, choose a CSV, or share a file to Sotto.
 - Keeps a history on the phone, with search, copy and delete.
 - Keeps the sound when something goes wrong, so you can try again: from the keyboard at once, or from the history tomorrow.
+
+## Keep the keyboard you love
+
+Sotto is also a voice input that other keyboards can open with their own microphone key. It listens at once, stops after a pause (or when you tap), types the text, and goes back
+to your keyboard by itself.
+
+| Keyboard | Its microphone key |
+| --- | --- |
+| [HeliBoard](https://github.com/Helium314/HeliBoard) | Opens Sotto. If you don't see the key, turn on "Voice input" under Settings, Toolbar |
+| [FlorisBoard](https://florisboard.org) | Opens Sotto |
+| [AnySoftKeyboard](https://anysoftkeyboard.github.io), [Unexpected Keyboard](https://github.com/Julow/Unexpected-Keyboard), Android's own open-source keyboard | Open Android's voice input, which Sotto is |
+| Gboard, Samsung Keyboard | Only their maker's own voice typing. Switch keyboards instead, with the button at the bottom of the screen |
+
+If another voice typing opens instead of Sotto, turn that one off in Android's list of keyboards. "Google voice typing" is there on many phones, and Android prefers it.
 
 ## Privacy
 
@@ -74,6 +92,7 @@ go with the small model (over a second when the laptop was busy), and the large 
 | `core/` | Plain Kotlin, nothing from Android: clean-up, dictionary, cutting at pauses, the list of models, downloading and unpacking |
 | `app/…/Keyboard.kt`, `Panel.kt` | The keyboard and what it looks like |
 | `app/…/Dictation.kt` | From pressing the button to text in the field, and what happens when something goes wrong |
+| `app/…/Writer.kt`, `app/src/main/cpp/` | The clean-up model, in another process: [llama.cpp](https://github.com/ggml-org/llama.cpp), and a small writer on top of it |
 | `app/…/SpeechService.kt` | The speech model, in a process of its own: it gives its memory back after five minutes without use, and can't take the keyboard down with it |
 | `app/…/ui/` | The app's own screens |
 | `tools/parity.py` | Writes down what the desktop app's Python answers to about a thousand questions, which the Kotlin tests then have to match |

@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.core.content.IntentCompat
 import sotto.android.ui.Look
 import sotto.android.ui.Screens
 import sotto.android.ui.Themed
@@ -30,6 +31,9 @@ class MainActivity : ComponentActivity() {
 
     var ready by mutableStateOf(Ready(microphone = false, enabled = false, chosen = false))
         private set
+
+    /** A list of words that another app shared with us, until the Dictionary page has taken it. */
+    var shared by mutableStateOf("")
 
     /** The user said no often enough that Android stopped asking. */
     private var refused = false
@@ -42,6 +46,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         look()
+        if (savedInstanceState == null) receive(intent)
         setContent {
             val colours = Palette.of(app.prefs.theme, LocalConfiguration.current)
             val look = remember(colours) { Look(colours, assets) }
@@ -60,6 +65,32 @@ class MainActivity : ComponentActivity() {
         look()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receive(intent)
+    }
+
+    private fun receive(intent: Intent) {
+        if (intent.action != Intent.ACTION_SEND) return
+        val file = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+        if (file != null) app.background.execute { read(file) } else shared = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty().take(MOST)
+    }
+
+    /** Puts a list from a file on the Dictionary page, for the user to look over. Slow: not for the main thread. */
+    fun read(file: Uri) {
+        val text = runCatching {
+            contentResolver.openInputStream(file)!!.use { from ->
+                val some = ByteArray(MOST)
+                var n = 0
+                while (n < some.size) n += from.read(some, n, some.size - n).takeIf { it > 0 } ?: break
+                // Spreadsheets on Windows save "Unicode text" as UTF-16.
+                val wide = n > 1 && (some[0] == 0xFF.toByte() && some[1] == 0xFE.toByte() || some[0] == 0xFE.toByte() && some[1] == 0xFF.toByte())
+                String(some, 0, n, if (wide) Charsets.UTF_16 else Charsets.UTF_8)
+            }
+        }.getOrDefault("")
+        runOnUiThread { shared = text }
+    }
+
     fun look() {
         val imm = getSystemService(InputMethodManager::class.java)
         val now = Ready(
@@ -68,6 +99,10 @@ class MainActivity : ComponentActivity() {
             chosen = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD).orEmpty().startsWith("$packageName/"),
         )
         if (now.microphone != ready.microphone || now.enabled != ready.enabled || now.chosen != ready.chosen) ready = now
+    }
+
+    private companion object {
+        const val MOST = 1_000_000
     }
 
     fun allowMicrophone() {

@@ -62,6 +62,8 @@ object Phone {
         app.prefs.model = small.id
         app.prefs.history = true
         app.prefs.goBack = false
+        app.prefs.stopAtPause = true
+        app.prefs.writer = false // WriterTest is for that
         app.store.forget()
     }
 
@@ -123,6 +125,18 @@ object Phone {
         }
         picture("failed-no-keyboard")
         error("the keyboard doesn't come up")
+    }
+
+    /** Of the keyboard that comes with Android. */
+    fun pressMicrophoneOf(name: String) {
+        val key = By.desc(Pattern.compile("(?i)voice (input|typing)|microphone"))
+        for (attempt in 1..4) {
+            field(name).click()
+            val found = device.wait(Until.findObject(key), 3000) ?: continue
+            return found.click()
+        }
+        picture("failed-no-microphone-key")
+        error("the other keyboard shows no microphone key")
     }
 
     fun findKey(name: String): UiObject2? = device.findObject(By.res(app.packageName, "panel_$name"))

@@ -56,7 +56,7 @@ import sotto.core.Model
 import sotto.core.Models
 
 enum class Tab(val label: String, val glyph: String) {
-    HOME("Home", Glyphs.HOME), WORDS("Dictionary", Glyphs.BOOK), MODELS("Models", Glyphs.CPU), SETTINGS("Settings", Glyphs.SLIDERS)
+    HOME("Home", Glyphs.HOME), WORDS("Dictionary", Glyphs.BOOK), SNIPPETS("Snippets", Glyphs.ZAP), MODELS("Models", Glyphs.CPU), SETTINGS("Settings", Glyphs.SLIDERS)
 }
 
 @Composable
@@ -83,6 +83,7 @@ private fun Main(activity: MainActivity) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var licences by rememberSaveable { mutableStateOf(false) }
     val kept = rememberSaveableStateHolder()
+    LaunchedEffect(activity.shared) { if (activity.shared.isNotEmpty()) tab = Tab.WORDS }
     BackHandler(tab != Tab.HOME || licences) { if (licences) licences = false else tab = Tab.HOME }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.TopCenter) {
@@ -91,6 +92,7 @@ private fun Main(activity: MainActivity) {
                     licences -> LicencesPage { licences = false }
                     tab == Tab.HOME -> HomePage(activity) { tab = Tab.MODELS }
                     tab == Tab.WORDS -> WordsPage(activity)
+                    tab == Tab.SNIPPETS -> SnippetsPage(activity)
                     tab == Tab.MODELS -> ModelsPage(activity)
                     else -> SettingsPage(activity) { licences = true }
                 }
@@ -145,9 +147,18 @@ fun <T> stored(activity: MainActivity, start: T, vararg keys: Any?, read: () -> 
 // --- models ------------------------------------------------------------------------------------------------------------
 
 @Composable
-fun ModelsPage(activity: MainActivity) = Page("Models", "What turns your voice into text. Each one runs on this phone, so what you say never leaves it.") {
+fun ModelsPage(activity: MainActivity) = Page("Models", "They run on this phone, so what you say never leaves it.") {
+    val name = activity.appName
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Title("Listening", size = 25)
         for (m in Models.all) ModelCard(activity, m, best = m == activity.app.recommended)
+        Title("Finishing the text", Modifier.padding(top = 18.dp), 25)
+        if (activity.app.canWrite) {
+            Note("\"Friday, no wait, Thursday\" becomes \"Thursday\". Without this model, $name drops ums and writes numbers by rule, but it can't take your corrections in.")
+            ModelCard(activity, Models.writer, best = true)
+        } else {
+            Note("Taking in spoken corrections needs a phone with 6 GB of memory or more. On this one, $name drops ums and writes numbers by rule.")
+        }
     }
     Note("They come from Hugging Face and GitHub, only when you tap Download. Use Wi-Fi if you pay for mobile data.", Modifier.padding(4.dp, 18.dp), 13, look.faint)
 }
@@ -159,8 +170,9 @@ fun ModelCard(activity: MainActivity, m: Model, best: Boolean) {
     val busy = job != null && job.error.isEmpty()
     var changes by rememberSaveable { mutableStateOf(0) }
     // Looks at the disk, so again whenever a download starts, fails or ends.
-    val state by produceState(Triple(false, false, false), busy, job?.error, changes, app.prefs.model) {
-        value = withContext(Dispatchers.IO) { Triple(app.models.installed(m), app.models.hasPartial(m), app.model() == m) }
+    val writes = m == Models.writer
+    val state by produceState(Triple(false, false, false), busy, job?.error, changes, app.prefs.model, app.prefs.writer) {
+        value = withContext(Dispatchers.IO) { Triple(app.models.installed(m), app.models.hasPartial(m), if (writes) app.prefs.writer && app.models.installed(m) else app.model() == m) }
     }
     val (installed, partial, chosen) = state
     Card(chosen = chosen) {
@@ -181,12 +193,12 @@ fun ModelCard(activity: MainActivity, m: Model, best: Boolean) {
             when {
                 busy -> Btn("Pause") { app.downloads.pause(m) }
                 !installed -> Btn(if (partial) "Carry on" else "Download", primary = best) { activity.download(m) }
-                !chosen -> Btn("Use") { app.prefs.model = m.id }
+                !chosen -> Btn("Use") { if (writes) app.prefs.writer = true else app.prefs.model = m.id }
             }
             if (!busy && (installed || partial)) {
                 Btn("Delete", danger = true) {
                     app.background.execute {
-                        app.recognizer.stop()
+                        (if (writes) app.writer else app.recognizer).stop()
                         app.models.remove(m)
                         app.models.removePartial(m)
                         app.downloads.jobs -= m.id
@@ -208,16 +220,20 @@ private fun Setup(activity: MainActivity, onDone: () -> Unit) {
     val ready = activity.ready
     val job = app.downloads.jobs.values.firstOrNull { it.error.isEmpty() }
     val hasModel by produceState(false, app.downloads.jobs.size, app.prefs.model) { value = withContext(Dispatchers.IO) { app.model() != null } }
+    val hasWriter by produceState(false, app.downloads.jobs.size) { value = withContext(Dispatchers.IO) { app.writer.installed } }
+    var later by rememberSaveable { mutableStateOf(false) }
+    val last = if (app.canWrite) 5 else 4
     var others by rememberSaveable { mutableStateOf(false) }
     val tried = rememberTextFieldState()
     val next = when {
         !ready.microphone -> 1
         !ready.enabled -> 2
         !hasModel -> 3
-        else -> 4
+        app.canWrite && !hasWriter && !later -> 4
+        else -> last
     }
     val scroll = rememberScrollState()
-    if (next == 4 && WindowInsets.isImeVisible) LaunchedEffect(Unit) {
+    if (next == last && WindowInsets.isImeVisible) LaunchedEffect(Unit) {
         snapshotFlow { scroll.maxValue }.collect { scroll.animateScrollTo(it) } // the whole box above the keyboard
     }
     Column(
@@ -246,13 +262,17 @@ private fun Setup(activity: MainActivity, onDone: () -> Unit) {
                     for (m in Models.all) ModelCard(activity, m, best = m == app.recommended)
                 }
             }
-            Step(4, next, "Try it", if (ready.chosen) "Tap the box, hold the button on the keyboard, and say something." else "Choose $name as your keyboard, then tap the box and talk.") {
+            if (app.canWrite) Step(4, next, "Get finished text", "\"Friday, no wait, Thursday\" becomes \"Thursday\". This second model takes in your corrections and makes lists. You can also do this later, on the Models page.") {
+                ModelCard(activity, Models.writer, best = true)
+                Btn(if (job != null) "Go on while it downloads" else "Skip this") { later = true }
+            }
+            Step(if (app.canWrite) 5 else 4, next, "Try it", if (ready.chosen) "Tap the box, hold the button on the keyboard, and say something." else "Choose $name as your keyboard, then tap the box and talk.") {
                 if (!ready.chosen) Btn("Choose $name", primary = true) { activity.chooseKeyboard() }
                 Field(tried, "Your words will appear here", minLines = 3, maxLines = 8)
                 if (tried.text.isNotBlank()) Text("That's all there is to it.", size = 15, weight = FontWeight.SemiBold, color = look.good)
                 Btn("Done", primary = ready.chosen, onClick = onDone)
             }
-            if (next < 4) Row(Modifier.fillMaxWidth(), Arrangement.Center) { Btn("Do this later", onClick = onDone) }
+            if (next < last) Row(Modifier.fillMaxWidth(), Arrangement.Center) { Btn("Do this later", onClick = onDone) }
         }
     }
 }

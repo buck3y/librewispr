@@ -196,13 +196,14 @@ class Question(val instructions: String, val more: String, val said: String, val
 
         private fun stable(personal: Personal) = personal.relevant("").sortedBy(String::lowercase)
 
-        fun about(raw: String, personal: Personal, named: List<String>, hints: List<Hint>): Question {
+        fun about(raw: String, personal: Personal, named: List<String>, hints: List<Hint>, category: String = "other", style: String = "formal"): Question {
             val names = stable(personal)
             // Someone with a large dictionary: names that are in this text come after the forty that are always there.
             val low = raw.lowercase()
             val also = (hints.map { it.word } + named.filter { it.lowercase() in low }).distinct() - names.toSet()
             val lead = if (names.isEmpty()) "\n\n$TUNED_DICTIONARY" else ", "
-            return Question(instructions(personal), if (also.isEmpty()) "" else lead + also.joinToString(", "), "<transcript>\n$raw\n</transcript>", raw.words().size * 3 + 80)
+            val tone = TUNED_TONES[style]?.let { "\n\n" + listOfNotNull(TUNED_KINDS[category], it).joinToString(" ") }.orEmpty()
+            return Question(instructions(personal), (if (also.isEmpty()) "" else lead + also.joinToString(", ")) + tone, "<transcript>\n$raw\n</transcript>", raw.words().size * 3 + 80)
         }
     }
 }
@@ -212,7 +213,14 @@ class Question(val instructions: String, val more: String, val said: String, val
  * @property tidy false: only the dictionary and the snippets
  * @property ask the clean-up model. Null as its answer: it can't, or not in time, and the rules do it alone
  */
-class Finisher(private val personal: Personal, private val snippets: List<Snippet> = emptyList(), private val tidy: Boolean = true, private val ask: ((Question) -> String?)? = null) {
+class Finisher(
+    private val personal: Personal,
+    private val snippets: List<Snippet> = emptyList(),
+    private val tidy: Boolean = true,
+    private val category: String = "other",
+    private val style: String = "formal",
+    private val ask: ((Question) -> String?)? = null,
+) {
     /** [byModel]: every part of it was cleaned up by the model. */
     class Text(val text: String, val byModel: Boolean)
 
@@ -232,8 +240,8 @@ class Finisher(private val personal: Personal, private val snippets: List<Snippe
         val fixed = figures(heard, named) // a small model does better with these done
         val answer = when {
             ask == null || fixed.isEmpty() -> null
-            hints.isEmpty() && !needsModel(fixed) -> fixed
-            else -> ask(Question.about(fixed, personal, named, hints))?.let { checked(fixed, it, named + hints.map(Hint::word)) }
+            hints.isEmpty() && !needsModel(fixed, style) -> fixed
+            else -> ask(Question.about(fixed, personal, named, hints, category, style))?.let { checked(fixed, it, named + hints.map(Hint::word), style) }
         }
         var out = figures(answer ?: quickClean(fixed), named)
         if (before.isEmpty()) out = dropOpener(out)

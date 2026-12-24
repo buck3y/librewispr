@@ -81,6 +81,72 @@ class KeyboardTest {
         until("the sentence arrives") { sentence.containsMatchIn(textIn("note")) }
     }
 
+    @Test fun snippetsAreTypedOut() {
+        app.store.saveSnippet("the report", "https://example.com/report.pdf")
+        try {
+            hold(spoken)
+            until("the long version arrives") { "https://example.com/report.pdf" in textIn("note") }
+        } finally {
+            app.store.deleteSnippet(app.store.snippets().single().id)
+        }
+    }
+
+    /** Android's own keyboard has a microphone key too. One press on it is all it takes. */
+    @Test fun theMicrophoneKeyOfAnotherKeyboard() {
+        val other = shell("ime list -s").lines().first { it != Phone.keyboard }
+        fun current() = shell("settings get secure default_input_method")
+        fun pressIt() {
+            shell("ime set $other")
+            openPad()
+            Phone.pressMicrophoneOf("note")
+            until("it listens at once") { Tape.open.get() == 1 }
+            assertEquals(Phone.keyboard, current())
+        }
+        pressIt()
+        until("the sentence arrives after a pause", 20) { sentence.containsMatchIn(textIn("note")) }
+        until("the other keyboard is back") { current() == other }
+        assertEquals(0, Tape.open.get())
+
+        pressIt()
+        key("cancel").click()
+        until("the other keyboard is back after a cross") { current() == other }
+        assertEquals("", textIn("note"))
+
+        Tape.insert(ByteArray(0))
+        pressIt()
+        until("nobody said anything, so it goes back", 20) { current() == other }
+
+        app.prefs.stopAtPause = false
+        try {
+            Tape.insert()
+            pressIt()
+            until("all is said") { Tape.last!!.played }
+            SystemClock.sleep(4000)
+            assertEquals("still listening", 1, Tape.open.get())
+            key("stop").click()
+            until("the sentence arrives") { sentence.containsMatchIn(textIn("note")) }
+            until("the other keyboard is back") { current() == other }
+        } finally {
+            app.prefs.stopAtPause = true
+        }
+    }
+
+    @Test fun backByItselfWhenAsked() {
+        val other = shell("ime list -s").lines().first { it != Phone.keyboard }
+        shell("ime set $other")
+        shell("ime set ${Phone.keyboard}")
+        app.prefs.goBack = true
+        try {
+            openPad()
+            tap("note")
+            hold(spoken)
+            until("the sentence arrives") { sentence.containsMatchIn(textIn("note")) }
+            until("the other keyboard is back") { shell("settings get secure default_input_method") == other }
+        } finally {
+            app.prefs.goBack = false
+        }
+    }
+
     @Test fun undoTakesTheTextBack() {
         hold(spoken)
         until("the sentence arrives") { textIn("note").isNotEmpty() }

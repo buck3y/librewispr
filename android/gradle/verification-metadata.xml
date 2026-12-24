@@ -5,10 +5,15 @@
       <verify-signatures>false</verify-signatures>
       <trusted-artifacts>
          <!-- Google's and Maven Central's packages never change once published. A file on a GitHub release can. -->
-         <trust group="^(?!k2-fsa$).*$" regex="true"/>
+         <trust group="^(?!(k2-fsa|ggml-org)$).*$" regex="true"/>
       </trusted-artifacts>
    </configuration>
    <components>
+      <component group="ggml-org" name="llama.cpp" version="b13683">
+         <artifact name="llama.cpp-b13683.tar.gz">
+            <sha256 value="6ce8c80039dccf45df5bfaf726b57f3b7adfae16681b8ce34ecbd36ab0b55f62" origin="GitHub, 2026-12-23"/>
+         </artifact>
+      </component>
       <component group="k2-fsa" name="sherpa-onnx-static-link-onnxruntime" version="2.0.4">
          <artifact name="sherpa-onnx-static-link-onnxruntime-2.0.4.aar">
             <sha256 value="0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087" origin="GitHub release asset digest"/>

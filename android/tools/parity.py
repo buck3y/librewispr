@@ -7,6 +7,7 @@ Run it from the repository's root after changing sotto/text.py, learn.py, audio.
 FOLDER is another copy of the desktop app, when its newest rules aren't in this one yet. Answers to questions that the
 desktop app here doesn't know are kept as they are.
 """
+import ast
 import hashlib
 import importlib.util
 import json
@@ -141,6 +142,17 @@ class NoModel(client.Client):
         self.config = {"style_notes": {}}
 
 
+def evaluation() -> None:
+    """The clean-up cases of evals/cleanup.py, for the test on a phone. Read without running it: it would look for a model."""
+    names = {"Personal": lambda terms: [t.word for t in terms], "Term": Term}
+    for step in ast.parse((Path(localstt.__file__).parents[1] / "evals/cleanup.py").read_text(encoding="utf-8")).body:
+        if isinstance(step, ast.Assign) and getattr(step.targets[0], "id", "") in ("ME", "CASES"):
+            exec(compile(ast.Module([step], []), "cleanup.py", "exec"), names)
+    rows.append(("mine", "|".join(names["ME"])))
+    for name, category, style, said, must, must_not in names["CASES"]:
+        rows.append(("eval", name, category, style, said, json.dumps(must), json.dumps(must_not)))
+
+
 def newer(dice, said, everyday) -> None:
     alone, person = NoModel(), Personal(PERSON, CONFUSIONS)
     for s in [*SPOKEN, *OPENERS, *said[:150], "Okay, so um at three thirty pm ghosty costs eighty dollars and and that is it. " * 40]:
@@ -256,6 +268,7 @@ def main() -> None:
     for name, m in locallm.MODELS.items():
         rows.append(("writer", name, m["mb"], m["url"], m["sha256"]))
 
+    evaluation()
     kept = ""
     if numbers:
         newer(random.Random(11), said, everyday)

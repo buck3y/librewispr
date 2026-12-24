@@ -15,6 +15,7 @@ class App : Application() {
     val store by lazy { Store(this, File(noBackupFilesDir, "sound")) }
     val models by lazy { ModelStore(File(noBackupFilesDir, "models")) }
     val recognizer by lazy { Recognizer(this, models) }
+    val writer by lazy { Writer(this, models) }
     val dictation by lazy { Dictation(this) }
     val downloads by lazy { Downloads(this) }
 
@@ -32,13 +33,16 @@ class App : Application() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_BACKGROUND && getProcessName() == packageName) recognizer.rest()
+        if (level < TRIM_MEMORY_BACKGROUND || getProcessName() != packageName) return
+        writer.rest()
+        recognizer.rest()
     }
 
-    val recommended by lazy {
-        val memory = ActivityManager.MemoryInfo().also { getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
-        Models.recommended(Locale.getDefault().language, memory.totalMem, Runtime.getRuntime().availableProcessors())
-    }
+    private val memory by lazy { ActivityManager.MemoryInfo().also { getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.totalMem }
+    val recommended by lazy { Models.recommended(Locale.getDefault().language, memory, Runtime.getRuntime().availableProcessors()) }
+
+    /** Is there room for the clean-up model? */
+    val canWrite get() = memory >= Writer.smallest
 
     /** The model to listen with, or null when there is none yet. */
     fun model() = Models[prefs.model]?.takeIf(models::installed) ?: Models.all.firstOrNull(models::installed)

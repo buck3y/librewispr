@@ -58,8 +58,8 @@ class Downloads(private val app: App) {
         try {
             if (m.id in stopped) return
             app.models.download(m, { p, stage -> show(Job(p.toFloat(), stage)) }, { m.id in stopped })
-            app.prefs.model = m.id
-            app.recognizer.stop() // it may still have an older copy open
+            if (m == Models.writer) app.prefs.writer = true else app.prefs.model = m.id
+            (if (m == Models.writer) app.writer else app.recognizer).stop() // it may still have an older copy open
             jobs -= m.id
         } catch (e: DownloadError) {
             show(Job(0f, "", e.message!!), always = true)

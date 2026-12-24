@@ -6,8 +6,10 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import sotto.core.Draft
+import sotto.core.Finisher
 import sotto.core.Model
-import sotto.core.clean
+import sotto.core.Question
 import sotto.core.seconds
 import sotto.core.split
 import java.io.File
@@ -17,7 +19,18 @@ import java.util.concurrent.Executors
 class Typist(private val app: App) {
     fun hear(model: Model, pcm: ByteArray) = app.recognizer.transcribe(model, pcm)
 
-    fun tidy(raw: String) = clean(raw, app.store.personal(), app.prefs.tidy)
+    private val writes get() = app.prefs.tidy && app.prefs.writer && app.writer.installed
+
+    /** Gets the clean-up model ready while someone is talking. */
+    fun warm() {
+        if (writes) app.writer.warm(Question.instructions(app.store.personal()))
+    }
+
+    /** [budget]: how long the clean-up model may take, in ms. After that, the rules do it alone. */
+    fun finisher(budget: () -> Long = { PATIENCE_MS }) = Finisher(
+        app.store.personal(), app.store.snippets(), app.prefs.tidy,
+        ask = if (writes) { q -> app.writer.write(q, budget()) } else null,
+    )
 
     /** Try again with the sound of a dictation that failed. True if it worked this time. */
     fun retry(id: Long): Boolean {
@@ -28,10 +41,12 @@ class Typist(private val app: App) {
             pcm == null -> "The sound is gone"
             model == null -> NO_MODEL
             else -> try {
-                val raw = split(pcm).map { hear(model, it) }.filter(String::isNotEmpty).joinToString(" ")
-                val text = tidy(raw)
+                val draft = Draft(finisher())
+                val parts = split(pcm)
+                parts.forEachIndexed { i, part -> draft.hear(hear(model, part), last = i == parts.size - 1) }
+                val text = draft.text
                 if (text.isNotEmpty()) {
-                    app.store.recovered(id, raw, text)
+                    app.store.recovered(id, draft.raw, text)
                     return true
                 }
                 NO_WORDS
@@ -46,6 +61,8 @@ class Typist(private val app: App) {
     companion object {
         const val NO_MODEL = "There's no speech model yet"
         const val NO_WORDS = "Couldn't make out any words"
+        /** Waiting longer than this for finished text is worse than correcting it by hand. */
+        const val PATIENCE_MS = 3000L
     }
 }
 
@@ -66,6 +83,9 @@ interface Place {
 
     /** The text is in. */
     fun done()
+
+    /** Back to the keyboard that was there before. */
+    fun goBack()
 
     /** Open the app, to allow the microphone or get a model. */
     fun openApp()
@@ -103,6 +123,9 @@ class Dictation(private val app: App) {
     /** Hands-free: talking goes on after the finger is lifted. */
     var free = false
         private set
+    /** Another keyboard opened us with its microphone key: one dictation, and back to it. */
+    var visiting = false
+        private set
     /** Nothing has been heard for a while. */
     var quiet = false
         private set
@@ -117,13 +140,18 @@ class Dictation(private val app: App) {
     /** Where the text went that "Undo" would take back. */
     private var typedIn: Field? = null
 
-    private val fade = Runnable { settle() }
+    private val fade = Runnable {
+        settle()
+        if (mode == Mode.IDLE) bye()
+    }
     private val watch = object : Runnable {
         override fun run() {
             val rec = recorder ?: return
             val was = quiet
             quiet = rec.seconds > QUIET_S && !rec.spoke
             if (free || quiet != was) place?.show()
+            if (visiting && !rec.spoke && rec.seconds > SILENT_S) return cancel()
+            if (visiting && app.prefs.stopAtPause && rec.spoke && rec.quietMs > PAUSE_MS) return stop()
             if (rec.seconds > MAX_MINUTES * 60) stop() else main.postDelayed(this, 250)
         }
     }
@@ -135,17 +163,19 @@ class Dictation(private val app: App) {
         var remark = "" // shown after the text arrives
         var keptAs = 0L // the history entry that holds the sound after a failure
         @Volatile var abandoned = false
-        private val heard = ArrayList<String>() // the worker's
+        /** Nobody is waiting yet while they are still talking. */
+        @Volatile private var ending = false
+        private val draft by lazy { Draft(typist.finisher { if (ending) Typist.PATIENCE_MS else 2 * Typist.PATIENCE_MS }) } // the worker's
         private var error: String? = null
 
         val seconds get() = seconds(pcm.sumOf { it.size })
 
-        fun feed(segment: ByteArray) {
+        fun feed(segment: ByteArray, last: Boolean = false) {
             pcm += segment
             worker.execute {
                 if (abandoned || error != null) return@execute
                 try {
-                    typist.hear(model, segment).let { if (it.isNotEmpty()) heard += it }
+                    draft.hear(typist.hear(model, segment), last)
                 } catch (e: SpeechError) {
                     error = e.message
                 } catch (e: RuntimeException) { // never leave the wave going round for ever
@@ -155,11 +185,12 @@ class Dictation(private val app: App) {
         }
 
         fun finish(rest: ByteArray) {
-            if (rest.isNotEmpty()) feed(rest)
+            ending = true
+            feed(rest, last = true)
             worker.execute {
-                val raw = heard.joinToString(" ")
-                val text = if (error == null && !abandoned) typist.tidy(raw) else ""
                 val why = error
+                val raw = if (why == null && !abandoned) draft.raw else ""
+                val text = if (why == null && !abandoned) draft.text else ""
                 main.post { arrived(this, raw, text, why) }
             }
         }
@@ -193,6 +224,24 @@ class Dictation(private val app: App) {
         }
     }
 
+    /** Listen at once, for another keyboard's microphone key, and go back to it afterwards. */
+    fun visit() {
+        if (recorder != null) return
+        visiting = true
+        if (start()) {
+            free = true
+            place?.show()
+        } else if (mode != Mode.NOTICE) {
+            main.postDelayed(::bye, 2500) // a password field: time to read why nothing happens
+        }
+    }
+
+    private fun bye() {
+        if (!visiting) return
+        visiting = false
+        place?.goBack()
+    }
+
     private fun start(): Boolean {
         val field = place?.field ?: return false
         if (field.secret) return false
@@ -221,6 +270,7 @@ class Dictation(private val app: App) {
         set(Mode.RECORDING)
         rec.start()
         main.postDelayed(watch, 250)
+        Thread({ typist.warm() }, "sotto-warm").start()
         return true
     }
 
@@ -244,11 +294,16 @@ class Dictation(private val app: App) {
         letGo()
         gone.abandoned = true
         rec.stop()
+        if (visiting) {
+            settle()
+            return bye()
+        }
         if (rec.seconds < 1) settle() else tell("Cancelled", "Undo") { again(gone) }
     }
 
     /** The keyboard was closed, or another text field was chosen: the microphone goes off at once. */
     fun leave() {
+        visiting = false
         val rec = recorder ?: return
         if (rec.seconds < 1) cancel() else stop()
     }
@@ -375,7 +430,7 @@ class Dictation(private val app: App) {
     private fun typed(inserted: String) {
         tell("Typed", "Undo") { if (place?.takeBack(inserted) != true) tell("The text has changed since") }
         typedIn = place?.field
-        place?.done()
+        if (visiting) bye() else place?.done()
     }
 
     private fun deliver(text: String) {
@@ -387,6 +442,8 @@ class Dictation(private val app: App) {
     private companion object {
         const val TAP_MS = 280L // shorter than this is a tap, not a hold
         const val TAIL_MS = 130L // people let go during their last syllable
+        const val PAUSE_MS = 2500 // after this much silence, a visit is over
+        const val SILENT_S = 8 // and after this much, when nobody ever spoke
         const val QUIET_S = 6 // recording this long without hearing anyone is worth a warning
         const val MAX_MINUTES = 20
         const val MUTED = "Your microphone is muted"

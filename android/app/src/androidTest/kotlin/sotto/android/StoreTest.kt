@@ -85,6 +85,24 @@ class StoreTest {
         assertEquals(1, store.history().size)
     }
 
+    @Test fun snippetsAndListsFromElsewhere() {
+        store.addWord("Kubernetes", "cooper netties")
+        store.saveSnippet("sign off", "Best,\nSam")
+        store.saveSnippet("btw", "by the by")
+        assertEquals("1 word and 2 snippets", store.bring("heard,typed\ncuban eighties,kubernetes\nCooper Netties,Kubernetes\nbtw,by the way\nmy mail,sam@example.com\n").toString())
+        assertEquals("cooper netties, cuban eighties", store.words().single().sounds)
+        assertEquals("Kubernetes", store.words().single().word)
+        assertEquals(listOf("btw" to "by the way", "my mail" to "sam@example.com", "sign off" to "Best,\nSam"), store.snippets().map { it.trigger to it.text })
+        val mine = store.list()
+        store.saveSnippet("by the way", "x", store.snippets().first().id)
+        assertEquals(3, store.snippets().size)
+        store.snippets().forEach { store.deleteSnippet(it.id) }
+        store.words().forEach(store::deleteWord)
+        store.bring(mine)
+        assertEquals(3 to 1, store.snippets().size to store.words().size)
+        assertEquals(0, store.bring("nothing usable is in this rather long sentence").words.size)
+    }
+
     @Test fun oneCorrectionIsEnough() {
         store.add("ask cloud code", "Ask cloud code to fix it", 1.0, 1, keep = true)
         assertEquals(listOf("Claude Code"), store.fix(store.history().single().id, "Ask Claude Code to fix it", learn = true))

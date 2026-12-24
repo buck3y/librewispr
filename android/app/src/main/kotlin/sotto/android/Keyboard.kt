@@ -13,12 +13,15 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.view.inputmethod.InputMethodSubtype
 import sotto.core.fitted
 
 /** The voice keyboard. It shows [Panel], and puts what [Dictation] produces where the cursor is. */
 class Keyboard : InputMethodService(), Place, Panel.Keys {
     private val dictation get() = app.dictation
     private var panel: Panel? = null
+    /** Chosen a moment ago. Another keyboard's microphone key wants us to listen at once, but only that first time. */
+    private var fresh = true
     override var field = Field("", 0, 0, secret = false, private = false)
         private set
 
@@ -82,6 +85,21 @@ class Keyboard : InputMethodService(), Place, Panel.Keys {
             dictation.arrive()
         }
         show()
+        greet()
+    }
+
+    /** Which of the two we are is in res/xml/keyboard.xml. */
+    private val asVoiceInput get() = getSystemService(InputMethodManager::class.java).currentInputMethodSubtype?.mode == "voice"
+
+    private fun greet() {
+        if (fresh && asVoiceInput) dictation.visit()
+        fresh = false
+    }
+
+    override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype?) {
+        super.onCurrentInputMethodSubtypeChanged(newSubtype)
+        fresh = true
+        if (isInputViewShown) greet()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -122,8 +140,10 @@ class Keyboard : InputMethodService(), Place, Panel.Keys {
     }
 
     override fun done() {
-        if (app.prefs.goBack) otherKeyboard()
+        if (app.prefs.goBack) goBack()
     }
+
+    override fun goBack() = otherKeyboard()
 
     override fun openApp() {
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

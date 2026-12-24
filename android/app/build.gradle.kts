@@ -12,6 +12,7 @@ android {
         version = release(37) { minorApiLevel = 2 }
     }
     buildToolsVersion = "37.0.0"
+    ndkVersion = "29.0.14206865"
 
     defaultConfig {
         applicationId = setting("applicationId")
@@ -20,6 +21,13 @@ android {
         versionName = setting("versionName")
         versionCode = setting("versionCode").toInt()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        externalNativeBuild {
+            cmake {
+                targets += "writer"
+                // Always optimised: without that, a model takes minutes.
+                arguments += listOf("-DLLAMA=${layout.buildDirectory.dir("llama").get().asFile}", "-DCMAKE_BUILD_TYPE=Release", "-DANDROID_STL=c++_shared")
+            }
+        }
     }
 
     buildTypes {
@@ -32,6 +40,13 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "keep.pro")
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.31.5"
         }
     }
 
@@ -73,7 +88,20 @@ kotlin {
     compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 }
 }
 
+// llama.cpp, of which only the library itself is needed.
+val llama: Configuration by configurations.creating
+val unpackLlama = tasks.register<Sync>("unpackLlama") {
+    from(tarTree(llama.elements.map { it.single() })) {
+        include("*/CMakeLists.txt", "*/LICENSE", *listOf("cmake", "ggml", "include", "licenses", "src", "vendor").map { "*/$it/**" }.toTypedArray())
+        eachFile { path = path.substringAfter('/') }
+        includeEmptyDirs = false
+    }
+    into(layout.buildDirectory.dir("llama"))
+}
+tasks.matching { it.name.startsWith("configureCMake") }.configureEach { dependsOn(unpackLlama) }
+
 dependencies {
+    llama("ggml-org:llama.cpp:${libs.versions.llama.get()}@tar.gz")
     implementation(project(":core"))
     implementation(variantOf(libs.sherpa.onnx) { artifactType("aar") })
     implementation(platform(libs.compose.bom))

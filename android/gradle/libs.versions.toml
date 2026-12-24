@@ -2,6 +2,7 @@
 agp = "9.5.3"
 kotlin = "2.5.0"
 sherpa = "2.0.4"
+llama = "b13683"
 
 [libraries]
 compose-bom = { module = "androidx.compose:compose-bom", version = "2026.12.00" }

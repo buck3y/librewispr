@@ -22,6 +22,16 @@ dependencyResolutionManagement {
             }
             filter { includeGroup("k2-fsa") }
         }
+        // The source of llama.cpp, which is built into the app. Its checksum is pinned as well.
+        exclusiveContent {
+            forRepository {
+                ivy("https://github.com/ggml-org/llama.cpp/archive/refs/tags") {
+                    patternLayout { artifact("[revision].[ext]") }
+                    metadataSources { artifact() }
+                }
+            }
+            filter { includeGroup("ggml-org") }
+        }
     }
 }
 

@@ -89,6 +89,7 @@ class Recorder(
     val seconds get() = sotto.core.seconds(listener.bytes)
     val spoke get() = listener.spoke
     val muted get() = listener.muted
+    val quietMs get() = listener.quietMs
 
     fun start() = Thread(::run, "sotto-mic").start()
 

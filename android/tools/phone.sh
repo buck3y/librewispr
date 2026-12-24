@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# phone.sh [setup|store|keyboard|screens|models]...
+# phone.sh [setup|store|keyboard|screens|models|writer]...
 # Installs the app afresh on a running emulator and runs the tests that need a phone, the way a new user meets it: the
 # set-up first, without any permission, and with the real download. Build first:
 #
@@ -42,6 +42,7 @@ for part in "$@"; do
     keyboard) run sotto.android.KeyboardTest ;;
     screens) run sotto.android.ScreensTest ;;
     models) run sotto.android.BigModelsTest ;;
+    writer) run sotto.android.WriterTest ;;
     *) run "sotto.android.$part" ;;
   esac
 done

@@ -10,7 +10,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import org.json.JSONObject
 import sotto.core.Common
+import sotto.core.Found
 import sotto.core.Personal
+import sotto.core.Snippet
 import sotto.core.Term
 import sotto.core.WORD
 import sotto.core.alike
@@ -19,6 +21,7 @@ import sotto.core.each
 import sotto.core.ordinary
 import sotto.core.seconds
 import sotto.core.sound
+import sotto.core.take
 import sotto.core.unusual
 import java.io.File
 
@@ -32,7 +35,7 @@ class Totals(val words: Int, val perMinute: Int)
 
 /** History and dictionary in a local SQLite file, after sotto/store.py. Reads and writes files: not for the main thread. */
 class Store(context: Context, private val sounds: File, name: String? = "sotto.db") {
-    private val helper = object : SQLiteOpenHelper(context, name, null, 1) {
+    private val helper = object : SQLiteOpenHelper(context, name, null, 2) {
         init {
             setWriteAheadLoggingEnabled(true)
         }
@@ -54,9 +57,14 @@ class Store(context: Context, private val sounds: File, name: String? = "sotto.d
             // Totals survive deleting history, and work when history is switched off.
             db.execSQL("CREATE TABLE totals(id INTEGER PRIMARY KEY CHECK(id=1), words INTEGER NOT NULL, seconds REAL NOT NULL)")
             db.execSQL("INSERT INTO totals VALUES(1,0,0)")
+            snippets(db)
         }
 
-        override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) = Unit
+        private fun snippets(db: SQLiteDatabase) = db.execSQL("CREATE TABLE snippets(id INTEGER PRIMARY KEY, trigger TEXT NOT NULL UNIQUE, text TEXT NOT NULL)")
+
+        override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
+            if (old < 2) snippets(db)
+        }
     }
     private val db get() = helper.writableDatabase
 
@@ -201,6 +209,51 @@ class Store(context: Context, private val sounds: File, name: String? = "sotto.d
         write("DELETE FROM dictionary WHERE id=?", w.id)
         known = null
     }
+
+    // --- snippets -------------------------------------------------------------------------------------------------
+
+    @Volatile private var says: List<Snippet>? = null
+
+    fun snippets(): List<Snippet> = says ?: synchronized(this) {
+        says ?: all("SELECT trigger, text, id FROM snippets ORDER BY trigger COLLATE NOCASE") { c -> Snippet(c.getString(0), c.getString(1), c.getLong(2)) }.also { says = it }
+    }
+
+    /** [id]: the one being changed, or 0. */
+    fun saveSnippet(trigger: String, text: String, id: Long = 0) {
+        if (trigger.isBlank() || text.isBlank()) return
+        change {
+            write("DELETE FROM snippets WHERE id=? OR trigger=?", id, trigger.trim())
+            write("INSERT INTO snippets(trigger,text) VALUES(?,?)", trigger.trim(), text)
+            says = null
+        }
+    }
+
+    fun deleteSnippet(id: Long) = change {
+        write("DELETE FROM snippets WHERE id=?", id)
+        says = null
+    }
+
+    /** Words and snippets from a list out of another app. What is there already stays, and gains what the list adds. */
+    fun bring(list: String): Found {
+        val got = sotto.core.bring(list)
+        fun parts(sounds: String) = sounds.split(",").map(String::trim).filter(String::isNotEmpty)
+        val have = words().associateBy { it.word.lowercase() }
+        change {
+            for ((word, sounds) in got.words) {
+                val old = have[word.lowercase()]
+                val known = parts(old?.sounds.orEmpty())
+                val new = parts(sounds).filter { s -> known.none { it.equals(s, ignoreCase = true) } }
+                if (old == null || new.isNotEmpty() || old.source != "you") addWord(old?.word ?: word, (known + new).joinToString(", "))
+            }
+            for (s in got.snippets) saveSnippet(s.trigger, s.text)
+        }
+        return got
+    }
+
+    /** All of it, to take along. */
+    fun list() = take(words().map { it.word to it.sounds }, snippets())
+
+    // --- learning -------------------------------------------------------------------------------------------------
 
     /** Everything known about how this person talks. */
     fun personal(): Personal = known ?: synchronized(this) {

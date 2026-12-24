@@ -1,16 +1,22 @@
 package sotto.android.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -20,12 +26,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import sotto.android.BuildConfig
 import sotto.android.Glyphs
 import sotto.android.MainActivity
 import sotto.android.Word
 import sotto.android.app
 import sotto.android.appName
+import sotto.core.Snippet
 
 // --- dictionary --------------------------------------------------------------------------------------------------------
 
@@ -52,6 +61,7 @@ fun WordsPage(activity: MainActivity) = Page("Dictionary", "Your names and terms
         )
         Btn("Add word", Modifier.align(Alignment.End), primary = true, enabled = word.text.isNotBlank(), onClick = add)
     }
+    Bring(activity)
     if (words != null && words.isEmpty()) Note("Add your family's names, the places you go and the words of your trade: whatever a stranger would misspell.", Modifier.padding(top = 18.dp))
     for ((source, title) in listOf("you" to "Added by you", "fixed" to "Learned from your corrections", "used" to "Learned from how you talk")) {
         val some = words.orEmpty().filter { it.source == source }
@@ -63,6 +73,90 @@ fun WordsPage(activity: MainActivity) = Page("Dictionary", "Your names and terms
             if (w.uses > 0) Note(if (w.uses == 1) "said once" else "said ${w.uses} times", size = 13, color = look.faint)
             IconBtn(Glyphs.TRASH, "Delete ${w.word}", look.faint) { app.background.execute { app.store.deleteWord(w) } }
         }
+    }
+}
+
+/** Words and snippets from another app, and the user's own to take along. */
+@Composable
+private fun Bring(activity: MainActivity) {
+    val app = activity.app
+    val list = rememberTextFieldState()
+    var open by rememberSaveable { mutableStateOf(false) }
+    var said by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(activity.shared) {
+        if (activity.shared.isEmpty()) return@LaunchedEffect
+        list.setTextAndPlaceCursorAtEnd(activity.shared)
+        activity.shared = ""
+        said = ""
+        open = true
+    }
+    val choose = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let { file -> app.background.execute { activity.read(file) } } }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { to ->
+        if (to != null) app.background.execute {
+            val ok = runCatching { activity.contentResolver.openOutputStream(to, "wt")!!.use { it.write(app.store.list().toByteArray()) } }.isSuccess
+            activity.runOnUiThread { said = if (ok) "Saved" else "Couldn't save there" }
+        }
+    }
+    val text = list.text.toString()
+    val found by produceState("", text) { value = withContext(Dispatchers.Default) { sotto.core.bring(text).takeIf { it.any }?.toString().orEmpty() } }
+    Card(Modifier.padding(top = 22.dp)) {
+        Text("Bring your words from another app", size = 16, weight = FontWeight.SemiBold)
+        Note("Paste a list, choose a CSV, or share a file to ${activity.appName}, in any layout. Words go here, and longer replacements become snippets. Yours can leave the same way.")
+        if (said.isNotEmpty()) Note(said, color = look.good)
+        if (!open) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Btn("Bring a list") { said = ""; open = true }
+            Btn("Save mine") { save.launch("${activity.appName.lowercase()}-words.csv") }
+        } else {
+            Field(list, "Priya\nKubernetes\nbtw -> by the way", minLines = 4, maxLines = 8, options = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false))
+            if (text.isNotBlank()) Note(if (found.isEmpty()) "No words in this yet" else "Found $found")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Btn("Add them", primary = true, enabled = found.isNotEmpty()) {
+                    app.background.execute { app.store.bring(text) }
+                    said = "Added $found"
+                    list.clearText()
+                    open = false
+                }
+                Btn("Choose a file") { choose.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream")) }
+                Btn("Cancel") { list.clearText(); open = false }
+            }
+        }
+    }
+}
+
+// --- snippets ----------------------------------------------------------------------------------------------------------
+
+@Composable
+fun SnippetsPage(activity: MainActivity) = Page("Snippets", "Say a short phrase and get the long version: a link, an address, a message you send all the time.") {
+    val app = activity.app
+    val mine = stored(activity, null as List<Snippet>?) { app.store.snippets() }
+    val trigger = rememberTextFieldState()
+    val body = rememberTextFieldState()
+    var editing by rememberSaveable { mutableStateOf(0L) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Field(trigger, "When I say, for example \"my calendar link\"", options = KeyboardOptions(KeyboardCapitalization.None, imeAction = ImeAction.Next))
+        Field(body, "Type this", minLines = 3, maxLines = 8)
+        Row(Modifier.align(Alignment.End), Arrangement.spacedBy(8.dp)) {
+            if (editing != 0L) Btn("Cancel") { trigger.clearText(); body.clearText(); editing = 0 }
+            Btn("Save snippet", primary = true, enabled = trigger.text.isNotBlank() && body.text.isNotBlank()) {
+                val (t, b, id) = Triple(trigger.text.toString(), body.text.toString(), editing)
+                app.background.execute { app.store.saveSnippet(t, b, id) }
+                trigger.clearText()
+                body.clearText()
+                editing = 0
+            }
+        }
+    }
+    for (s in mine.orEmpty()) Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+            Text(s.trigger, size = 16, weight = FontWeight.SemiBold)
+            Text(s.text, size = 14, color = look.soft, maxLines = 3)
+        }
+        IconBtn(Glyphs.PEN, "Edit ${s.trigger}", look.faint) {
+            trigger.setTextAndPlaceCursorAtEnd(s.trigger)
+            body.setTextAndPlaceCursorAtEnd(s.text)
+            editing = s.id
+        }
+        IconBtn(Glyphs.TRASH, "Delete ${s.trigger}", look.faint) { app.background.execute { app.store.deleteSnippet(s.id) } }
     }
 }
 
@@ -81,10 +175,12 @@ fun SettingsPage(activity: MainActivity, onLicences: () -> Unit) = Page("Setting
     }
     if (!activity.ready.microphone) SettingRow("Microphone", "$name may not use it yet.") { Btn("Allow", primary = true) { activity.allowMicrophone() } }
     ToggleRow("Go back afterwards", "Return to your other keyboard once the text is in.", prefs.goBack) { prefs.goBack = it }
+    ToggleRow("Stop after a pause", "When another keyboard's microphone key opens $name. Off: it listens until you tap.", prefs.stopAtPause) { prefs.stopAtPause = it }
     ToggleRow("Vibrate", "A light tap when you press a key.", prefs.vibrate, last = true) { prefs.vibrate = it }
 
     Heading("Text")
-    ToggleRow("Basic clean-up", "Drops \"um\" and repeated words in English. Other languages stay as they are.", prefs.tidy) { prefs.tidy = it }
+    ToggleRow("Clean-up", "Drops \"um\" and repeated words, and writes numbers the way you'd type them, in English. Other languages stay as they are.", prefs.tidy) { prefs.tidy = it }
+    if (prefs.tidy && activity.app.canWrite) ToggleRow("Take in corrections", "\"Friday, no wait, Thursday\" becomes \"Thursday\". Uses the clean-up model from the Models page, and takes a moment longer.", prefs.writer) { prefs.writer = it }
     ToggleRow("Learn from what I say", "Unusual words you use three times go into your dictionary.", prefs.learn, last = true) { prefs.learn = it }
 
     Heading("History")
@@ -144,10 +240,12 @@ fun LicencesPage(onBack: () -> Unit) = Page("Licences", "What this app is made o
 private val LICENCES = listOf(
     Triple("This app", "GPL-3.0-or-later. Source: github.com/buck3y/sotto", "licences/GPL-3.0.txt"),
     Triple("sherpa-onnx", "The k2-fsa project. Apache-2.0. Runs the speech models.", "licences/Apache-2.0.txt"),
+    Triple("llama.cpp", "Georgi Gerganov and contributors. MIT. Runs the clean-up model.", "licences/MIT-llama.cpp.txt"),
     Triple("ONNX Runtime", "Microsoft. MIT. Part of sherpa-onnx.", "licences/MIT-onnxruntime.txt"),
     Triple("Kotlin and Jetpack Compose", "JetBrains and Google. Apache-2.0, as above.", ""),
     Triple("Parakeet", "NVIDIA. CC BY 4.0 and NVIDIA Open Model License. Downloaded separately, converted for sherpa-onnx.", ""),
     Triple("Ribbon 1", "OpenWhispr. Downloaded separately.", ""),
+    Triple("Text Edit", "OpenWhispr. AGPL-3.0. Downloaded separately.", ""),
     Triple("Word list", "wordfreq by Robyn Speer. CC BY-SA 4.0.", ""),
     Triple("EB Garamond", "SIL Open Font License 1.1.", "OFL-EBGaramond.txt"),
     Triple("Figtree", "SIL Open Font License 1.1.", "OFL-Figtree.txt"),

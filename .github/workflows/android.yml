@@ -13,6 +13,10 @@ on:
       - "sotto/learn.py"
       - "sotto/audio.py"
       - "sotto/localstt.py"
+      - "sotto/locallm.py"
+      - "sotto/numbers.py"
+      - "sotto/bring.py"
+      - "evals/cleanup.py"
   pull_request:
     paths: *paths
   workflow_dispatch:
@@ -36,7 +40,7 @@ jobs:
 
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults: { run: { working-directory: android } }
     steps:
       - uses: actions/checkout@v4
@@ -86,8 +90,11 @@ jobs:
           timeout 400 bash -c 'until [ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done'
       - name: Set it up, dictate, look at every screen
         run: android/tools/phone.sh
+      - name: The clean-up model
+        if: ${{ !cancelled() && matrix.name == '15' }}
+        run: REUSE=1 android/tools/phone.sh writer
       - if: failure()
-        run: tail -50 emulator.log; timeout 60 adb -s emulator-5554 logcat -d > logcat.txt
+        run: tail -50 emulator.log; adb -s emulator-5554 shell cat /proc/cpuinfo | grep -m1 flags; timeout 60 adb -s emulator-5554 logcat -d > logcat.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:

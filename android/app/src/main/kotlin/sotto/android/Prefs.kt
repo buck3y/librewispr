@@ -32,11 +32,15 @@ class Prefs(context: Context) {
     var keepDays by Kept("keep_days", 0)
     /** Drop "um" and repeated words. */
     var tidy by Kept("tidy", true)
+    /** Let the clean-up model finish the text, when it is there. */
+    var writer by Kept("writer", true)
     /** Pick up words from dictations. */
     var learn by Kept("learn", true)
     var vibrate by Kept("vibrate", true)
     /** Return to the other keyboard once the text is in. */
     var goBack by Kept("go_back", false)
+    /** Opened by another keyboard's microphone key: stop by itself after a pause. */
+    var stopAtPause by Kept("stop_at_pause", true)
     /** system, light or dark */
     var theme by Kept("theme", "system")
     var setUp by Kept("set_up", false)
