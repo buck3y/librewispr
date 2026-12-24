@@ -315,10 +315,11 @@ def read_clipboard(found: dict[str, bytes], until: float) -> bool:
 def type_out(words: str, stopped=lambda: False) -> bool:
     """Press a key for every character, for windows that refuse a paste: remote desktops and the consoles of virtual machines.
 
-    Such a window passes on which key was pressed, so the real one is used wherever the keyboard has it. For anything else a key that has
-    no meaning gets one for a moment. Takes about a second for 60 characters, on a connection of its own."""
+    Such a window passes on which key was pressed, so the real one is used wherever the keyboard has it. For anything else, keys that have
+    no meaning get one for a while. Takes about a second for 60 characters, on a connection of its own."""
     d = display.Display()
-    spare = 0
+    lent: dict[int, int] = {}  # what such a key means now -> the key
+    changed: set[int] = set()
     try:
         first = d.display.info.min_keycode
         table = d.get_keyboard_mapping(first, d.display.info.max_keycode - first + 1)
@@ -331,7 +332,7 @@ def type_out(words: str, stopped=lambda: False) -> bool:
                     if level + layout < width and syms[level + layout] and (first + i >= 94) == extra:
                         where.setdefault(syms[level + layout], (first + i, level))
         shift, alt = d.keysym_to_keycode(XK.XK_Shift_L), d.keysym_to_keycode(XK.string_to_keysym("ISO_Level3_Shift"))
-        spare = next((first + i for i, syms in reversed(list(enumerate(table))) if not any(syms)), 0)
+        spare = [first + i for i, syms in reversed(list(enumerate(table))) if not any(syms)][:24]
         caps = state & X.LockMask
 
         def press(code: int, *held: int) -> None:
@@ -339,28 +340,43 @@ def type_out(words: str, stopped=lambda: False) -> bool:
                 xtest.fake_input(d, kind, c)
             d.sync()
             time.sleep(0.014)
-        for ch in words.replace("\r\n", "\n"):
+
+        def lend(syms: list[int]) -> None:
+            """As many as there are keys, at once: a slow app looks up what a key means only when it gets to it, and by then it mustn't mean something else."""
+            if lent:
+                time.sleep(0.4)
+            codes = dict(zip(dict.fromkeys(syms), spare))
+            changed.update(codes.values())
+            for sym, code in codes.items():
+                d.change_keyboard_mapping(code, [[sym] * width])
+            d.sync()
+            lent.clear()
+            lent.update(codes)
+            time.sleep(0.12)  # apps have to hear about it first
+        words = words.replace("\r\n", "\n")
+        syms = [{"\n": XK.XK_Return, "\t": XK.XK_Tab}.get(ch, ord(ch) if ord(ch) < 256 else 0x1000000 | ord(ch)) for ch in words]
+        there = {sym for sym, (_, level) in where.items() if level < 4 or alt}
+        for i, sym in enumerate(syms):
             if stopped():
                 break
-            sym = {"\n": XK.XK_Return, "\t": XK.XK_Tab}.get(ch, ord(ch) if ord(ch) < 256 else 0x1000000 | ord(ch))
             code, level = where.get(sym, (0, 0))
-            if code and (level < 4 or alt):
-                shifted = bool(level % 4) != bool(caps and ch.isalpha())
+            if sym in there:
+                shifted = bool(level % 4) != bool(caps and words[i].isalpha())
                 press(code, *([alt] if level >= 4 else []), *([shift] if shifted else []))
             elif spare:
-                d.change_keyboard_mapping(spare, [[sym] * width])
-                d.sync()
-                time.sleep(0.05)  # apps have to hear about it first
-                press(spare)
-                time.sleep(0.05)
+                if sym not in lent:
+                    lend([s for s in syms[i:] if s not in there])
+                press(lent[sym])
             else:
                 return False
         return True
     except error.XError:
         return False
     finally:
-        if spare:
-            d.change_keyboard_mapping(spare, [[0] * width])
+        if changed:
+            time.sleep(0.4)
+            for code in changed:
+                d.change_keyboard_mapping(code, [[0] * width])
             d.sync()
         d.close()
 

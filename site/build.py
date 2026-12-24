@@ -120,7 +120,7 @@ def main(out: Path) -> None:
         for key, value in {"TITLE": html.escape(titles[name]), "MENU": menu, "PAGE": page, "EDIT": edit, "PARTS": f'<nav class="parts" aria-label="On this page"><h2>On this page</h2><ul>{parts}</ul></nav>' if parts.count("<li>") > 2 else ""}.items():
             whole = whole.replace("{{" + key + "}}", value)
         (out / "docs" / ("index.html" if name == "README" else f"{name}.html")).write_text(whole)
-    (out / "docs/search.json").write_text(json.dumps(found, ensure_ascii=False, separators=(",", ":")))
+    (out / "docs/search.js").write_text("sections = " + json.dumps(found, ensure_ascii=False, separators=(",", ":")))  # a script, because pages opened from a disk may not read files
 
     broken = check(out)
     print("\n".join(broken) or f"{len(pages) + 1} pages, {sum(f.stat().st_size for f in out.rglob('*') if f.is_file()) / 1e6:.1f} MB, every link leads somewhere")

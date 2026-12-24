@@ -103,6 +103,8 @@ expect(wait(lambda: "report" in box.read_text()[20:], 8), f"the dictation key st
 time.sleep(2)  # until all of it has arrived
 odd = "AbC {x: [1, 2]} ~/a_b-c.txt \"q\" 100% #2 & | \\ @home caf\u00e9 \u20ac5 na\u00efve \u65e5\u672c\n\tdone;"
 expect(type_out(odd) and wait(lambda: box.read_text().endswith(odd), 3), f"every sign comes out, also those the keyboard doesn't have: {box.read_text()[-len(odd):]!r}")
+many = "".join(map(chr, [*range(0x430, 0x450), *range(0x3b1, 0x3c9), *range(0x105, 0x11f)]))  # more letters than there are keys to borrow
+expect(type_out(many) and wait(lambda: box.read_text().endswith(many), 6), f"also very many of them: {box.read_text()[-len(many):]!r}")
 
 def copied(words):
     """Another app that holds what the user copied."""
