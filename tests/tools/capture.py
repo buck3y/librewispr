@@ -1,6 +1,6 @@
 """Capture, for real: a video in a window, the real keys, the outline, the sound, the notes. On a hidden display and with a sound system of its own:
 
-  quiet.sh nested.sh python capture.py MODELS_FOLDER [lecture] [escape] [meeting] [offer] [pick] [screen] [selection] [screens]
+  SOTTO_TEST_SCREEN=1600x1000 quiet.sh nested.sh python capture.py MODELS_FOLDER [lecture] [escape] [meeting] [offer] [pick] [screen] [selection] [screens]
 
 Needs ffmpeg and ffplay. The model for notes is a stand-in (stand_in.py)."""
 import json

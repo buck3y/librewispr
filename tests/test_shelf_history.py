@@ -52,7 +52,7 @@ def test_what_it_looks_like(desk):
     desk.round()
     assert desk.file("history/2025-12-23.md") == (
         "# Tuesday, December 23, 2025\n\n## 12:00:00 · ghostty · in my-project\n\nFix the read selection function.\n\n## 12:01:05 · slack\n\nHello.\n\nSecond paragraph.\n")
-    assert json.loads(desk.file(".kept/history/2025-12-23.json"))["said"]["12:00:00"][1] == "uh Fix the read selection function."
+    assert json.loads(desk.file(".kept/history/2025-12-23.json"))["said"][0][:3] == ["12:00:00", NOON, "uh Fix the read selection function."]
     assert len(list((desk.home / "history").iterdir())) == 1  # a failed one waits until it has been transcribed
 
 
@@ -141,7 +141,7 @@ def test_private_days(desk):
 @pytest.mark.parametrize("seed", range(30))
 def test_any_day_comes_back_as_it_was(desk, seed):
     rng = random.Random(seed)
-    bits = ["word", "## 10:00:00 · x · in y", "## heading", "\\", "\\## 10:00", "---", "- item", "", "日本 🎉", "in here", "· dot", "  indented", "a\tb", "private: true", "#", "`code`"]
+    bits = ["word", "## 10:00:00 · x · in y", "## heading", "\\", "\\## 10:00", "---", "- item", "", "日本 🎉", "in here", "· dot", "  indented", "a\tb", "private: true", "#", "`code`", "],["]
     for i in range(rng.randint(1, 25)):
         say(desk, "\n".join(rng.choice(bits) for _ in range(rng.randint(1, 6))).strip() or "x", NOON + rng.randint(0, 40), rng.choice(["", "ghostty", "in side", "a · b", "Google Chrome"]), rng.choice(["", "/x/my project", "C:\\a\\in b"]))
     before = [(r["ts"], r["raw"], r["app"], r["folder"]) for r in whole(desk)]
@@ -173,7 +173,7 @@ def test_two_computers_on_the_same_day(desk, tmp_path):
     assert texts(desk) == texts(other) == ["From the laptop", "From the desktop"]
     # Syncthing: both wrote at once
     desk.put("history/2025-12-23.sync-conflict-20261224-013000-ABCDEFG.md", "# Tuesday, December 23, 2025\n\n## 12:00:00 · ghostty · in my-project\n\nFrom the laptop\n\n## 12:00:45 · phone\n\nFrom the phone\n")
-    desk.put(".kept/history/2025-12-23.sync-conflict-20261224-013000-ABCDEFG.json", json.dumps({"said": {"12:00:45": [NOON + 45.5, "uh phone", "phone", "", 1.0, 5, 1, ""]}}))
+    desk.put(".kept/history/2025-12-23.sync-conflict-20261224-013000-ABCDEFG.json", json.dumps({"said": [["12:00:00", NOON, "uh From the laptop", "ghostty", "", 1.0, 5, 1, ""], ["12:00:45", NOON + 45.5, "uh phone", "phone", "", 1.0, 5, 1, ""]]}))
     desk.look()
     desk.look()
     assert texts(desk) == ["From the laptop", "From the desktop", "From the phone"] and desk.store.history("phone")[0]["raw"] == "uh phone"
@@ -227,3 +227,24 @@ def test_the_power_goes_while_a_day_is_written(desk, monkeypatch):
         if done:
             break
     assert steps > 15
+
+
+def test_several_in_one_second_do_not_get_mixed_up(desk, tmp_path):
+    say(desk, "One", NOON + 0.1)
+    say(desk, "Two", NOON + 0.2)
+    say(desk, "Same", NOON + 0.3)
+    say(desk, "Same", NOON + 0.4)
+    desk.look()
+    other = Desk(tmp_path, name="b")
+    say(other, "Mine", NOON + 0.15)
+    other.look()
+    desk.look()
+    assert sorted(texts(desk)) == sorted(texts(other)) == ["Mine", "One", "Same", "Same", "Two"] and whole(desk) == whole(other)
+    desk.put("history/2025-12-23.md", desk.file("history/2025-12-23.md").replace("One\n", "First\n").replace("## 12:00:00 · ghostty · in my-project\n\nTwo\n\n", ""))
+    desk.look()
+    other.look()
+    assert whole(desk) == whole(other) and {(r["text"], r["raw"]) for r in whole(desk)} == {("First", "uh One"), ("Mine", "uh Mine"), ("Same", "uh Same")} and len(whole(desk)) == 4
+    (desk.home / ".kept/history/2025-12-23.json").unlink()  # it helps, but nothing depends on it
+    desk.put("history/2025-12-23.md", desk.file("history/2025-12-23.md").replace("Mine\n", "Yours\n"))
+    desk.look()
+    assert sorted(texts(desk)) == ["First", "Same", "Same", "Yours"] and {r["raw"] for r in whole(desk)} == {"uh One", "uh Mine", "uh Same"}

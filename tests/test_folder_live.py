@@ -123,3 +123,22 @@ def test_a_drive_that_does_not_answer_holds_nobody_up(live, monkeypatch):
 def test_closing_right_away(live):
     live.shelf.begin()
     live.shelf.shutdown()
+
+
+def test_a_slow_drive_slows_nothing_else(live, monkeypatch):
+    from sotto.shelf import swap
+    for name in ("read", "write", "look"):
+        monkeypatch.setattr(swap, name, lambda *a, fn=getattr(swap, name): (time.sleep(0.1), fn(*a))[1])
+    began = time.monotonic()
+    live.shelf.begin()
+    assert time.monotonic() - began < 0.1
+    longest = 0.0
+    for i in range(60):
+        began = time.monotonic()
+        live.store.add(f"raw {i}", f"Said {i}", "app", 1.0, 100, True, True)
+        live.shelf.beat()
+        live.qt.processEvents()
+        longest = max(longest, time.monotonic() - began)
+        time.sleep(0.01)
+    assert longest < 0.25
+    assert live.wait(lambda: any("Said 59" in f.read_text() for f in (live.home / "history").glob("*.md")) if (live.home / "history").exists() else False, 40)

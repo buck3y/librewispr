@@ -222,7 +222,8 @@ class Mirror:
             had = unit.files()
             if not (self.home / ".kept" / MARKER).exists():  # it went away just now
                 raise Away
-            theirs, mine, base = unit.parse(had), unit.mine(), json.loads(row["base"]) if not unit.quiet else {}
+            base = unit.base = json.loads(row["base"]) if not unit.quiet else {}
+            theirs, mine = unit.parse(had), unit.mine()
             gone = sum(k not in theirs and k in mine for k in base)
             if unit.many and gone > MANY and gone > len(theirs):
                 if not self._meta(f"let go {unit.name}"):

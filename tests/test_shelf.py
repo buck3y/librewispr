@@ -4,6 +4,8 @@ import os
 import random
 import shutil
 import string
+import subprocess
+import sys
 import time
 
 import pytest
@@ -550,3 +552,45 @@ def test_the_guide_for_agents(desk, monkeypatch):
     (desk.home / "AGENTS.md").unlink()
     desk.look()
     assert not (desk.home / "AGENTS.md").exists()
+
+
+WRITER = """
+import sys, time
+from pathlib import Path
+from sotto.config import Config
+from sotto.shelf.mirror import Mirror
+from sotto.store import Store
+home, data, who = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+data.mkdir()
+config, store = Config(data / "settings.json"), Store(data / "index.db")
+m = Mirror(home, store.path, config, config.update)
+for i in range(25):
+    store.add_word(f"{who}{i}")
+    store.add_snippet(f"{who} {i}", "x")
+    store.add("raw", f"{who} said {i}", "app", 1, 1, True, True)
+    m.round(look=i % 3 == 0)
+end = time.monotonic() + 60
+while time.monotonic() < end and not (m.round(look=True) and sum(w["word"][0] in "ABC" for w in store.words()) == 75 and len(store.snippets()) == 75 and len(store.history()) == 75):
+    time.sleep(0.05)
+print(len(store.words()), len(store.snippets()), len(store.history()), m.trouble)
+"""
+
+
+def test_three_programs_at_once(tmp_path):
+    """Each with an index of its own, as on computers that share a drive. And somebody types into one of the files all the while."""
+    all_ = [subprocess.Popen([sys.executable, "-c", WRITER, str(tmp_path / "home"), str(tmp_path / who), who], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for who in "ABC"]
+    typed = 0
+    while any(p.poll() is None for p in all_):
+        path = tmp_path / "home/snippets/typed.md"
+        if path.parent.exists():
+            path.write_text(f"by hand {typed}\n") if typed < 1 else None
+            typed += 1
+        time.sleep(0.02)
+        if typed == 5 and path.exists():
+            path.unlink()
+    said = [p.communicate() for p in all_]
+    got = words.parse((tmp_path / "home/words.txt").read_bytes())
+    assert {w.word for w in got} == {f"{who}{i}" for who in "ABC" for i in range(25)}, said
+    assert len(list((tmp_path / "home/snippets").glob("*.md"))) == 75
+    day = "".join(f.read_text() for f in (tmp_path / "home/history").glob("*.md"))
+    assert all(day.count(f"{who} said {i}\n") == 1 for who in "ABC" for i in range(25)), said

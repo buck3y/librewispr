@@ -64,14 +64,15 @@ def read(data: bytes) -> tuple[dict[str, str], str, list[tuple[str, list[str]]]]
 
 
 class Day(Unit):
-    """Its content: "09:41:07" -> [text, app, project], and whether it's private."""
+    """Its content: for each dictation, "09:41:07" and exactly when -> [text, app, project], and whether the day is private. Two dictations can be from the same second,
+    of two computers for example, so the time in the file alone doesn't say which is which. The file beside it does."""
     kind = "dictations"
 
     def __init__(self, home: Path, store: Store, day: str, learn=lambda: False):
         super().__init__(home, store)
         self.day, self.name, self.learn = day, f"{ROOT}/{day}", learn
         self.page, self.side = home / ROOT / f"{day}.md", home / ".kept" / ROOT / f"{day}.json"
-        self._side: dict = {}
+        self._known: dict[str, list] = {}  # what machines have kept of those that are only in the file
 
     def paths(self) -> list[Path]:
         return [self.page, self.side]
@@ -81,22 +82,49 @@ class Day(Unit):
 
     def _rows(self) -> dict[str, dict]:
         rows = self.store._all("SELECT h.*, l.at FROM lines l JOIN history h ON h.id=l.id WHERE l.day=? AND h.text<>'' ORDER BY l.at, h.ts, h.id", self.day)
-        return dict(zip(tapes.keys([r["at"] for r in rows]), rows))
+        return dict(zip(tapes.keys([f"{r['at']} {r['ts']!r}" for r in rows]), rows))
 
     def parse(self, files: Files) -> dict:
         data = files[self.page]
         self.many = data is not None  # a file that is gone is a day that was deleted. One that has lost most of it looks like an accident
-        try:
-            self._side = json.loads(files.get(self.side) or b"{}")["said"]
-        except (ValueError, KeyError, TypeError):
-            self._side = {}
+        self._known = {}
         if data is None:
             return {}
         said, _, entries = read(data)
-        return ({"private": True} if tapes.private(said) else {}) | dict(zip(tapes.keys([at for at, _ in entries]), (e for _, e in entries)))
+        return ({"private": True} if tapes.private(said) else {}) | self._which(entries, _side(files.get(self.side)))
+
+    def _which(self, entries: list[tuple[str, list[str]]], side: list[list]) -> dict[str, list[str]]:
+        """Which of the dictations here is each of those in the file?"""
+        here: dict[str, dict[str, dict]] = {}
+        for key, row in self._rows().items():
+            here.setdefault(row["at"], {})[key] = row
+        beside: dict[str, dict[str, list]] = {}
+        for key, x in zip(tapes.keys([f"{x[0]} {x[1]!r}" for x in side]), side):
+            beside.setdefault(x[0], {})[key] = x[1:]
+        found: list[str] = [""] * len(entries)
+        for i, (at, value) in enumerate(entries):  # says the same: it's that one
+            if key := next((k for k, r in here.get(at, {}).items() if _value(r) == value), ""):
+                del here[at][key]
+                found[i] = key
+                beside.get(at, {}).pop(key, None)
+        for i, (at, _) in enumerate(entries):
+            if found[i]:
+                continue
+            left, known = here.get(at, {}), beside.get(at, {})
+            if known:
+                found[i] = next(iter(known))
+                x = known.pop(found[i])
+                if left.pop(found[i], None) is None:  # not one of ours
+                    self._known[found[i]] = x
+            elif key := next((k for k in left if k in self.base), ""):  # changed by hand
+                del left[key]
+                found[i] = key
+            else:
+                found[i] = f"{at} new {i}"
+        return dict(zip(found, (value for _, value in entries)))
 
     def mine(self) -> dict:
-        return ({"private": True} if self.day in self.store.private_days() else {}) | {k: [tapes.tidy(r["text"]), _plain(r["app"]), _plain(folder_name(r["folder"]))] for k, r in self._rows().items()}
+        return ({"private": True} if self.day in self.store.private_days() else {}) | {k: _value(r) for k, r in self._rows().items()}
 
     def take(self, changes: dict, clashes: dict) -> None:
         here = self._rows()
@@ -106,10 +134,10 @@ class Day(Unit):
             elif value is None:
                 self.store.delete_history(here[key]["id"])
             elif key in here:
-                row, (text, app, where) = here[key], value
+                row, (text, app, where), (_, old_app, old_where) = here[key], value, _value(here[key])
                 self.store.edit_history(row["id"], text, learn=self.learn())
-                self.store.move_history(row["id"], app if app != _plain(row["app"]) else row["app"], where if where != _plain(folder_name(row["folder"])) else row["folder"])
-        self.store.bring_history(self.day, [self._new(key.partition(" #")[0], value, self._side.get(key)) for key, value in changes.items() if key not in here and key != "private" and value])
+                self.store.move_history(row["id"], app if app != old_app else row["app"], where if where != old_where else row["folder"])
+        self.store.bring_history(self.day, [self._new(key.split(" ")[0], value, self._known.get(key)) for key, value in changes.items() if key not in here and key != "private" and value])
 
     def _new(self, at: str, value: list[str], known: list | None) -> tuple[str, dict]:
         """A dictation that is only in the file: it came from another computer, the index is new, or somebody has typed it in. known: what machines have kept of it."""
@@ -124,16 +152,12 @@ class Day(Unit):
     def adopt(self, path: Path, data: bytes) -> str:
         """From two computers that share the folder: everything that isn't here yet."""
         beside = self.side.with_name(path.stem + ".json")
-        side = {}
-        if beside.exists():
-            try:
-                side = json.loads(beside.read_bytes())["said"]
-            except (ValueError, KeyError, TypeError):
-                pass
-            beside.unlink()
+        side = _side(beside.read_bytes() if beside.exists() else None)
+        beside.unlink(missing_ok=True)
         said, _, entries = read(data)
-        have = {(k.partition(" #")[0], v[0]) for k, v in self.mine().items() if k != "private"}
-        self.store.bring_history(self.day, [self._new(at, value, side.get(key)) for key, (at, value) in zip(tapes.keys([at for at, _ in entries]), entries) if (at, value[0]) not in have])
+        self._known, here = {}, self._rows()
+        found = self._which(entries, side)
+        self.store.bring_history(self.day, [self._new(key.split(" ")[0], value, self._known.get(key)) for key, value in found.items() if key not in here])
         if tapes.private(said):
             self.store.set_private_day(self.day, True)
         return ""
@@ -148,12 +172,24 @@ class Day(Unit):
             return {self.page: None, self.side: None}
         out = [tapes.write_front({"private": "true"} if want.get("private") else {}, before) + (lead or title) + "\n"]
         for key, (text, app, where) in entries.items():
-            out.append(f"## {key.partition(' #')[0]}{f' · {app}' if app else ''}{f' · in {where}' if where else ''}\n\n" + "\n".join(map(_guard, text.split("\n"))) + "\n")
+            out.append(f"## {key.split(' ')[0]}{f' · {app}' if app else ''}{f' · in {where}' if where else ''}\n\n" + "\n".join(map(_guard, text.split("\n"))) + "\n")
         page = "\n".join(out).encode()
-        side = {k: [r["ts"], r["raw"], r["app"], r["folder"], r["speech_s"], r["latency_ms"], r["polished"], r["device"]] for k, r in self._rows().items() if k in entries}
-        if now is not None and self.parse({self.page: now}) == want:
+        side = [[r["at"], r["ts"], r["raw"], r["app"], r["folder"], r["speech_s"], r["latency_ms"], r["polished"], r["device"]] for k, r in self._rows().items() if k in entries]
+        if now is not None and self.parse({self.page: now, self.side: had[self.side]}) == want:
             page = now
-        return {self.page: page, self.side: (json.dumps({"said": side}, ensure_ascii=False, separators=(",", ":"), indent=0) + "\n").encode()}
+        return {self.page: page, self.side: ('{"said":[\n' + ",\n".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in side) + "\n]}\n").encode()}
+
+
+def _side(data: bytes | None) -> list[list]:
+    """What machines have kept: [time, exactly when, what was heard, app, folder, …] in the order of the file. Nothing if it's missing or damaged."""
+    try:
+        return [x for x in json.loads(data or b"{}")["said"] if len(x) == 9]
+    except (ValueError, KeyError, TypeError):
+        return []
+
+
+def _value(row: dict) -> list[str]:
+    return [tapes.tidy(row["text"]), _plain(row["app"]), _plain(folder_name(row["folder"]))]
 
 
 def _plain(name: str) -> str:

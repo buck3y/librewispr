@@ -49,6 +49,7 @@ class Unit:
 
     def __init__(self, home: Path, store: Store):
         self.home, self.store = home, store
+        self.base: dict[str, str] = {}  # what was last agreed on, see mirror.py
 
     def paths(self) -> list[Path]:
         return [self.home / self.name]
