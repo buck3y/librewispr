@@ -49,13 +49,19 @@ class Writer(private val context: Context, private val models: ModelStore) : Hel
     }
 
     fun warm(instructions: String) {
-        writer(30_000) { it.load(models.file(model).path, roomy, instructions) }
-        ready = process
+        loading = true
+        try {
+            val loaded = writer(30_000) { it.load(models.file(model).path, roomy, instructions) }
+            ready = if (loaded == true) process else 0
+        } finally {
+            loading = false
+        }
     }
 
     @Volatile private var ready = 0
+    @Volatile private var loading = false
     /** Loaded, and waiting for something to do. */
-    val awake get() = ready != 0 && ready == process
+    val awake get() = ready != 0 && ready == process && alive
 
     /** How often in a row it had no answer in time. Then nobody should wait for it each time, but now and then it gets another chance. */
     private var misses = 0
@@ -64,6 +70,10 @@ class Writer(private val context: Context, private val models: ModelStore) : Hel
     /** Within [budgetMs], also when it is still being loaded. */
     fun write(q: Question, budgetMs: Long): String? {
         if (struggling && misses++ % 5 != 0) return null
+        if (!awake && !loading) { // the phone needed the memory: don't make anyone wait for all of that again
+            Thread({ warm(q.instructions) }, "sotto-warm").start()
+            return null
+        }
         val end = SystemClock.uptimeMillis() + budgetMs
         val answer = writer(budgetMs + GRACE_MS, budgetMs) {
             val left = end - SystemClock.uptimeMillis()
@@ -97,9 +107,7 @@ class WriterService : Service() {
         override fun pid() = Process.myPid()
 
         @Synchronized
-        override fun load(file: String, roomy: Boolean, instructions: String) {
-            if (ready(file, roomy)) Engine.prepare(handle, instructions.toByteArray())
-        }
+        override fun load(file: String, roomy: Boolean, instructions: String) = ready(file, roomy) && Engine.prepare(handle, instructions.toByteArray())
 
         @Synchronized
         override fun write(file: String, roomy: Boolean, instructions: String, more: String, said: String, most: Int, budget: Long): String? {

@@ -40,12 +40,15 @@ abstract class Helper<S>(private val context: Context, private val service: Clas
 
     private val main = Handler(Looper.getMainLooper())
     private val lock = ReentrantLock()
-    private var link: Link<S>? = null
+    @Volatile private var link: Link<S>? = null
     @Volatile private var pid = 0
     private val idle = Runnable { Thread(::stop, "sotto-rest").start() }
 
     /** The process running the model, or 0. */
     val process get() = pid
+
+    /** Is that process really there? */
+    protected val alive get() = link?.let { it.there != null && it.binder?.pingBinder() == true } == true
 
     private fun connect(): S {
         // Android starts the process again by itself when it has crashed, so ask each time which one it is.

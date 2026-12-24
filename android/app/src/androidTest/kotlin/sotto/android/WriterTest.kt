@@ -30,6 +30,8 @@ class WriterTest {
     @Before fun before() {
         Phone.setUp()
         app.prefs.writer = true
+        app.writer.warm(Question.instructions(Personal()))
+        assertTrue("it is loaded", app.writer.awake)
         Typist.patience = 20_000 // an emulator draws its screen with the same processor. How long it took is measured
         if (!app.writer.installed) app.models.download(Models.writer, { _, _ -> })
         Tape.insert()

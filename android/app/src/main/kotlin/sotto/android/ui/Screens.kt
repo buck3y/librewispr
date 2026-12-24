@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
@@ -34,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -280,7 +283,17 @@ private fun Setup(activity: MainActivity, onDone: () -> Unit) {
 }
 
 @Composable
-private fun Step(n: Int, next: Int, title: String, detail: String, content: @Composable ColumnScope.() -> Unit) = Card(chosen = n == next) {
+private fun Step(n: Int, next: Int, title: String, detail: String, content: @Composable ColumnScope.() -> Unit) {
+    val here = remember { BringIntoViewRequester() }
+    if (n == next && n > 1) LaunchedEffect(Unit) { // on a small phone, its button would be out of sight
+        delay(100)
+        here.bringIntoView()
+    }
+    Card(Modifier.bringIntoViewRequester(here), chosen = n == next) { StepIn(n, next, title, detail, content) }
+}
+
+@Composable
+private fun ColumnScope.StepIn(n: Int, next: Int, title: String, detail: String, content: @Composable ColumnScope.() -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(30.dp).clip(CircleShape).background(if (n < next) look.accent else if (n == next) look.lavender else look.hover), Alignment.Center) {
             if (n < next) Glyph(Glyphs.CHECK, if (look.colours.dark) look.lavenderInk else look.raised, 16.dp, 2.6f)
