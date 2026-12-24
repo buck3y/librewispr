@@ -232,6 +232,57 @@ def drop_opener(t: str) -> str:
     return rest[:1].upper() + rest[1:] if t[:1].isupper() else rest
 
 
+_GREETED = re.compile(r"^((?:hi|hey|hello|morning|good (?:morning|afternoon|evening))(?: (?!so\b|okay\b|right\b)[^\W\d_][\w'-]*){0,2}), (?:ok(?:ay)?,? )?so,? (?=\w)", re.I)
+_START = re.compile(r"^so,? (?=(?:hi|hey|hello|good news|bad news|(?:a )?quick (?:update|note|question|one|heads)|meeting notes|regarding|first|today|tomorrow|yesterday|just|[A-Z][a-z]+,)\b)", re.I)
+_EDGE = r"(?:(?<=^)|(?<=[.!?:] )|(?<=\n))"  # where a sentence starts
+_TALK = re.compile(_EDGE + r"(?:(?:ok(?:ay)?|right|alright|yeah|oh|well),? (?:ok(?:ay)?,? )?so,? |so,? (?:ok(?:ay)?|right|yeah),? |oh,? and |(?:and )?oh,? right,? )(?=\w)", re.I)
+_LIKE = re.compile(r"\b(?P<a>is|was|are|were|it's|that's|be|been|for|at|in|by|to|up|takes?|took|got|have|has|had|need|than|and|after|only|with|costs?|spent|gives? me|gets?)(?P<c>,?) like,? "
+                   r"(?=(?:\d|\$|maybe\b|about\b|around\b|under\b|over\b|really\b|super\b|at least\b|(?:one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|a (?:hundred|thousand|million|couple|few|bit))\b))"
+                   r"|, like,? (?=(?:\d|\$|maybe|about|around|after|before|under|over|only|really|super|at least|probably|literally|i can|it's|it was)\b)", re.I)
+_YEAH = re.compile(r",? so,? yeah(?=[.!?]?\s*$)|(?<=\w), so,? yeah(?=, \w)", re.I)
+_MEAN = re.compile(r"\b(and|but|so|because),? i mean,? (?=\w)", re.I)
+_AND_OH = re.compile(r"\b(and|but),? oh,?(?: right,?)? (?=\w)", re.I)
+
+
+def drop_fillers(t: str, start: bool = True) -> str:
+    """What people say to get going, or while they think: "Okay, so", "oh and", "for like three months". Only where it can't mean anything."""
+    if not _english(t):
+        return t
+
+    def big(m, rest: str) -> str:
+        return rest[:1].upper() + rest[1:] if m[0][:1].isupper() else rest
+    if start:
+        t = drop_opener(t)
+        if m := _GREETED.match(t):
+            t = f"{m[1]}, {t[m.end():]}"
+        if (m := _START.match(t)) and not (m[0][:1].islower() and re.match(r"[a-z]+,", t[m.end():])):
+            t = big(m, t[m.end():])
+    out, done = [], 0
+    for m in _TALK.finditer(t):
+        if m.start() == 0 and not start:
+            continue
+        out.append(t[done:m.start()])
+        done = m.end()
+        if m[0][:1].isupper():
+            out.append(t[done].upper())
+            done += 1
+    t = "".join(out) + t[done:]
+    t = _LIKE.sub(lambda m: f"{m['a']}{m['c']} " if m["a"] else ", ", t)
+    t = _MEAN.sub(lambda m: f"{m[1]} ", _AND_OH.sub(lambda m: f"{m[1]} ", t))
+    return _YEAH.sub(lambda m: ", so" if m.end() < len(t) and t[m.end()] == "," else "", t).replace(", so, ", ", so ")
+
+
+_NAMED = r"(?:py|js|ts|tsx|jsx|json|csv|md|txt|ya?ml|toml|pdf|html|css|sh|xlsx|docx|png|jpe?g|svg|go|rs|java|rb|php|cpp|log|env|lock|cfg|ini|sql|xml|com|org|net|io|dev|app|ai|co)"
+
+
+def spelled(t: str) -> str:
+    """File names as they are said: "guest underscore list dot csv" -> guest_list.csv. Small models lose the underscore."""
+    if not _english(t):
+        return t
+    t = re.sub(r"(?<![\w-])(?!(?:to|will|would|should|must|can|could|may|might|and|not|i|we|they|you|that|which)\b)(\w+)((?: underscore \w+)+)\b", lambda m: m[1] + m[2].replace(" underscore ", "_"), t, flags=re.I)
+    return re.sub(rf"\b(\w[\w-]*) dot ({_NAMED})\b(?! dot\b)", lambda m: f"{m[1]}.{m[2].lower()}", t, flags=re.I)
+
+
 def quick_clean(raw: str) -> str:
     """Fillers and stutters only. Used when the LLM is off, unavailable or too slow."""
     if not _english(raw):  # "um" is a word in Portuguese and German, and French says "nous nous"

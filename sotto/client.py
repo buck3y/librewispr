@@ -403,8 +403,9 @@ class Client:
         fixed, hints = personal.fix(project.fix(raw) if project else raw)
         done, named = None, personal.relevant(fixed)
         own_way = bool(self.config["style_notes"].get(category))  # they may want their numbers written out
-        if not own_way and (not self.polisher or text.is_tuned(self._polish_model)):
-            fixed = text.figures(fixed, named)  # a small model does better with these done
+        if not self.polisher or text.is_tuned(self._polish_model):  # a small model does better with these done
+            fixed = text.spelled(text.drop_fillers(fixed, not before))
+            fixed = fixed if own_way else text.figures(fixed, named)
         if self.polisher:
             if hints or self.config["style_notes"].get(category) or text.needs_llm(fixed, style):
                 done = self.polish(fixed, category, style, named, before, hints)
@@ -413,6 +414,5 @@ class Client:
         out = done if done is not None else text.quick_clean(fixed)
         if not own_way:
             out = text.figures(out, named)
-        if not before:
-            out = text.drop_opener(out)
+        out = text.drop_fillers(out, not before)
         return personal.fix(out)[0], done is not None
