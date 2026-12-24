@@ -4,9 +4,11 @@
   voice.py hear OUT/<speaker>.json MODEL          errors of a model that Sotto offers
   voice.py train MODEL_FOLDER OUT/<speaker>.json OUT_ADAPTER [--clips 100] [--minutes 15] [--epochs 4]
   voice.py score MODEL_FOLDER ROWS.json [ADAPTER]  errors on the test part, or on every row of a list without one
+  voice.py errors PAIRS.json -                    errors in a list of [what was said, what was heard]
 
 Rows: {"wav": path, "text": what was said, "test": true or false}. Runs on the processor."""
 import argparse
+import ctypes
 import json
 import random
 import re
@@ -76,7 +78,7 @@ def load(folder: str, adapter: str = "", train: bool = False):
     import torch
     from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
     torch.set_num_threads(8)
-    model = AutoModelForSpeechSeq2Seq.from_pretrained(folder, dtype=torch.float32)
+    model = AutoModelForSpeechSeq2Seq.from_pretrained(folder, dtype=torch.bfloat16 if train else torch.float32)
     if adapter:
         from peft import PeftModel
         model = PeftModel.from_pretrained(model, adapter, is_trainable=train)
@@ -129,6 +131,10 @@ def train(a) -> None:
         where = "|".join(parts[p] for p in a.where.split(","))
         model = get_peft_model(model, LoraConfig(r=a.rank, lora_alpha=2 * a.rank, lora_dropout=0.05, target_modules=where))
     knobs = [p for p in model.parameters() if p.requires_grad]
+    for p in knobs:
+        p.data = p.data.float()
+    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})  # a third slower, and a fraction of the memory
+    trim = ctypes.CDLL("libc.so.6").malloc_trim if sys.platform == "linux" else lambda _: None  # clips of every length leave holes that add up to gigabytes
     print("training", sum(p.numel() for p in knobs), "of", sum(p.numel() for p in model.parameters()), "numbers", flush=True)
     rows = [r for r in json.loads(Path(a.b).read_text()) if not r.get("test")]
     rows = rows[:a.clips] if a.clips else rows
@@ -159,6 +165,7 @@ def train(a) -> None:
             torch.nn.utils.clip_grad_norm_(knobs, 1.0)
             opt.step()
             opt.zero_grad()
+            trim(0)
             step += 1
         state["epoch"], state["seconds"] = epoch + 1, state["seconds"] + time.time() - t0
         state["log"].append(round(total / len(rows), 4))
@@ -174,7 +181,7 @@ def train(a) -> None:
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("do", choices=["list", "hear", "train", "score"])
+    p.add_argument("do", choices=["list", "hear", "train", "score", "errors"])
     p.add_argument("a")
     p.add_argument("b")
     p.add_argument("c", nargs="?")
@@ -187,4 +194,4 @@ if __name__ == "__main__":
     p.add_argument("--where", default="encoder,decoder")
     p.add_argument("--all", action="store_true")
     a = p.parse_args()
-    {"list": make_list, "hear": hear, "train": train, "score": score}[a.do](a)
+    {"list": make_list, "hear": hear, "train": train, "score": score, "errors": lambda a: print(errors([tuple(p) for p in json.loads(Path(a.a).read_text())]))}[a.do](a)

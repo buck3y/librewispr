@@ -2,7 +2,7 @@
 
   month.py HEARD.json live RATE        three weeks of dictating; RATE of the wrong ones get corrected (0.4)
   month.py HEARD.json pairs RATE       what a clean-up model would be trained on, CACHE/pairs-PERSON-RATE.json
-  month.py HEARD.json test RATE WAY…   week 4 with: none, today, habits, nights, 3like (that many earlier dictations in the request), 3like+habits
+  month.py HEARD.json test RATE WAY…   week 4 with: none, today, habits, nights, first10 (habits from the first ten corrections), 3like (that many earlier dictations in the request), 3like+habits
 
 Clean-up runs on the built-in model. Every answer is kept in CACHE, so that a second run costs nothing."""
 from __future__ import annotations
@@ -148,6 +148,10 @@ if __name__ == "__main__":
                 p, habits = Personal([], {}) if way == "none" else store.personal(), []
                 if way == "habits":      # learned from everything there is
                     habits = learn(store.examples()[0])
+                elif n := re.fullmatch(r"first(\d+)", way):  # how many corrections does it take?
+                    every = store.examples()[0]
+                    corrected = [i for i, e in enumerate(every) if e.corrected][:int(n[1])]
+                    habits = learn(every[:corrected[-1] + 1])
                 elif way == "nights":    # the way the app does it: every night, and only what passes the check
                     habits = nights(store)
                 use = Habits(habits)

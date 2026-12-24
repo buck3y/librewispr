@@ -218,6 +218,10 @@ class Personal:
             said = said[:start] + new + said[end:]
         return said, hints
 
+    def often(self, limit: int = 150) -> list[str]:
+        """The words to listen for: those they use most."""
+        return [t.word for t in sorted(self.terms, key=lambda t: (-t.uses, not t.trusted, t.word))[:limit]]
+
     def relevant(self, said: str, limit: int = 40) -> list[str]:
         """The vocabulary worth mentioning to the clean-up model for this text."""
         low = said.lower()
