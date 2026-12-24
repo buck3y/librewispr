@@ -437,6 +437,8 @@ class Store:
                 if heard in mine and all(ordinary(w) for w in typed.split()):  # they undid a correction of ours
                     self.db.execute("INSERT INTO confusions VALUES(?,?,-1) ON CONFLICT(heard,typed) DO UPDATE SET n=n-1", (typed.lower(), mine[heard]))
                     continue
+                if re.search(r"\d", typed) and (not re.search(r"[^\W\d_]", typed) or re.sub(r"[\W_]", "", typed.lower()) == re.sub(r"[\W_]", "", heard)):
+                    continue  # "14 30", or "1GB" written "1 GB": an amount, not a word of theirs
                 if all(ordinary(w) and w in (w.lower(), w.capitalize()) for w in typed.split()) and not (" " in typed and typed == typed.title()):
                     continue  # there/their: ordinary words, nothing personal
                 self.db.execute("INSERT INTO confusions VALUES(?,?,1) ON CONFLICT(heard,typed) DO UPDATE SET n=max(n,0)+1", (heard, typed))

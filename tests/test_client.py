@@ -157,7 +157,8 @@ def proxy(monkeypatch):
     p.shutdown()
 
 
-def test_a_proxy_gets_nothing_that_stays_on_this_computer(proxy, client):
+def test_a_proxy_gets_nothing_that_stays_on_this_computer(proxy, client, monkeypatch):
+    monkeypatch.setattr(localstt, "installed", lambda m: False)  # GitHub has a speech model, which would stand in for the server that can't be reached
     from types import SimpleNamespace
 
     from sotto import sync
