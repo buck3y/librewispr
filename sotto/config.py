@@ -40,6 +40,7 @@ DEFAULTS: dict = {
     "sounds": True,
     "idle_pill": True,
     "history": True,
+    "project_names": True,  # in terminals: spell file and function names the way the open project does
     "learn": True,         # pick up the user's words from their dictations and corrections
     "keep_days": 0,        # delete history and recordings after this many days; 0 = keep forever
     "computer_sound": False,  # long recordings also hear what the computer plays (Linux)

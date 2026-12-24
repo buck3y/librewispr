@@ -1,0 +1,188 @@
+"""Names from the project open in a terminal, so that "fix engine dot py" comes out as engine.py.
+
+When you dictate into a terminal, this looks at which folder its shell is in and lists the file names there and the functions and classes defined
+in recently changed files. They only help with spelling for that one dictation. Nothing is stored, and file contents never leave this module."""
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import time
+from collections import Counter
+from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
+
+from .learn import alike, sound
+
+_DEFINED = re.compile(r"^\s*(?:export\s+|pub(?:\([a-z]+\))?\s+|public\s+|private\s+|static\s+|async\s+|default\s+)*"
+                      r"(?:def|class|function|func|fn|struct|enum|trait|interface|type|const|component)\s+\*?([A-Za-z_][A-Za-z0-9_]{2,40})", re.M)
+_CODE = {".py", ".js", ".ts", ".tsx", ".jsx", ".go", ".rs", ".java", ".kt", ".swift", ".c", ".h", ".cpp", ".cs", ".rb", ".php", ".qml", ".sh", ".lua", ".vue", ".svelte"}
+_SHELLS = {"bash", "zsh", "fish", "nu", "sh", "dash", "pwsh", "elvish", "xonsh"}
+
+
+def folder_of(pid: int) -> Path | None:
+    """The folder of the newest foreground program under a terminal's process (Linux)."""
+    kids: dict[int, list[int]] = {}
+    info: dict[int, tuple[int, int, int, int]] = {}  # start time, its group, its terminal's foreground group, its terminal
+    for p in os.listdir("/proc"):
+        if p.isdigit():
+            try:
+                with open(f"/proc/{p}/stat") as f:
+                    rest = f.read().rsplit(")", 1)[1].split()
+            except OSError:
+                continue
+            kids.setdefault(int(rest[1]), []).append(int(p))
+            info[int(p)] = (int(rest[19]), int(rest[2]), int(rest[5]), int(rest[4]))
+    best, todo = None, [pid]  # (when its terminal last had input, when it started, process)
+    while todo:
+        here = todo.pop()
+        todo += kids.get(here, [])
+        start, group, front, tty = info.get(here, (0, 0, -1, 0))
+        if here != pid and tty and group == front:
+            try:  # one process can hold many windows and tabs: the one typed in last is the one in front
+                typed = os.stat(f"/dev/pts/{tty & 0xff | tty >> 12 & 0xfff00}").st_atime
+            except OSError:
+                typed = 0.0
+            best = max(best or (0.0, 0, 0), (typed, start, here))
+    try:
+        return Path(os.readlink(f"/proc/{best[2]}/cwd")) if best else None
+    except OSError:
+        return None
+
+
+def _files(folder: Path) -> list[Path]:
+    try:
+        r = subprocess.run(["git", "-C", str(folder), "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--full-name", ":/"],
+                           capture_output=True, text=True, timeout=1)
+        top = subprocess.run(["git", "-C", str(folder), "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=1).stdout.strip()
+        if r.returncode == 0 and top:
+            return [Path(top, f) for f in r.stdout.split("\0") if f][:6000]
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    if folder in (Path.home(), Path("/")):  # not a project
+        return []
+    try:
+        return [p for p in folder.iterdir() if p.is_file() and not p.name.startswith(".")][:500]
+    except OSError:
+        return []
+
+
+# How the ends of file names are said, or misheard.
+_ENDS = {"py": "py|p y|pie|pi|pai", "js": "js|j s|jay ?ess", "ts": "ts|t s", "tsx": "tsx|t s x", "jsx": "jsx|j s x", "md": "md|m d", "rs": "rs|r s", "go": "go", "qml": "qml|q m l",
+         "yml": "yml|y m l|yaml", "yaml": "yaml|yammel", "json": "json|jason|j son", "toml": "toml|tom l|tomal|tommel", "sh": "sh|s h", "css": "css|c s s", "html": "html|h t m l",
+         "txt": "txt|t x t|text", "c": "c|see", "h": "h|aitch", "cpp": "cpp|c p p|c plus plus", "java": "java", "kt": "kt|k t", "rb": "rb|r b", "php": "php|p h p", "sql": "sql|s q l|sequel",
+         "lock": "lock", "env": "env|e n v", "cfg": "cfg|c f g|config", "conf": "conf", "ini": "ini|i n i", "spec": "spec", "vue": "vue|view", "svelte": "svelte", "swift": "swift", "lua": "lua"}
+_CUE = r"function|method|class|variable|component|struct|type|interface|hook|module|test|constant"
+
+
+def _letters(s: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", s.lower())
+
+
+def _parts(name: str) -> list[str]:
+    return re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name).replace("_", " ").split()
+
+
+@dataclass
+class Project:
+    files: dict[str, dict[str, str]] = field(default_factory=dict)  # ending -> {letters of the stem: file name}
+    names: dict[str, str] = field(default_factory=dict)  # letters of an identifier with several words -> the identifier
+
+    def fix(self, said: str) -> str:
+        """Spoken file names and identifiers, written the way the project writes them. Strict, because everyday words are everywhere in code."""
+        for end, stems in self.files.items():
+            if "dot" not in said.lower() and "." not in said:
+                break
+            rx = re.compile(rf"((?:[\w'-]+ ){{0,3}}[\w'-]+)(?: dot |\. ?)(?:{_ENDS.get(end, re.escape(end))})\b", re.I)
+            said = rx.sub(lambda m: self._file(m, stems), said)
+        if self.names:
+            said = re.sub(rf"\b({_CUE}) (?:called |named )?((?:[\w']+ ){{0,3}}[\w']+)", lambda m: self._after(m), said, flags=re.I)
+            said = re.sub(rf"((?:[\w']+ ){{1,4}})({_CUE})\b", lambda m: self._before(m), said, flags=re.I)
+            said = self._long(said)
+        return said
+
+    @staticmethod
+    def _file(m: re.Match, stems: dict[str, str]) -> str:
+        words = m[1].split(" ")
+        for i in range(len(words)):  # the longest run of words that names a file
+            if name := stems.get(_letters("".join(words[i:]))):
+                return " ".join([*words[:i], name])
+        last = [(alike(sound(" ".join(words[i:])), sound(k)), i, n) for i in range(len(words)) for k, n in stems.items() if len(k) > 3]
+        best = max(last, default=(0, 0, ""))
+        return " ".join([*words[:best[1]], best[2]]) if best[0] >= 0.9 else m[0]
+
+    def _after(self, m: re.Match) -> str:
+        words = m[2].split(" ")
+        for n in range(len(words), 1, -1):
+            if name := self.names.get(_letters("".join(words[:n]))):
+                return m[0][:m.start(2) - m.start()] + " ".join([name, *words[n:]])
+        return m[0]
+
+    def _before(self, m: re.Match) -> str:
+        words = m[1].split()
+        for i in range(len(words) - 1):
+            if name := self.names.get(_letters("".join(words[i:]))):
+                return " ".join([*words[:i], name, m[2]])
+        return m[0]
+
+    def _long(self, said: str) -> str:
+        """Three words or more in a row that spell an identifier are no accident."""
+        words = list(re.finditer(r"[\w']+", said))
+        out, at, i = [], 0, 0
+        while i < len(words):
+            for n in (6, 5, 4, 3):
+                if i + n <= len(words) and said[words[i].start():words[i + n - 1].end()].count(" ") == n - 1:
+                    if name := self.names.get(_letters("".join(w.group() for w in words[i:i + n]))):
+                        out += [said[at:words[i].start()], name]
+                        at, i = words[i + n - 1].end(), i + n - 1
+                        break
+            i += 1
+        return "".join(out) + said[at:]
+
+
+@lru_cache(maxsize=8)
+def _read(folder: Path, _minute: int) -> Project:
+    end, project = time.monotonic() + 0.8, Project()
+    files = _files(folder)
+    counts: Counter = Counter(f.name for f in files)
+    for f in sorted(files, key=lambda f: (counts[f.name], len(f.parts))):
+        stem, dot, ending = f.name.rpartition(".")
+        if dot and stem and ending.lower() in _ENDS and _letters(stem):
+            project.files.setdefault(ending.lower(), {}).setdefault(_letters(stem), f.name)
+    changed = []
+    for f in files:
+        if f.suffix in _CODE:
+            try:
+                s = f.stat()
+                if s.st_size < 400_000:
+                    changed.append((s.st_mtime, f))
+            except OSError:
+                pass
+    for _, f in sorted(changed, reverse=True)[:80]:
+        if time.monotonic() > end:
+            break
+        try:
+            found = _DEFINED.findall(f.read_text(encoding="utf-8", errors="ignore"))
+        except OSError:
+            continue
+        for n in found:
+            if len(_parts(n)) > 1:
+                project.names.setdefault(_letters(n), n)
+    return project
+
+
+def of_folder(folder: Path) -> Project | None:
+    try:
+        return _read(Path(folder), int(time.time() // 60))
+    except Exception:
+        return None
+
+
+def of_terminal(pid: int) -> Project | None:
+    """The project open in the terminal with this process id."""
+    try:
+        folder = folder_of(pid) if pid else None
+        return _read(folder, int(time.time() // 60)) if folder else None
+    except Exception:  # only ever a bonus: it must never get in the way of a dictation
+        return None

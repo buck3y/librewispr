@@ -302,9 +302,9 @@ class Client:
             return 0, None
         return 200, re.sub(r"(?s)^\s*<think>.*?</think>", "", "".join(out))
 
-    def clean(self, raw: str, category: str, style: str, personal: Personal, before: str = "") -> tuple[str, bool]:
-        """Personal vocabulary, then the model or basic rules. Returns the text and whether the model did it."""
-        fixed, hints = personal.fix(raw)
+    def clean(self, raw: str, category: str, style: str, personal: Personal, before: str = "", project=None) -> tuple[str, bool]:
+        """The open project's names and personal vocabulary, then the model or basic rules. Returns the text and whether the model did it."""
+        fixed, hints = personal.fix(project.fix(raw) if project else raw)
         done = None
         if self.polisher:
             if hints or self.config["style_notes"].get(category) or text.needs_llm(fixed, style):

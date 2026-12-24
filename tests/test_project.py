@@ -1,0 +1,59 @@
+"""Spoken code names: right when meant, silent otherwise."""
+import subprocess
+import sys
+
+import pytest
+
+from sotto import project
+
+
+@pytest.fixture
+def here(tmp_path):
+    (tmp_path / "engine.py").write_text("class LocalServer:\n    def read_selection(self): pass\n    def warm_up(self): pass\n    def open(self): pass\n\nasync def load_user_settings(): pass\n")
+    for f in ("pyproject.toml", "README.md", "client.py", "Hub.qml", "wayland-common.sh", "photo.png"):
+        (tmp_path / f).write_text("")
+    (tmp_path / "web").mkdir()
+    (tmp_path / "web/UserCard.tsx").write_text("export default function UserCard() {}\n")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    return project._read(tmp_path, 0)
+
+
+def test_file_names(here):
+    for said, want in {
+        "open engine dot py and look": "open engine.py and look", "the bug is in client dot pie": "the bug is in client.py", "in hub dot q m l change it": "in Hub.qml change it",
+        "update the read me dot md and py project dot toml": "update the README.md and pyproject.toml", "look at user card dot tsx": "look at UserCard.tsx",
+        "run wayland common dot sh": "run wayland-common.sh", "Check engine.pi please": "Check engine.py please", "ask Klient dot py": "ask client.py",
+    }.items():
+        assert here.fix(said) == want
+
+
+def test_functions_and_classes_need_a_cue_or_length(here):
+    for said, want in {
+        "the read selection function is slow": "the read_selection function is slow", "rename the class local server to something": "rename the class LocalServer to something",
+        "call load user settings first": "call load_user_settings first", "the method called warm up blocks": "the method called warm_up blocks",
+    }.items():
+        assert here.fix(said) == want
+
+
+def test_ordinary_sentences_are_left_alone(here):
+    for said in ("I went to the store and read a book about engines", "open the door", "my local server is a nice waiter", "do a warm up before the run", "the dot on the map",
+                 "It ended. Pie was served", "he's in a class of his own", "what function does this serve", "Look at example.com and version 2.0"):
+        assert here.fix(said) == said
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc")
+def test_the_folder_of_a_terminal(tmp_path):
+    import os
+    import pty
+    import time
+    pid, fd = pty.fork()
+    if not pid:
+        os.execvp("sh", ["sh"])
+    os.write(fd, f"cd {tmp_path} && sleep 9\n".encode())
+    end = time.monotonic() + 4
+    while time.monotonic() < end and project.folder_of(os.getpid()) != tmp_path:
+        time.sleep(0.05)
+    found = project.folder_of(os.getpid())
+    os.kill(pid, 9)
+    os.waitpid(pid, 0)
+    assert found == tmp_path

@@ -5,7 +5,7 @@ import Sotto
 
 Window {
     id: win
-    width: 460; height: 96
+    width: 460; height: 150
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus | Qt.X11BypassWindowManagerHint | Qt.Tool
     title: "Sotto pill"
@@ -20,6 +20,13 @@ Window {
     signal regionChanged()
     onHotChanged: regionChanged()
 
+    // A question from an agent, above the pill while the answer is being recorded.
+    Rectangle {
+        visible: engine.question !== ""
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: pill.top; bottomMargin: 10 }
+        width: Math.min(asked.implicitWidth + 36, parent.width - 8); height: asked.height + 22; radius: 16; color: "#161614"; border.color: "#3DFDFCF0"
+        Text { id: asked; anchors.centerIn: parent; width: Math.min(implicitWidth, win.width - 44); text: engine.question; textFormat: Text.PlainText; wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter; color: "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 14 }
+    }
     Rectangle {
         id: pill
         readonly property real goalWidth: win.note ? noteRow.implicitWidth + 92 : win.open ? hint.implicitWidth + 36

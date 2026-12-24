@@ -601,6 +601,8 @@ class App:
         c = self.sock.nextPendingConnection()
         c.waitForReadyRead(300)
         cmd = bytes(c.readAll().data()).decode().strip()
+        if cmd.startswith("json\t"):
+            return self._request(c, cmd[5:])
         if cmd.startswith(("press", "release")):
             c.disconnectFromServer()
             return self._bound_key(*cmd.split(" "))
@@ -646,6 +648,43 @@ class App:
             self.hub.answered.emit(key, json.dumps(answer))
         snippets = self.store.snippets()
         threading.Thread(target=work, daemon=True).start()
+
+    def _request(self, c: QLocalSocket, body: str) -> None:
+        """What `sotto listen` and agents ask for. Only programs run by the same user can reach this socket."""
+        key = id(c)
+        self._asking[key] = c
+        c.disconnected.connect(lambda: self._asking.pop(key, None))
+
+        def reply(answer: dict) -> None:
+            self.hub.answered.emit(key, json.dumps(answer, ensure_ascii=False) + "\n")
+        try:
+            q = json.loads(body)
+            what, engine = q.get("do"), self.engine
+            if what in ("listen", "ask_by_voice"):
+                question = str(q.get("question", ""))[:300]
+                if not engine.listen("prompts", str(q.get("folder", "")), reply, question):
+                    reply({"error": "The microphone is already in use"})
+            elif what in ("stop", "cancel"):
+                engine.stop() if what == "stop" else engine.cancel(silent=True)
+                reply({"text": ""})
+            elif what == "search_dictations":
+                rows = self.store.history(str(q.get("query", "")), min(200, int(q.get("limit", 20))))
+                reply({"dictations": [{"when": f"{h['day']}, {h['time']}", "app": h["app"], "text": h["text"]} for h in rows if h["text"]]})
+            elif what == "list_recordings":
+                reply({"recordings": [{"id": n["id"], "title": n["name"], "when": n["when"], "length": n["length"]} for n in self.store.notes()]})
+            elif what == "read_recording":
+                found = self.store.has_note(int(q["id"]))
+                reply({"text": self.notes.as_text(int(q["id"]), markdown=True)} if found else {"error": "There is no recording with that id"})
+            elif what == "add_words":
+                words = [str(w).strip() for w in q.get("words", []) if 1 < len(str(w).strip()) <= 60][:100]
+                for w in words:
+                    self.store.add_word(w)
+                self.hub.dataChanged.emit()
+                reply({"text": f"Added {len(words)} words"})
+            else:
+                reply({"error": "Sotto doesn't know that request"})
+        except (ValueError, KeyError, TypeError):
+            reply({"error": "That request wasn't understood"})
 
     def _answer(self, key: int, answer: str) -> None:
         if c := self._asking.pop(key, None):

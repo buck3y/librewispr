@@ -171,7 +171,9 @@ class Desktop:
             t = w.get_full_property(self._name, X.AnyPropertyType)
             title = t.value.decode("utf-8", "replace") if t and isinstance(t.value, bytes) else (w.get_wm_name() or "")
             joined = " ".join(cls).lower()
-            return {"class": cls[1], "title": str(title), "terminal": any(n in joined for n in _TERMINALS), "xterm": "xterm" in joined}
+            owner = w.get_full_property(self.d.intern_atom("_NET_WM_PID"), X.AnyPropertyType)
+            return {"class": cls[1], "title": str(title), "terminal": any(n in joined for n in _TERMINALS), "xterm": "xterm" in joined,
+                    "pid": int(owner.value[0]) if owner and owner.value else 0}
         except (error.XError, AttributeError):
             return {"class": "", "title": "", "terminal": False}
 

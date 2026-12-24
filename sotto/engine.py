@@ -11,7 +11,7 @@ from pathlib import Path
 from PySide6.QtCore import Property, QMimeData, QObject, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
-from . import audio, sounds, text
+from . import audio, project, sounds, text
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, Desktop, KeyWatcher
@@ -53,6 +53,8 @@ class Session(threading.Thread):
         self.press_enter = cfg["press_enter"] and not editing
         self.selection = ""  # what the instruction is about; filled in once `selected` is set
         self.selected = threading.Event()
+        self.project: project.Project | None = None  # the code project open in the terminal being dictated into
+        self.reply = None  # called with the text instead of pasting it, for `sotto listen` and agents
         self.spool: Path | None = None  # the sound so far, on disk while recording
         self.remark = ""  # shown after the text arrives
         self.kept = 0  # history entry holding this dictation's sound after a failure
@@ -77,7 +79,7 @@ class Session(threading.Thread):
         self._q.put((b"", True))
 
     def _clean(self, raw: str, before: str) -> tuple[str, bool]:
-        out, polished = self.client.clean(raw, self.category, self.style, self.personal, before)
+        out, polished = self.client.clean(raw, self.category, self.style, self.personal, before, self.project)
         return text.expand_snippets(out, self.snippets), polished
 
     def _edit(self, instruction: str) -> None:
@@ -90,6 +92,8 @@ class Session(threading.Thread):
         pending = ""
         enter = False
         try:
+            if self.category == "prompts" and self.client.config["project_names"] and not self.project:
+                self.project = project.of_terminal(self.target.get("pid", 0))
             self.client.check(warm=True)
             last = False
             while not last:
@@ -173,6 +177,7 @@ class Engine(QObject):
         self._ours: ClipboardText | None = None
         self._pasting = self._enter_after = False
         self._last_text = ""
+        self._question = ""  # asked by an agent, shown above the pill
         self._offer = None  # what the notice's button does, when it isn't Undo or Retry
         self._recover()
 
@@ -281,6 +286,22 @@ class Engine(QObject):
             self.stop()  # the release was missed
 
     # --- recording --------------------------------------------------------------------------------------
+    def listen(self, category: str, folder: str, reply, question: str = "") -> bool:
+        """Hands-free dictation whose text goes to `reply` rather than to the focused app. False if the microphone is in use."""
+        if self.recorder:
+            return False
+        self._question = question
+        self._start(free=True)
+        if not self.recorder:
+            return False
+        s = self.session
+        s.reply, s.category, s.style = reply, category, self.config["styles"].get(category, "formal")
+        if folder and self.config["project_names"]:
+            s.project = project.of_folder(Path(folder))
+        return True
+
+    question = Property(str, lambda s: s._question if s._state == "recording" else "", notify=changed)
+
     def _new_session(self, target: dict | None, editing: bool = False) -> Session:
         return Session(self.client, target, self.store.personal(), self.store.snippets(), self._done.emit, editing)
 
@@ -320,6 +341,7 @@ class Engine(QObject):
         rec, session = self.recorder, self.session
         self.recorder = self.session = None
         self._free = self._editing = self._quiet = False
+        self._question = ""
         for t in (self._show, self._tap, self._watch):
             t.stop()
         self.keys.capture_escape(False)
@@ -358,6 +380,9 @@ class Engine(QObject):
             return
         rec, session = self._end_recording()
         session.abandon()
+        if session.reply:
+            session.reply({"error": "Cancelled"})
+            silent = True
         seconds = rec.seconds
 
         def finish():
@@ -425,6 +450,12 @@ class Engine(QObject):
                 self._set("processing" if state == "idle" and self.pending else state, *a)
 
         self._drop_spool(session)
+        if session.reply:
+            session.reply({"error": result["error"]} if "error" in result else {"text": result["text"].strip()})
+            if "error" not in result and result["text"].strip():
+                self.store.add(result["raw"], result["text"], "", session.seconds, 0, result["polished"], self.config["history"])
+                self.delivered.emit()
+            return show("idle")
         if "error" in result:
             if not result.get("final"):
                 self.last = session
