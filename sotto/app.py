@@ -261,7 +261,7 @@ class Hub(QObject):
 
     canHearComputer = Property(bool, lambda s: playing.available(), constant=True)
 
-    sessions = Property(list, lambda s: s.store.sessions(query=s._query), notify=sessionsChanged)
+    sessions = Property(list, lambda s: s.store.sessions(query=s._query, private=True), notify=sessionsChanged)
     hasSessions = Property(bool, lambda s: s.store.has_sessions(), notify=dataChanged)
     sounds = Property(list, lambda s: [{"value": k, "label": v} for k, v in sounds.CHOICES.items()], constant=True)
 
@@ -272,7 +272,7 @@ class Hub(QObject):
 
     @Slot(float)
     def copySession(self, id_: float) -> None:
-        if s := next((s for s in self.store.sessions() if s["id"] == id_), None):
+        if s := next((s for s in self.store.sessions(private=True) if s["id"] == id_), None):
             self.copy(self.store.recap(s))
 
     @Slot(int, str)

@@ -48,7 +48,7 @@ Page {
     }
     Heading { visible: hub.folder.path !== ""; text: "Your folder" }
     SettingRow {
-        visible: hub.folder.path !== ""; title: hub.folder.path
+        visible: hub.folder.path !== ""; last: true; title: hub.folder.path
         detail: hub.folder.trouble || "Your words, snippets, styles, settings, history and recordings, as files. Change them there if you like." + (hub.folder.old ? " Everything from before was copied, and " + hub.folder.old + " can go." : "")
         Row {
             spacing: 8

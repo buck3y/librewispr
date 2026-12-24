@@ -146,12 +146,12 @@ class Store:
                     "INSERT INTO history(ts,raw,text,app,words,speech_s,latency_ms,polished,folder) VALUES(?,?,?,?,?,?,?,?,?)",
                     (time.time(), raw, text, app, words, speech_s, latency_ms, int(polished), folder))
 
-    def sessions(self, folder: str = "", limit: int = 40, query: str = "") -> list[dict]:
-        """What was dictated into one project without a long break, newest first: the prompts of a working session.
+    def sessions(self, folder: str = "", limit: int = 40, query: str = "", private: bool = False) -> list[dict]:
+        """What was dictated into one project without a long break, newest first: the prompts of a working session. private: also from days that no agent may have.
         With a query, only those that mention it, starting with where they do.
 
         On another device the project is in another folder, so what came from there belongs to it if the folder has the same name."""
-        rows = self._all(f"SELECT ts, text, folder, device FROM history WHERE folder<>'' AND text<>'' AND {OPEN} ORDER BY ts")
+        rows = self._all(f"SELECT ts, text, folder, device FROM history WHERE folder<>'' AND text<>'' {'' if private else f'AND {OPEN} '}ORDER BY ts")
         out: list[dict] = []
         latest: dict[tuple, dict] = {}
         names = self._device_names()
