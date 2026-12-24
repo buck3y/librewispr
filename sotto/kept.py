@@ -106,8 +106,8 @@ class Kept:
         if kind == "note":
             if d["id"] in self.busy():
                 return None
-            parts = [list(p) for p in self.db.execute("SELECT n, start, raw, text, clock FROM parts WHERE note=? ORDER BY n", (d["id"],))]
-            slides = [list(p) for p in self.db.execute("SELECT n, start, text, clock FROM slides WHERE note=? AND text<>'' ORDER BY n", (d["id"],))]
+            parts = [list(p) for p in self.db.execute("SELECT n, start, raw, text, COALESCE((SELECT at FROM clocks c WHERE c.kind='part' AND c.note=p.note AND c.n=p.n), 0) FROM parts p WHERE note=? ORDER BY n", (d["id"],))]
+            slides = [list(p) for p in self.db.execute("SELECT n, start, text, COALESCE((SELECT at FROM clocks c WHERE c.kind='slide' AND c.note=s.note AND c.n=s.n), 0) FROM slides s WHERE note=? AND text<>'' ORDER BY n", (d["id"],))]
             return {**{f: d[f] for f in ("started", "title", "seconds", "kind", "written", "private")}, "parts": parts, "slides": slides, "device": d["device"] or self.me} if parts else None
         return d
 
@@ -160,11 +160,10 @@ class Kept:
         local = self._set("notes", local, {"started": float(d["started"]), "title": str(d["title"]), "seconds": float(d["seconds"]), "kind": str(d["kind"]), "written": str(d["written"]),
                                            "private": int(bool(d["private"])), "device": origin})
         self.db.execute("DELETE FROM parts WHERE note=?", (local,))
-        self.db.executemany("INSERT INTO parts(note, n, start, raw, text, clock) VALUES(?,?,?,?,?,?)",
-                            [(local, int(n), float(at), str(raw), str(text), float(clock)) for n, at, raw, text, clock in d["parts"]])
-        for n, at, text, clock in d["slides"]:  # the pictures stay on the device that took them
-            self.db.execute("INSERT INTO slides(note, n, start, picture, text, clock) VALUES(?,?,?,'',?,?) ON CONFLICT(note,n) DO UPDATE SET start=excluded.start, text=excluded.text, clock=excluded.clock",
-                            (local, int(n), float(at), str(text), float(clock)))
+        self.db.executemany("INSERT INTO parts(note, n, start, raw, text) VALUES(?,?,?,?,?)", [(local, int(n), float(at), str(raw), str(text)) for n, at, raw, text, _ in d["parts"]])
+        self.db.executemany("INSERT OR REPLACE INTO clocks VALUES(?,?,?,?)", [(kind, local, int(p[0]), float(p[-1])) for kind, ps in (("part", d["parts"]), ("slide", d["slides"])) for p in ps if float(p[-1])])
+        for n, at, text, _ in d["slides"]:  # the pictures stay on the device that took them
+            self.db.execute("INSERT INTO slides(note, n, start, picture, text) VALUES(?,?,?,'',?) ON CONFLICT(note,n) DO UPDATE SET start=excluded.start, text=excluded.text", (local, int(n), float(at), str(text)))
         return local
 
     def remove(self, kind: str, local: str) -> None:
