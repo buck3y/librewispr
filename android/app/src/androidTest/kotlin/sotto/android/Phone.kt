@@ -130,10 +130,13 @@ object Phone {
     /** Of the keyboard that comes with Android. */
     fun pressMicrophoneOf(name: String) {
         val key = By.desc(Pattern.compile("(?i)voice (input|typing)|microphone"))
-        for (attempt in 1..4) {
-            field(name).click()
-            val found = device.wait(Until.findObject(key), 3000) ?: continue
-            return found.click()
+        for (attempt in 1..5) {
+            try {
+                field(name).click()
+                return (device.wait(Until.findObject(key), 3000) ?: continue).click()
+            } catch (e: StaleObjectException) { // still on its way up
+                SystemClock.sleep(300)
+            }
         }
         picture("failed-no-microphone-key")
         error("the other keyboard shows no microphone key")

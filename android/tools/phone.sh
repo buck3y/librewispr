@@ -5,7 +5,7 @@
 #
 #     ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
 #
-# Pictures of the screens end up in build/pictures. PHONE names the emulator, and REUSE=1 keeps the app and its model.
+# OTHER is the ID of another keyboard, already installed, whose microphone key to try. Pictures of the screens end up in build/pictures. PHONE names the emulator, and REUSE=1 keeps the app and its model.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 phone=${PHONE:-emulator-5554}
@@ -22,6 +22,8 @@ on install -r "$apk/debug/app-debug.apk" >/dev/null
 on install -r "$apk/androidTest/debug/app-debug-androidTest.apk" >/dev/null
 on shell rm -rf /data/local/tmp/sotto-pictures
 
+# Android's own keyboard crashes now and then when a test looks at it. Its message would cover everything that follows.
+on shell settings put global hide_error_dialogs 1
 # A clock and a battery that are the same in every picture.
 on shell settings put global sysui_demo_allowed 1
 demo() { on shell am broadcast -a com.android.systemui.demo -e command "$@" >/dev/null; }
@@ -31,7 +33,7 @@ fails=0
 run() {
   echo "== $1"
   local out
-  out=$(timeout 600 adb -s "$phone" shell am instrument -w -e class "$1" "$id.test/androidx.test.runner.AndroidJUnitRunner" | tee /dev/stderr) || true
+  out=$(timeout 600 adb -s "$phone" shell am instrument -w ${OTHER:+-e other "$OTHER"} -e class "$1" "$id.test/androidx.test.runner.AndroidJUnitRunner" | tee /dev/stderr) || true
   grep -q '^OK (' <<<"$out" || fails=1
 }
 [ $# -gt 0 ] || set -- setup store keyboard screens

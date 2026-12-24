@@ -4,6 +4,7 @@ import android.os.Process
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -91,9 +92,10 @@ class KeyboardTest {
         }
     }
 
-    /** Android's own keyboard has a microphone key too. One press on it is all it takes. */
+    /** Android's own keyboard has a microphone key too. One press on it is all it takes. OTHER=… tools/phone.sh tries another one. */
     @Test fun theMicrophoneKeyOfAnotherKeyboard() {
-        val other = shell("ime list -s").lines().first { it != Phone.keyboard }
+        val other = InstrumentationRegistry.getArguments().getString("other") ?: shell("ime list -s").lines().first { it != Phone.keyboard }
+        shell("ime enable $other")
         fun current() = shell("settings get secure default_input_method")
         fun pressIt() {
             shell("ime set $other")

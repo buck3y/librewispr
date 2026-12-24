@@ -23,7 +23,6 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
-                targets += "writer"
                 // Always optimised: without that, a model takes minutes.
                 arguments += listOf("-DLLAMA=${layout.buildDirectory.dir("llama").get().asFile}", "-DCMAKE_BUILD_TYPE=Release", "-DANDROID_STL=c++_shared")
             }
@@ -93,6 +92,10 @@ val llama: Configuration by configurations.creating
 val unpackLlama = tasks.register<Sync>("unpackLlama") {
     from(tarTree(llama.elements.map { it.single() })) {
         include("*/CMakeLists.txt", "*/LICENSE", *listOf("cmake", "ggml", "include", "licenses", "src", "vendor").map { "*/$it/**" }.toTypedArray())
+        // It makes one library for each generation of processors. These are the ones for phones, and for the emulator.
+        val processors = setOf("android_armv8.0_1", "android_armv8.2_1", "android_armv8.2_2", "android_armv8.6_1", "android_armv9.0_1", "x64", "sse42", "haswell")
+        val made = Regex("""ggml_add_cpu_backend_variant\(([^\s)]+)""")
+        filesMatching("*/ggml/src/CMakeLists.txt") { filter { line -> line.takeIf { made.find(it)?.let { m -> m.groupValues[1] in processors } ?: true }.orEmpty() } }
         eachFile { path = path.substringAfter('/') }
         includeEmptyDirs = false
     }
