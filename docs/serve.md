@@ -40,7 +40,7 @@ curl http://127.0.0.1:8645/v1/audio/transcriptions -F file=@meeting.m4a -F model
 | Path | What it does |
 | --- | --- |
 | `/v1/audio/transcriptions` | Sound or video to text, in nearly any format and of any length up to 200 MB. `response_format` can be `json`, `text` or `verbose_json`, which has times |
-| `/v1/chat/completions` | The clean-up model, and Qwen 3.5 4B if you have it. Streaming works |
+| `/v1/chat/completions` | The clean-up model, and the notes models if you have them. Streaming works |
 | `/v1/models` | What there is |
 | `/health` | For monitoring. Needs no key |
 

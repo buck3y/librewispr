@@ -148,7 +148,9 @@ def paused(turns: list[tuple[int, int, int]], on: np.ndarray, step: int) -> list
     """The same turns, with a new one after every second of silence. For calls where the microphone is a sound of its own: what one side says while the
     other is quiet finds its place in between. `on`: is somebody talking, every `step` samples. Only silence at the very beginning is left out."""
     second, starts = 16000 // step, []
-    on = on & (np.convolve(on, np.ones(second), "same") >= second / 10)  # a click isn't a word
+    if not len(on):
+        return turns
+    on = on & (np.convolve(on, np.ones(second), "same")[:len(on)] >= second / 10)  # a click isn't a word. What is shorter than a second comes back a second long
     for a, b, who in turns:
         at = np.flatnonzero(on[a // step:b // step])
         starts += [(max(a, a + (int(i) - second // 3) * step), who) for i in at[np.diff(at, prepend=-second - 1) > second]]

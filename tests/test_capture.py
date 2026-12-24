@@ -391,6 +391,8 @@ def test_calls_are_offered_once_and_never_started(made, monkeypatch, qt):
 
 
 def test_a_model_is_offered_at_the_start(made, monkeypatch):
+    from sotto import locallm
+    monkeypatch.setattr(locallm, "memory_gb", lambda: 16)  # with more, the larger one is offered
     c, engine, notes, config, tmp = made
     notes.client.writer = ""
     monkeypatch.setattr(capture.locallm, "available", lambda: True)

@@ -82,9 +82,17 @@ In a call, only the shared screen or document is kept. Faces, the chat and the a
 Sotto can turn a recording into notes: a short summary, what there is to do with its deadlines, and the topics with their key terms, each with the time it came up. Choose **Lecture**, **Meeting** or
 **Voice memo** on the Recordings page before you start. Most of the writing happens during the recording, so the notes are ready soon after you stop.
 
-This needs a general language model. Download **Qwen 3.5 4B** on the Models page (3.4 GB) and everything stays on this computer, or use a larger model on your own server or an API.
+This needs a general language model. Download one on the Models page and everything stays on this computer, or use a larger model on your own server or an API.
 
-**Check what matters.** In our tests with a lecture and a meeting, the notes had 36 of the 39 facts we looked for with the small model, and all 39 with a large one. A small model can still leave something out, or draw a conclusion that nobody drew. Every topic shows its time, so you can look it up in the transcript.
+How good they are depends on the model. We look for 103 facts in the notes of a lecture, two meetings and a client call, and at whose name is next to each of 13 to-dos, once the speakers are [told apart](#who-said-what):
+
+| Model | Facts | To-dos with the right person | Time for a 6-minute call |
+| --- | --- | --- | --- |
+| Qwen 3.5 4B on this computer | 83 | 8 of 13 | about 1 minute |
+| Qwen 3.5 9B on this computer | 92 | 12 of 13 | about 2 minutes |
+| Qwen 4 35B-A3B on a server with a graphics card | 101 | 13 of 13 | 10 seconds |
+
+**Check what matters.** Any model can leave something out, or draw a conclusion that nobody drew. Every topic shows its time, so you can look it up in the transcript.
 
 ## Who said what
 

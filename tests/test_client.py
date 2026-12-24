@@ -132,13 +132,6 @@ def test_words_that_went_missing_are_asked_for_again(client):
     assert client.clean("um I'm returning the modem the router and the cords", "other", "formal", Personal())[0] == "I'm returning the modem, the router and the cords."
 
 
-def test_no_penalty_for_saying_a_word_again(client):
-    """Presets for chatting on people's own servers make a model avoid words it has just used. Cloud services may refuse the setting, and have no presets."""
-    home = client._body([], 100, False, "http://192.168.1.20:8080/v1", "x")
-    assert home["presence_penalty"] == home["frequency_penalty"] == 0 and home["repeat_penalty"] == 1
-    assert "presence_penalty" not in client._body([], 100, False, "https://api.example.com/v1", "x") and "presence_penalty" not in client._body([], 100, True, "http://localhost/v1", "x")
-
-
 @pytest.fixture
 def proxy(monkeypatch):
     """A proxy for the whole computer, as companies have them. It answers everything with a page of its own."""

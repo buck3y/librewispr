@@ -100,7 +100,7 @@ def test_speakers_are_owners_and_their_names_only_guesses():
             {"at": "0:05", "start": 5, "text": "Sure, and Tom Fischer will help me.", "who": "Speaker 2", "said": "Speaker 2: Sure, and Tom Fischer will help me."}]
     notes, tasks, names = d.messages(said)
     assert all("[0:00] Speaker 1: Can you" in m[1]["content"] and "Every paragraph begins with who says it" in m[1]["content"] for m in (notes, tasks, names))
-    assert "doesn't say who is speaking" not in notes[1]["content"] and "Start each TODO with the person" in tasks[1]["content"] and "Task: find out" in names[1]["content"]
+    assert "doesn't say who is speaking" not in notes[1]["content"] and "Say in each TODO who does it" in tasks[1]["content"] and "Task: find out" in names[1]["content"]
     assert '"You:" is the reader' not in tasks[1]["content"] and "apart by their voices" in tasks[1]["content"]
     assert len(d.messages([{"at": "0:00", "text": "Just me."}])) == 2, "one voice: nothing about speakers"
     text = " ".join(p["text"] for p in said)
@@ -122,3 +122,19 @@ def test_two_people_with_the_same_task_keep_one_each():
     d.decided, d.open = ["The launch is on March 10"], ["Who writes the texts?"]
     d.merge("DECIDED: The launch is on March 10\nTODO: Speaker 2: send the numbers by Friday\nTODO: Dana: send the numbers by Friday\nOPEN: Who writes the texts?")
     assert sorted(d.todo) == ["Speaker 1: send the numbers by Friday", "Speaker 2: send the numbers by Friday"], "nobody's is lost, and Dana was made up"
+
+
+def test_small_models_leave_out_the_word_todo():
+    d = writer.Draft(1, "meeting")
+    d.add("NOTHING", "Speaker 1: write to the two people on the waiting list today.\n- **Priya**: print the handout on Friday\nNote: this is all.\nTODO: Speaker 2: pay the deposit\nDECIDED: lunch will be brought by everyone\nOPEN: the room isn't confirmed yet",
+          "I'll write to the two people. Priya, can you print the handout on Friday? I pay the deposit. Everyone brings lunch. The room isn't confirmed yet.")
+    assert d.todo == ["Speaker 1: write to the two people on the waiting list today.", "Priya: print the handout on Friday", "Speaker 2: pay the deposit"]
+    assert d.decided == ["lunch will be brought by everyone"] and d.open == ["the room isn't confirmed yet"]
+
+
+def test_what_one_person_will_do_is_theirs_to_do():
+    d = writer.Draft(1, "meeting")
+    d.add("NOTHING", "DECIDED: Lena will have a fix for the crash by Thursday\nDECIDED: Square will handle the payments\nDECIDED: Speaker 2 will spend an hour a day on the inbox\nDECIDED: Tom will be the host\nDECIDED: the launch will move to March 10",
+          "Lena, can you fix the crash? Yes, by Thursday. Square handles the payments. I'll spend an hour a day on the inbox. Tom, you're the host. The launch moves to March 10.")
+    assert d.todo == ["Lena: have a fix for the crash by Thursday", "Speaker 2: spend an hour a day on the inbox"]
+    assert d.decided == ["Square will handle the payments", "Tom will be the host", "the launch will move to March 10"]

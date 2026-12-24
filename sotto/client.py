@@ -236,8 +236,6 @@ class Client:
         body |= {"temperature": 0, "max_tokens": limit}
         if providers.is_local(url):  # turn "thinking" off, in the two dialects local servers understand
             body |= {"reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": False}}
-            # Presets for chatting often punish a model for using a word again. Here that made it swap words that were said for others.
-            body |= {"presence_penalty": 0, "frequency_penalty": 0, "repeat_penalty": 1.0}
         return body
 
     def polish(self, raw: str, category: str, style: str, words: list[str], before: str = "", hints=()) -> str | None:
@@ -291,7 +289,7 @@ class Client:
     def edit(self, instruction: str, selection: str, category: str, personal: Personal) -> str:
         """Carry out a spoken instruction on the selected text, or write something new."""
         # The clean-up model only knows how to tidy dictation. Instructions need a general one.
-        own = locallm.installed(locallm.NOTES)
+        own = locallm.for_notes(self.config["notes_model"])
         if not self.has_server_llm and not own:
             raise ServerError("Editing by voice needs a larger model. Add one on the Models page")
         server = self.has_server_llm and (self.llm_ready or self.config["llm_source"] != "server" and self._editor_up())
@@ -320,7 +318,7 @@ class Client:
         c = self.config
         if c["llm_source"] == "server" and self.has_server_llm and not text.is_tuned(c["llm_model"]):
             return "server"
-        return "builtin" if locallm.installed(locallm.NOTES) else ""
+        return "builtin" if locallm.for_notes(self.config["notes_model"]) else ""
 
     def ask(self, messages: list[dict], limit: int) -> str:
         """An answer from a general model, however long it takes."""
@@ -330,7 +328,7 @@ class Client:
         if who == "builtin":
             return self._ask_big(messages, limit)
         if not self._editor_up():
-            if locallm.installed(locallm.NOTES):
+            if locallm.for_notes(self.config["notes_model"]):
                 return self._ask_big(messages, limit)
             raise ServerError("The model for notes isn't available right now")
         url, model = self.config["llm_url"], self.config["llm_model"]
@@ -355,12 +353,12 @@ class Client:
             if 400 <= status < 500:
                 self._blind.add((url, model))
         try:
-            return self._ask_big(msgs, 1200) if locallm.installed(locallm.NOTES) else None
+            return self._ask_big(msgs, 1200) if locallm.for_notes(self.config["notes_model"]) else None
         except ServerError:
             return None
 
     def _ask_big(self, messages: list[dict], limit: int) -> str:
-        if not self.local_big.ensure(locallm.NOTES):
+        if not self.local_big.ensure(locallm.for_notes(self.config["notes_model"])):
             raise ServerError("The notes model couldn't start")
         _, out = self._stream(self._body(messages, limit, False, "http://127.0.0.1", "local"), limit, first=400, pace=2, local=self.local_big)
         if not out or not out.strip():

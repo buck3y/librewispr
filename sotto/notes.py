@@ -15,6 +15,7 @@ import shutil
 import sqlite3
 import threading
 import time
+import traceback
 import wave
 from collections import Counter
 from contextlib import suppress
@@ -398,11 +399,11 @@ class Notes(QObject):
                             jobs.insert(0, (note, n + k, start + ms / 1000, self._put(path.with_name(f"{name}.wav"), pcm[a:b])))
                         if path not in (j[3] for j in jobs):
                             path.unlink()
-            except (OSError, EOFError, wave.Error, localstt.SpeechError) as e:  # deleted meanwhile, or it can't be done here: then without speakers
+            except Exception as e:  # deleted meanwhile, or it can't be done: then without speakers. Whatever it is, this thread has to go on, or nothing after it becomes text
                 for j in jobs:
                     j is not job and j[3].unlink(missing_ok=True)
                 jobs = [job]
-                if isinstance(e, localstt.SpeechError) and not self._closing.is_set():
+                if not isinstance(e, (OSError, EOFError, wave.Error)) and not self._closing.is_set():
                     self._voices[note] = None
                     self.failed.emit("Speakers can't be told apart right now. The text goes on without them")
             with self._count:
@@ -468,6 +469,10 @@ class Notes(QObject):
                     self.changed.emit()
                     self._closing.wait(RETRY_S)  # the audio is safe on disk; keep trying
                 except (OSError, EOFError, wave.Error):  # deleted meanwhile, or unreadable
+                    self._part.emit(note, n, start, "", "", "")
+                    break
+                except Exception:  # nothing we know of. The sound stays on disk for the next start, and the pieces after it still become text
+                    traceback.print_exc()
                     self._part.emit(note, n, start, "", "", "")
                     break
 

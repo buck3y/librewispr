@@ -590,7 +590,7 @@ class Hub(QObject):
         self.config.update(values)
         self.engine.apply_config()
         self.configChanged.emit()
-        if any(k.startswith(("stt_", "llm_", "cleanup")) for k in values):
+        if any(k.startswith(("stt_", "llm_", "cleanup", "notes_model")) for k in values):
             self._trial = {}
             self.modelsChanged.emit()
             self.checkServer()
@@ -635,7 +635,7 @@ class Hub(QObject):
     cleanupModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "best": k == locallm.recommended(), "installed": locallm.installed(k)}
                                               for k, m in locallm.MODELS.items()] if locallm.available() else [], notify=modelsChanged)
 
-    notesModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "installed": locallm.installed(k)}
+    notesModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "best": k == locallm.recommended_for_notes(), "installed": locallm.installed(k), "used": k == locallm.for_notes(s.config["notes_model"])}
                                             for k, m in locallm.NOTES_MODELS.items()] if locallm.available() else [], notify=modelsChanged)
 
     speakerModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "installed": localstt.installed(k)}
@@ -845,7 +845,7 @@ class App:
         self.devices = Devices(self.config, self.store, self.notes, self.hub)
         self.capture = Capture(self.notes, self.engine)
         self.hub.configChanged.connect(self.capture.apply_config)
-        self.capture.needModel.connect(lambda: self.hub.downloadModel(locallm.NOTES))
+        self.capture.needModel.connect(lambda: self.hub.downloadModel(locallm.recommended_for_notes()))
         self.hub.modelsChanged.connect(self._write_waiting)
         self.capture.opened.connect(self._show_card)
         self.capture.closed.connect(lambda: self.choices and self.choices.hide())

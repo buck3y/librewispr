@@ -60,6 +60,12 @@ def test_the_memory_stays_small_and_keeps_everybody():
     assert (np.diff(m.heard.argmax(1)[m.heard.max(1) > 0.5]) >= 0).all(), "by speaker, in the order they arrived"
 
 
+def test_a_piece_shorter_than_a_second():
+    """A recording that ends right after it began. This used to end the thread that cuts, and with it the text of everything after."""
+    for samples in (0, 100, 320, 15_360, 16_000):
+        assert speakers.Voices().split(b"\x10\x20" * samples, "you") == [(0, 2 * samples, "you")]
+
+
 def test_a_second_of_silence_makes_room_for_the_other_side():
     p = talk(([], 2), ([0], 3), ([], 0.5), ([0], 1), ([], 4), ([0], 2), ([1], 2), ([], 3))
     x = np.zeros(len(p) * 160, np.float32)
