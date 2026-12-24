@@ -175,6 +175,9 @@ def from_formats(seen: dict[str, bytes]) -> QMimeData:
     return data
 
 
+PASSING = 'application/x-qt-windows-mime;value="ExcludeClipboardContentFromMonitorProcessing"' if WINDOWS else "x-kde-passwordManagerHint"
+
+
 class ClipboardText(QMimeData):
     """Remembers when apps asked what is on the clipboard, and when one actually fetched the text."""
 
@@ -185,8 +188,7 @@ class ClipboardText(QMimeData):
         self.serial = 0
         self.setText(value)
         # Clipboard managers and Windows' clipboard history skip entries marked like this.
-        self.setData('application/x-qt-windows-mime;value="ExcludeClipboardContentFromMonitorProcessing"' if WINDOWS
-                     else "x-kde-passwordManagerHint", b"secret")
+        self.setData(PASSING, b"secret")
         marked(self)
 
     def formats(self):
@@ -985,7 +987,8 @@ class Engine(QObject):
                     return self._flush() if not self.recorder or self._free else QTimer.singleShot(60, step)
             serial = self.desktop.clipboard_serial()
             mine.serial = mine.serial or serial
-            if serial != mine.serial if serial else not board.ownsClipboard():
+            # Without a number that goes up, Qt only knows that the clipboard is this program's. But people copy in Sotto's window too.
+            if serial != mine.serial if serial else not board.ownsClipboard() or not board.mimeData().hasFormat(PASSING):
                 self._ours = self._saved = None  # the user copied something meanwhile
                 return
             # Slow apps can take seconds to ask for the text. Restoring too soon would paste the old clipboard.
@@ -1004,13 +1007,8 @@ class Engine(QObject):
 
     def _leave(self, words: str, why: str = f"Copied. Click a text box, then press {PASTE}") -> None:
         """The words can't be typed now: leave them on the clipboard, and show that they aren't lost."""
-        self._copy(words)
-        self.tell(why, words.strip())
-
-    def _copy(self, words: str) -> None:
-        """Onto the clipboard, to stay there: what was on it before our last paste isn't put back any more."""
-        self._ours = self._saved = None
         QGuiApplication.clipboard().setMimeData(plain(words))
+        self.tell(why, words.strip())
 
     @Slot(str)
     def tell(self, message: str, detail: str = "") -> None:
@@ -1125,7 +1123,7 @@ class Engine(QObject):
     def leave(self, words: str, line: str, front: dict) -> None:
         """The right version is ready to be pasted by hand."""
         keys = "Ctrl+Shift+V" if front.get("terminal") and not MAC else PASTE
-        self._copy(words)
+        QGuiApplication.clipboard().setMimeData(plain(words))
         self.tell(line or f"Copied. Press {keys} to paste it", f"The right version is copied. Press {keys} to paste it." if line else "")
 
     def give_back(self, front: dict) -> None:
