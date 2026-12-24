@@ -66,7 +66,11 @@ def run(args: list[str]) -> int:
         fixed = Personal([Term("Qwen", uses=3)]).fix("why is Quen slow")[0]
         assert fixed == "why is Qwen slow", fixed
 
+    def playing():
+        from . import playing as p
+        return f"{'can' if p.available() else 'can not'} be recorded, permission: {p.permission() or 'none needed'}, a microphone is {'' if p.mic_in_use() else 'not '}in use"
     step("sound", sound)
+    step("what the computer plays", playing)
     step("learning", learning)
     def runtime():
         from importlib.metadata import version

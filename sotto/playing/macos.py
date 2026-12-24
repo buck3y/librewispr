@@ -8,12 +8,17 @@ import subprocess
 import threading
 from collections.abc import Callable
 
-import CoreMedia as CM
 import numpy as np
 import objc
 import Quartz as Q
-import ScreenCaptureKit as S  # before the class below, which needs to know how its methods are called
+import ScreenCaptureKit as S
 from AppKit import NSObject
+
+# Straight from the system: PyObjC's package for this framework looks for a Swift library that isn't where it expects it, and doesn't load.
+_media = ctypes.CDLL("/System/Library/Frameworks/CoreMedia.framework/CoreMedia")
+_media.CMSampleBufferGetDataBuffer.restype, _media.CMSampleBufferGetDataBuffer.argtypes = ctypes.c_void_p, [ctypes.c_void_p]
+_media.CMBlockBufferGetDataLength.restype, _media.CMBlockBufferGetDataLength.argtypes = ctypes.c_size_t, [ctypes.c_void_p]
+_media.CMBlockBufferCopyDataBytes.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_size_t, ctypes.c_void_p]
 
 
 _HEARD = 30  # of 32768: quieter than this is silence
@@ -57,17 +62,16 @@ class _Listener(NSObject):
             self.put, self.ended = put, ended
         return self
 
-    @objc.typedSelector(b"v@:@^{opaqueCMSampleBuffer=}q")
+    @objc.typedSelector(b"v@:@^vq")
     def stream_didOutputSampleBuffer_ofType_(self, stream, buffer, kind):
-        if kind != S.SCStreamOutputTypeAudio:
+        if kind != S.SCStreamOutputTypeAudio or not buffer:
             return
-        block = CM.CMSampleBufferGetDataBuffer(buffer)
-        size = CM.CMBlockBufferGetDataLength(block) if block else 0
-        if not size:
-            return
-        error, data = CM.CMBlockBufferCopyDataBytes(block, 0, size, None)
-        if not error:
-            x = np.frombuffer(bytes(data), "<f4")
+        address = buffer if isinstance(buffer, int) else buffer.pointerAsInteger
+        block = _media.CMSampleBufferGetDataBuffer(address)
+        size = _media.CMBlockBufferGetDataLength(block) if block else 0
+        data = ctypes.create_string_buffer(size)
+        if size and not _media.CMBlockBufferCopyDataBytes(block, 0, size, data):
+            x = np.frombuffer(data.raw, "<f4")
             self.put((np.clip(x, -1, 1) * 32767).astype("<i2").tobytes())
 
     def stream_didStopWithError_(self, stream, error):
