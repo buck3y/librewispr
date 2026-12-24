@@ -23,12 +23,21 @@ from .system import StayAwake
 RETRY_S = 20
 
 
+class Take:
+    """One run of audio being cut into pieces: a live recording, or a file."""
+
+    def __init__(self, note: int):
+        self.note, self.n, self.bytes = note, 0, 0
+        self.recorder: audio.Recorder | None = None
+
+
 class Notes(QObject):
     changed = Signal()       # started, stopped, paused, clock
     dataChanged = Signal()   # a recording or its text changed
     failed = Signal(str)
     _part = Signal(int, int, float, str, str, str)
     _micError = Signal(str)
+    _fileEnd = Signal(object)
 
     def __init__(self, config: Config, store: Store, client: Client, folder: Path | None = None):
         super().__init__()
@@ -37,8 +46,8 @@ class Notes(QObject):
         self.current = 0
         self._recorder: audio.Recorder | None = None
         self._awake: StayAwake | None = None
-        self._n = 0
-        self._bytes = 0
+        self._take: Take | None = None
+        self._files: list[Take] = []
         self._paused = False
         self._waiting = 0   # pieces recorded but not transcribed yet
         self._trouble = ""  # why transcription is held up
@@ -50,6 +59,7 @@ class Notes(QObject):
         self._tick.timeout.connect(self._second)
         self._part.connect(self._save)
         self._micError.connect(self._mic_failed)
+        self._fileEnd.connect(self._file_done)
         threading.Thread(target=self._work, name="sotto-notes", daemon=True).start()
         self._recover()
 
@@ -70,19 +80,50 @@ class Notes(QObject):
             return
         try:
             source = audio.open_source(self.config["mic"], self.config["mic_command"])
+            if self.config["computer_sound"] and audio.can_hear_computer():
+                source = audio.WithComputerSound(source)
         except (OSError, RuntimeError):
             self.failed.emit("Can't open the microphone")
             return
         self.current = self.store.new_note()
-        self._n = self._bytes = 0
+        self._take = take = Take(self.current)
         self._paused = False
         self._personal = self.store.personal()
-        self._recorder = audio.Recorder(source, self._segment, lambda _: None, self._micError.emit, lambda: self._paused)
+        self._recorder = audio.Recorder(source, lambda pcm: self._segment(take, pcm), lambda _: None, self._micError.emit, lambda: self._paused)
         self._recorder.start()
         self._awake = StayAwake()
         self._tick.start()
         if self.config["sounds"]:
             sounds.play("start")
+        self.changed.emit()
+        self.dataChanged.emit()
+
+    @Slot(str, result=int)
+    def importFile(self, path: str) -> int:
+        """Turn an audio or video file into a recording. Returns its id, or 0."""
+        try:
+            source = audio.FileSource(path)
+        except RuntimeError as e:
+            self.failed.emit(str(e))
+            return 0
+        take = Take(self.store.new_note())
+        self.store.set_note(take.note, title=Path(path).stem[:80])
+        self._personal = self.store.personal()
+        take.recorder = audio.Recorder(source, lambda pcm: self._segment(take, pcm), lambda _: None, lambda _: self._fileEnd.emit(take))
+        self._files.append(take)
+        take.recorder.start()
+        self.changed.emit()
+        self.dataChanged.emit()
+        return take.note
+
+    def _file_done(self, take: Take) -> None:
+        if take not in self._files:
+            return
+        self._files.remove(take)
+        tail = take.recorder.stop()
+        if len(tail) > audio.RATE // 2:
+            self._segment(take, tail)
+        self.store.set_note(take.note, seconds=take.recorder.seconds)
         self.changed.emit()
         self.dataChanged.emit()
 
@@ -100,7 +141,7 @@ class Notes(QObject):
         self._tick.stop()
         tail = rec.stop()
         if len(tail) > audio.RATE // 2:
-            self._segment(tail)
+            self._segment(self._take, tail)
         self._awake.release()
         self.store.set_note(self.current, seconds=rec.seconds)
         if self.config["sounds"]:
@@ -120,11 +161,11 @@ class Notes(QObject):
             self.changed.emit()
 
     # --- pieces of audio ----------------------------------------------------------------------------------
-    def _segment(self, pcm: bytes) -> None:
-        """Called from the microphone thread, and once more from stop()."""
-        note, n, start = self.current, self._n, self._bytes / (audio.RATE * 2)
-        self._n += 1
-        self._bytes += len(pcm)
+    def _segment(self, take: Take, pcm: bytes) -> None:
+        """Called from the recording thread, and once more at the end."""
+        note, n, start = take.note, take.n, take.bytes / (audio.RATE * 2)
+        take.n += 1
+        take.bytes += len(pcm)
         d = self.folder / str(note)
         d.mkdir(parents=True, exist_ok=True, mode=0o700)
         path = d / f"{n:05}-{int(start * 1000)}.wav"
@@ -202,6 +243,9 @@ class Notes(QObject):
     def delete(self, note: int) -> None:
         if note == self.current and self._recorder:
             self.stop()
+        for take in [t for t in self._files if t.note == note]:
+            self._files.remove(take)
+            take.recorder.stop()
         self.store.delete_note(note)
         self.forget_audio([note])
         self.dataChanged.emit()

@@ -52,3 +52,17 @@ def test_segments_end_at_shorter_pauses_as_they_grow():
     from sotto.audio import Recorder
     needed = [Recorder.pause_needed(s) for s in (5, 13, 18, 40)]
     assert needed == sorted(needed, reverse=True) and needed[0] == float("inf")
+
+
+def test_press_enter_only_counts_at_the_end():
+    assert text.split_enter("See you there, press enter.") == ("See you there", True)
+    assert text.split_enter("Sounds good. Press Enter") == ("Sounds good.", True)
+    assert text.split_enter("press enter") == ("", True)
+    assert text.split_enter("Press enter to continue the setup") == ("Press enter to continue the setup", False)
+
+
+def test_edits_keep_what_surrounds_the_selection():
+    assert text.tidy_edit("```python\nx = 1\n```", "    y = 2\n") == "    x = 1\n"
+    assert text.tidy_edit('"Short version"', "A long version") == "Short version"
+    assert text.tidy_edit("Hello there", "") == "Hello there"
+    assert text.tidy_edit("```js\nx\n```", "```js\ny\n```") == "```js\nx\n```"

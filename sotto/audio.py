@@ -9,6 +9,7 @@ import subprocess
 import threading
 import wave
 from collections.abc import Callable
+from pathlib import Path
 
 import numpy as np
 
@@ -90,6 +91,87 @@ class DeviceSource:
         self._stream.close()
 
 
+class FileSource:
+    """The sound in any audio or video file, as fast as it can be decoded."""
+
+    def __init__(self, path: str):
+        import av
+        try:
+            self._file = av.open(path)
+            stream = self._file.streams.audio[0]
+        except (av.FFmpegError, IndexError, OSError) as e:
+            raise RuntimeError("There's no sound in that file that Sotto can read") from e
+        self._frames = self._file.decode(stream)
+        self._resampler = av.AudioResampler(format="s16", layout="mono", rate=RATE)
+        self._rest = b""
+        self._stopped = False
+
+    def read(self) -> bytes:
+        import av
+        while len(self._rest) < CHUNK and not self._stopped:
+            try:
+                frame = next(self._frames, None)
+                blocks = self._resampler.resample(frame)
+            except av.InvalidDataError:  # a damaged stretch: go on after it
+                continue
+            except (av.FFmpegError, EOFError, ValueError):
+                frame, blocks = None, []
+            self._rest += b"".join(b.to_ndarray().tobytes() for b in blocks)
+            if frame is None:
+                self._stopped = True
+        out, self._rest = self._rest[:CHUNK], self._rest[CHUNK:]
+        return out.ljust(CHUNK, b"\0") if out else b""
+
+    def stop(self) -> None:
+        self._stopped, self._rest = True, b""
+
+    def close(self) -> None:
+        self._file.close()
+
+
+class WithComputerSound:
+    """The microphone plus whatever this computer is playing: both sides of a call. Linux only."""
+
+    def __init__(self, mic):
+        self._mic = mic
+        self._playing = CommandSource(["parecord", "--raw", f"--rate={RATE}", "--channels=1", "--format=s16le", "--latency-msec=40",
+                                       "--client-name=Sotto", "--device=@DEFAULT_MONITOR@"])
+        self._q: queue.Queue[bytes] = queue.Queue(maxsize=50)  # a second; the microphone sets the pace
+        threading.Thread(target=self._listen, name="sotto-monitor", daemon=True).start()
+
+    def _listen(self) -> None:
+        while chunk := self._playing.read():
+            if self._q.full():
+                try:
+                    self._q.get_nowait()
+                except queue.Empty:
+                    pass
+            self._q.put(chunk)
+
+    def read(self) -> bytes:
+        a = self._mic.read()
+        try:
+            b = self._q.get_nowait()
+        except queue.Empty:  # nothing is playing
+            return a
+        if len(a) != len(b):
+            return a
+        both = np.frombuffer(a, "<i2").astype(np.int32) + np.frombuffer(b, "<i2")
+        return np.clip(both, -32768, 32767).astype("<i2").tobytes()
+
+    def stop(self) -> None:
+        self._mic.stop()
+        self._playing.stop()
+
+    def close(self) -> None:
+        self._mic.close()
+        self._playing.close()
+
+
+def can_hear_computer() -> bool:
+    return LINUX and bool(shutil.which("parecord"))
+
+
 def open_source(mic: str = "", override: str = ""):
     if override:
         return CommandSource(shlex.split(override, posix=not WINDOWS))
@@ -128,7 +210,8 @@ class Recorder:
     MAX_SEGMENT_S = 60
 
     def __init__(self, source, on_segment: Callable[[bytes], None], on_level: Callable[[list], None],
-                 on_error: Callable[[str], None], muted: Callable[[], bool] = lambda: False):
+                 on_error: Callable[[str], None], muted: Callable[[], bool] = lambda: False, spool: Path | None = None):
+        self._spool = open(spool, "wb") if spool else None  # a copy on disk, in case the app doesn't live to finish
         self.source, self.on_segment, self.on_level, self.on_error, self.paused = source, on_segment, on_level, on_error, muted
         self.vad = PauseDetector()
         self.total = 0  # bytes captured
@@ -159,6 +242,10 @@ class Recorder:
                 continue
             self._buf += chunk
             self.total += CHUNK
+            if self._spool:
+                self._spool.write(chunk)
+                if self.total % (RATE // 2 * 2) < CHUNK:  # twice a second
+                    self._spool.flush()
             x = np.frombuffer(chunk, dtype="<i2").astype(np.float32)
             db = float(20 * np.log10(np.sqrt(np.mean(x * x)) / 32768 + 1e-9))
             if self.total > RATE * 2 * 0.1:  # ignore the microphone's switch-on pop
@@ -172,6 +259,8 @@ class Recorder:
                 keep = max(CHUNK, min(self.vad.quiet_ms, 600) // 40 * CHUNK)
                 seg, self._buf = bytes(self._buf[:-keep]), self._buf[-keep:]
                 self.on_segment(seg)
+        if self._spool:
+            self._spool.close()
         if not self._stopping:
             self.on_error("The microphone stopped" if self.total else "Can't open the microphone")
 

@@ -80,7 +80,7 @@ class KeyWatcher(threading.Thread):
             if code == self.code and self.name in _BITS:
                 self._set_down(bool(Q.CGEventGetFlags(event) & _BITS[self.name]))
             elif Q.CGEventGetFlags(event) & _MODS and code != self.code:
-                self.on_key("other", time.monotonic())
+                self.on_key("shift" if code in (56, 60) else "other", time.monotonic())
             return False
         down = kind == Q.kCGEventKeyDown
         if code == self.code:
@@ -149,11 +149,24 @@ class Desktop:
         return False  # the event tap reports clicks
 
     def paste(self, target: dict) -> None:
+        self._press(_V, "v")
+
+    def copy(self, target: dict) -> None:
+        self._press(8, "c")
+
+    def press_enter(self) -> None:
+        self._press(36, "", command=False)
+
+    def shift_down(self) -> bool:
+        return bool(Q.CGEventSourceFlagsState(Q.kCGEventSourceStateCombinedSessionState) & Q.kCGEventFlagMaskShift)
+
+    def _press(self, code: int, letter: str, command: bool = True) -> None:
         source = Q.CGEventSourceCreate(Q.kCGEventSourceStatePrivate)
         for down in (True, False):
-            e = Q.CGEventCreateKeyboardEvent(source, _V, down)
-            Q.CGEventSetFlags(e, Q.kCGEventFlagMaskCommand)
-            Q.CGEventKeyboardSetUnicodeString(e, 1, "v")  # right on Dvorak and other layouts too
+            e = Q.CGEventCreateKeyboardEvent(source, code, down)
+            Q.CGEventSetFlags(e, Q.kCGEventFlagMaskCommand if command else 0)
+            if letter:
+                Q.CGEventKeyboardSetUnicodeString(e, 1, letter)  # right on Dvorak and other layouts too
             Q.CGEventSetIntegerValueField(e, Q.kCGEventSourceUserData, _OURS)
             Q.CGEventPost(Q.kCGSessionEventTap, e)
 

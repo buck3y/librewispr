@@ -22,6 +22,7 @@ HOTKEYS = {  # keysym name -> label
     **{f"F{n}": f"F{n}" for n in range(1, 21)},
 }
 XK.load_keysym_group("xf86")
+XK_PRIMARY = 1  # the predefined atom
 _RAW_PRESS, _RAW_RELEASE, _RAW_BUTTON = 13, 14, 15
 _TERMINALS = ("ghostty", "terminal", "kitty", "alacritty", "konsole", "wezterm", "tilix", "terminator", "foot", "guake", "tabby", "hyper")
 _DESKTOPS = ("nemo-desktop", "caja-desktop", "xfdesktop", "desktop_window")
@@ -112,6 +113,7 @@ class KeyWatcher(threading.Thread):
 
     def run(self) -> None:
         esc, space = self.d.keysym_to_keycode(XK.XK_Escape), self.d.keysym_to_keycode(XK.XK_space)
+        shifts = {self.d.keysym_to_keycode(k) for k in (XK.XK_Shift_L, XK.XK_Shift_R)}
         while self._running:
             if not self.d.pending_events():
                 ready, _, _ = select.select([self.d.fileno(), self._wake_r], [], [])
@@ -137,7 +139,8 @@ class KeyWatcher(threading.Thread):
                     self._grab(XK.XK_space, down)  # only while the hotkey is held
                     self.on_key("down" if down else "up", now)
             elif kind == _RAW_PRESS and now >= self._muted_until:
-                self.on_key("escape" if code == esc and self._has_escape else "space" if code == space and self._down else "other", now)
+                self.on_key("escape" if code == esc and self._has_escape else "space" if code == space and self._down
+                            else "shift" if code in shifts else "other", now)
 
 
 class Desktop:
@@ -192,10 +195,25 @@ class Desktop:
 
     def paste(self, target: dict) -> None:
         """Ctrl+V, or Ctrl+Shift+V in terminals. The text must already be on the clipboard."""
-        if target.get("xterm"):
-            names = ["Shift_L", "Insert"]
-        else:
-            names = ["Control_L"] + (["Shift_L"] if target.get("terminal") else []) + ["v"]
+        self._chord(["Shift_L", "Insert"] if target.get("xterm") else ["Control_L", *(["Shift_L"] if target.get("terminal") else []), "v"])
+
+    def copy(self, target: dict) -> None:
+        self._chord(["Control_L", *(["Shift_L"] if target.get("terminal") else []), "c"])
+
+    def press_enter(self) -> None:
+        self._chord(["Return"])
+
+    def shift_down(self) -> bool:
+        return bool(self.root.query_pointer().mask & X.ShiftMask)
+
+    def owns_primary(self) -> bool:
+        """Does the highlighted text belong to the app that has focus, rather than one used earlier?"""
+        owner = self.d.get_selection_owner(XK_PRIMARY)
+        focus = self.d.get_input_focus().focus
+        mask = ~self.d.display.info.resource_id_mask
+        return bool(owner) and not isinstance(focus, int) and owner.id & mask == focus.id & mask
+
+    def _chord(self, names: list[str]) -> None:
         codes = [self.d.keysym_to_keycode(XK.string_to_keysym(n)) for n in names]
         for c in codes:
             xtest.fake_input(self.d, X.KeyPress, c)

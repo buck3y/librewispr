@@ -129,7 +129,7 @@ class KeyWatcher(threading.Thread):
             self._swallowed.add(k.vk)
             self.on_key("escape" if k.vk == _ESC else "space", now)
             return True
-        self.on_key("other", now)
+        self.on_key("shift" if k.vk in (0x10, 0xA0, 0xA1) else "other", now)
         return False
 
     def run(self) -> None:
@@ -185,7 +185,20 @@ class Desktop:
         return bool(user32.GetAsyncKeyState(0x01) & 1)
 
     def paste(self, target: dict) -> None:
-        keys = [0x10, 0x2D] if target.get("mintty") else [0x11, 0x10, 0x56] if target.get("terminal") else [0x11, 0x56]
+        self._chord([0x10, 0x2D] if target.get("mintty") else [0x11, 0x10, 0x56] if target.get("terminal") else [0x11, 0x56])
+
+    def copy(self, target: dict) -> None:
+        # Plain Ctrl+C would interrupt the program running in a terminal.
+        shell = target.get("terminal") or target["class"].lower() in ("windowsterminal", "conhost", "cmd", "powershell", "pwsh")
+        self._chord([0x11, 0x2D] if target.get("mintty") else [0x11, 0x10, 0x43] if shell else [0x11, 0x43])
+
+    def press_enter(self) -> None:
+        self._chord([0x0D])
+
+    def shift_down(self) -> bool:
+        return bool(user32.GetAsyncKeyState(0x10) & 0x8000)
+
+    def _chord(self, keys: list[int]) -> None:
         send_keys([(k, True) for k in keys] + [(k, False) for k in reversed(keys)])
 
     def overlay(self, window_id: int) -> None:

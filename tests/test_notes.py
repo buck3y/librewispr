@@ -68,7 +68,7 @@ def test_pieces_are_saved_in_order_and_audio_removed(qt, tmp_path):
     parts = store.parts(n.current)
     assert [p["text"] for p in parts][:3] == ["Piece 1.", "Piece 2.", "Piece 3."]
     assert parts[0]["start"] == 0 and 11 < parts[1]["start"] < 15
-    assert sum(client.lengths) == n._bytes, "every second of audio reaches the transcriber exactly once"
+    assert sum(client.lengths) == n._take.bytes, "every second of audio reaches the transcriber exactly once"
     assert not list((tmp_path / "recordings").rglob("*.wav"))
     assert store.notes()[0]["seconds"] > 41
     n.shutdown()
@@ -117,3 +117,20 @@ def test_old_things_are_deleted_only_when_asked():
     s.new_note()
     assert s.prune(7) == [old] and [n["id"] for n in s.notes()].count(new) == 1
     assert s.db.execute("SELECT COUNT(*) FROM parts").fetchone()[0] == 0 and s.history() == [] and s.stats()["words"] == 1
+
+
+def test_a_file_becomes_a_recording(qt, tmp_path):
+    from pathlib import Path
+    store, client = Store(":memory:"), FakeClient()
+    n = make(tmp_path, client, store)
+    speech = Path(__file__).parent / "data/speech.wav"
+    note = n.importFile(str(speech))
+    assert note and spin(qt, lambda: store.parts(note) and n.waiting == 0)
+    got = store.notes()[0]
+    assert got["name"] == "speech" and 5 < got["seconds"] < 5.4
+    assert abs(sum(client.lengths) / 32000 - got["seconds"]) < 0.05
+    told = []
+    n.failed.connect(told.append)
+    (tmp_path / "letter.txt").write_text("no sound here")
+    assert n.importFile(str(tmp_path / "letter.txt")) == 0 and told
+    n.shutdown()

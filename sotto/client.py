@@ -75,6 +75,7 @@ class Client:
         else:
             speech = self._probe("stt") if c["stt_url"] else "No speech server is set up"
             self.away = speech == "Can't reach it"
+            speech = {"Can't reach it": "Can't reach the speech server", "It rejected the API key": "The speech server rejected the API key"}.get(speech, speech)
         clean = ""
         if not c["cleanup"]:
             clean = "off"
@@ -195,7 +196,7 @@ class Client:
         """Cleaned text, or None when the model is unavailable, slow or produced something suspicious."""
         url, model = self.config["llm_url"], self.config["llm_model"]
         limit = len(raw.split()) * 3 + 80
-        msgs = text.messages(raw, category, style, words, before, hints)
+        msgs = text.messages(raw, category, style, words, before, hints, self.config["style_notes"].get(category, ""))
         # Current Claude and OpenAI reasoning models refuse a temperature or max_tokens. Learn that once.
         plain = (url, model) in self._plain or urlsplit(url).hostname == "api.anthropic.com"
         for attempt in (1, 2):
@@ -210,12 +211,32 @@ class Client:
         clean = text.tidy(out, style)
         return clean if text.plausible(raw, clean, [*words, *(h.word for h in hints)]) else None
 
-    def _stream(self, body: dict, limit: int) -> tuple[int, str | None]:
+    def edit(self, instruction: str, selection: str, category: str, personal: Personal) -> str:
+        """Carry out a spoken instruction on the selected text, or write something new."""
+        if not self.config.can_polish:
+            raise ServerError("Editing by voice needs a clean-up model")
+        if not self.llm_ready:
+            raise ServerError("The clean-up model isn't available right now")
+        if len(selection) > text.EDIT_LIMIT:
+            raise ServerError("That's too much text to edit at once")
+        url, model = self.config["llm_url"], self.config["llm_model"]
+        limit = len(selection) // 2 + 900
+        msgs = text.edit_messages(personal.fix(instruction)[0], selection, category, personal.relevant(instruction, 20))
+        plain = (url, model) in self._plain or urlsplit(url).hostname == "api.anthropic.com"
+        status, out = self._stream(self._body(msgs, limit, plain), limit, first=20)
+        if status == 400 and not plain:
+            self._plain.add((url, model))
+            status, out = self._stream(self._body(msgs, limit, True), limit, first=20)
+        if not out or not out.strip():
+            raise ServerError("The model didn't come up with anything")
+        return text.tidy_edit(out, selection)
+
+    def _stream(self, body: dict, limit: int, first: float = FIRST_TOKEN_S) -> tuple[int, str | None]:
         out: list[str] = []
-        deadline = time.monotonic() + FIRST_TOKEN_S + 2 + limit / 25
+        deadline = time.monotonic() + first + 2 + limit / 25
         try:
             with self.http.stream("POST", self._url("llm", "/chat/completions"), headers=self._headers("llm"), json=body,
-                                  timeout=httpx.Timeout(FIRST_TOKEN_S, connect=2)) as r:
+                                  timeout=httpx.Timeout(first, connect=2)) as r:
                 if not r.is_success:
                     return r.status_code, None
                 for line in r.iter_lines():
@@ -236,7 +257,7 @@ class Client:
         fixed, hints = personal.fix(raw)
         done = None
         if self.config.can_polish and self.llm_ready:
-            if hints or text.needs_llm(fixed, style):
+            if hints or self.config["style_notes"].get(category) or text.needs_llm(fixed, style):
                 done = self.polish(fixed, category, style, personal.relevant(fixed), before, hints)
             else:
                 done = fixed

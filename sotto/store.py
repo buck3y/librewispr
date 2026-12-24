@@ -57,6 +57,10 @@ class Store:
         for col, kind in (("source", "TEXT NOT NULL DEFAULT 'you'"), ("uses", "INTEGER NOT NULL DEFAULT 0"), ("near", "TEXT NOT NULL DEFAULT '{}'")):
             if col not in have:
                 self.db.execute(f"ALTER TABLE dictionary ADD COLUMN {col} {kind}")
+        have = {r["name"] for r in self.db.execute("PRAGMA table_info(history)")}
+        for col in ("failed", "audio"):  # why it couldn't be transcribed, and where its sound is kept until it can
+            if col not in have:
+                self.db.execute(f"ALTER TABLE history ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
         self._personal: Personal | None = None
         if str(path) != ":memory:":
             self.db.execute("PRAGMA journal_mode=WAL")
@@ -77,6 +81,21 @@ class Store:
                 self.db.execute(
                     "INSERT INTO history(ts,raw,text,app,words,speech_s,latency_ms,polished) VALUES(?,?,?,?,?,?,?,?)",
                     (time.time(), raw, text, app, words, speech_s, latency_ms, int(polished)))
+
+    def add_failed(self, app: str, speech_s: float, why: str, audio: str) -> int:
+        with self.db:
+            return self.db.execute("INSERT INTO history(ts,raw,text,app,words,speech_s,latency_ms,polished,failed,audio) VALUES(?,'','',?,0,?,0,0,?,?)",
+                                   (time.time(), app, speech_s, why, audio)).lastrowid
+
+    def entry(self, id_: int) -> dict | None:
+        return next(iter(self._all("SELECT * FROM history WHERE id=?", id_)), None)
+
+    def recovered(self, id_: int, raw: str, text: str) -> None:
+        with self.db:
+            self.db.execute("UPDATE history SET raw=?, text=?, words=?, failed='', audio='' WHERE id=?", (raw, text, len(text.split()), id_))
+
+    def kept_audio(self) -> set[str]:
+        return {r["audio"] for r in self._all("SELECT audio FROM history WHERE audio<>''")}
 
     def history(self, query: str = "", limit: int = 300) -> list[dict]:
         like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"

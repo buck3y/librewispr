@@ -19,11 +19,10 @@ scenario, pcm = sys.argv[1], os.path.abspath(sys.argv[2])
 real = json.loads((Path.home() / ".config/sotto/config.json").read_text())
 tmp = Path(tempfile.mkdtemp(prefix="sotto-e2e-"))
 cfg = {**real, "sounds": False, "mic_command": f"{sys.executable} {here}/fake_mic.py {pcm}", "hotkey": "Control_R"}
-if scenario == "offline":
-    cfg["server_url"] = "http://127.0.0.1:9/v1"
-if scenario == "down":
-    cfg.update(server_url="http://127.0.0.1:9/v1", offline_command="")
-env = {**os.environ, "SOTTO_DEBUG": "1", **{f"XDG_{v}_HOME": str(tmp / v.lower()) for v in ("CONFIG", "DATA", "CACHE")}}
+if scenario in ("offline", "down"):  # the speech server is gone; "offline" still has a built-in model to fall back on
+    cfg.update(stt_source="server", stt_url="http://127.0.0.1:9/v1", offline_command="", cleanup=False)
+models = tmp if scenario == "down" else os.environ.get("SOTTO_MODELS", Path.home() / ".local/share/sotto/models")
+env = {**os.environ, "SOTTO_MODELS": str(models), "SOTTO_DEBUG": "1", **{f"XDG_{v}_HOME": str(tmp / v.lower()) for v in ("CONFIG", "DATA", "CACHE")}}
 (tmp / "config/sotto").mkdir(parents=True)
 (tmp / "config/sotto/config.json").write_text(json.dumps(cfg))
 box = tmp / "box.txt"

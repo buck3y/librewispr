@@ -33,15 +33,18 @@ DEFAULTS: dict = {
     "hotkey": "Alt_R" if MAC else "Control_R",  # MacBooks have no right Ctrl
     "mic": "",          # empty = system default
     "mic_command": "",  # advanced: a command that writes 16 kHz mono s16le PCM to stdout
+    "press_enter": False,  # "press enter" at the end of a dictation presses it
     "sounds": True,
     "idle_pill": True,
     "history": True,
     "learn": True,         # pick up the user's words from their dictations and corrections
     "keep_days": 0,        # delete history and recordings after this many days; 0 = keep forever
+    "computer_sound": False,  # long recordings also hear what the computer plays (Linux)
     "keep_audio": False,   # keep the sound of long recordings, not just their text
     "appearance": "light",  # light | dark
     "name": "",
     "setup_done": False,
+    "style_notes": {},     # the user's own instructions for each kind of app
     "styles": {"chat": "casual", "work": "casual", "email": "formal", "prompts": "casual", "other": "formal"},
 }
 

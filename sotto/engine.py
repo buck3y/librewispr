@@ -6,19 +6,22 @@ import queue
 import sys
 import threading
 import time
+from pathlib import Path
 
 from PySide6.QtCore import Property, QMimeData, QObject, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from . import audio, sounds, text
 from .client import Client, ServerError
-from .config import Config
+from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, Desktop, KeyWatcher
 from .learn import Personal
 from .store import Store
-from .system import WINDOWS
+from .system import LINUX, WINDOWS
 
 TAP_S = 0.28          # shorter than this is a tap, not a hold
+SHORTCUT_S = 1.0      # another key this soon means a shortcut; later it's a slip, and what was said must not be lost
+QUIET_S = 6           # recording this long without hearing anyone is worth a warning
 DOUBLE_TAP_MS = 380   # wait this long for the second tap
 SHOW_AFTER_MS = 140   # don't flash the pill when the key is merely tapped
 TAIL_MS = 130         # people let go during their last syllable
@@ -38,7 +41,7 @@ def log(*what) -> None:
 class Session(threading.Thread):
     """Transcribes and cleans one dictation, starting while it is still being spoken."""
 
-    def __init__(self, client: Client, target: dict | None, personal: Personal, snippets: list[dict], done):
+    def __init__(self, client: Client, target: dict | None, personal: Personal, snippets: list[dict], done, editing: bool = False):
         super().__init__(name="sotto-session", daemon=True)
         cfg = client.config
         self.client, self.done = client, done
@@ -46,6 +49,13 @@ class Session(threading.Thread):
         self.target = target or {}
         self.category = text.categorize(self.target.get("class", ""), self.target.get("title", ""))
         self.style = cfg["styles"].get(self.category, "formal")
+        self.editing = editing
+        self.press_enter = cfg["press_enter"] and not editing
+        self.selection = ""  # what the instruction is about; filled in once `selected` is set
+        self.selected = threading.Event()
+        self.spool: Path | None = None  # the sound so far, on disk while recording
+        self.remark = ""  # shown after the text arrives
+        self.kept = 0  # history entry holding this dictation's sound after a failure
         self.pcm: list[bytes] = []
         self.seconds = 0.0
         self.released = 0.0
@@ -70,9 +80,15 @@ class Session(threading.Thread):
         out, polished = self.client.clean(raw, self.category, self.style, self.personal, before)
         return text.expand_snippets(out, self.snippets), polished
 
+    def _edit(self, instruction: str) -> None:
+        self.selected.wait(3)
+        out = self.client.edit(instruction, self.selection, self.category, self.personal) if instruction else ""
+        self.done(self, {"raw": instruction, "text": out, "polished": True, "edit": True})
+
     def run(self) -> None:
         blocks: list[tuple[str, str, bool]] = []  # raw, clean, polished
         pending = ""
+        enter = False
         try:
             self.client.check(warm=True)
             last = False
@@ -81,6 +97,13 @@ class Session(threading.Thread):
                 if self.abandoned:
                     return
                 heard = self.client.transcribe(pcm)
+                if self.editing:
+                    pending = f"{pending} {heard}".strip()
+                    if last:
+                        return self._edit(pending)
+                    continue
+                if last and self.press_enter:
+                    heard, enter = text.split_enter(heard)
                 if heard and not pending and blocks and text.depends_on_previous(heard):
                     pending = blocks.pop()[0]  # "scratch that..." or "third, ...": redo them together
                 pending = f"{pending} {heard}".strip()
@@ -89,7 +112,7 @@ class Session(threading.Thread):
                     pending = ""
             log("session: blocks", len(blocks))
             self.done(self, {"raw": " ".join(b[0] for b in blocks), "text": text.join(b[1] for b in blocks),
-                             "polished": all(b[2] for b in blocks)})
+                             "polished": all(b[2] for b in blocks), "enter": enter})
         except ServerError as e:
             self.done(self, {"error": str(e)})
         except Exception as e:  # never leave the pill spinning
@@ -102,6 +125,7 @@ class ClipboardText(QMimeData):
     def __init__(self, value: str):
         super().__init__()
         self.asked = self.served = 0.0
+        self.reads: list[float] = []
         self.serial = 0
         self.setText(value)
         # Clipboard managers and Windows' clipboard history skip entries marked like this.
@@ -114,6 +138,7 @@ class ClipboardText(QMimeData):
 
     def retrieveData(self, mime, type_):
         self.served = time.monotonic()
+        self.reads.append(self.served)
         return super().retrieveData(mime, type_)
 
 
@@ -134,7 +159,7 @@ class Engine(QObject):
         self.desktop = Desktop()
         self._state = "idle"  # idle | recording | processing | notice
         self._armed = False   # microphone on, pill not shown yet
-        self._free = False
+        self._free = self._editing = self._quiet = False
         self._notice = self._action = ""
         self._bands = [0.0] * audio.BANDS
         self.recorder: audio.Recorder | None = None
@@ -146,7 +171,9 @@ class Engine(QObject):
         self._caret: tuple | None = None  # (window class, time) of our last paste, while untouched
         self._saved: QMimeData | None = None
         self._ours: ClipboardText | None = None
-        self._pasting = False
+        self._pasting = self._enter_after = False
+        self._last_text = ""
+        self._recover()
 
         self._show = self._timer(SHOW_AFTER_MS, self._reveal)
         self._tap = self._timer(DOUBLE_TAP_MS, lambda: self.cancel(silent=True))
@@ -166,6 +193,8 @@ class Engine(QObject):
 
     # --- what the UI sees ---------------------------------------------------------------------------
     state = Property(str, lambda s: s._state, notify=changed)
+    quiet = Property(bool, lambda s: s._quiet, notify=changed)
+    editing = Property(bool, lambda s: s._editing, notify=changed)
     free = Property(bool, lambda s: s._free, notify=changed)
     notice = Property(str, lambda s: s._notice, notify=changed)
     action = Property(str, lambda s: s._action, notify=changed)
@@ -212,6 +241,10 @@ class Engine(QObject):
                     self._tap.start()
                 else:
                     self.stop()
+        elif what == "shift":
+            if active and not self._free and not self._tap.isActive() and at - self._pressed_at < 0.6:
+                self._editing = self.session.editing = True
+                self.changed.emit()
         elif what == "escape":
             self.cancel()
         elif what == "space":
@@ -220,28 +253,36 @@ class Engine(QObject):
         else:
             self._caret = None
             # Hotkey plus another key is an ordinary shortcut, not dictation.
-            if what == "other" and active and not self._free and (self.config["hotkey"].endswith("_R") or self.config["hotkey"] == "Fn"):
+            if what == "other" and active and not self._free and at - self._pressed_at < SHORTCUT_S and (self.config["hotkey"].endswith("_R") or self.config["hotkey"] == "Fn"):
                 self.cancel(silent=True)
 
     def _watchdog(self) -> None:
         if not self.recorder:
             return
+        quiet = self._state == "recording" and self.recorder.seconds > QUIET_S and not self.recorder.vad.spoke
+        if quiet != self._quiet:
+            self._quiet = quiet
+            log("quiet", quiet)
+            self.changed.emit()
         if time.monotonic() - self._started > MAX_MINUTES * 60:
             self.stop()
         elif not self._free and not self._tap.isActive() and not self.desktop.key_down(self.config["hotkey"]):
             self.stop()  # the release was missed
 
     # --- recording --------------------------------------------------------------------------------------
-    def _new_session(self, target: dict | None) -> Session:
-        return Session(self.client, target, self.store.personal(), self.store.snippets(), self._done.emit)
+    def _new_session(self, target: dict | None, editing: bool = False) -> Session:
+        return Session(self.client, target, self.store.personal(), self.store.snippets(), self._done.emit, editing)
 
     def _start(self, free: bool) -> None:
         self._free = free
         self._started = time.monotonic()
-        session = self._new_session(self.desktop.focused())
+        self._editing = not free and self.config["hotkey"] != "Shift_R" and self.desktop.shift_down()
+        session = self._new_session(self.desktop.focused(), self._editing)
         try:
-            rec = audio.Recorder(audio.open_source(self.config["mic"], self.config["mic_command"]),
-                                 session.feed, self._level.emit, self._micError.emit)
+            source = audio.open_source(self.config["mic"], self.config["mic_command"])
+            if self.config["history"] and not self._editing:
+                session.spool = self._untranscribed() / f"live-{time.time_ns()}.pcm"
+            rec = audio.Recorder(source, session.feed, self._level.emit, self._micError.emit, spool=session.spool)
             rec.start()
         except (OSError, RuntimeError):
             self._set("notice", "Can't open the microphone")
@@ -267,7 +308,7 @@ class Engine(QObject):
     def _end_recording(self) -> tuple[audio.Recorder, Session]:
         rec, session = self.recorder, self.session
         self.recorder = self.session = None
-        self._free = False
+        self._free = self._editing = self._quiet = False
         for t in (self._show, self._tap, self._watch):
             t.stop()
         self.keys.capture_escape(False)
@@ -288,6 +329,8 @@ class Engine(QObject):
         self._set("processing")
         if self.config["sounds"]:
             sounds.play("stop")
+        if session.editing:
+            self._read_selection(session)
 
         def finish():
             tail = rec.stop()
@@ -308,6 +351,7 @@ class Engine(QObject):
 
         def finish():
             session.pcm.append(rec.stop())
+            self._drop_spool(session)
         threading.Thread(target=finish, daemon=True).start()
         if silent or seconds < 1:
             self._dismiss()
@@ -322,17 +366,28 @@ class Engine(QObject):
         old, self.last = self.last, None
         if not old:
             return self._dismiss()
-        session = self._new_session(old.target)
+        session = self._new_session(old.target, old.editing)
+        session.selection = old.selection
+        session.kept = old.kept
+        session.selected.set()
         self.pending.append(session)
         session.start()
         session.finish(b"".join(old.pcm), time.monotonic())
         self._set("processing")
 
     def _on_mic_error(self, message: str) -> None:
-        if self.recorder:
-            _, session = self._end_recording()
+        if not self.recorder:
+            return
+        rec, session = self._end_recording()
+        if rec.seconds < 1:
             session.abandon()
-            self._set("notice", message)
+            rec.stop()
+            self._drop_spool(session)
+            return self._set("notice", message)
+        session.remark = f"{message}. This is what it heard"  # keep what was said up to then
+        self.pending.append(session)
+        self._set("processing")
+        session.finish(rec.stop(), time.monotonic())
 
     # --- results ------------------------------------------------------------------------------------------
     def _on_done(self, session: Session, result: dict) -> None:
@@ -354,18 +409,26 @@ class Engine(QObject):
             if not self.recorder:
                 self._set("processing" if state == "idle" and self.pending else state, *a)
 
+        self._drop_spool(session)
         if "error" in result:
             if not result.get("final"):
                 self.last = session
+                self._keep_failed(session, result["error"])
             return show("notice", result["error"], "" if result.get("final") else "Retry")
+        self._drop_failed(session)
         out = result["text"]
         if not out.strip():
+            if result.get("enter"):
+                self.keys.ignore_for(0.25)
+                self.desktop.press_enter()
+                return show("idle")
             return show("notice", "Didn't catch that")
         target = self.desktop.focused()
         latency = round((time.monotonic() - session.released) * 1000)
+        edit = result.get("edit", False)
         self.store.add(result["raw"], out, (target or {}).get("class", ""), session.seconds, latency,
                        result["polished"], self.config["history"])
-        if self.config["learn"]:
+        if self.config["learn"] and not edit:
             self.store.learn_use(out)
         self.delivered.emit()
         if target is None:
@@ -373,10 +436,113 @@ class Engine(QObject):
             return show("notice", "No text box in focus. Copied instead")
         if self.desktop.clicked():
             self._caret = None
-        if self._caret and self._caret[0] == target["class"] and time.monotonic() - self._caret[1] < 120:
+        if not edit and self._caret and self._caret[0] == target["class"] and time.monotonic() - self._caret[1] < 120:
             out = " " + out
+        self._last_text = out
+        self._enter_after = result.get("enter", False)
         self._paste(out, target)
-        show("idle")
+        show("notice", session.remark) if session.remark else show("idle")
+
+    def _keep_failed(self, session: Session, why: str) -> None:
+        """Nothing said should get lost: keep the sound, so it can be tried again from the history, even tomorrow."""
+        if session.kept or session.editing or not self.config["history"]:
+            return
+        path = self._untranscribed() / f"{time.time_ns()}.wav"
+        path.write_bytes(audio.wav_bytes(b"".join(session.pcm)))
+        session.kept = self.store.add_failed(session.target.get("class", ""), session.seconds, why, str(path))
+        self.delivered.emit()
+
+    @staticmethod
+    def _untranscribed() -> Path:
+        folder = DATA_DIR / "untranscribed"
+        folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        return folder
+
+    @staticmethod
+    def _drop_spool(session: Session) -> None:
+        if session.spool:
+            session.spool.unlink(missing_ok=True)
+
+    def _recover(self) -> None:
+        """A dictation that was under way when Sotto or the computer stopped: put it in the history, ready to try again."""
+        for f in self._untranscribed().glob("live-*.pcm"):
+            pcm = f.read_bytes()
+            if len(pcm) > audio.RATE * 2 and self.config["history"]:
+                wav = f.with_name(f.stem.removeprefix("live-") + ".wav")
+                wav.write_bytes(audio.wav_bytes(pcm[:len(pcm) & ~1]))
+                self.store.add_failed("", len(pcm) / (audio.RATE * 2), "Sotto stopped while you were talking", str(wav))
+            f.unlink(missing_ok=True)
+
+    @Slot()
+    def pasteLast(self) -> None:
+        """Type the last dictation again, for when it landed in the wrong place."""
+        last = self._last_text or next((h["text"] for h in self.store.history(limit=20) if h["text"]), "")
+        target = self.desktop.focused()
+        if not last:
+            self.tell("There's nothing to paste yet")
+        elif target is None:
+            QGuiApplication.clipboard().setText(last)
+            self.tell("No text box in focus. Copied instead")
+        elif not self._pasting:
+            self._paste(last.strip(), target)
+
+    def _drop_failed(self, session: Session) -> None:
+        if session.kept and (row := self.store.entry(session.kept)):
+            Path(row["audio"]).unlink(missing_ok=True) if row["audio"] else None
+            self.store.delete_history(session.kept)
+
+    def _keep_clipboard(self) -> None:
+        """Remember what the user had copied, unless one of our own entries is on the clipboard now."""
+        if self._ours is None:
+            self._saved = QMimeData()
+            current = QGuiApplication.clipboard().mimeData()
+            for f in (current.formats() if current else []):
+                self._saved.setData(f, current.data(f))
+
+    def _read_selection(self, session: Session) -> None:
+        """Copy what is highlighted in the focused app, then put the clipboard back."""
+        target, board, begun = self.desktop.focused(), QGuiApplication.clipboard(), time.monotonic()
+
+        def finish(value: str) -> None:
+            session.selection = value
+            log("selection:", len(value), "characters")
+            session.selected.set()
+
+        # On X11, highlighted text can usually be read without copying. For terminals that is the only safe way.
+        primary = None
+        if LINUX:
+            primary = board.text(board.Mode.Selection) if self.desktop.owns_primary() else ""
+        if target is None or LINUX and target["terminal"]:
+            return finish(primary or "")
+        self._keep_clipboard()
+        self._ours = mark = ClipboardText("sotto")
+        board.setMimeData(mark)
+        self._pasting = True
+        sent = 0.0
+        serial = 0
+
+        def step() -> None:
+            nonlocal sent, serial
+            now = time.monotonic()
+            if not sent:
+                if (self.desktop.modifiers_down() or now - begun < 0.06) and now - begun < 0.8:
+                    return QTimer.singleShot(15, step)
+                serial, sent = self.desktop.clipboard_serial(), now
+                self.keys.ignore_for(0.25)
+                self.desktop.copy(target)
+                return QTimer.singleShot(15, step)
+            copied = self.desktop.clipboard_serial() != serial if serial else not board.ownsClipboard() or board.text() != "sotto"
+            if not copied and now - sent < 0.4:
+                return QTimer.singleShot(15, step)
+            value = board.text() if copied else ""
+            # Code editors copy the whole line when nothing is selected.
+            if value.endswith("\n") and value.count("\n") == 1 and (primary is None or primary.strip() != value.strip()):
+                value = ""
+            saved, self._ours, self._saved, self._pasting = self._saved, None, None, False
+            board.setMimeData(saved) if saved.formats() else board.clear()
+            finish(value)
+            self._flush()
+        step()
 
     def _paste(self, out: str, target: dict, waited: int = 0) -> None:
         self._pasting = True
@@ -385,11 +551,7 @@ class Engine(QObject):
             return
         log("paste: start", "terminal" if target.get("terminal") else "")
         board = QGuiApplication.clipboard()
-        if self._ours is None:  # otherwise a previous paste still holds the user's real clipboard
-            self._saved = QMimeData()
-            current = board.mimeData()
-            for f in (current.formats() if current else []):
-                self._saved.setData(f, current.data(f))
+        self._keep_clipboard()
         self._ours = mine = ClipboardText(out)
         board.setMimeData(mine)
         self._send_keys(mine, target, time.monotonic())
@@ -417,6 +579,9 @@ class Engine(QObject):
             now = time.monotonic()
             if self._pasting and (mine.served > since or now - since > 0.4):
                 self._pasting = False
+                if self._enter_after:
+                    self._enter_after = False
+                    QTimer.singleShot(60, lambda: (self.keys.ignore_for(0.25), self.desktop.press_enter()))
                 if self.outbox:
                     return self._flush() if not self.recorder or self._free else QTimer.singleShot(60, step)
             serial = self.desktop.clipboard_serial()
@@ -424,7 +589,11 @@ class Engine(QObject):
             if serial != mine.serial if serial else not board.ownsClipboard():
                 self._ours = self._saved = None  # the user copied something meanwhile
                 return
-            if (mine.served and now - mine.served > 0.3 and now - since > 0.4) or now - since > 2:
+            # Slow apps can take seconds to ask for the text. Restoring too soon would paste the old clipboard.
+            # Count from the first read after the keys were pressed: earlier ones are clipboard managers having a look,
+            # and one that keeps looking must not hold things up.
+            read = next((t for t in mine.reads if t > since), 0)
+            if read and now - read > 0.8 or now - since > 7:
                 log("clipboard: restoring, was read:", bool(mine.served))
                 saved, self._ours, self._saved = self._saved, None, None
                 board.setMimeData(saved) if saved.formats() else board.clear()

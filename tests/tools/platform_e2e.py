@@ -39,10 +39,14 @@ class Server(BaseHTTPRequestHandler):
         self._send(b'{"data": []}')
 
     def do_POST(self):
-        self.rfile.read(int(self.headers["content-length"]))
+        asked = self.rfile.read(int(self.headers["content-length"]))
         if self.path.endswith("transcriptions"):
             return self._send(json.dumps({"text": SAID}).encode())
-        self._send(b"data: " + json.dumps({"choices": [{"delta": {"content": CLEAN}}]}).encode() + b"\n\ndata: [DONE]\n\n", "text/event-stream")
+        said = json.loads(asked)["messages"][-1]["content"]
+        reply = CLEAN
+        if "<instruction>" in said:  # editing by voice: answer with proof of what arrived
+            reply = "EDITED " + said.split("<selected_text>\n")[1].split("\n</selected_text>")[0].upper() if "<selected_text>" in said else "WRITTEN"
+        self._send(b"data: " + json.dumps({"choices": [{"delta": {"content": reply}}]}).encode() + b"\n\ndata: [DONE]\n\n", "text/event-stream")
 
 
 srv = ThreadingHTTPServer(("127.0.0.1", 0), Server)
@@ -64,25 +68,28 @@ from sotto import app, desktop  # noqa: E402
 
 if sys.platform == "win32":
     from sotto.desktop import windows as W
-    CODES = {"hot": 0xA3, "space": 0x20, "escape": 0x1B}
+    CODES = {"hot": 0xA3, "space": 0x20, "escape": 0x1B, "shift": 0xA0}
 
     def key(name, down):
         W.send_keys([(CODES[name], down)], tag=0)
 elif sys.platform == "darwin":
     import Quartz as Q
-    CODES = {"hot": 61, "space": 49, "escape": 53}
+    CODES = {"hot": 61, "space": 49, "escape": 53, "shift": 56}
+    FLAGS = {"hot": Q.kCGEventFlagMaskAlternate | 0x40, "shift": Q.kCGEventFlagMaskShift | 0x2}
+    held = set()
 
     def key(name, down):
         e = Q.CGEventCreateKeyboardEvent(None, CODES[name], down)
-        if name == "hot":
+        if name in FLAGS:
+            (held.add if down else held.discard)(name)
             Q.CGEventSetType(e, Q.kCGEventFlagsChanged)
-            Q.CGEventSetFlags(e, (Q.kCGEventFlagMaskAlternate | 0x40) if down else 0)
+        Q.CGEventSetFlags(e, sum(FLAGS[h] for h in held))
         Q.CGEventPost(Q.kCGHIDEventTap, e)
 else:
     from Xlib import XK, X, display
     from Xlib.ext import xtest
     _d = display.Display()
-    CODES = {"hot": "Control_R", "space": "space", "escape": "Escape"}
+    CODES = {"hot": "Control_R", "space": "space", "escape": "Escape", "shift": "Shift_L"}
 
     def key(name, down):
         xtest.fake_input(_d, X.KeyPress if down else X.KeyRelease, _d.keysym_to_keycode(XK.string_to_keysym(CODES[name])))
@@ -137,7 +144,7 @@ expect(box.toPlainText() == CLEAN, "and it is the cleaned-up text")
 if h := a.store.history():
     print(f"     heard: {h[0]['raw']!r}", flush=True)
     expect("report by" in h[0]["raw"].lower(), "speech was recognised")
-expect(pump(4, lambda: QGuiApplication.clipboard().text() == "ORIGINAL"), "the clipboard is put back")
+expect(pump(9, lambda: QGuiApplication.clipboard().text() == "ORIGINAL"), "the clipboard is put back")
 
 tap("hot")
 pump(0.12)
@@ -163,6 +170,41 @@ tap("space")
 key("hot", False)
 expect(pump(2, lambda: not a.notes.active), "the same again stops it")
 expect(pump(10, lambda: a.notes.waiting == 0 and a.store.notes()[0]["parts"] > 0), "and its text is saved")
+
+
+def edit(select, first, second):
+    """Hold two keys, in either order, and speak an instruction."""
+    box.setPlainText("keep this. change this")
+    cursor = box.textCursor()
+    if select:
+        cursor.setPosition(11)
+        cursor.setPosition(22, cursor.MoveMode.KeepAnchor)
+    else:
+        cursor.movePosition(cursor.MoveOperation.End)
+    box.setTextCursor(cursor)
+    box.activateWindow()
+    box.setFocus()
+    pump(0.5)
+    QGuiApplication.clipboard().setText("ORIGINAL")
+    pump(0.3)
+    key(first, True)
+    pump(0.1)
+    key(second, True)
+    pump(2, lambda: a.engine.state == "recording")
+    editing = a.engine.editing
+    pump(1.6)
+    key(second, False)
+    key(first, False)
+    return editing
+
+
+for order in (("shift", "hot"), ("hot", "shift")):
+    expect(edit(True, *order), f"{order[0]} then {order[1]} starts editing by voice")
+    expect(pump(10, lambda: "EDITED" in box.toPlainText()), "the edit is pasted")
+    expect(box.toPlainText() == "keep this. EDITED CHANGE THIS", f"only the selection changed: {box.toPlainText()!r}")
+    expect(pump(9, lambda: QGuiApplication.clipboard().text() == "ORIGINAL"), "the clipboard is put back")
+edit(False, "shift", "hot")
+expect(pump(10, lambda: "WRITTEN" in box.toPlainText()) and box.toPlainText() == "keep this. change thisWRITTEN", f"with nothing selected it writes at the cursor: {box.toPlainText()!r}")
 print(f"     {a.store.notes()[0]['name']!r}, {a.store.notes()[0]['length']}", flush=True)
 a.window.show()
 pump(0.6)

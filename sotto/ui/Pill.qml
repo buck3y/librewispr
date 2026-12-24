@@ -26,7 +26,8 @@ Window {
         readonly property real goalWidth: win.note ? noteTime.implicitWidth + (win.noteOpen ? 118 : 44) : win.open ? hint.implicitWidth + 36
             : win.resting ? 46
             : win.mode === "notice" ? noticeRow.implicitWidth + (engine.action ? 26 : 40)
-            : win.mode === "recording" && engine.free ? 168 : 112
+            : win.mode === "recording" && engine.quiet ? quietText.implicitWidth + (engine.free ? 100 : 40)
+            : win.mode === "recording" && engine.free ? 168 : win.mode === "recording" && engine.editing ? 146 : 112
         readonly property real goalHeight: win.note ? (win.noteOpen ? 40 : 28) : win.open ? 36 : win.resting ? 10 : 40
         width: goalWidth; height: goalHeight
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 14 }
@@ -59,13 +60,14 @@ Window {
             }
         }
         Face {
-            on: win.mode === "recording" || win.mode === "processing"
+            on: (win.mode === "recording" && !engine.quiet) || win.mode === "processing"
             Bars {
-                anchors.centerIn: parent
+                anchors { centerIn: parent; horizontalCenterOffset: engine.editing ? 14 : 0 }
                 bands: engine.bands; thinking: win.mode === "processing"
-                color: thinking ? "#E6CFFB" : "#FDFCF0"
+                color: thinking || engine.editing ? "#E6CFFB" : "#FDFCF0"
                 Behavior on color { ColorAnimation { duration: 200 } }
             }
+            Icon { visible: engine.editing; name: "pen"; size: 16; stroke: 2; color: "#E6CFFB"; x: 16; anchors.verticalCenter: parent.verticalCenter }
         }
         MouseArea {
             anchors.fill: parent; cursorShape: Qt.PointingHandCursor
@@ -93,6 +95,10 @@ Window {
             Text { id: noteTime; anchors { left: dot.right; leftMargin: 8; verticalCenter: parent.verticalCenter } text: notes.elapsed; color: "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.Medium; font.features: ({ "tnum": 1 }) }
             Round { visible: win.noteOpen; anchors { right: stopNote.left; rightMargin: 6; verticalCenter: parent.verticalCenter } color: notes.paused ? "#7A5AA6" : "#3A3A35"; glyph: notes.paused ? "mic" : "pause"; label: notes.paused ? "Resume" : "Pause"; onClicked: notes.pause() }
             Round { id: stopNote; visible: win.noteOpen; anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } color: "#D8513A"; glyph: "stop"; label: "Stop recording"; onClicked: notes.stop() }
+        }
+        Face {
+            on: win.mode === "recording" && engine.quiet
+            Text { id: quietText; anchors.centerIn: parent; text: "I can't hear you. Is the microphone on?"; color: "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 14 }
         }
         Face {
             on: win.mode === "recording" && engine.free

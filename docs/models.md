@@ -89,8 +89,8 @@ uv run python evals/cleanup.py -v
 
 | What you see | What to do |
 | --- | --- |
-| "Can't reach it" | Is the server running? Does the address end in `/v1`? Try opening `ADDRESS/models` in a browser |
-| "It rejected the API key" | Paste the key again. Some keys only cover certain models |
+| "Can't reach the speech server" | Is the server running? Does the address end in `/v1`? Try opening `ADDRESS/models` in a browser |
+| "…rejected the API key" | Paste the key again. Some keys only cover certain models |
 | "No usable answer" when you run a test | Check the model name. If the model "thinks" first, turn that off or choose another |
 | Text arrives, but ums and corrections are still there | The clean-up model is slow or unloaded, so basic clean-up stepped in. Run a test to see how long it takes |
 | "Didn't catch that" | Check the microphone in Settings, and its volume in your system's sound settings |
