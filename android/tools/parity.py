@@ -97,7 +97,7 @@ def digest(lines) -> str:
     return hashlib.sha256("\n".join(lines).encode()).hexdigest()
 
 
-NEWER = {"clean", "number", "rules", "snippets", "blocks", "depends", "join", "request", "plausible", "lost", "invented", "tidy", "bring", "take", "relevant", "ask"}
+NEWER = {"clean", "fix", "number", "rules", "snippets", "blocks", "depends", "join", "request", "plausible", "lost", "invented", "tidy", "bring", "take", "relevant", "ask"}
 NUMBERS = """zero one two three four five six seven eight nine ten eleven twelve thirteen fifteen nineteen twenty thirty forty fifty eighty ninety hundred hundred thousand million billion
 oh oh o point point and and to from between at at by until around it's percent percent dollars dollars euros dollar cents cents am pm pm a p m k dash dash first second third fifth tenth dot dot dot zero one ninety a a hundred bills people's
 meet call lunch tomorrow in in in of the number phone zip password pixels by fours eighties hundreds 1990 store tree
