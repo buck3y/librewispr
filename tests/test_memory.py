@@ -97,6 +97,18 @@ def test_it_can_be_made_again_from_what_is_stored(kept):
     assert [tuple(r) for r in m.db.execute("SELECT source, ref, n, ts, kind, place FROM moments ORDER BY 1, 2, 3")] == [tuple(r) for r in before] and found(m, s, "neap tides")
 
 
+def test_a_damaged_index_is_made_again(kept):
+    s, m = kept
+    for i in range(50):
+        say(s, f"Barnacles sit high, number {i}")
+    assert found(m, s, "barnacles")
+    m.db.execute("PRAGMA writable_schema=ON")
+    m.db.execute("UPDATE said_data SET block=x'ffff' WHERE id>10")
+    with pytest.raises(sqlite3.DatabaseError):
+        m.db.execute("SELECT rowid, bm25(said) FROM said WHERE said MATCH 'barnacles'").fetchall()
+    assert len(found(m, s, "barnacles")) == 10 and len(s.history()) == 50
+
+
 def test_what_is_switched_off_is_not_in_the_index(tmp_path):
     kinds = ["dictation", "agent", "recording"]
     s, m = Store(tmp_path / "sotto.db"), Memory(tmp_path / "sotto.db", lambda: kinds)

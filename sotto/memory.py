@@ -451,10 +451,18 @@ class Memory:
         begun, now = time.perf_counter(), now or time.time()
         if not self.ready:
             return Found([], Query(question))
-        self.refresh()
-        with self._lock:
-            q = self.take_apart(question, personal, now, more)
-            found = self._search(q, limit, now, self.shelf.private() if for_agent else set())
+        def look() -> tuple[list[Moment], Query]:
+            self.refresh()
+            with self._lock:
+                q = self.take_apart(question, personal, now, more)
+                return self._search(q, limit, now, self.shelf.private() if for_agent else set()), q
+        try:
+            found, q = look()
+        except sqlite3.OperationalError:
+            raise
+        except sqlite3.DatabaseError:  # the index is damaged. It's only an index
+            self.rebuild()
+            found, q = look()
         return Found(found, q, (time.perf_counter() - begun) * 1000)
 
     def _search(self, q: Query, limit: int, now: float, private: set[int]) -> list[Moment]:
