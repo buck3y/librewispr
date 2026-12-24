@@ -1,4 +1,4 @@
-"""What Sotto does while nobody needs the computer: go over the day's corrections, and keep what helps.
+"""What LibreWispr does while nobody needs the computer: go over the day's corrections, and keep what helps.
 
 A new set of habits is only used if it would have saved this person work on dictations it hasn't seen. That is checked in rounds: a fifth of the
 corrections since the last change is put aside, habits are learned from all the others, and both the new and the present set are tried on that

@@ -1,4 +1,4 @@
-"""Made-up windows of the kind Sotto captures: a call with faces, a shared slide, a chat, a video page. Drawn the way such apps draw themselves:
+"""Made-up windows of the kind LibreWispr captures: a call with faces, a shared slide, a chat, a video page. Drawn the way such apps draw themselves:
 panes on a plain background."""
 import random
 from pathlib import Path

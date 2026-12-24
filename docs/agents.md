@@ -5,10 +5,10 @@
 Hold the dictation key and talk, as anywhere else. Two things are different in a terminal:
 
 - **Names come out the way your project spells them.** Say "open engine dot py and fix the read selection function" and you get
-  `open engine.py and fix the read_selection function`. Sotto looks at which folder the terminal is in and reads the file names there, and the names of functions and classes in recently changed files.
+  `open engine.py and fix the read_selection function`. LibreWispr looks at which folder the terminal is in and reads the file names there, and the names of functions and classes in recently changed files.
   That stays on your computer and nothing is stored. A function's name needs a word such as "function", "method" or "class" next to it, or at least three words, so that
-  ordinary sentences are left alone. You can turn this off in Settings. On Linux with X11 it works in any terminal. On Wayland, Windows and macOS, and over SSH, a [connected agent](connect.md) tells Sotto the folder.
-- **Tools are spelled right from the first day.** "Cube control" becomes `kubectl`, "engine x" becomes nginx, and "git hub" becomes GitHub. Sotto knows about 200 names, and only changes what can't mean anything else: "cores headers" becomes CORS headers,
+  ordinary sentences are left alone. You can turn this off in Settings. On Linux with X11 it works in any terminal. On Wayland, Windows and macOS, and over SSH, a [connected agent](connect.md) tells LibreWispr the folder.
+- **Tools are spelled right from the first day.** "Cube control" becomes `kubectl`, "engine x" becomes nginx, and "git hub" becomes GitHub. LibreWispr knows about 200 names, and only changes what can't mean anything else: "cores headers" becomes CORS headers,
   but a computer with eight cores keeps them. It works in terminals, editors and AI chats, in English, and can be turned off in Settings. In our test with sentences it hadn't seen, 55% of the names came out exactly right instead of 30%.
 - **Long dictations are pasted in short parts**, so that agents such as Claude Code show your words instead of "[Pasted text]".
 
@@ -16,7 +16,7 @@ Hold the dictation key and talk, as anywhere else. Two things are different in a
 
 When an agent has a question or needs your permission, a card appears above the pill. It opens no microphone and takes no focus, so carry on until you're ready. Then **hold Alt and the dictation key**
 (on a Mac, Command and the dictation key), say your answer and let go. It goes to that agent, and the next card appears. A normal dictation, without Alt, still goes to the app you're in, cards or not.
-The agent has to tell Sotto when it needs you, through [hooks in its settings](#the-hooks-behind-it).
+The agent has to tell LibreWispr when it needs you, through [hooks in its settings](#the-hooks-behind-it).
 
 - **Later:** hold the two keys and press Esc before you've said anything, or click the ×. The question is still open in the agent's own terminal, and as long as it is, the resting pill shows a small lavender bar.
 - **In the terminal:** Claude Code's own prompt stays there too. Answer it there and the card goes away by itself. Codex shows its own once you've set the card aside, or after two minutes.
@@ -31,7 +31,7 @@ What you said is kept in your history, like any dictation, with the question you
 | The agent wants to | What it takes |
 | --- | --- |
 | Read files of the project, run its tests or build it, with a plain command | A clear "yes", or the key press below |
-| Anything else: delete, install, push, publish, fetch, edit, or any command that Sotto doesn't know to be harmless | Hold the two keys and press Enter |
+| Anything else: delete, install, push, publish, fetch, edit, or any command that LibreWispr doesn't know to be harmless | Hold the two keys and press Enter |
 | Something too long to show on the card | Only the terminal |
 
 "Okay", "sure" and "go ahead" decide nothing. "No" refuses, and so does anything longer, such as "use yarn instead": the agent is told what you said. The card shows the exact command, not the agent's description of it.
@@ -42,14 +42,14 @@ in projects you trust.
 ## Say who
 
 With no card waiting, hold the same two keys and start with a name: "api, run the tests again". The card shows "→ api" and your words for a second and a half, and Esc stops it. Then it's sent, with Enter, and you never left your window.
-Without a name it goes to the agent you spoke to last, shown the same way. If the name could be two agents, or none, Sotto asks: click one, or hold the keys again and say it.
+Without a name it goes to the agent you spoke to last, shown the same way. If the name could be two agents, or none, LibreWispr asks: click one, or hold the keys again and say it.
 
 An agent is called what you named it in Herdr, or its tmux window, or else its project's folder. Agents are found in:
 
 | | |
 | --- | --- |
 | [Herdr](https://herdr.dev), the terminal version | Herdr refuses text for an agent that has a question open |
-| tmux, the server you get by typing `tmux` | tmux can't tell whether a question is open, so Sotto goes by the agent's hooks. When it hasn't heard from an agent yet, it asks before it sends |
+| tmux, the server you get by typing `tmux` | tmux can't tell whether a question is open, so LibreWispr goes by the agent's hooks. When it hasn't heard from an agent yet, it asks before it sends |
 
 ## What doesn't work yet
 
@@ -63,51 +63,51 @@ An agent is called what you named it in Herdr, or its tmux window, or else its p
 
 ## Speak into any command
 
-`sotto listen` records until you press Enter, then prints the text:
+`librewispr listen` records until you press Enter, then prints the text:
 
 ```sh
-claude "$(sotto listen)"
-sotto listen >> notes.md
+claude "$(librewispr listen)"
+librewispr listen >> notes.md
 ```
 
 ## Pick up a session that closed
 
-Closed the wrong terminal, or did it crash? Sotto remembers which project each dictation was for. In the project's folder:
+Closed the wrong terminal, or did it crash? LibreWispr remembers which project each dictation was for. In the project's folder:
 
 ```sh
-claude "$(sotto recap)"
+claude "$(librewispr recap)"
 ```
 
-That starts a new session with everything you said in the last one, in order, and asks the agent to check what's been done already. `sotto recap 2` goes one session further back. A session ends after an hour and a half
-without dictating. You can also open **Home > By project** and press **Copy for a new session**, or just tell an agent that has Sotto to pick up where you left off.
+That starts a new session with everything you said in the last one, in order, and asks the agent to check what's been done already. `librewispr recap 2` goes one session further back. A session ends after an hour and a half
+without dictating. You can also open **Home > By project** and press **Copy for a new session**, or just tell an agent that has LibreWispr to pick up where you left off.
 
 If you [sync your history](sync.md), it also finds the last session that you had on another computer, in a folder with the same name.
 
-It covers what you dictated, not what you typed or what the agent answered. It needs history to be on, and Sotto has to know the project: on Linux with X11 it always does, on Windows and macOS while an [agent is connected](connect.md). On Wayland
-Sotto can't tell which window your words went to, so it doesn't file them under a project.
+It covers what you dictated, not what you typed or what the agent answered. It needs history to be on, and LibreWispr has to know the project: on Linux with X11 it always does, on Windows and macOS while an [agent is connected](connect.md). On Wayland
+LibreWispr can't tell which window your words went to, so it doesn't file them under a project.
 
 ## From a call to work
 
 A recorded call ends with notes, decisions and a to-do list. Give all of it to an agent and it can start:
 
 ```sh
-claude "$(sotto handoff)"
+claude "$(librewispr handoff)"
 ```
 
-That's the newest recording; `sotto handoff 2` is the one before. In the window, open a recording and press **Start working on this**: it lists the agents that are running in tmux or Herdr, or copies the words for any other. The agent gets a file with the notes and the full text. It's asked to say what it would start with, to do the to-dos it can do from there, and to ask before anything that can't be undone.
+That's the newest recording; `librewispr handoff 2` is the one before. In the window, open a recording and press **Start working on this**: it lists the agents that are running in tmux or Herdr, or copies the words for any other. The agent gets a file with the notes and the full text. It's asked to say what it would start with, to do the to-dos it can do from there, and to ask before anything that can't be undone.
 
-**What an agent reads goes to the company behind it**, unless its model runs on your own hardware. If a call has to stay with you, turn on **Private** on its page: no agent gets it through Sotto, by this or any other way, and a file that one got before is taken away again. That's a promise about Sotto, not a lock:
+**What an agent reads goes to the company behind it**, unless its model runs on your own hardware. If a call has to stay with you, turn on **Private** on its page: no agent gets it through LibreWispr, by this or any other way, and a file that one got before is taken away again. That's a promise about LibreWispr, not a lock:
 a program that may read all of your files can still find it.
 
-## Let agents use Sotto
+## Let agents use LibreWispr
 
 ```sh
-sotto connect
+librewispr connect
 ```
 
-plugs Sotto into Claude Code, Codex, Antigravity, OpenCode, Pi and other agents on this computer, shows a small mark in each while you dictate, and can be undone. [How it works, and what it changes](connect.md).
+plugs LibreWispr into Claude Code, Codex, Antigravity, OpenCode, Pi and other agents on this computer, shows a small mark in each while you dictate, and can be undone. [How it works, and what it changes](connect.md).
 
-By hand, any agent that speaks [MCP](https://modelcontextprotocol.io) can start `sotto mcp`. This is what they get:
+By hand, any agent that speaks [MCP](https://modelcontextprotocol.io) can start `librewispr mcp`. This is what they get:
 
 | Tool | What it does |
 | --- | --- |
@@ -116,16 +116,16 @@ By hand, any agent that speaks [MCP](https://modelcontextprotocol.io) can start 
 | `recall_session` | Gets back what you said in this project's last session |
 | `search_dictations` | Searches what you've dictated |
 | `list_recordings`, `read_recording` | Finds and reads your long recordings |
-| `add_words` | Teaches Sotto how to spell names from the project |
+| `add_words` | Teaches LibreWispr how to spell names from the project |
 
 An agent you add can read everything you've dictated and recorded, and sends what it reads to its own model. Add only agents you trust with that. The microphone never starts without the pill showing.
 
 ## The hooks behind it
 
-Agents tell Sotto what they need by running `sotto hook AGENT` from their own hooks. It reads the hook's input, passes it on to the running app and prints your answer the way that agent expects it.
-It takes a few hundredths of a second, and prints nothing and exits with 0 if Sotto isn't running or anything is wrong. Only while you have a card to answer does it wait.
+Agents tell LibreWispr what they need by running `librewispr hook AGENT` from their own hooks. It reads the hook's input, passes it on to the running app and prints your answer the way that agent expects it.
+It takes a few hundredths of a second, and prints nothing and exits with 0 if LibreWispr isn't running or anything is wrong. Only while you have a card to answer does it wait.
 
-**Claude Code**, `hooks` in `~/.claude/settings.json`. The command is `sotto`, or whatever starts your copy, with `hook` and `claude-code` as its arguments:
+**Claude Code**, `hooks` in `~/.claude/settings.json`. The command is `librewispr`, or whatever starts your copy, with `hook` and `claude-code` as its arguments:
 
 | Event | Matcher | Timeout | For |
 | --- | --- | --- | --- |
@@ -140,7 +140,7 @@ It takes a few hundredths of a second, and prints nothing and exits with 0 if So
 
 Don't use `PreToolUse` for questions: Claude Code hides its own question for as long as such a hook waits. With `PermissionRequest` the question stays in the terminal as well, and whoever answers first decides.
 
-**Codex**, `~/.codex/hooks.json`, with the command `sotto hook codex`:
+**Codex**, `~/.codex/hooks.json`, with the command `librewispr hook codex`:
 
 | Event | Matcher | Timeout | For |
 | --- | --- | --- | --- |
@@ -148,7 +148,7 @@ Don't use `PreToolUse` for questions: Claude Code hides its own question for as 
 | `Stop` | none | 10 | "Finished" |
 | `SessionStart` | `startup\|resume` | 10 | Knowing which agent is in which terminal |
 
-Codex only runs hooks that you have looked at and trusted, with `/hooks`. Its own prompt only appears once the hook has given up. So Sotto lets go after 110 seconds, and at once if you typed in that terminal
+Codex only runs hooks that you have looked at and trusted, with `/hooks`. Its own prompt only appears once the hook has given up. So LibreWispr lets go after 110 seconds, and at once if you typed in that terminal
 in the last 20 seconds (Linux). Codex has no hook for questions.
 
 Tried with Claude Code 2.1.356 and Codex 0.180.
@@ -157,10 +157,10 @@ Tried with Claude Code 2.1.356 and Codex 0.180.
 
 | Installed with | Use |
 | --- | --- |
-| `.deb` | `sotto` |
-| AppImage | the AppImage file itself, such as `~/Sotto.AppImage listen` |
-| macOS | `/Applications/Sotto.app/Contents/MacOS/Sotto` |
-| Windows | `%LOCALAPPDATA%\Programs\Sotto\sotto-cli.exe` |
-| Source | `uv run sotto` |
+| `.deb` | `librewispr` |
+| AppImage | the AppImage file itself, such as `~/LibreWispr.AppImage listen` |
+| macOS | `/Applications/LibreWispr.app/Contents/MacOS/LibreWispr` |
+| Windows | `%LOCALAPPDATA%\Programs\LibreWispr\sotto-cli.exe` |
+| Source | `uv run librewispr` |
 
-Sotto has to be running.
+LibreWispr has to be running.

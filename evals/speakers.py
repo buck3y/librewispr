@@ -5,7 +5,7 @@
 FOLDER has, for each meeting: ES2004a.wav (the headset mix, from groups.inf.ed.ac.uk/ami/download), ES2004a.rttm (who speaks when, from
 github.com/nttcslab-sp/diar-forced-alignment, which NVIDIA uses as well) and ES2004a.A.words.xml and so on (from AMI's manual annotations).
 Prints the diarization error rate, with everything counted and with a quarter of a second of leeway around each change, and how many of the words
-that were said end up with the right person when only one can have the word at a time. SOTTO_MODELS is where the model is, if it isn't Sotto's own folder."""
+that were said end up with the right person when only one can have the word at a time. SOTTO_MODELS is where the model is, if it isn't LibreWispr's own folder."""
 import itertools
 import re
 import sys

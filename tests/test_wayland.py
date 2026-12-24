@@ -47,7 +47,7 @@ def test_the_menu_entry_names_this_copy(tmp_path, monkeypatch):
     from sotto import app
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
     path = app.install_menu_entry()
-    assert path == tmp_path / "applications/sotto.desktop" and "Exec=" in path.read_text() and "Name=Sotto" in path.read_text()
+    assert path == tmp_path / "applications/sotto.desktop" and "Exec=" in path.read_text() and "Name=LibreWispr" in path.read_text()
 
 
 def test_gnome_repeats_are_one_press_and_their_end_is_the_release(monkeypatch):

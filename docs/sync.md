@@ -1,8 +1,8 @@
-# The same Sotto on all your devices
+# The same LibreWispr on all your devices
 
-Sotto can keep your words, snippets and styles the same on every device you use, and your history too if you want. Dictate on one, and pick up on the other.
+LibreWispr can keep your words, snippets and styles the same on every device you use, and your history too if you want. Dictate on one, and pick up on the other.
 
-It goes through a server that you run yourself, for example on a Raspberry Pi. [Your own server](self-hosting.md) shows how, in about five minutes. Without a server, nothing changes: Sotto works as it always did.
+It goes through a server that you run yourself, for example on a Raspberry Pi. [Your own server](self-hosting.md) shows how, in about five minutes. Without a server, nothing changes: LibreWispr works as it always did.
 
 **Sync is new, and nobody outside the project has audited it yet.** The design is [written down](sync-protocol.md), so that anyone can check it.
 
@@ -10,7 +10,7 @@ It goes through a server that you run yourself, for example on a Raspberry Pi. [
 
 | | |
 | --- | --- |
-| Your dictionary, and what Sotto has learned | Always |
+| Your dictionary, and what LibreWispr has learned | Always |
 | Snippets | Always |
 | Formal or casual, and your own wishes for each kind of app and for notes | Always |
 | History | Only if you switch it on |
@@ -26,20 +26,20 @@ Your devices lock everything before they send it, and only your devices have the
 
 The server does see that you have an account, how many devices you have, when they sync and from which address, how many things you've stored and roughly how big they are. [The full list](sync-protocol.md#what-each-party-can-and-cant-get)
 
-It doesn't protect a device itself. Someone who can use your unlocked computer can read what's in Sotto, as before.
+It doesn't protect a device itself. Someone who can use your unlocked computer can read what's in LibreWispr, as before.
 
 ## Set it up
 
 You need a server and an invitation from it. On your own server, [this command](self-hosting.md#3-make-an-invitation) makes one. If someone else runs the server, ask them.
 
 1. Open **Settings**, find **Devices** and choose **Set up**. Paste the invitation.
-2. Sotto shows 12 words. **Write them down on paper** and keep them somewhere safe. If you ever lose all your devices, they're the only way back. Nobody can reset them, and whoever has them can read everything.
-3. That's it. Sotto now syncs by itself, a few seconds after something changes, and looks for news every minute.
+2. LibreWispr shows 12 words. **Write them down on paper** and keep them somewhere safe. If you ever lose all your devices, they're the only way back. Nobody can reset them, and whoever has them can read everything.
+3. That's it. LibreWispr now syncs by itself, a few seconds after something changes, and looks for news every minute.
 
 ## Add another device
 
 1. On the device that already syncs, choose **Connect another device**. It shows a QR code and a link.
-2. On the new one, choose **Join my other devices** and paste the link. If you can't copy the link, choose **Type a code instead** and type in what you see. The QR code is for phones, and there's no Sotto for phones yet.
+2. On the new one, choose **Join my other devices** and paste the link. If you can't copy the link, choose **Type a code instead** and type in what you see. The QR code is for phones, and there's no LibreWispr for phones yet.
 3. Both devices now show a number. If it's the same, say so on both. If it isn't, choose **No**: someone may be in between.
 
 What was already on the new device stays, and is added to the rest.
@@ -51,22 +51,22 @@ With history switched on, your last dictations from other devices are in the lis
 It also works for a project. Say you talked to a coding agent on your laptop and now sit at your desktop. In the project's folder there, run:
 
 ```sh
-claude "$(sotto recap)"
+claude "$(librewispr recap)"
 ```
 
-You get everything you said in the last session, also when that was on the laptop. Sotto recognises the project by the name of its folder, so the folder has to be called the same on both. Files don't sync, so use git for those.
+You get everything you said in the last session, also when that was on the laptop. LibreWispr recognises the project by the name of its folder, so the folder has to be called the same on both. Files don't sync, so use git for those.
 
 ## Good to know
 
-- **Offline** everything works as usual. Sotto catches up when it can.
+- **Offline** everything works as usual. LibreWispr catches up when it can.
 - **Deleting** something deletes it on all devices that sync it. **Delete history** too. The server drops it as well, but backups of the server still have the sealed copy.
 - **"Keep for"** counts for what you dictate on that device. After that time it's deleted everywhere. What came from other devices then goes from this device only.
-- **Going back to an earlier Sotto** for a while is fine. It knows nothing of sync, so what you delete there goes from your other devices only if it was said on this one.
+- **Going back to an earlier LibreWispr** for a while is fine. It knows nothing of sync, so what you delete there goes from your other devices only if it was said on this one.
 - **If you change the same thing on two devices** while one is offline, nothing is lost quietly. Two different texts for one snippet both stay, one with the device's name behind it. [All the rules](sync-protocol.md#when-two-devices-change-the-same-thing)
 - **Deleted here, changed there:** if you changed it by hand, it stays.
 - Your word count and streak are for each device.
-- A recording syncs up to about 15 hours of talking. A longer one stays on its device, and Sotto says so.
-- A recording that you marked private stays private on all your devices, so Sotto doesn't hand it to agents there either.
+- A recording syncs up to about 15 hours of talking. A longer one stays on its device, and LibreWispr says so.
+- A recording that you marked private stays private on all your devices, so LibreWispr doesn't hand it to agents there either.
 - When a device joins, your other devices tell you. If it wasn't you, remove it, and make a new recovery phrase.
 
 ## A device is lost or stolen
@@ -77,9 +77,9 @@ Do this soon, on any other device:
 2. Look at the same list on your other devices, to see that it's gone there too.
 3. If the 12 words were lost with it, choose **More > New recovery phrase**.
 
-What was already on the device is still on it. Sotto can't delete that from a distance. A screen lock and disk encryption are what protect it.
+What was already on the device is still on it. LibreWispr can't delete that from a distance. A screen lock and disk encryption are what protect it.
 
-**All your devices are gone?** Install Sotto on a new one, choose **Use the recovery phrase**, and enter your server's address and the 12 words. Then remove the lost devices.
+**All your devices are gone?** Install LibreWispr on a new one, choose **Use the recovery phrase**, and enter your server's address and the 12 words. Then remove the lost devices.
 
 ## Stop
 
@@ -87,24 +87,24 @@ What was already on the device is still on it. Sotto can't delete that from a di
 
 ## In the terminal
 
-`sotto sync` shows how things stand. Everything above works there too:
+`librewispr sync` shows how things stand. Everything above works there too:
 
 ```sh
-sotto sync setup 'sotto:setup?server=…&invite=…'   # the link from your server
-sotto sync connect                                 # shows a QR code and a link for the other device
-sotto sync join 'sotto:join?server=…'              # on the other device
-sotto sync history on
-sotto sync remove Phone
+librewispr sync setup 'sotto:setup?server=…&invite=…'   # the link from your server
+librewispr sync connect                                 # shows a QR code and a link for the other device
+librewispr sync join 'sotto:join?server=…'              # on the other device
+librewispr sync history on
+librewispr sync remove Phone
 ```
 
-`sotto sync help` lists the rest.
+`librewispr sync help` lists the rest.
 
 ## If something is wrong
 
-| Sotto says | What it means |
+| LibreWispr says | What it means |
 | --- | --- |
-| Can't reach the server | It's off, or this device has no internet. Sotto keeps trying |
-| The server doesn't know this device | The server was probably restored from an old backup. Open Sotto on a device that has synced for longer, then try again. If that doesn't help, choose **Stop on this device** and join again |
+| Can't reach the server | It's off, or this device has no internet. LibreWispr keeps trying |
+| The server doesn't know this device | The server was probably restored from an old backup. Open LibreWispr on a device that has synced for longer, then try again. If that doesn't help, choose **Stop on this device** and join again |
 | This device was removed | Someone removed it on another device. If that was a mistake, choose **Stop on this device** and join again |
 | The server went back to an older state | Normal after restoring a backup: your devices put back what's missing. If nobody restored one, ask whoever runs the server |
 | … damaged, or not from your devices | Something on the server was changed by something else than your devices. It was ignored. If it keeps happening, check the server's disk |
@@ -112,4 +112,4 @@ sotto sync remove Phone
 | … different lists of devices | Sync has stopped for safety. Don't go on until you know why |
 | … that you had taken away changed your list of devices | An old backup of the server let a removed device or an old phrase back in, and it was used. If you don't know by whom, count it as stolen. Stop sync on all your devices and set it up again |
 | There's no recovery phrase any more | The phrase was changed after the backup was made. Choose **More > New recovery phrase** |
-| Keep both recovery phrases | The connection broke just as the phrase was being changed. Sotto tells you which of the two works as soon as it reaches the server again |
+| Keep both recovery phrases | The connection broke just as the phrase was being changed. LibreWispr tells you which of the two works as soon as it reaches the server again |

@@ -50,7 +50,7 @@ Rectangle {
             Choice { glyph: "type"; text: "Type it out, key by key"; onPicked: { root.close(); engine.typeLast() } }
             Choice { glyph: "mic"; text: "Microphone"; after: "right"; onPicked: root.page = "mics" }
             Choice { glyph: "moon"; text: "Hide for an hour"; onPicked: { root.close(); engine.hideForAnHour() } }
-            Choice { glyph: "home"; text: "Open Sotto"; onPicked: { root.close(); hub.openWindow() } }
+            Choice { glyph: "home"; text: "Open LibreWispr"; onPicked: { root.close(); hub.openWindow() } }
         }
         Column {
             visible: root.page === "mics"; width: parent.width

@@ -1,11 +1,11 @@
 # What each coding agent allows
 
-Notes behind [`sotto connect`](connect.md), from the official documentation and source of each, read on 23 December 2026. "Tried" means that the real program was run with a
-throwaway home folder and Sotto was seen working in it. "Not possible" and "unclear" mean exactly that.
+Notes behind [`librewispr connect`](connect.md), from the official documentation and source of each, read on 23 December 2026. "Tried" means that the real program was run with a
+throwaway home folder and LibreWispr was seen working in it. "Not possible" and "unclear" mean exactly that.
 
 ## In short
 
-| | Version read | Folder that Sotto can call its own | Tools (MCP) | Says where it works | The mark | Recap | Tried |
+| | Version read | Folder that LibreWispr can call its own | Tools (MCP) | Says where it works | The mark | Recap | Tried |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Claude Code | 2.1.356 | Yes, `~/.claude/skills/NAME` | Yes | Hooks | Beside the user's status line | `/sotto:recap` | Yes |
 | OpenAI Codex | 0.180.0 | Skills only | `config.toml` | Hooks, which the user has to approve | In the footer, through MCP | `$sotto-recap` | Yes |
@@ -25,7 +25,7 @@ throwaway home folder and Sotto was seen working in it. "Not possible" and "uncl
 - **Hooks:** `SessionStart`, `UserPromptSubmit`, `PreToolUse` (with `AskUserQuestion`: it has a question), `PermissionRequest`, `Stop`, `Notification`, `SessionEnd` and more. `async` runs one in the
   background. [Hooks](https://code.claude.com/docs/en/hooks.md)
 - **The mark:** the `statusLine` setting runs one command, so two programs can't both use it. A [mod](https://code.claude.com/docs/en/plugins/mods/overview.md), which is JavaScript inside a plugin, can add to the
-  finished line (`ui.render` with `StatusLine`), at once and without starting a program. Mods are on by default since 2.1.287. Before that, the setting has to run Sotto's script, which runs the user's.
+  finished line (`ui.render` with `StatusLine`), at once and without starting a program. Mods are on by default since 2.1.287. Before that, the setting has to run LibreWispr's script, which runs the user's.
 - **Its own voice:** [`/voice`](https://code.claude.com/docs/en/voice-dictation.md) streams your sound to Anthropic. It needs a Claude.ai account, so it isn't there with an API key, Bedrock, Google Cloud or Foundry. It doesn't
   work over SSH. Holding a key has a short warm-up, because it is recognized by its repeats. From the project it only knows the names of the folder and the branch. It works in Claude Code and nowhere else.
 - **Stable:** skills, hooks, MCP, status line. Mods are new and change often; their
@@ -38,7 +38,7 @@ throwaway home folder and Sotto was seen working in it. "Not possible" and "uncl
 - **Hooks:** `hooks.json` or `[hooks]` in `config.toml`; it warns when one folder has both. `SessionStart` (at the first prompt), `UserPromptSubmit`, `PermissionRequest`, `Stop`, `SessionEnd`. **The user has to approve
   every new hook**, and approval is remembered by its place in the list, so ours go last. There's no event for a question: it arrives as a finished turn. [Hooks](https://developers.openai.com/codex/hooks)
 - **The mark:** `tui.status_line` only takes items from a fixed list, and asking for a command [was the wish of many](https://github.com/openai/codex/issues/17827). Since November an MCP server can draw the footer
-  (`tui.status_line_provider`), on by default [since 10 December](https://github.com/openai/codex/pull/66774) (0.178). It draws the *whole* footer, so Sotto draws the user's items as Codex does and adds the mark. Codex asks again
+  (`tui.status_line_provider`), on by default [since 10 December](https://github.com/openai/codex/pull/66774) (0.178). It draws the *whole* footer, so LibreWispr draws the user's items as Codex does and adds the mark. Codex asks again
   once a second. Pull request, limits, cost and progress items can't be drawn from what Codex tells: with one of those, the footer is left alone. The protocol is described in the skill `create-statusline` that comes with Codex, not on the website.
 - **Recap:** a skill in `~/.codex/skills`. [Skills](https://developers.openai.com/codex/skills) names `~/.agents/skills`, but other agents read that too and would show it twice. Both were loaded when tried.
 - **Its own voice:** `/voice` and F8 start a spoken conversation, "when your CLI build and session support voice". It isn't dictation: [that request](https://github.com/openai/codex/issues/14630) was closed.
@@ -74,9 +74,9 @@ throwaway home folder and Sotto was seen working in it. "Not possible" and "uncl
 
 ## Grok Build, and Cursor
 
-- **Cursor's documentation of a terminal agent [now describes](https://cursor.com/docs/cli/overview) Grok Build** (`grok`). The older `cursor-agent` still runs where it is installed, but its documentation is gone, so Sotto has no adapter for it.
+- **Cursor's documentation of a terminal agent [now describes](https://cursor.com/docs/cli/overview) Grok Build** (`grok`). The older `cursor-agent` still runs where it is installed, but its documentation is gone, so LibreWispr has no adapter for it.
 - **Find it:** `grok --version`. `~/.grok/config.toml`, for a project `.grok/`. It also reads much of Claude Code's: with both connected, Claude's `recap` shows up in Grok as well.
-- **Plugins** in `~/.grok/plugins` start out disabled (seen when tried), so Sotto uses `~/.grok/hooks/*.json`, `~/.grok/skills` and `[mcp_servers]` instead. [Hooks](https://docs.grok.com/build/features/hooks),
+- **Plugins** in `~/.grok/plugins` start out disabled (seen when tried), so LibreWispr uses `~/.grok/hooks/*.json`, `~/.grok/skills` and `[mcp_servers]` instead. [Hooks](https://docs.grok.com/build/features/hooks),
   [MCP](https://docs.grok.com/build/features/mcp-servers)
 - **The mark:** `[ui.status_line]` shows either built-in items or a command, on a timer if you like. Built-in items can't be combined with a command, so those are left alone.
   [Status line](https://docs.grok.com/build/features/status-line). "Untested on Windows", they say.
@@ -99,4 +99,4 @@ throwaway home folder and Sotto was seen working in it. "Not possible" and "uncl
 | [Goose](https://goose-docs.ai/docs/guides/config-files) | MCP extensions in `~/.config/goose/config.yaml`, hooks, skills | Its settings are YAML, which Python's standard library can't read, so a file couldn't be checked before changing it |
 | [Aider](https://aider.chat/docs/usage/voice.html) | `/voice`, through OpenAI's API | No MCP ([asked for](https://github.com/Aider-AI/aider/issues/3314)), no hooks, no status line. The last release was in August 2025 |
 
-`sotto listen` and `sotto recap` work with any of them, and `sotto mcp` with those that speak MCP.
+`librewispr listen` and `librewispr recap` work with any of them, and `librewispr mcp` with those that speak MCP.

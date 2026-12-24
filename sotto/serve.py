@@ -1,7 +1,7 @@
-"""`sotto serve`: this computer's models for other programs and computers, behind the API that OpenAI made common.
+"""`librewispr serve`: this computer's models for other programs and computers, behind the API that OpenAI made common.
 
-A strong computer at home can listen for a thin laptop, and anything with a field for an "OpenAI-compatible" address can use Sotto's models:
-Home Assistant, Open WebUI, note apps, or Sotto itself on another machine. Nothing that is sent is kept or logged."""
+A strong computer at home can listen for a thin laptop, and anything with a field for an "OpenAI-compatible" address can use LibreWispr's models:
+Home Assistant, Open WebUI, note apps, or LibreWispr itself on another machine. Nothing that is sent is kept or logged."""
 from __future__ import annotations
 
 import argparse
@@ -75,7 +75,7 @@ class Models:
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version, sys_version, protocol_version = f"Sotto/{__version__}", "", "HTTP/1.1"
+    server_version, sys_version, protocol_version = f"LibreWispr/{__version__}", "", "HTTP/1.1"
     timeout = 120  # a client that says nothing
     models: Models
     key = ""
@@ -115,7 +115,7 @@ class Handler(BaseHTTPRequestHandler):
             return False
         host = re.sub(r":\d+$", "", self.headers.get("Host", "")).strip("[]")
         if host not in _HOME or self.headers.get("Origin") or self.headers.get("Sec-Fetch-Site"):
-            self._no(403, "Only for programs on this computer. Start `sotto serve` with a key to use it from elsewhere")
+            self._no(403, "Only for programs on this computer. Start `librewispr serve` with a key to use it from elsewhere")
             return False
         return True
 
@@ -142,7 +142,7 @@ class Handler(BaseHTTPRequestHandler):
         if size > MOST or size < 0:
             return self._no(413, f"At most {MOST >> 20} MB")
         if path not in ("/v1/audio/transcriptions", "/v1/chat/completions"):
-            return self._no(404, "Sotto answers /v1/audio/transcriptions, /v1/chat/completions and /v1/models")
+            return self._no(404, "LibreWispr answers /v1/audio/transcriptions, /v1/chat/completions and /v1/models")
         body, self._read = self.rfile.read(size), True
         return self._hear(body) if path.endswith("transcriptions") else self._write(body)
 
@@ -251,7 +251,7 @@ def _address() -> str:
 
 
 def serve(args: list[str]) -> int:
-    ask = argparse.ArgumentParser(prog="sotto serve", description="This computer's models for other programs, with the API that OpenAI made common.")
+    ask = argparse.ArgumentParser(prog="librewispr serve", description="This computer's models for other programs, with the API that OpenAI made common.")
     ask.add_argument("--lan", action="store_true", help="also for other computers in the network, with a key")
     ask.add_argument("--host", default="", help=argparse.SUPPRESS)
     ask.add_argument("--port", type=int, default=PORT, help=f"default {PORT}")
@@ -266,7 +266,7 @@ def serve(args: list[str]) -> int:
         return 1
     models = Models()
     if not models.listening() and not models.writing():
-        print(f"There are no models on this computer yet. Download one in Sotto, or start with: sotto serve --get {'parakeet-en' if 'parakeet-en' in localstt.available() else localstt.available()[0]}", file=sys.stderr)
+        print(f"There are no models on this computer yet. Download one in LibreWispr, or start with: librewispr serve --get {'parakeet-en' if 'parakeet-en' in localstt.available() else localstt.available()[0]}", file=sys.stderr)
         return 1
     handler = type("Handler", (Handler,), {"models": models, "key": "" if host in _HOME else _key()})
     try:

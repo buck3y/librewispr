@@ -1,4 +1,4 @@
-"""Understanding time in a question: "yesterday's lecture", "last week", "in March", "vor drei Tagen", "3月". In every language that Sotto listens to."""
+"""Understanding time in a question: "yesterday's lecture", "last week", "in March", "vor drei Tagen", "3月". In every language that LibreWispr listens to."""
 from __future__ import annotations
 
 import re

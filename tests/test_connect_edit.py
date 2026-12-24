@@ -61,7 +61,7 @@ def test_a_place_that_holds_something_else():
 
 TOML = ["", 'model = "x"\n', 'model = "x"', '# mine\nmodel = "x" # why\n\n[tui]\ntheme = "dark"\n\n[mcp_servers.github]\ncommand = "gh"\nargs = [\n  "a", # [not.a.table]\n]\n',
         'a = """\n[mcp_servers.sotto]\n"""\n\n[b]\nc = \'\'\'\n[d]\'\'\'\n', 'model = "x"\r\n\r\n[tui]\r\ntheme = "dark"\r\n']
-BLOCK = '[mcp_servers.sotto]  # added by sotto connect\ncommand = "/x/sotto"\nargs = ["mcp"]\n'
+BLOCK = '[mcp_servers.sotto]  # added by librewispr connect\ncommand = "/x/sotto"\nargs = ["mcp"]\n'
 
 
 def _ours(name, part):

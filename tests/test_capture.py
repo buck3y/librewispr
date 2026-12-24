@@ -42,7 +42,7 @@ def window(i, app, title, **more):
 def test_which_window_is_meant():
     a, b = window(1, "firefox", "A film"), window(2, "mpv", "Another")
     assert pick(1, [a, b]) is a and pick(2, [a, b]) is b
-    assert pick(0, [a, b]) is None and pick(9, [a, b]) is None, "the desktop or Sotto is in front: ask"
+    assert pick(0, [a, b]) is None and pick(9, [a, b]) is None, "the desktop or LibreWispr is in front: ask"
     assert pick(0, [a]) is a, "there is only one"
     home, call = window(3, "zoom", "Zoom Workplace"), window(4, "zoom", "Zoom Meeting")
     assert pick(3, [home, a, call]) is call and pick(3, [home, a]) is home
@@ -342,7 +342,7 @@ def test_where_windows_cannot_be_seen(made):
     c.sees = False  # Wayland
     c.choose()
     assert notes.active and notes.window == {} and not c.outline.visible and not c.picker.is_open
-    assert "Wayland only lets Sotto hear" in engine.said[-1] and Silent.made[0].what == () and c.hears == "Everything this computer plays"
+    assert "Wayland only lets LibreWispr hear" in engine.said[-1] and Silent.made[0].what == () and c.hears == "Everything this computer plays"
     c.choose()
     assert not notes.active
 
@@ -430,7 +430,7 @@ def test_a_model_is_offered_at_the_start(made, monkeypatch):
     notes.client.writer = ""
     monkeypatch.setattr(capture.locallm, "available", lambda: True)
     c.toggle()
-    assert notes.active and engine.offers[-1] == ("Taking notes of “CPU scheduling”", "Download", "To write notes, Sotto needs a model once: 3.4 GB.")
+    assert notes.active and engine.offers[-1] == ("Taking notes of “CPU scheduling”", "Download", "To write notes, LibreWispr needs a model once: 3.4 GB.")
 
 
 def test_the_sentence_for_the_chat_is_true(made):

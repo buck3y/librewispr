@@ -1,4 +1,4 @@
-"""The desktop app: tray icon, floating pill, main window, and the `sotto <command>` socket."""
+"""The desktop app: tray icon, floating pill, main window, and the `librewispr <command>` socket."""
 from __future__ import annotations
 
 import getpass
@@ -353,7 +353,7 @@ class Hub(QObject):
             elif before and self.config["learn"]:
                 learned = self.store.learn_correction(before, after)
         except sqlite3.OperationalError:
-            problem = "The disk is full, so Sotto can't remember this"
+            problem = "The disk is full, so LibreWispr can't remember this"
         self.engine.corrected(id_, before, after)
         self.corrected.emit(id_)
         self.dataChanged.emit()
@@ -410,7 +410,7 @@ class Hub(QObject):
         if not night or not (night["new"] or night["shown"]) or time.time() - night["ts"] > 3 * 86400 or night["ts"] <= self.config["night_seen"]:
             return {}
         n = len(night["new"]) + night["shown"]
-        return {"title": f"Sotto learned {n} thing{'s' if n > 1 else ''} last night", "rows": self._habit_rows(night["new"]),
+        return {"title": f"LibreWispr learned {n} thing{'s' if n > 1 else ''} last night", "rows": self._habit_rows(night["new"]),
                 "shown": "To tidy up like you do, the clean-up model now sees the three corrections you made in the most similar dictations." if night["shown"] else "",
                 "detail": f"Tried on {night['tested']} dictations you had corrected, without having seen them: {night['before']} words to fix before, {night['after']} now."}
 
@@ -916,7 +916,7 @@ class Hub(QObject):
         if not self.config["setup_done"] and name in localstt.MODELS and localstt.installed(name):
             self._run(lambda: self.client.check(warm=True))  # into memory, so that the first try is quick
             if not QGuiApplication.focusWindow():
-                self.engine.tell("Sotto is ready", f"Hold {self.engine.hotkeyLabel} and talk.")
+                self.engine.tell("LibreWispr is ready", f"Hold {self.engine.hotkeyLabel} and talk.")
         self.checkServer()
 
     def _set_tried(self, t: dict) -> None:
@@ -925,7 +925,7 @@ class Hub(QObject):
 
 
 def install_menu_entry(only_if_missing: bool = False) -> Path | None:
-    """Put Sotto in the applications menu, for copies that didn't come with an installer."""
+    """Put LibreWispr in the applications menu, for copies that didn't come with an installer."""
     if only_if_missing and QStandardPaths.locate(QStandardPaths.StandardLocation.ApplicationsLocation, "sotto.desktop"):
         return None
     share = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
@@ -948,7 +948,7 @@ class App:
         os.environ["QSG_DISTANCEFIELD_ANTIALIASING"] = "gray"
         self.qt = QApplication(argv)
         self.qt.setApplicationName("sotto")
-        self.qt.setApplicationDisplayName("Sotto")
+        self.qt.setApplicationDisplayName("LibreWispr")
         self.qt.setDesktopFileName("sotto")
         self.qt.setQuitOnLastWindowClosed(False)
         self.qt.setWindowIcon(QIcon(draw_icon(256)))
@@ -966,7 +966,7 @@ class App:
         self.engine.longRecording.connect(self.notes.toggle)
         self.cards = Cards(self.engine)
         self.notes.desktop = self.engine.desktop
-        self.engine.unready.connect(lambda: self.engine.offer("Sotto needs a download first", "Open Sotto", self.show))
+        self.engine.unready.connect(lambda: self.engine.offer("LibreWispr needs a download first", "Open LibreWispr", self.show))
         self.notes.failed.connect(self.engine.tell)
         self.notes.stopped.connect(lambda: self.engine.busy(True))
         self._slow = QTimer(interval=30_000, singleShot=True)  # the speech server is away or there's a lot to do: don't keep the pill waiting
@@ -1110,7 +1110,7 @@ class App:
         icon.setIsMask(MAC)  # macOS recolours it to suit the menu bar
         self.tray = QSystemTrayIcon(icon, self.qt)
         self.menu = QMenu()
-        for label, fn in (("Open Sotto", self.show), ("Start or stop dictating", self.engine.toggle),
+        for label, fn in (("Open LibreWispr", self.show), ("Start or stop dictating", self.engine.toggle),
                           ("Start or stop a long recording", self.notes.toggle), ("Take notes of a window", lambda: QTimer.singleShot(250, self.capture.choose)),
                           ("Ask what you've said", self.asking.talk),
                           ("Fix my last dictation" + (f"\t{self.engine.fixLabel}" if self.engine.fixLabel else ""), lambda: QTimer.singleShot(300, self.fix.open)),
@@ -1122,7 +1122,7 @@ class App:
                 a.triggered.connect(lambda _=False, fn=fn: fn())
                 self.menu.addAction(a)
         self.tray.setContextMenu(self.menu)
-        self.tray.setToolTip("Sotto")
+        self.tray.setToolTip("LibreWispr")
         self.tray.activated.connect(lambda why: self.show() if why == QSystemTrayIcon.ActivationReason.Trigger else None)
         self.tray.show()
 
@@ -1153,12 +1153,12 @@ class App:
             fn()
 
     def _words_changed(self) -> None:
-        """`sotto words` has written to the dictionary from outside."""
+        """`librewispr words` has written to the dictionary from outside."""
         self.store.reread()
         self.hub.dataChanged.emit()
 
     def _bound_key(self, what: str, at: str = "") -> None:
-        """`sotto press` and `sotto release`, run by a desktop's key bindings. Each is a program of its own, so after a quick tap
+        """`librewispr press` and `librewispr release`, run by a desktop's key bindings. Each is a program of its own, so after a quick tap
         the release can overtake the press. The time each one was started puts them back in order."""
         when = float(at or time.monotonic())
         if what == "release":
@@ -1170,7 +1170,7 @@ class App:
                 self.engine._on_key("up", self._released)
 
     def _transcribe(self, c: QLocalSocket, path: str) -> None:
-        """One piece of `sotto transcribe`, cut and converted by that command: the same models, dictionary and clean-up for other programs."""
+        """One piece of `librewispr transcribe`, cut and converted by that command: the same models, dictionary and clean-up for other programs."""
         key, personal = next(self._serial), self.store.personal()
         self._asking[key] = c
         c.disconnected.connect(lambda: self._asking.pop(key, None))
@@ -1299,7 +1299,7 @@ class App:
         project.tell(str(q["id"]), str(q["folder"]), str(q.get("terminal", "")), q.get("names"), bool(q.get("ended")))
 
     def _request(self, c: QLocalSocket, body: str) -> None:
-        """What `sotto listen` and agents ask for. Only programs run by the same user can reach this socket."""
+        """What `librewispr listen` and agents ask for. Only programs run by the same user can reach this socket."""
         key = next(self._serial)  # never used again, so a late answer can't reach somebody else
         self._asking[key] = c
         c.disconnected.connect(lambda: self._asking.pop(key, None))
@@ -1338,7 +1338,7 @@ class App:
                     notes.stop()
                     return reply({"text": "Stopped"} if was else {"error": "Nothing is being recorded"})
                 if notes.active and to and self.store.note(notes.current)["private"]:
-                    return reply({"error": "This recording is private, so it isn't written to a file. You can export it in Sotto"})
+                    return reply({"error": "This recording is private, so it isn't written to a file. You can export it in LibreWispr"})
                 if notes.active and (to or q.get("slides")):
                     to and notes.save_to(notes.current, to)
                 elif notes.active:
@@ -1369,7 +1369,7 @@ class App:
                     found = self.store.sessions(str(project._top(where) or where))
                     reply({"text": self.store.recap(found[back - 1])} if len(found) >= back else {"error": "Nothing has been dictated in this project yet"})
                 self.devices.then(recap)  # the last session may have been on another device, a minute ago
-            elif what == "session":  # an agent says which folder it works in, see `sotto hook`
+            elif what == "session":  # an agent says which folder it works in, see `librewispr hook`
                 self._session(q)
                 reply({"text": ""})
             elif what == "sync":
@@ -1390,12 +1390,12 @@ class App:
                 self.hub.dataChanged.emit()
                 reply({"text": f"Added {len(words)} words"})
             else:
-                reply({"error": "Sotto doesn't know that request"})
+                reply({"error": "LibreWispr doesn't know that request"})
         except (ValueError, KeyError, TypeError):
             reply({"error": "That request wasn't understood"})
 
     def _recall(self, q: dict, reply) -> None:
-        """`sotto ask` and agents. They get the answer and the passages it comes from, nothing else."""
+        """`librewispr ask` and agents. They get the answer and the passages it comes from, nothing else."""
         for_agent = q["do"] == "ask_memory" or bool(q.get("program"))
         question, who = str(q["question"]).strip()[:500], f"{q['do']} {for_agent} {q.get('who', '')}"
         if not question:
@@ -1411,7 +1411,7 @@ class App:
         threading.Thread(target=work, daemon=True).start()
 
     def _capture(self, q: dict) -> dict:
-        """`sotto capture`: with a window named, it starts at once."""
+        """`librewispr capture`: with a window named, it starts at once."""
         capture, name, kind = self.capture, str(q.get("window", "")).lower(), str(q.get("kind", ""))
         if q.get("stop") or capture.running and not name:
             was = capture.running
@@ -1420,7 +1420,7 @@ class App:
         if self.notes.active:
             return {"error": "Already recording. Stop it first"}
         if not capture.sees and name:
-            return {"error": "On Wayland, Sotto can't see other windows. Leave the name out to take notes of the sound"}
+            return {"error": "On Wayland, LibreWispr can't see other windows. Leave the name out to take notes of the sound"}
         found = [w for w in self.engine.desktop.windows() if name in f"{w['title']} {w['app']}".lower()] if capture.sees and name else []
         if name and not found:
             return {"error": f"There's no window called \"{q['window']}\""}

@@ -1,6 +1,6 @@
 # Your own sync server
 
-This gets a small server running that keeps Sotto [the same on all your devices](sync.md). It takes about five minutes if Docker is there already. You need to be able to type commands, and nothing else: each one is on this page.
+This gets a small server running that keeps LibreWispr [the same on all your devices](sync.md). It takes about five minutes if Docker is there already. You need to be able to type commands, and nothing else: each one is on this page.
 
 The server stores sealed envelopes that it can't open. It uses very little: 25 MB of memory with ten thousand dictations on it. It's new, and it hasn't been independently audited yet.
 
@@ -48,7 +48,7 @@ docker compose up -d
 
 The second line fetches the server's source, a dozen small files that you can read. The last one builds it and starts it, together with [Caddy](https://caddyserver.com), which gets a certificate for HTTPS and renews it by itself. The first time takes a minute or two.
 
-Now open `https://sync.example.com` in a browser. It should say "Sotto sync server".
+Now open `https://sync.example.com` in a browser. It should say "LibreWispr sync server".
 
 ### 3. Make an invitation
 
@@ -58,9 +58,9 @@ docker compose exec sync sotto-server invite
 
 It prints a link that works once. Nobody can make an account on your server without one.
 
-### 4. Connect Sotto
+### 4. Connect LibreWispr
 
-In Sotto, open **Settings**, find **Devices**, choose **Set up**, and paste the link. Write down the 12 words that it shows. Then use **Connect another device** for the others. [More about that](sync.md#add-another-device)
+In LibreWispr, open **Settings**, find **Devices**, choose **Set up**, and paste the link. Write down the 12 words that it shows. Then use **Connect another device** for the others. [More about that](sync.md#add-another-device)
 
 Now [set up backups](#backups). It's one line.
 
@@ -85,7 +85,7 @@ Now [set up backups](#backups). It's one line.
    sudo tailscale serve --bg 8000
    ```
 
-4. Open `https://pi.tail1234.ts.net` on a device that has Tailscale. It should say "Sotto sync server". Then go on with [the invitation](#3-make-an-invitation).
+4. Open `https://pi.tail1234.ts.net` on a device that has Tailscale. It should say "LibreWispr sync server". Then go on with [the invitation](#3-make-an-invitation).
 
 The names of computers with a certificate appear in a [public list](https://certificate.transparency.dev), as every website's name does. So give the server a name that says nothing about you.
 
@@ -185,7 +185,7 @@ docker compose run --rm -T sync restore - < sotto-backup.db
 docker compose start sync
 ```
 
-Then open Sotto on the device that you've used most lately. Your devices notice that the server is behind, put back what's missing, and tell you so. That includes devices that you've removed since the backup: until one of yours has synced, a removed one could log in again. It still can't read anything newer.
+Then open LibreWispr on the device that you've used most lately. Your devices notice that the server is behind, put back what's missing, and tell you so. That includes devices that you've removed since the backup: until one of yours has synced, a removed one could log in again. It still can't read anything newer.
 
 ## Updates
 
@@ -204,11 +204,11 @@ Your data and your `.env` stay as they are. While it restarts, for a few seconds
 1. On the old one, make a [backup](#backups), then stop it with `docker compose down`.
 2. On the new one, start the server as above, and restore the backup there.
 3. If the name stays the same, let it point to the new server. That's all.
-4. If the name changes: on each device, open **Settings > Devices > More**, and enter the new address under **The server has moved**. Or run `sotto sync address https://new.example.com`.
+4. If the name changes: on each device, open **Settings > Devices > More**, and enter the new address under **The server has moved**. Or run `librewispr sync address https://new.example.com`.
 
 ## A phone or laptop is lost
 
-There's nothing to do on the server. Remove the device in Sotto, on any of your other devices. [What to do, step by step](sync.md#a-device-is-lost-or-stolen)
+There's nothing to do on the server. Remove the device in LibreWispr, on any of your other devices. [What to do, step by step](sync.md#a-device-is-lost-or-stolen)
 
 ## Others on your server
 
@@ -224,7 +224,7 @@ Each account may use 500 MB, which is years of dictating. To change that, add `S
 
 ## Take it away again
 
-`docker compose down` stops the server and keeps the data. **`docker compose down -v` also deletes the data.** After that, delete the folder. Sotto on your devices goes on as before, without sync.
+`docker compose down` stops the server and keeps the data. **`docker compose down -v` also deletes the data.** After that, delete the folder. LibreWispr on your devices goes on as before, without sync.
 
 ## What the server writes down
 
@@ -240,7 +240,7 @@ Only what's in [these tables](../server/sotto_server/store.py): sealed envelopes
 | "port is already allocated" | Another web server uses port 80 or 443. Use it as the [proxy](#behind-your-own-proxy) |
 | "permission denied" from Docker | Log out and in again after `usermod`, or put `sudo` in front |
 | "didn't accept this device's signature" | Your proxy doesn't pass on the host name. See the nginx example |
-| "Use an address that starts with https://" | Sotto uses plain `http://` only for addresses inside a home or Tailscale network, such as `http://192.168.1.5:8000`. Others on that network could then see when you sync, but not what |
+| "Use an address that starts with https://" | LibreWispr uses plain `http://` only for addresses inside a home or Tailscale network, such as `http://192.168.1.5:8000`. Others on that network could then see when you sync, but not what |
 | You want to see each request | Add `SOTTO_LOG_REQUESTS: 1` under `environment` in `compose.yaml` and run `docker compose up -d`. It never shows who asked |
 
 ## Without Docker

@@ -224,7 +224,7 @@ class Asking(QObject):
         front = self.engine.desktop.focused() or {}
         unknown = not front.get("class")  # on Wayland
         if (front.get("terminal") or unknown) and self._card and self._card.answer and self.recall.memory.private(self._card.answer.sources):
-            where = "where Sotto can't see the app" if unknown else "into a terminal"
+            where = "where LibreWispr can't see the app" if unknown else "into a terminal"
             return self.engine.tell(f"That's from a private recording, so it isn't typed {where}", "An agent may be running there. You can copy it.")
         self.close()
         self.engine.paste_text(words)

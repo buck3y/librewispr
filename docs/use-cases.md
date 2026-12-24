@@ -1,13 +1,13 @@
-# What people use Sotto for
+# What people use LibreWispr for
 
 Most of these come down to one habit: **say it while you still know it.** All of them work with what's in the app today, on your own computer.
 
 ## Working with AI agents
 
 - **Ramble first, then let the agent work.** Hold the key, or add Space for a long one, and tell your agent everything you know about the problem, the messy way. It lands in the prompt of whichever agent you use, and you keep a copy.
-- **Answer from anywhere.** With [`sotto connect`](agents.md), an agent's question comes up as a small card in whatever app you're in. Say the answer and carry on.
+- **Answer from anywhere.** With [`librewispr connect`](agents.md), an agent's question comes up as a small card in whatever app you're in. Say the answer and carry on.
 - **Judge what AI wrote.** Keep your eyes on the answer and say what's wrong with it. The note goes straight into your spreadsheet.
-- **Start again after a crash.** `claude "$(sotto recap)"` opens a new session with everything you said in the last one.
+- **Start again after a crash.** `claude "$(librewispr recap)"` opens a new session with everything you said in the last one.
 
 ## Meetings, calls and lectures
 
@@ -19,18 +19,18 @@ Most of these come down to one habit: **say it while you still know it.** All of
 ## Writing
 
 - **A first draft in your own words.** Say it the way you'd explain it to a friend.
-- **Commit messages with the reason in them.** `git commit -m "$(sotto listen)"`
+- **Commit messages with the reason in them.** `git commit -m "$(librewispr listen)"`
 - **Replies you give all the time.** Say "thanks for the report" and a snippet drops in the whole paragraph.
 - **Think in your language, write in English.** Select what you said, hold Shift and the key, and say "translate this to English". Read it before you send it.
 
 ## When your hands are busy, or hurt
 
 - **Type much less.** One key does most of it, and it can be a function key, so a foot pedal that sends F13 may work for you too.
-- **Keep a log while you work.** During an outage, at the workbench or in a lab, start one recording and talk as you go. `sotto record --to log.md` fills a file with what you did, in order.
+- **Keep a log while you work.** During an outage, at the workbench or in a lab, start one recording and talk as you go. `librewispr record --to log.md` fills a file with what you did, in order.
 
 ## Files and scripts
 
-- **Any recording into text.** `sotto transcribe interview.mp4 --times`, for audio and video of any length.
-- **A pipe for your voice.** `sotto listen` prints what you say. Send it to a to-do list, a home automation, or any script.
+- **Any recording into text.** `librewispr transcribe interview.mp4 --times`, for audio and video of any length.
+- **A pipe for your voice.** `librewispr listen` prints what you say. Send it to a to-do list, a home automation, or any script.
 
 Do you use it for something else? [Tell us](https://github.com/buck3y/sotto/issues), we'd love to add it.

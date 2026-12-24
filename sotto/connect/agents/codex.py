@@ -12,7 +12,7 @@ from . import Agent, Change, Me, js, ours, skill
 
 FOOTER = (0, 178)  # from here on, an MCP server may draw it without switching on an experiment
 EVENTS = {"SessionStart": 0, "UserPromptSubmit": 0, "PermissionRequest": 120, "Stop": 0}  # seconds that Codex waits for the answer; 0: it doesn't
-PROVIDER = 'status_line_provider = { server = "sotto", tool = "statusline" }  # sotto connect'
+PROVIDER = 'status_line_provider = { server = "sotto", tool = "statusline" }  # librewispr connect'
 
 
 class Codex(Agent):
@@ -20,7 +20,7 @@ class Codex(Agent):
     oldest = (0, 176)
     gives = ("tools", "names", "recap", "icon")
     look = "at the end of the footer"
-    after = "The next time it starts, Codex asks about four new hooks. They are Sotto's: trust them, or names from the project won't work. Type $sotto-recap to go on where you left off."
+    after = "The next time it starts, Codex asks about four new hooks. They are LibreWispr's: trust them, or names from the project won't work. Type $sotto-recap to go on where you left off."
     proof = ("mcp", "list")
 
     def home(self) -> Path:
@@ -32,12 +32,12 @@ class Codex(Agent):
         return [
             Change(config, "its tools" + (", the mark" if version >= FOOTER else "") + (", and which project a session is in" if inline else ""), take=self._take,
                    put=lambda t: self._put(t, me, version, inline)),
-            Change(home / "hooks.json", "tells Sotto which project a session is in, and when it needs you", take=self._take_hooks, put=None if inline else lambda t: self._put_hooks(t, me)),
+            Change(home / "hooks.json", "tells LibreWispr which project a session is in, and when it needs you", take=self._take_hooks, put=None if inline else lambda t: self._put_hooks(t, me)),
             Change(home / "skills/sotto-recap/SKILL.md", "$sotto-recap", skill(me, "sotto-recap"))]
 
     @staticmethod
     def _has_hooks(config: Path) -> bool:
-        """Codex warns when one folder has hooks in both places, so Sotto's go where the user's are."""
+        """Codex warns when one folder has hooks in both places, so LibreWispr's go where the user's are."""
         try:
             hooks = edit.toml(Codex._take(config.read_text(encoding="utf-8"))).get("hooks", {})
         except (OSError, UnicodeDecodeError, edit.Unreadable):
@@ -52,11 +52,11 @@ class Codex(Agent):
     @staticmethod
     def _take(text: str) -> str:
         def mine(name: tuple[str, ...], part: str) -> bool:
-            return name[:2] == ("mcp_servers", "sotto") or name[0] == "hooks" and ("# sotto connect" in part.split("\n")[0] or ours(part))
+            return name[:2] == ("mcp_servers", "sotto") or name[0] == "hooks" and ("# librewispr connect" in part.split("\n")[0] or ours(part))
         text = edit.drop(text, mine)
         if PROVIDER in text:
             text = "".join(line for line in text.splitlines(keepends=True) if line.strip() != PROVIDER)
-            text = edit.drop(text, lambda name, part: name == ("tui",) and part.strip() == "[tui]  # sotto connect")
+            text = edit.drop(text, lambda name, part: name == ("tui",) and part.strip() == "[tui]  # librewispr connect")
         return text
 
     @staticmethod
@@ -72,11 +72,11 @@ class Codex(Agent):
                 nl = "\r\n" if "\r\n" in text else "\n"
                 text = text[:head] + ("" if text[:head].endswith("\n") else nl) + PROVIDER + nl + text[head:]
             elif "tui" not in now:
-                text = edit.append(text, "[tui]  # sotto connect\n" + PROVIDER)
-        text = edit.append(text, f'[mcp_servers.sotto]  # sotto connect\ncommand = {js(str(me.launcher))}\nargs = ["mcp", "--footer"]\ntool_timeout_sec = 600')
+                text = edit.append(text, "[tui]  # librewispr connect\n" + PROVIDER)
+        text = edit.append(text, f'[mcp_servers.sotto]  # librewispr connect\ncommand = {js(str(me.launcher))}\nargs = ["mcp", "--footer"]\ntool_timeout_sec = 600')
         for event, waits in EVENTS.items() if inline else ():
             lines = "\n".join(f"{k} = {js(v)}" for k, v in Codex._run(me, waits).items())
-            text = edit.append(text, f"[[hooks.{event}]]  # sotto connect\n[[hooks.{event}.hooks]]\n{lines}")
+            text = edit.append(text, f"[[hooks.{event}]]  # librewispr connect\n[[hooks.{event}.hooks]]\n{lines}")
         return text
 
     # hooks.json

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Sotto's mark for the status line of a coding agent. Written by `sotto connect`, taken away by `sotto disconnect`.
+# LibreWispr's mark for the status line of a coding agent. Written by `librewispr connect`, taken away by `librewispr disconnect`.
 # With a command, that command's own line is shown first: your status line stays as it was, and the mark comes after it.
 mark=
 if { read -r pid word < '@STATE@'; } 2>/dev/null && kill -0 "$pid" 2>/dev/null; then

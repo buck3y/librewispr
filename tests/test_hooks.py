@@ -1,4 +1,4 @@
-"""`sotto hook AGENT`, with the input that Claude Code and Codex document, and a stand-in for the app."""
+"""`librewispr hook AGENT`, with the input that Claude Code and Codex document, and a stand-in for the app."""
 import json
 import os
 import socket
@@ -151,8 +151,8 @@ def test_an_answer_gets_back_to_the_agent():
 
 @unix
 def test_silence_whatever_goes_wrong():
-    assert hook(ASKS)[:3] == (0, "", "")  # Sotto isn't running
-    for app, q in ((FakeApp({"error": "Sotto doesn't know that request"}), ASKS), (FakeApp({"card": True}, {}), RUNS), (None, "not JSON"), (None, "{}")):
+    assert hook(ASKS)[:3] == (0, "", "")  # LibreWispr isn't running
+    for app, q in ((FakeApp({"error": "LibreWispr doesn't know that request"}), ASKS), (FakeApp({"card": True}, {}), RUNS), (None, "not JSON"), (None, "{}")):
         assert hook(q)[:3] == (0, "", ""), q
     assert hook(ASKS, "no-such-agent")[:3] == (0, "", "")
 

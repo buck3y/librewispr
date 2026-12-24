@@ -1,4 +1,4 @@
-"""An older Sotto and this one, in turn on the same home folder: nothing may get lost, whichever way somebody goes.
+"""An older LibreWispr and this one, in turn on the same home folder: nothing may get lost, whichever way somebody goes.
 
 usage: nested.sh quiet.sh python older.py OLDER   where OLDER is the other version's folder, with a .venv in it"""
 import json

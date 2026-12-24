@@ -1,4 +1,4 @@
-"""What agents tell Sotto about where they are, and what it makes of that."""
+"""What agents tell LibreWispr about where they are, and what it makes of that."""
 import io
 import json
 import os

@@ -118,7 +118,7 @@ def test_they_agree_in_the_end(tmp_path, monkeypatch, seed):
 
 @pytest.mark.parametrize("seed", range(int(os.environ.get("SOTTO_SEEDS", 5))))
 def test_they_agree_after_trouble(tmp_path, monkeypatch, seed):
-    """The same with what may go wrong around it: Sotto is killed, the server is restored from a backup, devices are removed and come back, and the phrase is changed. Private stays private, and names stay with
+    """The same with what may go wrong around it: LibreWispr is killed, the server is restored from a backup, devices are removed and come back, and the phrase is changed. Private stays private, and names stay with
     the voices that they were given to."""
     rng = random.Random(seed)
     call = directly(None, tmp_path / "server")

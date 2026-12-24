@@ -224,7 +224,7 @@ class Recognizer:
 
     def _start(self) -> None:
         if self._closed:
-            raise SpeechError("Sotto is closing")
+            raise SpeechError("LibreWispr is closing")
         key = os.urandom(24)
         with Listener(authkey=key) as door:
             self._door = door.address
@@ -267,7 +267,7 @@ class Recognizer:
             self._big.stop()
 
     def close(self) -> None:
-        """Sotto is quitting. Whatever is being listened to is still on disk, so don't wait for it."""
+        """LibreWispr is quitting. Whatever is being listened to is still on disk, so don't wait for it."""
         self._closed = True
         if proc := self._proc:
             proc.kill()
@@ -455,7 +455,7 @@ class _Watch:
 
 
 def worker() -> int:
-    """`sotto worker`: started by Recognizer, never by hand."""
+    """`librewispr worker`: started by Recognizer, never by hand."""
     address, key, parent = json.loads(os.environ.pop("SOTTO_WORKER"))
     pipe = Client(address, authkey=bytes.fromhex(key))
     current, model = "", None

@@ -47,7 +47,7 @@ SAYS = {  # what the server's refusals mean
     "unknown": "The server doesn't know this device. If it was restored from a backup, let your other devices sync first. If that doesn't help, stop sync here and join again",
     "signature": "The server didn't accept this device's signature. If there's a proxy in front of it, it has to pass on the host name",
     "room": "That code isn't valid any more. Start again on the other device",
-    "busy": "The server is busy. Sotto will try again", "slow down": "The server asks to go slower. Sotto will try again",
+    "busy": "The server is busy. LibreWispr will try again", "slow down": "The server asks to go slower. LibreWispr will try again",
     "too big": "The server refused something as too big", "server trouble": "The server has a problem of its own. Its log may say more",
 }
 
@@ -86,7 +86,7 @@ def read_link(link: str) -> dict:
     """sotto:setup?server=…&invite=… or sotto:join?server=…&room=…&key=…"""
     u = urlsplit(link.strip())
     if u.scheme != "sotto" or u.path not in ("setup", "join"):
-        raise Trouble("That isn't a link from Sotto")
+        raise Trouble("That isn't a link from LibreWispr")
     q = {k: v[0] for k, v in parse_qs(u.query).items()}
     if not q.get("server") or not q.get("invite" if u.path == "setup" else "room"):
         raise Trouble("Part of the link is missing. Copy all of it")
@@ -108,7 +108,7 @@ class Server:
     def _fresh(self) -> None:
         trust = ssl.create_default_context(cafile=certifi.where())
         trust.load_default_certs()  # also the system's, for people who run their own certificate authority
-        self.http = httpx.Client(mounts=HERE, verify=trust, timeout=httpx.Timeout(20, connect=8), headers={"User-Agent": f"Sotto/{__version__}"})
+        self.http = httpx.Client(mounts=HERE, verify=trust, timeout=httpx.Timeout(20, connect=8), headers={"User-Agent": f"LibreWispr/{__version__}"})
 
     def call(self, method: str, path: str, body: dict | None = None, **query) -> dict:
         got: queue.Queue = queue.Queue()
@@ -144,7 +144,7 @@ class Server:
         try:
             data = sealed.loads(raw)
         except Broken:
-            raise Trouble("There's something at that address, but it isn't a Sotto sync server" if status in (200, 404, 405) else "The server isn't answering properly", "offline") from None
+            raise Trouble("There's something at that address, but it isn't a LibreWispr sync server" if status in (200, 404, 405) else "The server isn't answering properly", "offline") from None
         if status == 200:
             return data
         why = str(data.get("error", ""))
@@ -515,12 +515,12 @@ class Sync:
         except Trouble as e:
             if e.why != "offline" or "phrase" not in self.data:
                 raise
-            raise Trouble("The server didn't answer. Keep both recovery phrases, the old one and the new one, until Sotto tells you which of them works", e.why) from None
+            raise Trouble("The server didn't answer. Keep both recovery phrases, the old one and the new one, until LibreWispr tells you which of them works", e.why) from None
         del self.data["phrase"]
         self._save()
 
     def _settle_phrase(self) -> None:
-        """A new recovery phrase was on its way when the connection broke, or Sotto was closed. Did it arrive?"""
+        """A new recovery phrase was on its way when the connection broke, or LibreWispr was closed. Did it arrive?"""
         if sign := self.data.pop("phrase", ""):
             self._save()
             self.notice("Your new recovery phrase works now, and the old one doesn't any more" if unb64(sign) in self.page.ways else "Your new recovery phrase didn't reach the server and doesn't work. Keep the old one")

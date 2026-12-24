@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sway: key bindings run `sotto press` and `sotto release`, pasting goes through wtype and wl-copy.
+# Sway: key bindings run `librewispr press` and `librewispr release`, pasting goes through wtype and wl-copy.
 . /src/tests/tools/wayland/common.sh
 export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman XDG_CURRENT_DESKTOP=sway
 cat > /tmp/sway.conf <<C

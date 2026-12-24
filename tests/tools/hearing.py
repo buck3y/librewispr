@@ -1,4 +1,4 @@
-"""Is the captured app heard, and only that one? Two windows play a tone each; Sotto listens to the first, which starts later.
+"""Is the captured app heard, and only that one? Two windows play a tone each; LibreWispr listens to the first, which starts later.
 
 On Linux through quiet.sh, so that nothing real is touched. On CI it runs on all three systems, with a made-up sound card."""
 import subprocess

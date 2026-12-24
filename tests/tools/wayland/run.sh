@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tries Sotto on real Wayland desktops, inside a container: run.sh MODELS_FOLDER [sway gnome kde]   (needs Docker)
+# Tries LibreWispr on real Wayland desktops, inside a container: run.sh MODELS_FOLDER [sway gnome kde]   (needs Docker)
 cd "$(dirname "$0")/../../.."
 models=$(readlink -f "$1"); shift
 image=sotto-wayland:$(cksum < tests/tools/wayland/Dockerfile | cut -d' ' -f1)  # a changed recipe makes a new one

@@ -124,7 +124,7 @@ class Server:
         method, path = env["REQUEST_METHOD"], env.get("PATH_INFO", "")
         status, answer = 200, {}
         if (method, path) == ("GET", "/"):
-            text = f"Sotto sync server {__version__}. It stores sealed envelopes that it can't open.\nFree software, AGPL-3.0-or-later. The source: {SOURCE}\n"
+            text = f"LibreWispr sync server {__version__}. It stores sealed envelopes that it can't open.\nFree software, AGPL-3.0-or-later. The source: {SOURCE}\n"
             start("200 OK", [("Content-Type", "text/plain; charset=utf-8")])
             return [text.encode()]
         try:

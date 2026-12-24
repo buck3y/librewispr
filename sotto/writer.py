@@ -57,7 +57,7 @@ Then list what was left open, one per line, starting with "OPEN:": the question,
 _STUDY = """Task: two short lists for a student, from this stretch only.
 First the key terms that the speaker explains here, one per line, as "TERM: the term: what it means", in the speaker's own words and in one short sentence. Leave out terms that are only mentioned.
 Then what the speaker says will be on an exam or a test, calls a favorite question, or tells people to know by heart, one per line, starting with "EXAM:" and saying what one has to be able to do. That something is explained, or important, isn't enough: the speaker has to say it about an exam. Leave out dates and rules of the exam itself. If nothing of the kind was said, write no EXAM line."""
-# How people say "exam" in the languages Sotto knows. Where nobody said it, nothing is "for the exam", whatever a model thinks.
+# How people say "exam" in the languages LibreWispr knows. Where nobody said it, nothing is "for the exam", whatever a model thinks.
 _EXAM = re.compile(r"exam|midterm|\bfinals?\b|quiz|\btest|by heart|memori[sz]|klausur|prüfung|auswendig|partiel|contrôle|interro|par cœur|examen|parcial|prueba|de memoria|\bprova|esame|verifica|a memoria|"
                    r"tentamen|toets|uit het hoofd|egzamin|kolokwium|sprawdzian|na pamięć|εξέταση|εξετάσεις|διαγώνισμα|امتحان|اختبار|考试|考試|期中|期末|試験|テスト|시험|bài thi|kiểm tra|kỳ thi", re.I)
 _MERGE = """These lines were collected from different parts of one meeting. Put them in order for somebody who wasn't there.

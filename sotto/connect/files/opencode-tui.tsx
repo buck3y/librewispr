@@ -1,4 +1,4 @@
-// Sotto's mark in the footer of OpenCode. Written by `sotto connect`, taken away by `sotto disconnect`.
+// LibreWispr's mark in the footer of OpenCode. Written by `librewispr connect`, taken away by `librewispr disconnect`.
 import { readFileSync } from "node:fs"
 import { Plugin } from "@opencode/plugin/tui"
 import { Show, createSignal } from "solid-js"

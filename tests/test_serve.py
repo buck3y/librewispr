@@ -1,4 +1,4 @@
-"""`sotto serve`, asked over a real connection. The models are stand-ins."""
+"""`librewispr serve`, asked over a real connection. The models are stand-ins."""
 import io
 import json
 import socket

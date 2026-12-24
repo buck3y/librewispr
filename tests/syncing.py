@@ -53,7 +53,7 @@ class Device:
         self.sync = Sync(self.folder, Styles(self.config), self.notices.append)
 
     def again(self) -> None:
-        """As if Sotto was closed and opened."""
+        """As if LibreWispr was closed and opened."""
         self.sync.items.db.close()
         self.sync = Sync(self.folder, Styles(self.config), self.notices.append)
 

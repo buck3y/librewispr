@@ -1,17 +1,17 @@
-# Sotto and Wispr Flow
+# LibreWispr and Wispr Flow
 
 Checked on **23 December 2026**. The facts about Flow come from Wispr's own pages, linked below, and may have changed since. We haven't tested the two side by
-side, so this page says nothing about which one hears you better. Sotto is an independent project. It isn't affiliated with Wispr or endorsed by it.
+side, so this page says nothing about which one hears you better. LibreWispr is an independent project. It isn't affiliated with Wispr or endorsed by it.
 
 ## Which one should I use?
 
-**Choose Flow** if you want dictation on your phone, meeting notes that say who spoke, or words shared across a team. Sotto has none of those.
+**Choose Flow** if you want dictation on your phone, meeting notes that say who spoke, or words shared across a team. LibreWispr has none of those.
 
-**Choose Sotto** if you want your voice to stay on your own computer, to dictate without internet, to pay nothing, or to be able to read and change the code.
+**Choose LibreWispr** if you want your voice to stay on your own computer, to dictate without internet, to pay nothing, or to be able to read and change the code.
 
 ## Side by side
 
-| | Sotto | Wispr Flow |
+| | LibreWispr | Wispr Flow |
 | --- | --- | --- |
 | Price | Free, all of it | Free with a [weekly word limit](https://docs.wisprflow.ai/articles/4760791189-free-tier-weekly-word-cap-and-bonus-words-remove-desktop-trial-experiment). Pro is [$15 a month, or $12 a month paid yearly](https://wisprflow.ai/pricing) |
 | Where speech is processed | On your computer. Or on your own server or an API, if you choose | [In the cloud](https://docs.wisprflow.ai/articles/4048537120-what-to-expect-from-flow-accuracy-and-known-limitations) |

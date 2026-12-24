@@ -12,7 +12,7 @@ Said {
     property real done: groups.length     // how many are crossed out so far
     property var lines: []
     text: heard; color: Theme.soft
-    Accessible.role: Accessible.StaticText; Accessible.name: "You said: " + heard + " Sotto wrote: " + wrote
+    Accessible.role: Accessible.StaticText; Accessible.name: "You said: " + heard + " LibreWispr wrote: " + wrote
 
     function draw() { drawing.restart() }
     SequentialAnimation {

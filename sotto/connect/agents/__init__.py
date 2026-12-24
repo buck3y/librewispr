@@ -1,4 +1,4 @@
-"""The coding agents that Sotto can plug into. Each has a small file here that says what goes where; everything else (asking, backing up, writing,
+"""The coding agents that LibreWispr can plug into. Each has a small file here that says what goes where; everything else (asking, backing up, writing,
 checking, putting back) is in sotto/connect. docs/connect.md explains how to add one."""
 from __future__ import annotations
 
@@ -22,8 +22,8 @@ from ...system import WINDOWS
 
 @dataclass
 class Me:
-    """How agents reach this copy of Sotto."""
-    launcher: Path     # starts Sotto, wherever it is installed
+    """How agents reach this copy of LibreWispr."""
+    launcher: Path     # starts LibreWispr, wherever it is installed
     icon: Path | None  # prints the mark for a status line; not on Windows
 
     def shell(self, *args: str) -> str:
@@ -33,7 +33,7 @@ class Me:
 
 @dataclass
 class Change:
-    """One file. Either Sotto's own, with its whole `text`, or the user's, where `take` removes what Sotto once put in and `put` adds it."""
+    """One file. Either LibreWispr's own, with its whole `text`, or the user's, where `take` removes what LibreWispr once put in and `put` adds it."""
     path: Path
     says: str  # what it is for, in a few words
     text: str | None = None
@@ -50,11 +50,11 @@ class Agent:
     oldest: tuple[int, ...] = (0,)  # the first version this works with
     gives: tuple[str, ...] = ()     # tools, names, recap, icon
     look = ""      # where the mark shows
-    look_needs_a_shell = False  # its status line runs a command, which Sotto only has for Linux and macOS
+    look_needs_a_shell = False  # its status line runs a command, which LibreWispr only has for Linux and macOS
     after = ""     # what is left for the user to do
-    proof: tuple[str, ...] = ()  # a command of the agent's own that lists Sotto, on a line that starts with
+    proof: tuple[str, ...] = ()  # a command of the agent's own that lists LibreWispr, on a line that starts with
     listed = "sotto"
-    litter: tuple[str, ...] = ()  # empty folders that the agent itself makes for Sotto
+    litter: tuple[str, ...] = ()  # empty folders that the agent itself makes for LibreWispr
 
     def home(self) -> Path:
         """Its settings folder."""
@@ -100,7 +100,7 @@ def pretty(value: object) -> str:
 
 
 def ours(value: object) -> bool:
-    """Is this entry one of Sotto's hooks?"""
+    """Is this entry one of LibreWispr's hooks?"""
     return bool(re.search(r"sotto(?:-cli)?(?:\.exe)?\W{1,6}(?:args\W+)?hook\b", json.dumps(value)))
 
 

@@ -2,7 +2,7 @@
 
 What was wrong goes to where corrections already went, the history and what is learned from it. The text in the app it was typed in is only
 touched when nothing can have happened to it since. Text in somebody's document is sacred, so in every other case the right version is on
-the clipboard, and Sotto says so."""
+the clipboard, and LibreWispr says so."""
 from __future__ import annotations
 
 import re
@@ -69,7 +69,7 @@ def thanks(words: list[str]) -> str:
     """The line for words that were learned just now. It says what is always true: a word can still be misheard in a way nobody has heard before."""
     if not words:
         return ""
-    return f"Got it. Sotto listens for {' and '.join(words) if len(words) < 3 else f'{len(words)} new words'} now."
+    return f"Got it. LibreWispr listens for {' and '.join(words) if len(words) < 3 else f'{len(words)} new words'} now."
 
 
 class _Marks(QSyntaxHighlighter):
@@ -149,7 +149,7 @@ class Fix(QObject):
 
     @Slot(str, int, bool, result=list)
     def next(self, now: str, at: int, back: bool) -> list:
-        """[from, to] of the next word Sotto wasn't sure of. Empty when there's no other one."""
+        """[from, to] of the next word LibreWispr wasn't sure of. Empty when there's no other one."""
         spots = [[m.start(), m.end()] for m in WORD.finditer(now) if m[0].lower() in self._unsure]
         return next((s for s in (reversed(spots) if back else spots) if (s[1] <= at if back else s[0] >= at)), [])
 

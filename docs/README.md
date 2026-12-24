@@ -1,15 +1,15 @@
-# Sotto's documentation
+# LibreWispr's documentation
 
 | You want to | Read |
 | --- | --- |
-| Install it | [Installing Sotto](install.md) |
+| Install it | [Installing LibreWispr](install.md) |
 | Switch from Wispr Flow | [Coming from Wispr Flow](coming-from-wispr-flow.md), and [the two side by side](comparison.md) |
-| Get ideas | [What people use Sotto for](use-cases.md) |
+| Get ideas | [What people use LibreWispr for](use-cases.md) |
 | Choose what listens and what tidies up | [Choosing models](models.md) |
-| Make it know your words | [How Sotto learns your words](learning.md) |
+| Make it know your words | [How LibreWispr learns your words](learning.md) |
 | Record a call, a meeting or a lecture | [Long recordings](recordings.md) |
 | Ask what you've said | [Ask what you've said](memory.md) |
-| Use one strong computer for all, or Sotto's models in other programs | [Use this computer's models from elsewhere](serve.md) |
+| Use one strong computer for all, or LibreWispr's models in other programs | [Use this computer's models from elsewhere](serve.md) |
 | Have the same words, snippets and history on all your devices | [Sync](sync.md) |
 | Run the server for that, at home or on a rented computer | [Your own sync server](self-hosting.md) |
 | Change text by voice | [Editing by voice](editing.md) |

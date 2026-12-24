@@ -1,4 +1,4 @@
-"""Gemini CLI, which Google now keeps for companies: entries in ~/.gemini/settings.json and a command of Sotto's own. An extension folder would need
+"""Gemini CLI, which Google now keeps for companies: entries in ~/.gemini/settings.json and a command of LibreWispr's own. An extension folder would need
 no change to the settings, but it only loads one that its own installer put there. Its footer shows items from a fixed list, so there is no place for the mark.
 
 https://geminicli.com/docs/reference/configuration, /docs/hooks/reference and /docs/cli/custom-commands"""
@@ -27,8 +27,8 @@ class Gemini(Agent):
     def changes(self, home: Path, me: Me, version: tuple[int, ...]) -> list[Change]:
         return [
             Change(home / "settings.json", "its tools, and which project a session is in", take=self._take, put=lambda t: self._put(t, me)),
-            Change(home / "commands/sotto-recap.toml", "/sotto-recap", """# Written by `sotto connect`, taken away by `sotto disconnect`.
-description = "Go on where you left off, from what you said with Sotto"
+            Change(home / "commands/sotto-recap.toml", "/sotto-recap", """# Written by `librewispr connect`, taken away by `librewispr disconnect`.
+description = "Go on where you left off, from what you said with LibreWispr"
 prompt = \"\"\"
 Call the recall_session tool of the sotto MCP server (back: {{args}}, or 1 when that is empty). It returns what I dictated in this project's last working
 session. Look in the project at what has been done already, tell me in two or three sentences where things stand, and ask before you go on.

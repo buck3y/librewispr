@@ -1,7 +1,7 @@
 import sys
 
 COMMANDS = ("toggle", "press", "release", "record", "paste", "type", "fix", "cancel", "show", "quit")
-USAGE = """usage: sotto [command]
+USAGE = """usage: librewispr [command]
 
   run [--hidden]   start the app (default; opens the window if it is already running)
   toggle           start or stop hands-free dictation
@@ -15,12 +15,12 @@ USAGE = """usage: sotto [command]
   type             the same key by key, for windows that take no paste, such as remote desktops
   fix              put the last text right on a small card, and learn from it
   cancel           throw away the current dictation
-  listen           speak, press Enter, and print the text: claude "$(sotto listen)"
+  listen           speak, press Enter, and print the text: claude "$(librewispr listen)"
   ask [QUESTION]   ask what you said, and get an answer with its sources; without a question, a conversation by typing or by voice
-  recap [N]        print what you said in this project's last session: claude "$(sotto recap)"
-  sync             use the same words, snippets and history on all your devices: sotto sync help
-  handoff [N]      hand your last recording to an agent, notes and all: claude "$(sotto handoff)"
-  connect          plug Sotto into the coding agents on this computer: Claude Code, Codex, Antigravity, OpenCode, Pi and more
+  recap [N]        print what you said in this project's last session: claude "$(librewispr recap)"
+  sync             use the same words, snippets and history on all your devices: librewispr sync help
+  handoff [N]      hand your last recording to an agent, notes and all: claude "$(librewispr handoff)"
+  connect          plug LibreWispr into the coding agents on this computer: Claude Code, Codex, Antigravity, OpenCode, Pi and more
   disconnect       take it out of them again
   mcp, hook AGENT  what those agents run
   serve            let other programs use this computer's models, with OpenAI's API; --lan for other computers too
@@ -29,7 +29,7 @@ USAGE = """usage: sotto [command]
   transcribe FILE  print the text of any audio or video file, of any length, using the running app; --times adds when it was said
   show             open the window
   quit             stop the app
-  install          add Sotto to the applications menu (Linux, when running from source)
+  install          add LibreWispr to the applications menu (Linux, when running from source)
 """
 
 
@@ -126,7 +126,7 @@ def main() -> int:
     if cmd in COMMANDS and sys.platform.startswith("linux"):
         if quick(cmd):
             return 0
-        print("Sotto isn't running", file=sys.stderr)
+        print("LibreWispr isn't running", file=sys.stderr)
         return 1
     if cmd == "worker":
         from .localstt import worker
@@ -140,7 +140,7 @@ def main() -> int:
     if cmd in COMMANDS:
         if app.send(cmd):
             return 0
-        print("Sotto isn't running", file=sys.stderr)
+        print("LibreWispr isn't running", file=sys.stderr)
         return 1
     if cmd != "run":
         print(USAGE, file=sys.stderr)

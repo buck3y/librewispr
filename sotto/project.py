@@ -79,7 +79,7 @@ def folder_of(pid: int) -> Path | None:
 
 @dataclass
 class Told:
-    """A coding agent's session that said where it is, through `sotto hook`."""
+    """A coding agent's session that said where it is, through `librewispr hook`."""
     folder: Path
     terminal: str
     at: float
@@ -116,7 +116,7 @@ def of_session(remote: bool = False) -> Project | None:
 
 
 def names(folder: str) -> dict:
-    """What `fix` needs, for a Sotto on another computer. Names of files, functions and classes, never what is in them."""
+    """What `fix` needs, for a LibreWispr on another computer. Names of files, functions and classes, never what is in them."""
     p = of_folder(Path(folder)) or Project()
     return {"files": p.files, "names": p.names, "folder": p.folder}
 

@@ -12,14 +12,14 @@ from .system import MAC, folder
 CONFIG_DIR, DATA_DIR, CACHE_DIR = folder("CONFIG"), folder("DATA"), folder("CACHE")
 
 DEFAULTS: dict = {
-    # Speech to text: "builtin" runs a model inside Sotto, "server" uses any OpenAI-compatible API.
+    # Speech to text: "builtin" runs a model inside LibreWispr, "server" uses any OpenAI-compatible API.
     "stt_source": "builtin",
     "stt_local": "cohere",
     "language": "",  # what the user speaks, as "en" or "de"; empty = work it out from the sound
     "stt_url": "",
     "stt_key": "",  # keys: a literal key, "$ENV_VAR", or "!command" whose output is the key
     "stt_model": "",
-    # Clean-up: any OpenAI-compatible chat API. Without one, Sotto only removes fillers and stutters.
+    # Clean-up: any OpenAI-compatible chat API. Without one, LibreWispr only removes fillers and stutters.
     "cleanup": True,
     "llm_source": "builtin",  # "builtin" runs a small model on this computer, "server" uses the address below
     "llm_local": "text-edit-2b",
@@ -33,7 +33,7 @@ DEFAULTS: dict = {
     # {wav} is the recording; the transcript is read from stdout.
     "offline_command": "",
     "hotkey": "Alt_R" if MAC else "Control_R",  # MacBooks have no right Ctrl
-    "paste_token": "",  # Wayland: the desktop's record that it may let Sotto press the paste keys
+    "paste_token": "",  # Wayland: the desktop's record that it may let LibreWispr press the paste keys
     "mic": "",          # empty = system default
     "mic_command": "",  # advanced: a command that writes 16 kHz mono s16le PCM to stdout
     "paste_key": True,  # Alt + Shift + Z, or Control + Command + V on a Mac, pastes the last dictation again
@@ -50,7 +50,7 @@ DEFAULTS: dict = {
     "computer_sound": False,  # long recordings also hear what the computer plays (Linux)
     "keep_audio": False,   # keep the sound of long recordings, not just their text
     "paste_long": True,    # when a long recording ends, type it into the window it was started in
-    "notes_folder": "",    # long recordings are also written here as Markdown, while they run; empty = only in Sotto
+    "notes_folder": "",    # long recordings are also written here as Markdown, while they run; empty = only in LibreWispr
     "inbox": "",           # a folder whose new recordings become text by themselves
     "notes_kind": "lecture",  # lecture | meeting | talk
     "notes_model": "",     # which of the downloaded models writes notes on this computer; empty = the best one
@@ -62,7 +62,7 @@ DEFAULTS: dict = {
     "fix_key": "j",        # with the dictation key: put the last text right. Why J is in docs/editing.md
     # What to take in when a window is captured, for each kind, as chosen last. The window itself is never remembered.
     "capture": {"lecture": {"screen": True, "sound": True, "voice": False}, "meeting": {"screen": True, "sound": True, "voice": True}},
-    "capture_folder": "auto",  # where its file goes: a folder, "auto" for Documents/Sotto, or empty for only in Sotto
+    "capture_folder": "auto",  # where its file goes: a folder, "auto" for Documents/LibreWispr, or empty for only in LibreWispr
     "capture_known": [],   # the kinds that have been captured before: the card with the choices is only shown the first time
     "offer_calls": False,  # when a call starts, ask whether to take notes
     # Asking about what was said. What is switched off isn't in the index at all.

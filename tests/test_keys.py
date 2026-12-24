@@ -1,4 +1,4 @@
-"""Keys that Sotto keeps from other apps on X11, without a screen."""
+"""Keys that LibreWispr keeps from other apps on X11, without a screen."""
 import sys
 
 import pytest

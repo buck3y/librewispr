@@ -1,11 +1,11 @@
 """Linux on Wayland. Apps there can't watch the keyboard or press keys, so this uses what each desktop does allow.
 
 The dictation key: directly from the kernel if the user has given access (evdev.py), otherwise the desktop's own Global Shortcuts
-service, where the user picks the keys in a system dialog. On desktops with neither, key bindings can run `sotto press` and `sotto release`.
+service, where the user picks the keys in a system dialog. On desktops with neither, key bindings can run `librewispr press` and `librewispr release`.
 
 Pasting: a virtual keyboard if the system allows one, else `wtype` on the desktops that support it, else the Remote Desktop service.
 
-Sotto's own windows run through XWayland, because Wayland has no way for an ordinary app to keep a small window on top. The desktop then
+LibreWispr's own windows run through XWayland, because Wayland has no way for an ordinary app to keep a small window on top. The desktop then
 shares the X11 clipboard with Wayland apps, except on Sway, Hyprland and their relatives, where `wl-copy` is needed. KDE shares it in one
 direction only: what Wayland apps copy has to be read another way (datacontrol.py).
 
@@ -100,7 +100,7 @@ class KeyWatcher:
 
     @property
     def label(self) -> str:
-        """The keys the user chose in the system dialog, or "" when Sotto's own setting applies."""
+        """The keys the user chose in the system dialog, or "" when LibreWispr's own setting applies."""
         return self.shortcuts.keys.get("dictate", "") if self.shortcuts else ""
 
     def set_hotkey(self, name: str) -> None:
@@ -116,13 +116,13 @@ class KeyWatcher:
         pass  # the user chooses that shortcut in the system dialog
 
     def set_letters(self, letters: dict[str, str]) -> None:
-        pass  # a key can't be kept from the app in front here, and there Ctrl + N may well do something. The pill, `sotto capture` and `sotto fix` do it
+        pass  # a key can't be kept from the app in front here, and there Ctrl + N may well do something. The pill, `librewispr capture` and `librewispr fix` do it
 
     def ignore_for(self, seconds: float) -> None:
         pass  # our own keyboard isn't among the ones being read
 
     def set_last(self, on: bool) -> None:
-        pass  # `sotto paste`, on a key chosen in the desktop's own settings
+        pass  # `librewispr paste`, on a key chosen in the desktop's own settings
 
     def capture_escape(self, on: bool) -> None:
         if self.reader:
@@ -148,7 +148,7 @@ class Desktop(x11.Desktop):
 
     def composited(self) -> bool:
         return True
-    # KDE starts XWayland with the first program that needs it, often Sotto, and doesn't tell it about panels that were there before.
+    # KDE starts XWayland with the first program that needs it, often LibreWispr, and doesn't tell it about panels that were there before.
     # A screen without any panel may be such a case, so this much at the bottom stays free: the height of KDE's usual one.
     hidden_panel = 54 if portal.KDE else 0
 
@@ -306,14 +306,14 @@ class Desktop(x11.Desktop):
 def permission() -> str:
     keys, desktop = _now["keys"], _now["desktop"]
     if keys and keys.state == "missing":
-        return ("This desktop has no service for app shortcuts. Add two key bindings in its settings: one that runs `sotto press` when the key goes down, "
-                "and one that runs `sotto release` when it comes up. The install guide shows how.")
+        return ("This desktop has no service for app shortcuts. Add two key bindings in its settings: one that runs `librewispr press` when the key goes down, "
+                "and one that runs `librewispr release` when it comes up. The install guide shows how.")
     if keys and keys.state == "refused":
         return "Choose the keys for dictation. Your desktop opens a window for it."
     if keys and keys.state == "unset":
-        return "Dictation has no keys yet. Choose them in System Settings, under Keyboard, Shortcuts, Sotto."
+        return "Dictation has no keys yet. Choose them in System Settings, under Keyboard, Shortcuts, LibreWispr."
     if desktop and not desktop.can_type and desktop._remote:
-        return "Let Sotto type into your other apps. Your computer will ask once, and calls it remote control."
+        return "Let LibreWispr type into your other apps. Your computer will ask once, and calls it remote control."
     return ""
 
 

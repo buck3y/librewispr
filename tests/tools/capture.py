@@ -202,7 +202,7 @@ def with_frame(w):
 
 def outline():
     """The frame that the four sides make, or None."""
-    sides = [place(w) for w in named("Sotto outline")]
+    sides = [place(w) for w in named("LibreWispr outline")]
     if len(sides) != 4:
         return None
     x, y = min(s[0] for s in sides), min(s[1] for s in sides)
@@ -248,7 +248,7 @@ def sotto(*a):
 def run(**config):
     configure(**config)
     p = subprocess.Popen([Path(sys.executable).parent / "sotto", "run", "--hidden"], env=env, stderr=open(tmp / "log", "a"), stdout=subprocess.DEVNULL)
-    expect(wait(lambda: named("Sotto pill", False), 60), "Sotto is running")
+    expect(wait(lambda: named("LibreWispr pill", False), 60), "LibreWispr is running")
     time.sleep(1.5)
     return p
 
@@ -363,7 +363,7 @@ if "lecture" in wanted:
         return float((np.abs(a - np.array([0xEE, 0xA9, 0xC9])).sum(2) < 40).mean())
     expect(all(lavender(p) < 0.0005 for p in pictures), "and the outline is in none of the pictures")
     kept = sorted((tmp / "sotto/recordings").glob("*/slides/*.jpg"))
-    print("     kept in Sotto:", [(p.name, stand_in.which(p.read_bytes()), QImage(str(p)).size().toTuple()) for p in kept])
+    print("     kept in LibreWispr:", [(p.name, stand_in.which(p.read_bytes()), QImage(str(p)).size().toTuple()) for p in kept])
     expect("![Slide at" in body.split("## Transcript")[0], "the slides are with their topics in the notes")
     print(body[:2600])
     sotto("show")
@@ -386,8 +386,8 @@ if "escape" in wanted:
     time.sleep(1.5)
     shoot("thrown-away")
     expect("Thrown away" in log() and files() == before, "says so, and leaves no file behind")
-    expect("Rivers" in sotto("capture", "rivers") and wait(outline, 3), "`sotto capture rivers` starts it from a terminal")
-    expect(sotto("capture") == "Stopped" and wait(lambda: not outline(), 3), "and `sotto capture` ends it")
+    expect("Rivers" in sotto("capture", "rivers") and wait(outline, 3), "`librewispr capture rivers` starts it from a terminal")
+    expect(sotto("capture") == "Stopped" and wait(lambda: not outline(), 3), "and `librewispr capture` ends it")
     expect("no window" in sotto("capture", "nonsense"), "a window that isn't there is said so")
     subprocess.run([Path(sys.executable).parent / "sotto", "record"], env=env, timeout=10)
     time.sleep(8.3)  # somebody talks from here on
@@ -566,9 +566,9 @@ if "selection" in wanted:
     time.sleep(2)
     shoot("selection")
     time.sleep(max(0, 46 - (time.monotonic() - begun)))  # a little more than the whole film
-    streams = [x for x in json.loads(subprocess.run(["pactl", "-f", "json", "list", "source-outputs"], capture_output=True, text=True).stdout) if x["properties"].get("application.name") == "Sotto"]
+    streams = [x for x in json.loads(subprocess.run(["pactl", "-f", "json", "list", "source-outputs"], capture_output=True, text=True).stdout) if x["properties"].get("application.name") == "LibreWispr"]
     print("     recorded:", [(x.get("source"), x["properties"].get("application.name"), x["properties"].get("media.name")) for x in streams])
-    expect(len(streams) == 1 and "all sound" not in str([x.get_wm_name() for x in named("Sotto is taking notes")]), "only the sound of the app below it is recorded")
+    expect(len(streams) == 1 and "all sound" not in str([x.get_wm_name() for x in named("LibreWispr is taking notes")]), "only the sound of the app below it is recorded")
     move()
     file = written(before)
     pictures = sorted((docs / f"{file.stem} slides").glob("*.jpg")) if file else []
@@ -596,7 +596,7 @@ if "away" in wanted:
     drawn = d.create_resource_object("window", w.id).get_attributes().map_state == X.IsViewable
     print(f"     this window manager {'still draws' if drawn else 'puts away'} windows elsewhere; slides before {was}, now {kept()}")
     expect(len(kept()) >= was + 2 if drawn else len(kept()) == was, "slides go on where the window is still drawn")
-    streams = [x for x in json.loads(subprocess.run(["pactl", "-f", "json", "list", "source-outputs"], capture_output=True, text=True).stdout) if x["properties"].get("application.name") == "Sotto"]
+    streams = [x for x in json.loads(subprocess.run(["pactl", "-f", "json", "list", "source-outputs"], capture_output=True, text=True).stdout) if x["properties"].get("application.name") == "LibreWispr"]
     expect(len(streams) == 1, f"one sound is recorded, that of everything: {[x['properties'].get('media.name') for x in streams]}")
     ask_wm(root, "_NET_CURRENT_DESKTOP", 0)
     expect(wait(lambda: outline() == around(w), 3), "back again: the outline is there")

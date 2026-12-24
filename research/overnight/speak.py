@@ -1,7 +1,7 @@
 """Give the invented people voices, then let a speech model hear them. Needs the voices listed in README.md.
 
   speak.py say VOICES_FOLDER OUT      sound for every dictation, OUT/<person>-<n>.wav
-  speak.py hear OUT MODEL             what Sotto's speech model makes of it, OUT/heard-MODEL.json"""
+  speak.py hear OUT MODEL             what LibreWispr's speech model makes of it, OUT/heard-MODEL.json"""
 import json
 import os
 import re

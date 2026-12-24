@@ -1,4 +1,4 @@
-"""Pi: one extension folder of Sotto's own. It registers the MCP server, the mark, /sotto-recap and the events; no settings change.
+"""Pi: one extension folder of LibreWispr's own. It registers the MCP server, the mark, /sotto-recap and the events; no settings change.
 
 https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/extensions.md"""
 from __future__ import annotations
@@ -20,4 +20,4 @@ class Pi(Agent):
         return Path(os.environ.get("PI_CODING_AGENT_DIR") or Path.home() / ".pi/agent")
 
     def changes(self, home: Path, me: Me, version: tuple[int, ...]) -> list[Change]:
-        return [Change(home / "extensions/sotto/index.ts", "Sotto as an extension", template("pi.ts", LAUNCHER=js(str(me.launcher))))]
+        return [Change(home / "extensions/sotto/index.ts", "LibreWispr as an extension", template("pi.ts", LAUNCHER=js(str(me.launcher))))]

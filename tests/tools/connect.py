@@ -1,4 +1,4 @@
-"""What `sotto connect` sets up, with the real app on a hidden display: nested.sh python connect.py MODELS_FOLDER   (Ghostty, or $SOTTO_TEST_TERMINAL)
+"""What `librewispr connect` sets up, with the real app on a hidden display: nested.sh python connect.py MODELS_FOLDER   (Ghostty, or $SOTTO_TEST_TERMINAL)
 
 A pretend agent says where it is through the hook, in a home of its own. The mark has to follow the dictation, and names have to come from that session
 although the terminal in front only shows a program that runs elsewhere, as Herdr and tmux do."""
@@ -55,7 +55,7 @@ def run(*args, **more):
     return subprocess.run([str(a) for a in args], env=env, capture_output=True, text=True, **more)
 
 
-expect(run(sotto, "connect", "claude", "--yes").returncode == 0, "sotto connect")
+expect(run(sotto, "connect", "claude", "--yes").returncode == 0, "librewispr connect")
 settings = json.loads((home / ".claude/settings.json").read_text())
 
 
@@ -63,7 +63,7 @@ def mark():
     return subprocess.run(settings["statusLine"]["command"], shell=True, env=env, capture_output=True, text=True).stdout
 
 
-expect(mark() == "", "no mark while Sotto isn't running")
+expect(mark() == "", "no mark while LibreWispr isn't running")
 app = subprocess.Popen([sotto, "run", "--hidden"], env=env, stderr=open(tmp / "log", "w"))
 expect(wait(lambda: "▂▄▆▃▁" in mark(), 8), f"the mark appears: {mark()!r}")
 hook = json.loads((home / ".claude/skills/sotto/hooks/hooks.json").read_text())["hooks"]["SessionStart"][0]["hooks"][0]
@@ -83,12 +83,12 @@ key("Control_R", False)
 expect(wait(lambda: "tidying up" in mark(), 2), "it says tidying up afterwards")
 expect(wait(lambda: "\033[2m" in mark(), 10), f"and then it is ready again: {mark()!r}")
 back = run(sotto, "recap", cwd=repo).stdout.splitlines() or [""]
-expect("engine.py" in back[-1] and "read_selection" in back[-1], f"names come from the session, and sotto recap knows them: {back[-1]!r}")
+expect("engine.py" in back[-1] and "read_selection" in back[-1], f"names come from the session, and librewispr recap knows them: {back[-1]!r}")
 term.terminate()
 app.terminate()
 app.wait(8)
-expect(mark() == "", "no mark once Sotto has closed")
-expect(run(sotto, "disconnect").returncode == 0 and not (home / ".claude").exists(), "sotto disconnect leaves nothing")
+expect(mark() == "", "no mark once LibreWispr has closed")
+expect(run(sotto, "disconnect").returncode == 0 and not (home / ".claude").exists(), "librewispr disconnect leaves nothing")
 print(f"{len(failures)} failures" if failures else "all good")
 if failures:
     print("\n".join(line for line in (tmp / "log").read_text().splitlines() if "portal" not in line)[-1500:])

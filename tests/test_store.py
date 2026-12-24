@@ -100,7 +100,7 @@ def test_no_recording_gets_the_number_of_one_that_was_deleted(tmp_path):
     s.delete_note(b)
     c = s.new_note()
     assert (a, b, c) == (1, 2, 3)
-    s.db.execute("DELETE FROM notes")  # an earlier Sotto deletes like this, and then takes the next number itself
+    s.db.execute("DELETE FROM notes")  # an earlier LibreWispr deletes like this, and then takes the next number itself
     s.db.execute("INSERT INTO notes(started) VALUES(5)")
     s.db.commit()
     s = Store(tmp_path / "s.db")

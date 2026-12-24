@@ -140,7 +140,7 @@ def settled():
 
 def round_trip(name, cmd, wait, read=everything, there=True, tries=3):
     """Text before and after, a dictation in between, a wrong word put right. Or, if not `there`, on the clipboard. On a busy computer a browser
-    can take so long that Sotto rather leaves the text alone. That's fine now and then, touching anything else never is."""
+    can take so long that LibreWispr rather leaves the text alone. That's fine now and then, touching anything else never is."""
     if only and name not in only or not shutil.which(str(cmd[0])):
         return
     p, slow = start(cmd, wait), False
@@ -218,7 +218,7 @@ file = tmp / "box.txt"
 round_trip("qt", [*box, "plain", file], 1.5, file.read_text)
 if not only or "qt" in only:
     expect(a.store.history()[0]["text"] == NEW and a.store.db.execute("SELECT edited FROM history ORDER BY id DESC").fetchone()[0] == "1", "the history has the right version")
-    expect("Kowalski" in [w["word"] for w in a.store.words()], "and Sotto has learned the word, as from the pen on Home")
+    expect("Kowalski" in [w["word"] for w in a.store.words()], "and LibreWispr has learned the word, as from the pen on Home")
     expect(a.store.personal().fix("ask kowalsky about it")[0] == "ask Kowalski about it", "so next time it's right")
 round_trip("qt-line", [*box, "line", file], 1.5, file.read_text)
 round_trip("gtk", ["xed"], 3)
@@ -250,7 +250,7 @@ def untouched(name, was, read=file.read_text, new=NEW):
     settled()
     now = read()
     expect(now == was, f"{name}: the text is as it was: {now!r}" if now == was else f"{name}: was {was!r}, is {now!r}")
-    expect(copied() == new and "opied" in " ".join(said()), f"{name}: the right version is on the clipboard, and Sotto says so: {said()}")
+    expect(copied() == new and "opied" in " ".join(said()), f"{name}: the right version is on the clipboard, and LibreWispr says so: {said()}")
 
 
 if p := case("typed-since"):
@@ -342,7 +342,7 @@ if p := case("blur", cmd=browser(BLUR), wait=5):
     ask(), edit(NEW), key("Return", hold=0.05)
     settled()
     title = a.engine.desktop.focused()["title"]
-    expect(NEW in title or OLD in title, f"a page that locks its box when the window loses the keyboard: nothing is lost: {title!r}, {said()}")  # Chrome fetches the clipboard all the same, so Sotto can't tell
+    expect(NEW in title or OLD in title, f"a page that locks its box when the window loses the keyboard: nothing is lost: {title!r}, {said()}")  # Chrome fetches the clipboard all the same, so LibreWispr can't tell
     stop(p)
 LONG = "Dear all,\n\nthe meeting is on Friday at 9:30. " + "Please bring your own notes, and read the plan before you come. " * 9 + "\n\nIt's about two things:\n- the roof;\n- the garden.\n\nPlease ask Kowalsky 🙂 who pays for it. Thanks, and see you then"
 for name, cmd, read in (("long", None, file.read_text), ("long-page", browser(AREA), everything), ("long-paragraphs", browser(PARAS), everything), ("list", browser(LIST), everything)):

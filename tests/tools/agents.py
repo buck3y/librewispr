@@ -60,14 +60,14 @@ expect("engine.py" in box.read_text() and "read_selection" in box.read_text(), f
 term.terminate()
 time.sleep(0.5)
 
-# sotto listen: speak, Enter, and the text is on standard output
+# librewispr listen: speak, Enter, and the text is on standard output
 pid, fd = pty.fork()
 if not pid:
     os.chdir(repo)
     os.execvpe("sh", ["sh", "-c", f"{bin_ / 'sotto'} listen > {tmp / 'heard'}"], env)
 time.sleep(seconds + 1)
 os.write(fd, b"\n")
-expect(wait(lambda: (tmp / "heard").exists() and "engine.py" in (tmp / "heard").read_text(), 10), f"sotto listen prints what was said: {(tmp / 'heard').read_text()!r}")
+expect(wait(lambda: (tmp / "heard").exists() and "engine.py" in (tmp / "heard").read_text(), 10), f"librewispr listen prints what was said: {(tmp / 'heard').read_text()!r}")
 
 # an agent, speaking MCP
 mcp = subprocess.Popen([bin_ / "sotto", "mcp"], env=env, cwd=repo, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
@@ -105,7 +105,7 @@ back = json.loads(mcp.stdout.readline())["result"]["content"][0]["text"]
 expect("earlier session" in back and "1. (" in back and "read_selection" in back, "it can pick up a session that was closed")
 mcp.stdin.close()
 again = subprocess.run([bin_ / "sotto", "recap"], env=env, cwd=repo, capture_output=True, text=True).stdout
-expect(again.strip() == back.strip() and again.count("engine.py") == 3, f"and so can a fresh shell, with sotto recap: {again.splitlines()[-1]!r}")
+expect(again.strip() == back.strip() and again.count("engine.py") == 3, f"and so can a fresh shell, with librewispr recap: {again.splitlines()[-1]!r}")
 elsewhere = subprocess.run([bin_ / "sotto", "recap"], env=env, cwd=tmp, capture_output=True, text=True)
 expect(elsewhere.returncode == 1 and "Nothing" in elsewhere.stderr, "another folder has nothing of it")
 app.terminate()

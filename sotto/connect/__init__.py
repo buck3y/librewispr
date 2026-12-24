@@ -1,9 +1,9 @@
-"""`sotto connect`: plugs Sotto into the coding agents on this computer, and `sotto disconnect` takes it out again.
+"""`librewispr connect`: plugs LibreWispr into the coding agents on this computer, and `librewispr disconnect` takes it out again.
 
-Most agents load a folder that Sotto can call its own. Where a settings file of the user's has to change, only one entry goes in: the rest keeps every
+Most agents load a folder that LibreWispr can call its own. Where a settings file of the user's has to change, only one entry goes in: the rest keeps every
 character, the file is backed up first, and disconnecting gives back the same bytes. A file that can't be read is left alone.
 
-The agents get to Sotto through a small starter script, so when Sotto moves or updates, only that script changes and no settings do."""
+The agents get to LibreWispr through a small starter script, so when LibreWispr moves or updates, only that script changes and no settings do."""
 from __future__ import annotations
 
 import contextlib
@@ -27,15 +27,15 @@ from .agents import ALL, Agent, Change, Me, template, version_of, which
 from .edit import Unreadable, check
 
 FOLDER = DATA_DIR / "connect"
-USAGE = """usage: sotto connect [AGENT...] [--yes] [--dry-run]    plug Sotto into your coding agents
-       sotto connect --status                      show what is connected, and repair what an update broke
-       sotto disconnect [AGENT...] [--dry-run]     put everything back as it was
+USAGE = """usage: librewispr connect [AGENT...] [--yes] [--dry-run]    plug LibreWispr into your coding agents
+       librewispr connect --status                      show what is connected, and repair what an update broke
+       librewispr disconnect [AGENT...] [--dry-run]     put everything back as it was
 
 agents: """ + ", ".join(a.key for a in ALL)
-GIVES = {"tools": "Sotto's tools", "names": "file and function names from the project", "recap": "\"recap\"", "icon": "the mark"}
+GIVES = {"tools": "LibreWispr's tools", "names": "file and function names from the project", "recap": "\"recap\"", "icon": "the mark"}
 
 
-# --- how agents reach Sotto -----------------------------------------------------------------------------------
+# --- how agents reach LibreWispr -----------------------------------------------------------------------------------
 
 def me() -> Me:
     if WINDOWS:  # there the installed program never moves
@@ -116,7 +116,7 @@ class Step:
     change: Change
     old: bytes | None
     new: bytes | None         # None: the file goes
-    before: bytes | None = None  # as it is without Sotto
+    before: bytes | None = None  # as it is without LibreWispr
 
     @property
     def needed(self) -> bool:
@@ -128,7 +128,7 @@ class Step:
         if self.change.text is not None:
             return f"  {'new file' if self.old is None else 'remove' if self.new is None else 'update'}  {path}  ({what})"
         if self.new is None:
-            return f"  remove    {path}  (it only held Sotto)"
+            return f"  remove    {path}  (it only held LibreWispr)"
         old, new = (self.old or b"").decode("utf-8", "replace"), self.new.decode("utf-8", "replace")
         out = [f"  {'new file' if self.old is None else 'change  '}  {path}  ({what})"]
         a, b = old.splitlines(), new.splitlines()
@@ -136,7 +136,7 @@ class Step:
             if kind == "insert":
                 out += [f"      + {line}" for line in b[j1:j2]]
             elif kind == "delete":
-                out += [f"      - {line}" if "sotto" in line.lower() else "      - (a line of Sotto's)" for line in a[i1:i2]]
+                out += [f"      - {line}" if "sotto" in line.lower() else "      - (a line of LibreWispr's)" for line in a[i1:i2]]
             elif kind == "replace":
                 x, y = "\n".join(a[i1:i2]), "\n".join(b[j1:j2])
                 start = len(os.path.commonprefix([x, y]))
@@ -158,12 +158,12 @@ def _decode(data: bytes | None) -> str:
 
 
 def _step(change: Change, record: dict, off: bool = False) -> Step:
-    """Work out one file, without writing. `off` takes Sotto out."""
+    """Work out one file, without writing. `off` takes LibreWispr out."""
     path, seen = change.path, record.get(str(change.path), {})
     old = _read(path)
     if change.text is not None:
         if old is not None and not seen and b"sotto" not in old.lower():
-            raise Unreadable("there is a file with that name that isn't Sotto's")
+            raise Unreadable("there is a file with that name that isn't LibreWispr's")
         return Step(change, old, None if off else change.text.encode())
     text = _decode(old)
     try:
@@ -206,9 +206,9 @@ def plan(agent: Agent, record: Record, off: bool = False, version: tuple[int, ..
         try:
             p.steps.append(_step(change, known.get("files", {}), off))
         except Unreadable as e:
-            p.trouble.append(f"{_short(change.path)}: {e}. Sotto left it alone.")
+            p.trouble.append(f"{_short(change.path)}: {e}. LibreWispr left it alone.")
         except OSError as e:
-            p.trouble.append(f"{_short(change.path)}: {e.strerror}. Sotto left it alone.")
+            p.trouble.append(f"{_short(change.path)}: {e.strerror}. LibreWispr left it alone.")
     return p
 
 
@@ -234,7 +234,7 @@ def carry_out(p: Plan, record: Record, off: bool = False) -> None:
         if off or step.new is None or not (step.change.put or step.change.text is not None):
             known["files"].pop(str(path), None)
         record.save()  # after every file, so that a crash halfway can still be undone
-    for path, seen in list(known["files"].items()):  # left by an older Sotto, or for an older agent
+    for path, seen in list(known["files"].items()):  # left by an older LibreWispr, or for an older agent
         if seen["was"] is None and path not in {str(s.change.path) for s in p.steps} and _sum(_read(Path(path)) or b"") == seen["wrote"]:
             Path(path).unlink()
             del known["files"][path]
@@ -259,7 +259,7 @@ def _run(args: list[str], said: str = "", seconds: float = 20) -> subprocess.Com
 
 
 def works() -> list[str]:
-    """Start Sotto the way agents will. Says what is wrong."""
+    """Start LibreWispr the way agents will. Says what is wrong."""
     wrong, m = [], me()
     hello = _run([str(m.launcher), "mcp"], '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n')
     if not hello or '"name": "sotto"' not in hello.stdout:
@@ -322,13 +322,13 @@ def connect(args: list[str]) -> int:
         if a not in here:
             print(f"{a.name} isn't installed here: there is no \"{a.program}\" command.")
     if not here:
-        print("No coding agents found. Sotto knows " + ", ".join(a.name for a in ALL) + ".")
+        print("No coding agents found. LibreWispr knows " + ", ".join(a.name for a in ALL) + ".")
         return 1
     record, plans = Record(), []
     for a in here:
         version = version_of(a.program)
         if version and version < a.oldest:
-            print(f"{a.name} {'.'.join(map(str, version))} is too old: Sotto needs {'.'.join(map(str, a.oldest))} or later. Update it, then run this again.")
+            print(f"{a.name} {'.'.join(map(str, version))} is too old: LibreWispr needs {'.'.join(map(str, a.oldest))} or later. Update it, then run this again.")
             continue
         plans.append(plan(a, record, version=version))
     todo = [p for p in plans if p.needed]
@@ -343,13 +343,13 @@ def connect(args: list[str]) -> int:
     if "--dry-run" in flags:
         print("\nNothing was changed.")
         return 0
-    if not flags & {"--yes", "-y"} and not _yes(f"\nChange {sum(len(p.needed) for p in todo)} files? `sotto disconnect` puts everything back. [Y/n]"):
+    if not flags & {"--yes", "-y"} and not _yes(f"\nChange {sum(len(p.needed) for p in todo)} files? `librewispr disconnect` puts everything back. [Y/n]"):
         print("Nothing was changed.")
         return 1
     _write_scripts()
     wrong = works()
     if wrong:
-        print("Sotto can't be started for agents, so nothing was changed: " + "; ".join(wrong) + ".")
+        print("LibreWispr can't be started for agents, so nothing was changed: " + "; ".join(wrong) + ".")
         return 1
     print()
     failed = False
@@ -358,18 +358,18 @@ def connect(args: list[str]) -> int:
             carry_out(p, record)
         except (OSError, Unreadable) as e:
             failed = True
-            print(f"✗ {p.agent.name}: {e}. What was already written can be undone with: sotto disconnect {p.agent.key}")
+            print(f"✗ {p.agent.name}: {e}. What was already written can be undone with: librewispr disconnect {p.agent.key}")
             continue
         seen = _proof(p.agent)
         failed |= seen is False or bool(p.trouble)
         gives = [GIVES[g] for g in p.agent.gives if not (g == "icon" and WINDOWS and p.agent.look_needs_a_shell)]
-        print(f"{'✗' if seen is False else '✓'} {p.agent.name}: {', '.join(gives)}" + (". It doesn't list Sotto, though. Try: sotto connect --status" if seen is False else ""))
+        print(f"{'✗' if seen is False else '✓'} {p.agent.name}: {', '.join(gives)}" + (". It doesn't list LibreWispr, though. Try: librewispr connect --status" if seen is False else ""))
         if "icon" in p.agent.gives and not (WINDOWS and p.agent.look_needs_a_shell):
             print(f"  The mark is {p.agent.look}.")
         for more in (p.agent.after, p.agent.hint(p.home)):
             if more:
                 print(f"  {more}")
-    print("\nHold your dictation key in any of them and talk. The mark shows when Sotto is ready, listening or tidying up.")
+    print("\nHold your dictation key in any of them and talk. The mark shows when LibreWispr is ready, listening or tidying up.")
     return int(failed)
 
 
@@ -415,10 +415,10 @@ def status(agents: list[Agent]) -> int:
     for a in agents or ALL:
         if not which(a.program):
             if a.key in record.agents:
-                print(f"{a.name}: connected, but it isn't installed any more. To clean up: sotto disconnect {a.key}")
+                print(f"{a.name}: connected, but it isn't installed any more. To clean up: librewispr disconnect {a.key}")
             continue
         if a.key not in record.agents:
-            print(f"{a.name}: not connected. To connect: sotto connect {a.key}")
+            print(f"{a.name}: not connected. To connect: librewispr connect {a.key}")
             continue
         p = plan(a, record)
         broken = p.needed
@@ -426,14 +426,14 @@ def status(agents: list[Agent]) -> int:
             carry_out(p, record)
         seen = _proof(a)
         bad |= seen is False or bool(p.trouble)
-        print(f"{_name(p)}: connected" + (f", repaired {', '.join(_short(s.change.path) for s in broken)}" if broken else "") + (", but it doesn't list Sotto" if seen is False else ""))
+        print(f"{_name(p)}: connected" + (f", repaired {', '.join(_short(s.change.path) for s in broken)}" if broken else "") + (", but it doesn't list LibreWispr" if seen is False else ""))
         for t in p.trouble:
             print(f"  ! {t}")
     return int(bad)
 
 
 def refresh() -> None:
-    """Called when the app starts: a new version of Sotto brings its own files up to date. It never touches the user's settings by itself."""
+    """Called when the app starts: a new version of LibreWispr brings its own files up to date. It never touches the user's settings by itself."""
     record = Record()
     if not record.agents:
         return

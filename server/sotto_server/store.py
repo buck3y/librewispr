@@ -114,13 +114,13 @@ def check_backup(path: Path) -> str:
         db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
         try:
             if db.execute("PRAGMA application_id").fetchone()[0] != FILE_KIND:
-                return "That isn't a backup of a Sotto sync server"
+                return "That isn't a backup of a LibreWispr sync server"
             fault = db.execute("PRAGMA integrity_check").fetchone()[0]
             return "" if fault == "ok" else f"The backup is damaged: {fault}"
         finally:
             db.close()
     except sqlite3.Error:
-        return "That isn't a backup of a Sotto sync server"
+        return "That isn't a backup of a LibreWispr sync server"
 
 
 def count(path: Path) -> tuple[int, int]:

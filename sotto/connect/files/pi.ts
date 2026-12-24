@@ -1,4 +1,4 @@
-// Sotto for Pi. Written by `sotto connect`, taken away by `sotto disconnect`.
+// LibreWispr for Pi. Written by `librewispr connect`, taken away by `librewispr disconnect`.
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -17,7 +17,7 @@ function word(): string {
 	}
 }
 
-/** Tell Sotto what is going on. Never waits for it, and never complains. */
+/** Tell LibreWispr what is going on. Never waits for it, and never complains. */
 function tell(event: string, ctx: ExtensionContext) {
 	try {
 		const id = ctx.sessionManager.getSessionId();
@@ -36,16 +36,16 @@ export default function (pi: ExtensionAPI) {
 		command: SOTTO,
 		args: ["mcp"],
 		timeout: 600,
-		description: "Sotto, the user's voice app: ask them something by voice, get back what they dictated, read their recordings, teach it names.",
+		description: "LibreWispr, the user's voice app: ask them something by voice, get back what they dictated, read their recordings, teach it names.",
 	});
 
 	pi.registerCommand("sotto-recap", {
-		description: "Go on where you left off, from what you said with Sotto",
+		description: "Go on where you left off, from what you said with LibreWispr",
 		handler: async (args, ctx) => {
 			const back = /^\d+$/.test(args.trim()) ? [args.trim()] : [];
 			const { code, stdout, stderr } = await pi.exec(SOTTO, ["recap", ...back], { cwd: ctx.cwd, timeout: 10_000 });
 			if (code === 0 && stdout.trim()) pi.sendUserMessage(stdout.trim());
-			else ctx.ui.notify(stderr.trim() || "Sotto isn't running", "warning");
+			else ctx.ui.notify(stderr.trim() || "LibreWispr isn't running", "warning");
 		},
 	});
 

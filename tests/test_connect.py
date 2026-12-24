@@ -1,4 +1,4 @@
-"""`sotto connect` against agents with the kind of settings people have. The agents are pretend programs that only know their version."""
+"""`librewispr connect` against agents with the kind of settings people have. The agents are pretend programs that only know their version."""
 import json
 import os
 import shlex
@@ -185,7 +185,7 @@ def test_a_folder_that_is_not_ours(home, capsys):
     path.parent.mkdir(parents=True)
     path.write_text("// something else\n")
     assert connect.connect(["pi", "--yes"]) == 1 and path.read_text() == "// something else\n"
-    assert "isn't Sotto's" in capsys.readouterr().out
+    assert "isn't LibreWispr's" in capsys.readouterr().out
 
 
 @pytest.mark.skipif(WINDOWS, reason="no links or modes")
@@ -258,8 +258,8 @@ def test_a_new_sotto_refreshes_its_own_files_only(home, monkeypatch):
     assert now == good
 
 
-@pytest.mark.parametrize("line,mine", [("/home/me/.local/share/sotto/connect/sotto hook codex", True), ("'/Users/Jane Doe/Library/Application Support/Sotto/connect/sotto' hook grok", True),
-                                       ('"C:\\Users\\Jane Doe\\AppData\\Local\\Programs\\Sotto\\sotto-cli.exe" hook codex', True), ("C:\\x\\.venv\\Scripts\\sotto.exe hook codex", True),
+@pytest.mark.parametrize("line,mine", [("/home/me/.local/share/sotto/connect/sotto hook codex", True), ("'/Users/Jane Doe/Library/Application Support/LibreWispr/connect/sotto' hook grok", True),
+                                       ('"C:\\Users\\Jane Doe\\AppData\\Local\\Programs\\LibreWispr\\sotto-cli.exe" hook codex', True), ("C:\\x\\.venv\\Scripts\\sotto.exe hook codex", True),
                                        ("say done", False), ("/home/sotto/hooks/mine.sh", False), ("sottovoce hook", False)])
 def test_which_hooks_are_ours(line, mine):
     assert agents.ours({"hooks": [{"type": "command", "command": line}]}) is mine

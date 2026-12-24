@@ -1,4 +1,4 @@
-"""The Devices section in Settings, and `sotto sync`: runs sync.py on a thread of its own, so that nothing here ever waits for the network."""
+"""The Devices section in Settings, and `librewispr sync`: runs sync.py on a thread of its own, so that nothing here ever waits for the network."""
 from __future__ import annotations
 
 import queue
@@ -233,11 +233,11 @@ class Devices(QObject):
         self._ask(job)
 
     def request(self, q: dict) -> dict:
-        """`sotto sync`: does what is asked and returns the state. Whether it worked shows in a later one, once it isn't busy any more."""
+        """`librewispr sync`: does what is asked and returns the state. Whether it worked shows in a later one, once it isn't busy any more."""
         act, on = str(q.get("act", "")), self._state["on"]
         text = {k: str(q.get(k, "")) for k in ("address", "code", "name", "words", "device")}
         if act and self._state["busy"]:
-            return {**self._state, "refused": "Sotto is still busy with the last thing you asked for"}
+            return {**self._state, "refused": "LibreWispr is still busy with the last thing you asked for"}
         if act and act not in ("setup", "join", "recover", "yes", "no", "written") and not on:
             return {**self._state, "refused": "Sync isn't set up on this device"}
         {"setup": lambda: self.setUp(text["address"], text["code"], text["name"]), "join": lambda: self.join(text["address"], text["code"], text["name"]),
@@ -272,7 +272,7 @@ class Devices(QObject):
         self._halted = False
         try:
             self.sync = Sync(DATA_DIR, Styles(self.config, self._config_from_here), self._notice)
-        except Exception as e:  # a damaged sync.json: everything else in Sotto still works
+        except Exception as e:  # a damaged sync.json: everything else in LibreWispr still works
             self._told.emit({"done": 1 << 30, "error": f"The keys for sync can't be read: {type(e).__name__}. Remove {DATA_DIR / 'sync.json'} and set this device up again"})
             return
         self.sync.items.kept.busy = self.notes.unfinished
@@ -333,7 +333,7 @@ class Devices(QObject):
         done = threading.Event()
         self._put.emit(values, done)
         if not done.wait(10):
-            raise Trouble("Sotto is closing", "offline")
+            raise Trouble("LibreWispr is closing", "offline")
 
     def _report(self) -> None:
         s, m = self.sync, self._meeting

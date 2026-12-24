@@ -19,7 +19,7 @@ hidden += ["PySide6.QtSvg", "sotto.cohere", "sotto.speakers"] + (["sotto.desktop
 
 a = Analysis([os.path.join(root, "packaging/entry.py")], pathex=[root], datas=datas, binaries=binaries, hiddenimports=hidden,
              excludes=["tkinter", "pytest", "PIL", "IPython", "matplotlib", "setuptools", "pkg_resources", "_distutils_hack"])
-# Parts of Qt that Sotto never loads. Together they are a third of the download.
+# Parts of Qt that LibreWispr never loads. Together they are a third of the download.
 unused = re.compile(r"Qt6?(WebEngine|3D|Charts|DataVisualization|Graphs|Pdf|Designer|Quick3D|Multimedia|Location|Sensors|VirtualKeyboard|Test|Help)"
                     r"|qml[/\\]Qt(Quick[/\\](VirtualKeyboard|Scene3D|Pdf|Timeline|Particles|Scene2D)|WebEngine|3D|Test)|[/\\]translations[/\\]", re.I)
 a.binaries = [b for b in a.binaries if not unused.search(b[0])]
@@ -33,14 +33,14 @@ if sys.platform == "linux":
                         r"|gcrypt|gpg-error|lz4|lzma|zstd|ncursesw|mvec)[-.0-9a-z]*\.so[.0-9]*)$")
     a.binaries = [b for b in a.binaries if not system.search(b[0]) or re.search(r"-[0-9a-f]{8}\.so", b[0])]  # wheels' private copies have a hash
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, exclude_binaries=True, name="Sotto" if sys.platform != "linux" else "sotto", console=False, icon=icon, upx=False)
-# A windowed program on Windows has no input or output, which `sotto listen` and coding agents need. Same program, with a console.
+exe = EXE(pyz, a.scripts, exclude_binaries=True, name="LibreWispr" if sys.platform != "linux" else "sotto", console=False, icon=icon, upx=False)
+# A windowed program on Windows has no input or output, which `librewispr listen` and coding agents need. Same program, with a console.
 extra = [EXE(pyz, a.scripts, exclude_binaries=True, name="sotto-cli", console=True, icon=icon, upx=False)] if sys.platform == "win32" else []
 files = COLLECT(exe, *extra, a.binaries, a.datas, name="sotto", upx=False)
 if sys.platform == "darwin":
-    app = BUNDLE(files, name="Sotto.app", icon=icon, bundle_identifier="io.github.buck3y.sotto", version=version, info_plist={
+    app = BUNDLE(files, name="LibreWispr.app", icon=icon, bundle_identifier="io.github.buck3y.sotto", version=version, info_plist={
         "LSMinimumSystemVersion": "14.0",  # what Qt 6.12 and ONNX Runtime are built for
         "LSUIElement": True,  # lives in the menu bar
         "NSHighResolutionCapable": True,
-        "NSMicrophoneUsageDescription": "Sotto turns what you say into text.",
+        "NSMicrophoneUsageDescription": "LibreWispr turns what you say into text.",
         "NSHumanReadableCopyright": "GPL-3.0-or-later"})

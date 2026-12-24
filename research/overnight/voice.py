@@ -1,7 +1,7 @@
 """How much better does the speech model get at one person's voice, if it is trained a little on that voice?
 
   voice.py list DOWNLOADS OUT                     sound and texts of each speaker, the last 100 kept apart as the test: OUT/<speaker>.json
-  voice.py hear OUT/<speaker>.json MODEL          errors of a model that Sotto offers
+  voice.py hear OUT/<speaker>.json MODEL          errors of a model that LibreWispr offers
   voice.py train MODEL_FOLDER OUT/<speaker>.json OUT_ADAPTER [--clips 100] [--minutes 15] [--epochs 4]
   voice.py score MODEL_FOLDER ROWS.json [ADAPTER]  errors on the test part, or on every row of a list without one
   voice.py merge MODEL_FOLDER ADAPTER OUT         the trained model in one piece, for llama.cpp's convert_hf_to_gguf.py (once as it is, once with --mmproj)

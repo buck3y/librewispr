@@ -167,7 +167,7 @@ def _alive(pid: int, name: str = "") -> bool:
 
 
 def _started(pid: int = 0) -> None:
-    """Keep a list of our servers with the Sotto that started them. A crash leaves its server behind, holding gigabytes: end those."""
+    """Keep a list of our servers with the LibreWispr that started them. A crash leaves its server behind, holding gigabytes: end those."""
     path = root() / "running.json"
     try:
         known = [(int(a), int(b)) for a, b in json.loads(path.read_text())]
@@ -285,7 +285,7 @@ class LocalServer:
             self._end()
 
     def close(self) -> None:
-        """Sotto is quitting: end it now, also in the middle of loading a large model, and start nothing any more."""
+        """LibreWispr is quitting: end it now, also in the middle of loading a large model, and start nothing any more."""
         self._closed = True
         if proc := self._proc:
             proc.kill()

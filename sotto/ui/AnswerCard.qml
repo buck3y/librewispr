@@ -18,7 +18,7 @@ Window {
     visible: up && deck.top === "answer"
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus | Qt.X11BypassWindowManagerHint | Qt.Tool
-    title: "Sotto answer"
+    title: "LibreWispr answer"
 
     component Words: Text { textFormat: Text.PlainText; wrapMode: Text.Wrap; color: "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 14 }
     component Key: Rectangle {

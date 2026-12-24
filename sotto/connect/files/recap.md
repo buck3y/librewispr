@@ -1,10 +1,10 @@
 ---
 name: @NAME@
-description: Pick up where the last session stopped, from what the user said by voice with Sotto. Use it when they say that a session closed or crashed, or ask to go on where they left off.
+description: Pick up where the last session stopped, from what the user said by voice with LibreWispr. Use it when they say that a session closed or crashed, or ask to go on where they left off.
 argument-hint: "[how many sessions back]"
 ---
 
-<!-- Written by `sotto connect`, taken away by `sotto disconnect`. -->
+<!-- Written by `librewispr connect`, taken away by `librewispr disconnect`. -->
 
 Get back what the user said in this project's last working session:
 

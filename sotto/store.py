@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS parts(note INTEGER NOT NULL REFERENCES notes(id) ON D
   raw TEXT NOT NULL, text TEXT NOT NULL, PRIMARY KEY(note, n));
 CREATE TABLE IF NOT EXISTS slides(note INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, n INTEGER NOT NULL, start REAL NOT NULL,
   picture TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', PRIMARY KEY(note, n));
--- When something in a recording was said or shown, by the clock. A table of its own, so that an earlier Sotto can still write to the others.
+-- When something in a recording was said or shown, by the clock. A table of its own, so that an earlier LibreWispr can still write to the others.
 CREATE TABLE IF NOT EXISTS clocks(kind TEXT NOT NULL, note INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, n INTEGER NOT NULL, at REAL NOT NULL, PRIMARY KEY(kind, note, n));
 -- Who speaks in a recording: {"part": "you", "call" or "s1"}, what they are called, and what they may be called. It can arrive from another device before the recording does.
 CREATE TABLE IF NOT EXISTS speakers(id INTEGER PRIMARY KEY, started REAL NOT NULL UNIQUE, voices TEXT NOT NULL DEFAULT '{}', names TEXT NOT NULL DEFAULT '{}',
@@ -537,7 +537,7 @@ class Store:
 
     # learning overnight -------------------------------------------------------------
     def examples(self) -> tuple[list[Example], int, float]:
-        """What Sotto wrote before any habits and what became of it, oldest first; how many of these the last night had seen; and when the newest was said."""
+        """What LibreWispr wrote before any habits and what became of it, oldest first; how many of these the last night had seen; and when the newest was said."""
         rows = self._all("SELECT ts, kind, plain, raw, text, edited FROM history WHERE plain<>'' AND text<>'' ORDER BY ts, id")
         upto = (self._night() or {"upto": 0})["upto"]
         return [Example(r["kind"], r["plain"], r["text"], bool(r["edited"]), r["raw"]) for r in rows], sum(r["ts"] <= upto for r in rows), rows[-1]["ts"] if rows else 0

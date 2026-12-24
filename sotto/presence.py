@@ -1,4 +1,4 @@
-"""What Sotto is doing right now, as one line in a small file.
+"""What LibreWispr is doing right now, as one line in a small file.
 
 A mark in a terminal's status line has to be instant and can't start a program to ask. So the app writes "PROCESS ready", "PROCESS listening" or
 "PROCESS tidying up" whenever that changes, and takes the file away when it closes. It never says what was heard.
@@ -34,7 +34,7 @@ def tell(state: str, door: str = "") -> None:
 
 
 def alive() -> None:
-    """Called now and then. Where the process can't be checked, a file that nobody has touched for a while means that Sotto crashed."""
+    """Called now and then. Where the process can't be checked, a file that nobody has touched for a while means that LibreWispr crashed."""
     try:
         os.utime(FILE)
     except OSError:
@@ -60,7 +60,7 @@ def gone() -> None:
 
 
 def now() -> str:
-    """"ready", "listening", "tidying up", or nothing when Sotto isn't running."""
+    """"ready", "listening", "tidying up", or nothing when LibreWispr isn't running."""
     try:
         pid, _, word = FILE.read_text().split("\n")[0].partition(" ")
         if not WINDOWS:

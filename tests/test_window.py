@@ -204,7 +204,7 @@ def test_the_history_shows_what_was_dropped_below_the_clean_sentence(window):
     assert len(lines) == 2 and abs(lines[1].x() - start) < 1 and abs(lines[1].x() + lines[1].width() - end) < 1
     assert all(c.z() < 0 for c in lines)
     name = QAccessible.queryAccessibleInterface(heard).text(QAccessible.Text.Name)
-    assert name.startswith("You said: um can you") and name.endswith("Sotto wrote: Can you send me the draft by Thursday?")
+    assert name.startswith("You said: um can you") and name.endswith("LibreWispr wrote: Can you send me the draft by Thursday?")
     assert w.complaints == []
 
 
@@ -439,7 +439,7 @@ def test_a_recording_is_handed_to_a_running_agent(window, monkeypatch):
     assert w.wait(lambda: sent, 3) and sent[0][0] == "importer" and "Bike shop.md" in sent[0][1]
     w.hub.setPrivate(note, True)
     w.wait()
-    assert w.find("Start working on this") is None and w.find("Private: Sotto gives this to no agent")
+    assert w.find("Start working on this") is None and w.find("Private: LibreWispr gives this to no agent")
     assert w.notes.hand_over(note) == "" and w.complaints == []
 
 

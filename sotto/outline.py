@@ -59,7 +59,7 @@ def tag_font() -> QFont:
 class _Side(QRasterWindow):
     """A plain strip of colour."""
 
-    def __init__(self, title: str = "Sotto outline", clicks: bool = False):
+    def __init__(self, title: str = "LibreWispr outline", clicks: bool = False):
         super().__init__()
         self.setFlags(_FLAGS if clicks else _FLAGS | Qt.WindowType.WindowTransparentForInput)
         self.setTitle(title)
@@ -123,7 +123,7 @@ class Outline(QObject):
 
     def _build(self) -> None:
         self._sides = [_Side() for _ in range(4)]
-        self._label, self._change = _Tag("Sotto is taking notes"), _Tag("Change what Sotto takes notes of", self._on_change)
+        self._label, self._change = _Tag("LibreWispr is taking notes"), _Tag("Change what LibreWispr takes notes of", self._on_change)
         self._change.text = "Change"
 
     def show(self, rect: tuple[int, int, int, int], text: str, paused: bool = False) -> None:

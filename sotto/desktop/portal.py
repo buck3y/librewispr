@@ -132,7 +132,7 @@ class Shortcuts(threading.Thread):
     def run(self) -> None:
         try:
             p = Portal()
-            for wait in (*AGAIN_S, 0):  # started at login, Sotto can be ahead of the desktop's services
+            for wait in (*AGAIN_S, 0):  # started at login, LibreWispr can be ahead of the desktop's services
                 if p.version(SHORTCUTS):
                     break
                 self.on_state("missing" if not wait else "asking")

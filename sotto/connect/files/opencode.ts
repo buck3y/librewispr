@@ -1,4 +1,4 @@
-// Sotto for OpenCode: its tools, /sotto-recap, and which project a session is in. Written by `sotto connect`, taken away by `sotto disconnect`.
+// LibreWispr for OpenCode: its tools, /sotto-recap, and which project a session is in. Written by `librewispr connect`, taken away by `librewispr disconnect`.
 import { execFile, spawn } from "node:child_process"
 import { Plugin } from "@opencode/plugin"
 
@@ -11,7 +11,7 @@ const EVENTS = {
   "form.created": "Question",
 } as const
 
-/** Tell Sotto what is going on. Never waits for it, and never complains. */
+/** Tell LibreWispr what is going on. Never waits for it, and never complains. */
 function tell(event: string, id: string, cwd: string) {
   try {
     const child = spawn(SOTTO, ["hook", "opencode"], { stdio: ["pipe", "ignore", "ignore"], windowsHide: true })
@@ -25,7 +25,7 @@ function tell(event: string, id: string, cwd: string) {
 function recap(back: string, cwd: string): Promise<string> {
   return new Promise((done) => {
     execFile(SOTTO, ["recap", ...(/^\d+$/.test(back) ? [back] : [])], { cwd, timeout: 10_000 }, (error, out, said) =>
-      done(error || !out.trim() ? `Tell me this, and nothing else: ${said.trim() || "Sotto isn't running"}` : out.trim()),
+      done(error || !out.trim() ? `Tell me this, and nothing else: ${said.trim() || "LibreWispr isn't running"}` : out.trim()),
     )
   })
 }
@@ -40,7 +40,7 @@ export default Plugin.define({
     await ctx.command.transform((editor) => {
       editor.add({
         name: "sotto-recap",
-        description: "Go on where you left off, from what you said with Sotto",
+        description: "Go on where you left off, from what you said with LibreWispr",
         execute: async ({ sessionID, prompt, delivery }) => {
           await ctx.session.prompt({ ...prompt, sessionID, text: await recap(prompt.text.trim(), directory), delivery })
         },

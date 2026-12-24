@@ -394,7 +394,7 @@ def test_what_is_deleted_while_the_model_reads_is_not_in_its_answer(life):
 
 
 def test_the_command_run_by_a_program_leaves_private_recordings_out(tmp_path, monkeypatch, capsys):
-    """An agent can run `sotto ask` like anybody else. It has no terminal, and a person has one."""
+    """An agent can run `librewispr ask` like anybody else. It has no terminal, and a person has one."""
     monkeypatch.setattr(ask, "DATA_DIR", tmp_path)
     monkeypatch.setattr("sotto.store.DATA_DIR", tmp_path)
     requests = []

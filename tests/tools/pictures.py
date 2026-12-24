@@ -2,6 +2,7 @@
 
 pictures.py demo light|dark   a real key press, a recorded sentence, real models and a real paste, frame by frame
 pictures.py pages             the app's own pages and the pill's states, with sample data
+pictures.py scenes            a lecture while notes are taken of it, and the notes afterwards
 pictures.py art               the banner, the framed screenshots, the download buttons and the link preview"""
 import json
 import os
@@ -177,6 +178,141 @@ def pages() -> None:
     a.pill.grabWindow().save(str(out / "pill-rest.png"))
 
 
+def lecture_page(w: int, h: int, k: float):
+    """A lecture on a video site, made up, drawn `k` times as sharp."""
+    from PySide6.QtCore import QRectF, Qt
+    from PySide6.QtGui import QColor, QFont, QImage, QPainter
+    im = QImage(round(w * k), round(h * k), QImage.Format.Format_RGB32)
+    im.fill(QColor("white"))
+    p = QPainter(im)
+    p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
+    p.scale(k, k)
+
+    def text(x, y, words, size, colour="#1A1A1A", weight=QFont.Weight.Normal, wide=700):
+        f = QFont("Figtree")
+        f.setPixelSize(size)
+        f.setWeight(weight)
+        p.setFont(f)
+        p.setPen(QColor(colour))
+        p.drawText(QRectF(x, y, wide, 200), Qt.TextFlag.TextWordWrap, words)
+
+    def box(x, y, a, b, colour, r=10):
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(colour))
+        p.drawRoundedRect(QRectF(x, y, a, b), r, r)
+    box(32, 32, 744, 419, "#F1F4FC", 14)
+    text(84, 78, "Is a schedule good?", 38, weight=QFont.Weight.Medium)
+    for i, line in enumerate(("Turnaround time = completion − arrival", "Response time = first run − arrival", "Throughput = jobs finished per second")):
+        box(88, 181 + i * 62, 7, 7, "#0F4A43", 3.5)
+        text(110, 168 + i * 62, line, 24, "#33333A")
+    box(612, 338, 146, 96, "#D9CBEA", 10)  # the speaker, very simply
+    p.setClipRect(QRectF(612, 338, 146, 96))
+    box(645, 406, 80, 60, "#0F4A43", 30)
+    box(666, 356, 38, 46, "#C79A82", 19)
+    p.setClipping(False)
+    text(32, 474, "Operating systems, lecture 7: who runs next?", 21, weight=QFont.Weight.DemiBold)
+    text(32, 506, "CS 341  ·  52 minutes  ·  week 7", 14, "#6B6B70")
+    for i, a in enumerate((700, 640, 380)):
+        box(32, 548 + i * 24, a, 9, "#EEEEF2", 4.5)
+    for i, words in enumerate(("Processes", "Threads", "Deadlock", "Memory", "Paging", "Files")):
+        box(806, 32 + i * 98, 146, 82, QColor.fromHsv(200 + i * 22, 46, 222), 10)
+        text(966, 36 + i * 98, words, 14, weight=QFont.Weight.Medium, wide=90)
+        text(966, 56 + i * 98, f"Lecture {i + 1}", 13, "#6B6B70", wide=90)
+    p.end()
+    return im
+
+
+def scenes() -> None:
+    import subprocess
+
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPixmap
+    from PySide6.QtWidgets import QApplication, QWidget
+
+    if len(sys.argv) > 2:  # the window that notes are taken of: a program of its own
+        from PySide6.QtWidgets import QLabel
+        a = QApplication(["firefox"])
+        from PySide6.QtGui import QFontDatabase
+        for f in (here.parents[1] / "sotto/ui/fonts").glob("Figtree*.ttf"):
+            QFontDatabase.addApplicationFont(str(f))
+        page = QPixmap.fromImage(lecture_page(1068, 624, 3 * 940 / 1068))
+        page.setDevicePixelRatio(3)
+        w = QLabel()
+        w.setPixmap(page)
+        w.setWindowTitle("Operating systems, lecture 7 - Mozilla Firefox")
+        w.setWindowFlag(Qt.WindowType.FramelessWindowHint)
+        w.setFixedSize(940, 549)  # by itself, Qt would keep it to two thirds of the screen
+        w.move(80, 100)
+        w.show()
+        sys.exit(a.exec())
+    from sotto import app, playing
+    playing.available = lambda: False  # no sound is played or recorded for a picture
+    app.Client.check = lambda self, warm=False: {"ok": True, "llm": True, "message": "", "clean": ""}
+    app.Client.writer = property(lambda c: "server")
+    a = app.App(sys.argv[:1], hidden=True)
+    a.hub.poll.stop()
+    a.config.data.update(name="Sam", setup_done=True, stt_source="builtin", sound="off", capture_known=["lecture", "meeting"], capture={"lecture": {"screen": True, "sound": True, "voice": False}},
+                         capture_folder="")
+
+    def pump(seconds):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            a.qt.processEvents()
+            time.sleep(0.005)
+
+    class Desktop(QWidget):
+        dark = False
+
+        def paintEvent(self, _):
+            g = QLinearGradient(QPointF(0, 0), QPointF(self.width(), self.height()))
+            for at, light, dark in ((0, "#E6DAF6", "#2E2440"), (1, "#EFE9DA", "#17231F")):
+                g.setColorAt(at, QColor(dark if self.dark else light))
+            q = QPainter(self)
+            q.fillRect(self.rect(), g)
+            q.end()
+    # The notes a model wrote from a lecture that was read out for this, with the slides that were on the screen.
+    note = json.loads((here / "pictures/lecture.json").read_text(encoding="utf-8"))
+    s = a.store
+    n = s.new_note("lecture")
+    s.set_note(n, title=note["title"], written=note["body"], seconds=3120)
+    s.db.execute("UPDATE notes SET started=? WHERE id=?", (time.time() - 5400, n))
+    s.add_part(n, 0, 0, "Welcome back.", "Welcome back.")
+    slide = lecture_page(1068, 624, 2).copy(64, 64, 1488, 838)
+    slide.save(str(tmp / "slide.png"))
+    s.set_slide(n, 1, 95, str(tmp / "slide.png"), "Is a schedule good?")
+    s.db.commit()
+    a.hub.dataChanged.emit()
+    a.show()
+    a.window.setWidth(1080)
+    a.window.setHeight(860)
+    a._open_recording(n)
+    pump(1)
+    for theme in ("light", "dark"):
+        a.hub.set("theme", theme)
+        pump(0.7)
+        a.window.grabWindow().save(str(out / f"notes-{theme}.png"))
+    a.window.hide()
+    back = Desktop()
+    back.setAttribute(Qt.WidgetAttribute.WA_X11NetWmWindowTypeDesktop)  # below everything else
+    back.setGeometry(0, 0, 1100, 800)
+    back.show()
+    film = subprocess.Popen([sys.executable, __file__, "scenes", "window"])
+    pump(2.5)
+    w = next(w for w in a.engine.desktop.windows() if "lecture 7" in w["title"])
+    a.capture.begin(window=w["id"], clear=True)
+    pump(12.4)
+    a.engine._dismiss()
+    pump(0.4)
+    screen = a.qt.primaryScreen()
+    for theme in ("light", "dark"):
+        back.dark = theme == "dark"
+        back.update()
+        pump(0.3)
+        screen.grabWindow(0, 0, 0, 1100, 800).save(str(out / f"capture-{theme}.png"))
+    a.notes.stop()
+    film.kill()
+
+
 def art() -> None:
     import numpy as np
     from PySide6.QtCore import Qt, QUrl
@@ -213,7 +349,7 @@ def art() -> None:
     for theme in ("light", "dark"):
         dark = theme == "dark"
         make(f"art-banner-{theme}", "Banner.qml", dark, wave=bars)
-        for name, shown in (("home", 1), ("dictionary", 0.97), ("style", 0.96)):
+        for name, shown in (("home", 1), ("dictionary", 0.97), ("style", 0.96), ("notes", 0.86)):
             make(f"art-{name}-{theme}", "Shot.qml", dark, image=file(f"{name}-{theme}"), shown=shown)
         make(f"art-answer-{theme}", "Answer.qml", dark, card=file("answer"), pill=file("pill-rest"))
         make(f"art-pill-{theme}", "Pills.qml", dark, pills=[
@@ -224,6 +360,6 @@ def art() -> None:
         make(f"art-download-{name.lower()}", "Button.qml", name=name)
 
 
-{"demo": demo, "pages": pages, "art": art}[stage](*sys.argv[2:])
+{"demo": demo, "pages": pages, "scenes": lambda *a: scenes(), "art": art}[stage](*sys.argv[2:])
 sys.stdout.flush()
 os._exit(0)

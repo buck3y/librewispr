@@ -26,7 +26,8 @@ dependencies = [
 ]
 
 [project.scripts]
-sotto = "sotto.__main__:main"
+librewispr = "sotto.__main__:main"
+sotto = "sotto.__main__:main"  # its name until 0.9
 
 [dependency-groups]
 dev = ["pytest>=8", "pytest-xdist>=3.6", "waitress>=3"]

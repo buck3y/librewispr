@@ -1,4 +1,4 @@
-# Your own sync server for Sotto. The guide is docs/self-hosting.md
+# Your own sync server for LibreWispr. The guide is docs/self-hosting.md
 # Settings go into a file called .env next to this one:
 #
 #   SOTTO_DOMAIN=sync.example.com    the name that your devices use

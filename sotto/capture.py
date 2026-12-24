@@ -19,7 +19,7 @@ from . import audio, locallm, playing
 from .notes import FULL, NO_MB, Notes
 from .outline import Outline, real
 from .pick import Picker, under
-from .system import screen_reader
+from .system import ours, screen_reader
 
 UNDO_S = 5   # Escape throws it all away for this long
 GONE_S = 4   # calls sometimes move to a new window: wait this long for it before stopping
@@ -106,7 +106,7 @@ def successor(old: dict, windows: list[dict]) -> dict | None:
 
 
 def documents() -> str:
-    return str(Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation) or Path.home()) / "Sotto")
+    return str(ours(Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation) or Path.home()), "LibreWispr", "Sotto"))
 
 
 class Capture(QObject):
@@ -209,7 +209,7 @@ class Capture(QObject):
             f = f.replace(home, "~", 1) if f.startswith(home) else f
             return f if len(f) < 46 else "…" + f[-44:]
         return [{"value": f, "label": short(f)} for f in dict.fromkeys((own, folder)) if f] + \
-            [{"value": "", "label": "Only in Sotto"}, {"value": "?", "label": "Another folder…"}]
+            [{"value": "", "label": "Only in LibreWispr"}, {"value": "?", "label": "Another folder…"}]
     folders = Property(list, _folders, notify=changed)
     folder = Property(str, lambda s: s._folder, notify=changed)
     offersModel = Property(bool, lambda s: s.config["notes_write"] and not s.notes.client.writer and locallm.available(), notify=changed)
@@ -316,7 +316,7 @@ class Capture(QObject):
         self._give_back(self._before)
 
     def _give_back(self, pid: int) -> None:
-        """macOS leaves the keyboard with Sotto after it had it."""
+        """macOS leaves the keyboard with LibreWispr after it had it."""
         if pid and hasattr(self.desktop, "back_to"):
             QTimer.singleShot(50, lambda: self.desktop.back_to(pid))
 
@@ -359,7 +359,7 @@ class Capture(QObject):
         elif self.picker.is_open:
             self.picker.leave()
         elif self.sees and not pick(self.desktop.front(), self.desktop.windows()) and not playing.permission():
-            self.choose()  # the desktop or Sotto itself is in front
+            self.choose()  # the desktop or LibreWispr itself is in front
         else:
             self.begin()
 
@@ -462,9 +462,9 @@ class Capture(QObject):
         self.changed.emit()
         w = self._window
         known = "this screen" if w.get("area") == "screen" else "the selection" if w.get("area") else w and call_app(w["app"], w["title"])
-        said = f"Taking notes of {known or f'“{self.title}”'}" if w else "Taking notes. Wayland only lets Sotto hear, not see"
+        said = f"Taking notes of {known or f'“{self.title}”'}" if w else "Taking notes. Wayland only lets LibreWispr hear, not see"
         if self.offersModel:
-            self.engine.offer(said, "Download", self.needModel.emit, f"To write notes, Sotto needs a model once: {self.modelSize}.")
+            self.engine.offer(said, "Download", self.needModel.emit, f"To write notes, LibreWispr needs a model once: {self.modelSize}.")
         else:
             self.engine.tell(said, " ".join(["Esc in the next 5 seconds throws it away.", *filter(None, [self.notes.low()])]))
         info = self.notes.store.note(self.note)
@@ -535,7 +535,7 @@ class Capture(QObject):
             paused, before = self.notes.paused, self.outline.frame
             p = self._ears and self._ears.playing
             all_ = p and not p.alone and self.note and self.notes.seconds > 8  # by then it's known whether the app can be heard by itself
-            self.outline.show(place["rect"], f"{'Paused' if paused else 'Sotto is taking notes'}  {self.notes.elapsed}{'  all sound' if all_ else ''}", paused)
+            self.outline.show(place["rect"], f"{'Paused' if paused else 'LibreWispr is taking notes'}  {self.notes.elapsed}{'  all sound' if all_ else ''}", paused)
             if not self._moves:  # look often while it is being moved, and rarely when it isn't
                 self._still = 0 if before != self.outline.frame else self._still + 1
                 pace = 16 if self._still < 40 else self.desktop.glance

@@ -1,4 +1,4 @@
-"""`sotto selftest [speech.wav]`: does this build have everything it needs? Used on the finished installers.
+"""`librewispr selftest [speech.wav]`: does this build have everything it needs? Used on the finished installers.
 
 Uses throwaway settings. Prints a JSON report, and writes it to $SOTTO_SELFTEST_OUT if set (a windowed
 app on Windows has nowhere to print to)."""

@@ -36,9 +36,9 @@ body:
   - type: input
     id: version
     attributes:
-      label: Sotto version, and your system's version
-      description: Sotto's version is at the bottom of the Settings page.
-      placeholder: Sotto 0.4.0 on Linux Mint 22
+      label: LibreWispr version, and your system's version
+      description: LibreWispr's version is at the bottom of the Settings page.
+      placeholder: LibreWispr 0.4.0 on Linux Mint 22
     validations:
       required: true
   - type: input
@@ -52,5 +52,5 @@ body:
     attributes:
       label: Log
       description: |
-        Optional. Quit Sotto and start it from a terminal with `SOTTO_DEBUG=1` set. It prints states and timings, never what you said.
+        Optional. Quit LibreWispr and start it from a terminal with `SOTTO_DEBUG=1` set. It prints states and timings, never what you said.
       render: text

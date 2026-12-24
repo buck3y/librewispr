@@ -239,7 +239,7 @@ def capture_card(kind, title, app):
     def go():
         c = a.capture
         c._windows = [{"id": 1, "app": app, "title": title, "pid": 0}, {"id": 2, "app": "firefox", "title": "Lecture 7: CPU scheduling", "pid": 0}]
-        c._window, c._kind, c._folder, c._permission = c._windows[0], kind, os.path.expanduser("~/Documents/Sotto"), ""
+        c._window, c._kind, c._folder, c._permission = c._windows[0], kind, os.path.expanduser("~/Documents/LibreWispr"), ""
         a.config.data["capture_known"] = []
         c._recall()
         c._show_card()
@@ -274,8 +274,8 @@ def answered():
 
 
 steps += [answered, lambda: None, lambda: None, lambda: a.answer_card.grabWindow().save(str(out / "answer-and-agent.png")), lambda: (a.cards.later(), a.asking.close())]
-steps += [lambda: a.engine.tell("Got it. Sotto listens for Kowalski now."), lambda: None, lambda: a.pill.grabWindow().save(str(out / "pill-learned.png")),
-          lambda: a.engine.leave("x", "Got it. Sotto listens for Kowalski now.", {}), lambda: None, lambda: a.pill.grabWindow().save(str(out / "pill-learned-copied.png"))]
+steps += [lambda: a.engine.tell("Got it. LibreWispr listens for Kowalski now."), lambda: None, lambda: a.pill.grabWindow().save(str(out / "pill-learned.png")),
+          lambda: a.engine.leave("x", "Got it. LibreWispr listens for Kowalski now.", {}), lambda: None, lambda: a.pill.grabWindow().save(str(out / "pill-learned-copied.png"))]
 
 
 def tick():

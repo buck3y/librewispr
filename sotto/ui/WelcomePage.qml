@@ -7,7 +7,7 @@ import Sotto
 // The first run, in place of Home: one download, and a box to try it in.
 Page {
     id: page
-    title: "Welcome to Sotto"
+    title: "Welcome to LibreWispr"
     subtitle: "Hold a key, talk, and let go. Your words land where your cursor is."
 
     readonly property bool ready: hub.server.ok
@@ -145,7 +145,7 @@ Page {
 
     RowLayout {
         visible: page.ready; spacing: 14
-        Btn { primary: page.result !== null; text: page.result ? "Start using Sotto" : "Skip the practice"; onClicked: hub.set("setup_done", true) }
+        Btn { primary: page.result !== null; text: page.result ? "Start using LibreWispr" : "Skip the practice"; onClicked: hub.set("setup_done", true) }
         Text { visible: page.result !== null; Layout.fillWidth: true; wrapMode: Text.Wrap; text: "That's it. It works the same in every app."; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
     }
 }

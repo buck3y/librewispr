@@ -1,4 +1,4 @@
-// Sotto's mark in the status line of Claude Code, after your own if you have one. Written by `sotto connect`, taken away by `sotto disconnect`.
+// LibreWispr's mark in the status line of Claude Code, after your own if you have one. Written by `librewispr connect`, taken away by `librewispr disconnect`.
 // The app keeps one word in a small file: ready, listening or tidying up. This only reads that file. It starts nothing and sends nothing.
 const FILE = '@STATE@'
 let mark = ''
@@ -17,7 +17,7 @@ async function look($) {
       age = seen ? 0 : ((await $.clock.now()) - mtimeMs) / 500
       seen = mtimeMs
     } else age += 1
-    // Sotto touches the file every 30 seconds, and takes it away when it closes. An old one means that it crashed.
+    // LibreWispr touches the file every 30 seconds, and takes it away when it closes. An old one means that it crashed.
     if (age > 200) now = ''
   } catch {
     now = ''

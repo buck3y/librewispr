@@ -1,4 +1,4 @@
-"""A month with Sotto for each of the invented people: weeks 1 to 3 are lived through and learned from, week 4 is the test.
+"""A month with LibreWispr for each of the invented people: weeks 1 to 3 are lived through and learned from, week 4 is the test.
 
   month.py HEARD.json live RATE        three weeks of dictating; RATE of the wrong ones get corrected (0.4)
   month.py HEARD.json pairs RATE       what a clean-up model would be trained on, CACHE/pairs-PERSON-RATE.json
@@ -74,7 +74,7 @@ def heard(path: str) -> dict[str, str]:
 
 
 def live(who: str, ears: dict, client: Client, rate: float, to: Path) -> Store:
-    """Weeks 1 to 3, one dictation after another, learning the way Sotto does today."""
+    """Weeks 1 to 3, one dictation after another, learning the way LibreWispr does today."""
     to.unlink(missing_ok=True)
     store, dice = Store(to), random.Random(f"{who}{rate}")
     lines = [x for x in people.lines(who) if x.week < 4]

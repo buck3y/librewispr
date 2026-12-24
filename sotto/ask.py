@@ -1,4 +1,4 @@
-"""`sotto ask`: ask in a terminal what was said. It needs no window and no running app.
+"""`librewispr ask`: ask in a terminal what was said. It needs no window and no running app.
 
 Finding always happens here. If the app is running, it lends its model and its microphone, so that nothing is in memory twice."""
 from __future__ import annotations
@@ -23,10 +23,10 @@ from .memory import Memory, Moment
 from .recall import Recall
 from .system import WINDOWS
 
-USAGE = """usage: sotto ask [QUESTION] [--voice | --card] [--passages] [--json]
+USAGE = """usage: librewispr ask [QUESTION] [--voice | --card] [--passages] [--json]
 
-  sotto ask "what did we decide about pricing?"
-  sotto ask             a conversation: type a question, or press Enter to ask out loud. Each one may lean on the last: "and who does that?"
+  librewispr ask "what did we decide about pricing?"
+  librewispr ask             a conversation: type a question, or press Enter to ask out loud. Each one may lean on the last: "and who does that?"
                         A number opens that source, with what was said around it
   --voice               ask out loud
   --card                ask out loud, with the answer on a card in the app. For a key binding of your desktop
@@ -75,7 +75,7 @@ class Terminal:
     def ask(self, question: str, write: bool = True) -> dict:
         try:
             got = agent.ask({"do": "recall", "question": question, "write": write, "program": self.program, "who": f"terminal {os.getppid()}"}, 300)
-            if "error" not in got or got["error"] != "Sotto doesn't know that request":  # an older one is running
+            if "error" not in got or got["error"] != "LibreWispr doesn't know that request":  # an older one is running
                 return got
         except (agent.NotRunning, TimeoutError):
             pass
@@ -220,7 +220,7 @@ def run(args: list[str]) -> int:
         try:
             got = agent.ask({"do": "ask_aloud"})
         except agent.NotRunning:
-            got = {"error": "Sotto isn't running"}
+            got = {"error": "LibreWispr isn't running"}
         print(got["error"], file=sys.stderr) if "error" in got else None
         return int("error" in got)
     t = Terminal()

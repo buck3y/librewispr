@@ -7,7 +7,7 @@ Window {
     width: 461; height: 340  // room for messages and the menu above the pill. Odd, like the pill's own widths, so that its middle falls on a pixel
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus | Qt.X11BypassWindowManagerHint | Qt.Tool
-    title: "Sotto pill"
+    title: "LibreWispr pill"
 
     readonly property string mode: engine.state
     readonly property bool resting: mode === "idle" || mode === "notice"
@@ -91,7 +91,7 @@ Window {
         Face {
             on: win.note
             Round { x: 4; anchors.verticalCenter: parent.verticalCenter; color: notes.paused ? "#7A5AA6" : "#3A3A35"; glyph: notes.paused ? "mic" : "pause"; label: notes.paused ? "Resume" : "Pause"; onClicked: notes.pause() }
-            Round { visible: capture.running; anchors { right: parent.right; rightMargin: 30; verticalCenter: parent.verticalCenter } color: "#3A3A35"; glyph: "sliders"; label: "Change what Sotto takes notes of"; onClicked: capture.change() }
+            Round { visible: capture.running; anchors { right: parent.right; rightMargin: 30; verticalCenter: parent.verticalCenter } color: "#3A3A35"; glyph: "sliders"; label: "Change what LibreWispr takes notes of"; onClicked: capture.change() }
             Row {
                 id: noteRow
                 x: 36; anchors.verticalCenter: parent.verticalCenter; spacing: 10

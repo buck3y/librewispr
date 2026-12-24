@@ -1,4 +1,4 @@
-"""The real app, its window and `sotto sync`, with a real server and a second device. Run on a throwaway display: python sync_app.py OUTDIR [width]"""
+"""The real app, its window and `librewispr sync`, with a real server and a second device. Run on a throwaway display: python sync_app.py OUTDIR [width]"""
 import os
 import subprocess
 import sys
@@ -100,7 +100,7 @@ until(lambda: s.state["stage"] == "phrase" and not s.state["busy"])
 assert len(s.state["words"].split()) == 12
 shot("phrase")
 phrase = s.state["words"]
-s.dropWords()  # as if Sotto was closed now: nobody has said that they are on paper
+s.dropWords()  # as if LibreWispr was closed now: nobody has said that they are on paper
 until(lambda: s.state["on"] and s.state["stage"] == "" and s.state["last"])
 assert s.state["words"] == "" and s.state["unwritten"]
 shot("unwritten")

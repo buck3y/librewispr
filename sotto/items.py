@@ -19,7 +19,7 @@ GROUPS = {"words": ("device", "word", "heard", "ignored", "habit", "unwanted", "
 COUNTS = ("uses", "n")          # numbers that go up on several devices at once
 QUIET = {"uses", "near"}        # changes with every dictation. Sending it every time would tell the server how many of your words you just used
 QUIET_S = 3600
-BY_ITSELF = {"habit"}           # kinds that only Sotto changes. A person can delete one, and that counts, whatever another device has worked out meanwhile
+BY_ITSELF = {"habit"}           # kinds that only LibreWispr changes. A person can delete one, and that counts, whatever another device has worked out meanwhile
 MANY = 20                       # when more than this has vanished, and more than what's left, it's taken for an accident
 TRUST = ("used", "notes", "fixed", "you")
 SCHEMA = """
@@ -132,14 +132,14 @@ class Items:
         for col in {"seen", "sent_seen"} - {r["name"] for r in self.db.execute("PRAGMA table_info(sync_items)")}:  # from a test version of 0.8
             self.db.execute(f"ALTER TABLE sync_items ADD COLUMN {col} TEXT" + " NOT NULL DEFAULT '{}'" * (col == "seen"))
         with self:
-            self.db.execute("UPDATE sync_items SET dirty=3 WHERE sent IS NOT NULL")  # Sotto stopped while these were on their way
+            self.db.execute("UPDATE sync_items SET dirty=3 WHERE sent IS NOT NULL")  # LibreWispr stopped while these were on their way
             for kind in (k for g in GROUPS.values() for k in g):
                 self.kept.watch(kind, kind in self.kinds)
             for kind in {r["kind"] for r in self.db.execute("SELECT DISTINCT kind FROM sync_items WHERE state='here'")} - self.kinds:
                 self.db.execute("DELETE FROM sync_items WHERE kind=? AND version=0 AND state='here'", (kind,))
                 self.db.execute("UPDATE sync_items SET state='skipped', local=NULL, dirty=0 WHERE kind=? AND state='here'", (kind,))
             if self._one(f"SELECT 1 FROM sync_items WHERE state='skipped' AND kind IN ({','.join('?' * len(self.kinds))})", *self.kinds):
-                self.set("cursor", 0)  # switched on now, or a newer Sotto that knows it: look at everything again
+                self.set("cursor", 0)  # switched on now, or a newer LibreWispr that knows it: look at everything again
         self.scan()
 
     def scan(self, kinds: set[str] | None = None) -> None:
@@ -161,7 +161,7 @@ class Items:
                     # Nobody deletes that much one by one, so it's rather a disk that isn't there or a folder that was moved. Don't delete it everywhere: get it back.
                     self.db.executemany("DELETE FROM sync_items WHERE kind=? AND local=?", [(kind, g) for g in gone])
                     self.set("cursor", 0)
-                    self.clashes.append(f"{len(gone)} things were suddenly missing on this device. Sotto is getting them back from the server. To delete them everywhere, delete them in Sotto")
+                    self.clashes.append(f"{len(gone)} things were suddenly missing on this device. LibreWispr is getting them back from the server. To delete them everywhere, delete them in LibreWispr")
                     continue
                 for local in gone:
                     self.db.execute("DELETE FROM sync_items WHERE kind=? AND local=? AND version=0 AND sent IS NULL", (kind, local))
@@ -314,7 +314,7 @@ class Items:
                     item["seen"] = {**seen, me: seen.get(me, 0) + 1} if news else seen
                     replaces = over.get(id_, r["version"])
                     batch.append((id_, max(r["version"], replaces) + 1, replaces, item))
-                    self.db.execute("UPDATE sync_items SET dirty=4 WHERE id=?", (id_,))  # until `leaving`, in case Sotto is killed before that
+                    self.db.execute("UPDATE sync_items SET dirty=4 WHERE id=?", (id_,))  # until `leaving`, in case LibreWispr is killed before that
             if batch:
                 yield batch
             if done:

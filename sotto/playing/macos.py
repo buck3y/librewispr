@@ -174,7 +174,7 @@ class Playing:
             try:
                 with objc.autorelease_pool():
                     stream = _Stream(self.window if own else 0, put, ended)
-                self.ways.append("app" if own else "everything but Sotto")
+                self.ways.append("app" if own else "everything but LibreWispr")
                 while not self._stopped and not over.is_set() and (own or not self.alone):
                     self._wake.wait(0.5) if not own else over.wait(0.5)
             except OSError as e:
@@ -197,7 +197,7 @@ _all: weakref.WeakSet[Playing] = weakref.WeakSet()
 
 @atexit.register
 def _end() -> None:
-    """Sotto quits, perhaps in the middle of a capture."""
+    """LibreWispr quits, perhaps in the middle of a capture."""
     for p in list(_all):
         p.stop()
     for p in list(_all):

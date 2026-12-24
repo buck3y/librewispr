@@ -8,7 +8,7 @@ RUN case "$TARGETARCH" in amd64) cpu=x86_64;; arm64) cpu=aarch64;; *) echo "No p
  && mkdir /data
 
 FROM python:3.14-alpine
-LABEL org.opencontainers.image.title="Sotto sync server" \
+LABEL org.opencontainers.image.title="LibreWispr sync server" \
       org.opencontainers.image.source="https://github.com/buck3y/sotto" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"
 COPY --from=parts /parts /app

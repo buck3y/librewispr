@@ -1,4 +1,4 @@
-"""`sotto sync`: the same as Settings > Devices, for the terminal. It asks the running app, which does the work."""
+"""`librewispr sync`: the same as Settings > Devices, for the terminal. It asks the running app, which does the work."""
 from __future__ import annotations
 
 import sys
@@ -6,7 +6,7 @@ import time
 
 from .agent import NotRunning, ask
 
-USAGE = """usage: sotto sync [command]
+USAGE = """usage: librewispr sync [command]
 
   (nothing)                          how it stands: devices, what syncs, last time
   setup LINK                         start, with the invitation from your server. Or: setup ADDRESS INVITATION
@@ -32,7 +32,7 @@ class Failed(Exception):
 def _do(act: str = "", **more) -> dict:
     """Asks for something, waits until it's done, and returns how things are then."""
     got = ask({"do": "sync", "act": act, **more})
-    state = got.get("sync") or {"refused": got.get("error", "Sotto didn't answer")}
+    state = got.get("sync") or {"refused": got.get("error", "LibreWispr didn't answer")}
     if state.get("refused"):
         raise Failed(state["refused"])
     while state["busy"]:
@@ -91,14 +91,14 @@ def _meet(state: dict) -> None:
 
 def _status(s: dict) -> None:
     if not s["on"]:
-        print("Sync is off on this device. `sotto sync help` shows how to start")
+        print("Sync is off on this device. `librewispr sync help` shows how to start")
         return
     print(f"Syncing with {s['server']}" + (f", last time {s['last']}" if s["last"] else ""))
     print(f"History: {'on' if s['history'] else 'off'}. Recordings: {'on' if s['recordings'] else 'off'}. Words, snippets and styles always sync\n")
     for d in s["devices"]:
         print(f"  {d['name']}" + (" (this one)" if d["here"] else f", last synced {d['seen']}" if d["seen"] else ", hasn't synced yet"))
     if s["unwritten"]:
-        print("\nYou haven't written down your 12 words yet. Without them, nobody can get your things back if you lose your devices. `sotto sync phrase` shows you new ones")
+        print("\nYou haven't written down your 12 words yet. Without them, nobody can get your things back if you lose your devices. `librewispr sync phrase` shows you new ones")
     for n in s["notices"]:
         print(f"\nNote: {n}")
     if s["notices"] and sys.stdout.isatty():
@@ -119,24 +119,24 @@ def command(args: list[str]) -> int:
             _status(_do())
         elif cmd == "setup" and len(rest) in (1, 2):
             _show_words(_do("setup", address=rest[0], code=rest[-1], name=name))
-            print("Sync is on. Run `sotto sync connect` to add another device")
+            print("Sync is on. Run `librewispr sync connect` to add another device")
         elif cmd == "connect" and rest in ([], ["--type"]):
             s = _do("connect", typed=bool(rest))
             if s["link"]:
                 import segno
                 segno.make(s["link"], error="l").terminal(compact=True)
-                print(f"This is for a phone's camera. On another computer, run:\n\n   sotto sync join '{s['link']}'\n")
+                print(f"This is for a phone's camera. On another computer, run:\n\n   librewispr sync join '{s['link']}'\n")
             else:
-                print(f"On the other device, run:\n\n   sotto sync join {s['server']} {s['code']}\n")
+                print(f"On the other device, run:\n\n   librewispr sync join {s['server']} {s['code']}\n")
             print("Or open Settings there, find Devices, and choose \"Join my other devices\". Works for 10 minutes.")
             _meet(s)
             print("It's in")
         elif cmd == "join" and len(rest) in (1, 2):
             _meet(_do("join", address=rest[0], code=rest[-1], name=name))
-            print("This device is in. Everything arrives in a moment. History and recordings have their own switch: `sotto sync history on`")
+            print("This device is in. Everything arrives in a moment. History and recordings have their own switch: `librewispr sync history on`")
         elif cmd == "recover" and len(rest) == 1:
             _do("recover", address=rest[0], words=input("The 12 words: "), name=name)
-            print("You're back in. If a device was lost or stolen, remove it now: `sotto sync remove NAME`")
+            print("You're back in. If a device was lost or stolen, remove it now: `librewispr sync remove NAME`")
         elif cmd in ("history", "recordings") and rest in (["on"], ["off"]):
             _do(cmd, on=rest == ["on"])
             print(f"{cmd.capitalize()} {'now sync' if cmd == 'recordings' else 'now syncs'} on this device. Deleting something here deletes it everywhere" if rest == ["on"] else
@@ -149,7 +149,7 @@ def command(args: list[str]) -> int:
             if len(found) != 1:
                 raise Failed(f"There's no device called {wanted}" if not found else f"There are {len(found)} devices with that name. Use one of these instead: " + ", ".join(d["id"] for d in found))
             if found[0]["here"]:
-                raise Failed("That's this device. Use `sotto sync stop`")
+                raise Failed("That's this device. Use `librewispr sync stop`")
             _do("remove", device=found[0]["id"])
             print(f"{found[0]['name']} is out, and there's a new key. What was already on it stays on it")
         elif cmd == "phrase" and not rest:
@@ -170,7 +170,7 @@ def command(args: list[str]) -> int:
             return 0 if cmd in ("help", "--help", "-h") else 2
         return 0
     except NotRunning:
-        print("Sotto isn't running", file=sys.stderr)
+        print("LibreWispr isn't running", file=sys.stderr)
     except Failed as e:
         print(e, file=sys.stderr)
     except (KeyboardInterrupt, EOFError):

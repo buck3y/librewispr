@@ -1,4 +1,4 @@
-"""Teach a clean-up model one person's way of writing, on an ordinary computer, and give the result to Sotto's engine.
+"""Teach a clean-up model one person's way of writing, on an ordinary computer, and give the result to LibreWispr's engine.
 
 OpenWhispr publishes Text Edit only as GGUF, so the weights are read back out of that file. That is also the best starting point for the small
 adapter (LoRA): it is trained against exactly the rounded weights that the engine will run it on.

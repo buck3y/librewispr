@@ -1,7 +1,7 @@
 """The clipboard as the desktop itself sees it, for KDE.
 
-Sotto is an X11 program to a Wayland desktop. KDE shows those what was copied or highlighted in a Wayland app only while an X11 window is in front,
-so Sotto could neither put back what you had copied nor see the text you want to edit. Clipboard managers have a protocol without that limit,
+LibreWispr is an X11 program to a Wayland desktop. KDE shows those what was copied or highlighted in a Wayland app only while an X11 window is in front,
+so LibreWispr could neither put back what you had copied nor see the text you want to edit. Clipboard managers have a protocol without that limit,
 ext-data-control. This speaks just enough of it to read. GNOME doesn't offer it, and doesn't need it."""
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import socket
 import struct
 import time
 
-OURS = "application/x-sotto"  # marks what Sotto itself puts on the clipboard
+OURS = "application/x-sotto"  # marks what LibreWispr itself puts on the clipboard
 _MANAGERS = ("ext_data_control_manager_v1", "zwlr_data_control_manager_v1")  # the second is its older name; the messages are the same
 _MOST = 64 << 20  # bytes
 _DISPLAY, _REGISTRY = 1, 2  # object numbers

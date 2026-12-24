@@ -229,7 +229,7 @@ class Playing:
                 try:
                     try:
                         client = _process_client(self.pid if own else _us, others=not own)
-                        self.ways.append("app" if own else "everything but Sotto")
+                        self.ways.append("app" if own else "everything but LibreWispr")
                     except (OSError, AttributeError):
                         if own:
                             return

@@ -43,7 +43,7 @@ jobs:
         if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; uv run python tests/tools/platform_e2e.py models'
         env: { SOTTO_SHOTS: shots }
-      - name: What `sotto connect` sets up, with the running app (Linux)
+      - name: What `librewispr connect` sets up, with the running app (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get install -y --no-install-recommends xterm
@@ -122,7 +122,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get install -y ./release/*.deb
-          xvfb-run -a sotto selftest tests/data/speech.wav
+          xvfb-run -a librewispr selftest tests/data/speech.wav
           chmod +x release/*.AppImage
           APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a release/*.AppImage selftest tests/data/speech.wav
 
@@ -133,22 +133,22 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           hdiutil attach release/*.dmg -mountpoint /tmp/sotto-dmg -nobrowse
-          cp -R /tmp/sotto-dmg/Sotto.app /Applications/
-          /Applications/Sotto.app/Contents/MacOS/Sotto selftest tests/data/speech.wav
-          echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | /Applications/Sotto.app/Contents/MacOS/Sotto mcp | tee /dev/stderr | grep -q '"name": "sotto"'
+          cp -R /tmp/sotto-dmg/LibreWispr.app /Applications/
+          /Applications/LibreWispr.app/Contents/MacOS/LibreWispr selftest tests/data/speech.wav
+          echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | /Applications/LibreWispr.app/Contents/MacOS/LibreWispr mcp | tee /dev/stderr | grep -q '"name": "sotto"'
 
       - name: The installer script with these files, and the packaged app connecting an agent
         if: runner.os != 'Windows'
         env: { APPIMAGE_EXTRACT_AND_RUN: "1", CI_HOME: "${{ runner.temp }}/home" }
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get remove -y sotto; else rm -rf /Applications/Sotto.app; fi
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get remove -y sotto; else rm -rf /Applications/LibreWispr.app; fi
           files="$RUNNER_TEMP/files"; mkdir -p "$files" "$CI_HOME" "$RUNNER_TEMP/agents"; cp release/* "$files"
           (cd "$files" && if command -v sha256sum > /dev/null; then sha256sum *; else shasum -a 256 *; fi > "$RUNNER_TEMP/sums" && mv "$RUNNER_TEMP/sums" SHA256SUMS.txt)
           printf '#!/bin/sh\n[ "$1" = --version ] && echo 9.9.9\n' > "$RUNNER_TEMP/agents/pi"; chmod +x "$RUNNER_TEMP/agents/pi"
           export HOME="$CI_HOME" SOTTO_FROM="file://$files" PATH="$CI_HOME/.local/bin:$RUNNER_TEMP/agents:$PATH"
           sh packaging/install.sh --yes
           sh packaging/install.sh --yes > "$RUNNER_TEMP/again"; cat "$RUNNER_TEMP/again"; grep -q "already installed" "$RUNNER_TEMP/again"
-          sotto connect pi --yes
+          librewispr connect pi --yes
           grep -q 'registerMcpServer("sotto"' "$HOME/.pi/agent/extensions/sotto/index.ts"
           sh packaging/install.sh --uninstall --yes
           test ! -e "$HOME/.pi" && test ! -e "$HOME/.local/bin/sotto"
@@ -166,20 +166,20 @@ jobs:
         shell: pwsh
         run: |
           Start-Process (Get-Item release/*.exe) -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER' -Wait
-          $p = Start-Process "$env:LOCALAPPDATA\Programs\Sotto\Sotto.exe" -ArgumentList 'selftest','tests/data/speech.wav' -Wait -PassThru
+          $p = Start-Process "$env:LOCALAPPDATA\Programs\LibreWispr\LibreWispr.exe" -ArgumentList 'selftest','tests/data/speech.wav' -Wait -PassThru
           Get-Content selftest.json
           if ($p.ExitCode) { exit $p.ExitCode }
           # Coding agents talk to the console program.
-          $hello = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | & "$env:LOCALAPPDATA\Programs\Sotto\sotto-cli.exe" mcp
+          $hello = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | & "$env:LOCALAPPDATA\Programs\LibreWispr\sotto-cli.exe" mcp
           Write-Output $hello
           if ($hello -notmatch '"name": "sotto"') { exit 1 }
           # and can be connected
           New-Item -ItemType Directory agents | Out-Null
           Set-Content agents/pi.cmd '@echo 9.9.9'
           $env:PATH = "$PWD\agents;$env:PATH"
-          & "$env:LOCALAPPDATA\Programs\Sotto\sotto-cli.exe" connect pi --yes
+          & "$env:LOCALAPPDATA\Programs\LibreWispr\sotto-cli.exe" connect pi --yes
           if ($LASTEXITCODE -or -not (Test-Path "$env:USERPROFILE\.pi\agent\extensions\sotto\index.ts")) { exit 1 }
-          & "$env:LOCALAPPDATA\Programs\Sotto\sotto-cli.exe" disconnect
+          & "$env:LOCALAPPDATA\Programs\LibreWispr\sotto-cli.exe" disconnect
           if (Test-Path "$env:USERPROFILE\.pi") { exit 1 }
       - uses: actions/upload-artifact@v4
         with: { name: "sotto-${{ matrix.name }}", path: release/*, if-no-files-found: error }
@@ -207,5 +207,5 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { pattern: sotto-*, path: release, merge-multiple: true }
       - run: cd release && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
-      - run: gh release create "$GITHUB_REF_NAME" release/* --draft --title "Sotto ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md
+      - run: gh release create "$GITHUB_REF_NAME" release/* --draft --title "LibreWispr ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md
         env: { GH_TOKEN: "${{ github.token }}" }

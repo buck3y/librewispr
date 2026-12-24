@@ -239,7 +239,7 @@ def read_page(wire: object) -> Page:
         body = unb64(wire["body"])
         b = loads(body)
         if b["v"] != 1:
-            raise Broken("This account was changed by a newer Sotto. Update this one")
+            raise Broken("This account was changed by a newer LibreWispr. Update this one")
 
         def members(rows: list, more: tuple = ()) -> dict:
             got = {unb64(r["sign"], 32): {"box": unb64(r["box"], 32), "key": unb64(r["key"], 80), **{k: str(r[k]) for k in more}} for r in rows}

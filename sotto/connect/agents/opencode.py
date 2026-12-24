@@ -1,4 +1,4 @@
-"""OpenCode 2: one plugin folder of Sotto's own, with a part for its server and a part for its terminal screen; no settings change.
+"""OpenCode 2: one plugin folder of LibreWispr's own, with a part for its server and a part for its terminal screen; no settings change.
 
 https://opencode.ai/docs/build/plugins"""
 from __future__ import annotations
@@ -21,5 +21,5 @@ class OpenCode(Agent):
 
     def changes(self, home: Path, me: Me, version: tuple[int, ...]) -> list[Change]:
         own = home / "plugins/sotto"
-        return [Change(own / "index.ts", "Sotto as a plugin", template("opencode.ts", LAUNCHER=js(str(me.launcher)))),
+        return [Change(own / "index.ts", "LibreWispr as a plugin", template("opencode.ts", LAUNCHER=js(str(me.launcher)))),
                 Change(own / "tui.tsx", "the mark", template("opencode-tui.tsx"))]

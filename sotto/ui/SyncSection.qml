@@ -152,7 +152,7 @@ ColumnLayout {
             }
         }
         SettingRow { title: "Another device"; detail: "You'll compare a number on both."; Btn { text: "Connect another device"; enabled: !root.s.busy; onClicked: devices.connectDevice(true) } }
-        SettingRow { title: "Words, snippets and styles"; detail: "With what Sotto has learned. Keys, microphones and other settings never leave this device."; Text { text: "Always"; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft } }
+        SettingRow { title: "Words, snippets and styles"; detail: "With what LibreWispr has learned. Keys, microphones and other settings never leave this device."; Text { text: "Always"; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft } }
         SettingRow { title: "History"; detail: "What you dictate here goes to your devices that have this on too. Deleting something then deletes it on all of them."; Toggle { checked: root.s.history; onClicked: { devices.switch("history", checked); checked = Qt.binding(() => root.s.history) } } }
         SettingRow { title: "Recordings"; detail: "Text and notes. The sound and the pictures of slides stay on the device that recorded them."; Toggle { checked: root.s.recordings; onClicked: { devices.switch("recordings", checked); checked = Qt.binding(() => root.s.recordings) } } }
         SettingRow {

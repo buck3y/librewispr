@@ -226,7 +226,7 @@ class Desktop:
             user32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(box))
             user32.GetWindowTextW(ctypes.c_void_p(hwnd), title, 300)
             tool = user32.GetWindowLongW(ctypes.c_void_p(hwnd), -20) & 0x80
-            if user32.IsWindowVisible(ctypes.c_void_p(hwnd)) and title.value and not tool and title.value not in ("Sotto", "Program Manager") \
+            if user32.IsWindowVisible(ctypes.c_void_p(hwnd)) and title.value and not tool and title.value not in ("LibreWispr", "Program Manager") \
                     and box.right - box.left >= 300 and box.bottom - box.top >= 200:
                 app, pid = _program(hwnd)
                 out.append({"id": int(hwnd), "app": app or title.value.rsplit(" - ", 1)[-1], "title": title.value, "pid": pid})

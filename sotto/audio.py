@@ -167,7 +167,7 @@ class FileSource:
             if not 0 < stream.codec_context.channels <= _CHANNELS:  # the converter crashes on absurd numbers
                 raise OSError
         except (av.FFmpegError, IndexError, OSError, ValueError) as e:
-            raise RuntimeError("There's no sound in that file that Sotto can read") from e
+            raise RuntimeError("There's no sound in that file that LibreWispr can read") from e
         self._sound = self._decode(stream)
         self._rest = b""
         self._stopped = False
@@ -242,7 +242,7 @@ def open_source(mic: str = "", override: str = ""):
         return CommandSource(shlex.split(override, posix=not WINDOWS))
     if LINUX and shutil.which("parecord"):  # starts in ~50 ms; pw-record takes ~150 ms and clips the first syllable
         return CommandSource(["parecord", "--raw", f"--rate={RATE}", "--channels=1", "--format=s16le", "--latency-msec=20",
-                              "--client-name=Sotto"] + ([f"--device={mic}"] if mic else []))
+                              "--client-name=LibreWispr"] + ([f"--device={mic}"] if mic else []))
     if LINUX and shutil.which("pw-record"):
         return CommandSource(["pw-record", "--rate", str(RATE), "--channels", "1", "--format", "s16"] + (["--target", mic] if mic else []) + ["-"])
     return DeviceSource(mic)

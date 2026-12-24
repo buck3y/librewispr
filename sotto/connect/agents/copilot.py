@@ -1,4 +1,4 @@
-"""GitHub Copilot CLI: an entry in mcp-config.json, a hook file and a skill of Sotto's own, and the mark in the status line setting.
+"""GitHub Copilot CLI: an entry in mcp-config.json, a hook file and a skill of LibreWispr's own, and the mark in the status line setting.
 
 https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference"""
 from __future__ import annotations
@@ -27,6 +27,6 @@ class Copilot(Agent):
         run = {"type": "command", "bash": line, "powershell": f"& {line}", "timeoutSec": 5}
         return [
             member(home / "mcp-config.json", "its tools", ("mcpServers", "sotto"), {"type": "local", **server(me), "tools": ["*"], "timeout": 600_000}),
-            Change(home / "hooks/sotto.json", "tells Sotto which project a session is in", pretty({"version": 1, "hooks": {event: [run] for event in ("SessionStart", "Notification", "Stop", "SessionEnd")}})),
+            Change(home / "hooks/sotto.json", "tells LibreWispr which project a session is in", pretty({"version": 1, "hooks": {event: [run] for event in ("SessionStart", "Notification", "Stop", "SessionEnd")}})),
             Change(home / "skills/sotto-recap/SKILL.md", "/sotto-recap", skill(me, "sotto-recap")),
             status_line(home / "settings.json", me, {"refreshInterval": 1})]

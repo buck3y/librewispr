@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import sys
+from contextlib import suppress
 from pathlib import Path
 
 MAC = sys.platform == "darwin"
@@ -22,16 +23,21 @@ if WINDOWS:
     _QUIET["creationflags"] = 0x08000000  # CREATE_NO_WINDOW
 
 
+def ours(parent: Path, name: str, before: str) -> Path:
+    """LibreWispr was called Sotto until version 0.9. Whoever used it then keeps their folder, because nothing is as safe as not moving it."""
+    return parent / before if (parent / before).is_dir() and not (parent / name).is_dir() else parent / name
+
+
 def folder(kind: str) -> Path:
     """kind: CONFIG, DATA or CACHE. The XDG variables win on every system, which tests rely on."""
     if base := os.environ.get(f"XDG_{kind}_HOME"):
-        return Path(base) / "sotto"
+        return ours(Path(base), "librewispr", "sotto")
     if MAC:
-        return _HOME / "Library" / ("Caches" if kind == "CACHE" else "Application Support") / "Sotto"
+        return ours(_HOME / "Library" / ("Caches" if kind == "CACHE" else "Application Support"), "LibreWispr", "Sotto")
     if WINDOWS:
-        base = Path(os.environ.get("APPDATA" if kind == "CONFIG" else "LOCALAPPDATA", _HOME / "AppData/Local")) / "Sotto"
+        base = ours(Path(os.environ.get("APPDATA" if kind == "CONFIG" else "LOCALAPPDATA", _HOME / "AppData/Local")), "LibreWispr", "Sotto")
         return base / "Cache" if kind == "CACHE" else base
-    return _HOME / {"CONFIG": ".config", "DATA": ".local/share", "CACHE": ".cache"}[kind] / "sotto"
+    return ours(_HOME / {"CONFIG": ".config", "DATA": ".local/share", "CACHE": ".cache"}[kind], "librewispr", "sotto")
 
 
 def first_name() -> str:
@@ -140,7 +146,7 @@ def play(path: Path) -> None:
             import winsound
             winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
         else:
-            subprocess.Popen(["afplay", str(path)] if MAC else ["paplay", "--client-name=Sotto", str(path)], start_new_session=True, **_QUIET)
+            subprocess.Popen(["afplay", str(path)] if MAC else ["paplay", "--client-name=LibreWispr", str(path)], start_new_session=True, **_QUIET)
     except (OSError, RuntimeError):
         pass
 
@@ -172,7 +178,7 @@ class StayAwake:
             elif MAC:
                 self._proc = subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())], **_QUIET)
             else:
-                self._proc = subprocess.Popen(["systemd-inhibit", "--what=idle:sleep", "--who=Sotto", "--why=Recording",
+                self._proc = subprocess.Popen(["systemd-inhibit", "--what=idle:sleep", "--who=LibreWispr", "--why=Recording",
                                                "tail", f"--pid={os.getpid()}", "-f", "/dev/null"], **_QUIET)
         except OSError:
             pass
@@ -190,7 +196,7 @@ class StayAwake:
 # --- starting at login --------------------------------------------------------------------------------
 
 def command(*args: str) -> list[str]:
-    """How to start this copy of Sotto."""
+    """How to start this copy of LibreWispr."""
     if appimage := os.environ.get("APPIMAGE"):
         return [appimage, *args]
     if FROZEN:
@@ -201,7 +207,7 @@ def command(*args: str) -> list[str]:
 
 def desktop_entry(args: list[str], icon: str) -> str:
     line = " ".join(f'"{a}"' if " " in a else a for a in command(*args))
-    return ("[Desktop Entry]\nType=Application\nName=Sotto\nComment=Talk instead of typing\n"
+    return ("[Desktop Entry]\nType=Application\nName=LibreWispr\nComment=Talk instead of typing\n"
             f"Exec={line}\nIcon={icon}\nCategories=Utility;AudioVideo;\nStartupWMClass=sotto\nTerminal=false\n")
 
 
@@ -217,11 +223,10 @@ def _login_file() -> Path:
 def starts_at_login() -> bool:
     if WINDOWS:
         import winreg
-        try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN_KEY) as k:
-                return bool(winreg.QueryValueEx(k, "Sotto")[0])
-        except OSError:
-            return False
+        for name in ("LibreWispr", "Sotto"):  # as it was called until 0.9
+            with suppress(OSError), winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN_KEY) as k:
+                return bool(winreg.QueryValueEx(k, name)[0])
+        return False
     return _login_file().exists()
 
 
@@ -229,13 +234,11 @@ def start_at_login(on: bool) -> None:
     if WINDOWS:
         import winreg
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _RUN_KEY) as k:
+            for name in ("LibreWispr", "Sotto"):
+                with suppress(OSError):
+                    winreg.DeleteValue(k, name)
             if on:
-                winreg.SetValueEx(k, "Sotto", 0, winreg.REG_SZ, subprocess.list2cmdline(command("run", "--hidden")))
-            else:
-                try:
-                    winreg.DeleteValue(k, "Sotto")
-                except OSError:
-                    pass
+                winreg.SetValueEx(k, "LibreWispr", 0, winreg.REG_SZ, subprocess.list2cmdline(command("run", "--hidden")))
         return
     path = _login_file()
     if not on:

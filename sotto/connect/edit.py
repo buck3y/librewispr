@@ -300,7 +300,7 @@ def drop(text: str, ours) -> str:
 
 def _leaves(value: object, path: tuple = ()) -> list[tuple[tuple, str]]:
     if isinstance(value, dict):
-        if any(isinstance(v, str) and "sotto" in v.lower() for v in value.values()):  # an entry that runs Sotto is ours as a whole
+        if any(isinstance(v, str) and "sotto" in v.lower() for v in value.values()):  # an entry that runs LibreWispr is ours as a whole
             return []
         return [leaf for k, v in value.items() for leaf in _leaves(v, (*path, k))]
     if isinstance(value, list):
@@ -309,8 +309,8 @@ def _leaves(value: object, path: tuple = ()) -> list[tuple[tuple, str]]:
 
 
 def check(old: object, new: object, but: tuple[str, ...] = ()) -> None:
-    """Everything that isn't about Sotto has to be in both. `but` names a part that is meant to change."""
+    """Everything that isn't about LibreWispr has to be in both. `but` names a part that is meant to change."""
     def others(data):
         return sorted(leaf for leaf in _leaves(data) if "sotto" not in str(leaf).lower() and not (but and leaf[0][:len(but)] == but))
     if others(old) != others(new):
-        raise Unreadable("it is written in a way that Sotto can't change safely")
+        raise Unreadable("it is written in a way that LibreWispr can't change safely")

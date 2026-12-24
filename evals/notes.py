@@ -255,7 +255,7 @@ def plain(turns: str) -> str:
 
 
 def spoken(turns: str) -> tuple[list[dict], dict[str, str]]:
-    """The same with "Speaker 1:", as Sotto hands it to the writer. And who they really are."""
+    """The same with "Speaker 1:", as LibreWispr hands it to the writer. And who they really are."""
     out, at, who = [], 0.0, {}
     for line in filter(None, turns.strip().splitlines()):
         name, said = line.split(": ", 1)
@@ -306,7 +306,7 @@ def main() -> None:
             tally[told, "all"] += len(OWNERS[kind])
             print(f"to-dos with the right owner: {right} of {len(OWNERS[kind])}", *wrong, sep="\n  ")
         if told:
-            for name, label in who.items():  # as Sotto shows them, once they have names
+            for name, label in who.items():  # as LibreWispr shows them, once they have names
                 notes = notes.replace(label, name)
             print("names suggested:", draft.suggestions(), "| really:", {v: k for k, v in who.items()})
         for c in CHECKS.get(kind, []):

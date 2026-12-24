@@ -1,9 +1,9 @@
-"""`sotto hook AGENT`: what coding agents run when they need the user, when they no longer do, and when they start and finish.
+"""`librewispr hook AGENT`: what coding agents run when they need the user, when they no longer do, and when they start and finish.
 
 The agent gives its news as JSON on standard input. This passes it on to the running app and, while the user has a card to answer, waits for the
 answer and prints it the way that agent wants it. It must never get in an agent's way: when anything is wrong, it prints nothing and exits with 0.
 
-To add an agent: one function that puts its news in Sotto's words, one that puts Sotto's answer in the agent's, and a line in AGENTS."""
+To add an agent: one function that puts its news in LibreWispr's words, one that puts LibreWispr's answer in the agent's, and a line in AGENTS."""
 from __future__ import annotations
 
 import json
@@ -111,7 +111,7 @@ def _codex_answer(q: dict, got: dict) -> dict | None:
 
 @dataclass(frozen=True)
 class Agent:
-    news: Callable[[dict], dict | None]          # its input, in Sotto's words
+    news: Callable[[dict], dict | None]          # its input, in LibreWispr's words
     answer: Callable[[dict, dict], dict | None]  # the user's answer, in its words
     wait: int                                    # seconds a card may stay up. The timeout in the agent's settings has to be longer
     hides: bool = False                          # its own prompt only appears once the hook has given up
@@ -122,7 +122,7 @@ AGENTS = {
     "claude-code": Agent(_claude_news, _claude_answer, 4 * 3600 - 60, moved_on=_ClaudeMovedOn),
     "codex": Agent(_codex_news, _codex_answer, 110, hides=True),
 }
-AGENTS["claude"] = AGENTS["claude-code"]  # what `sotto connect` calls it
+AGENTS["claude"] = AGENTS["claude-code"]  # what `librewispr connect` calls it
 
 
 def _typed_lately(seconds: float = 20) -> bool:

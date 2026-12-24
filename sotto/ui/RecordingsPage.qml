@@ -95,8 +95,8 @@ Page {
             }
             Text { visible: page.busy; text: notes.active && notes.currentId === page.openId ? "Notes are being written as you go" : "Writing notes. This can take a few minutes"; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
             Item { Layout.fillWidth: true }
-            Text { visible: closed.visible; text: closed.checked ? "Private: Sotto gives this to no agent" : "Private"; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
-            Toggle { id: closed; visible: page.open !== null; Accessible.name: "Private: Sotto gives this to no agent"; checked: page.open !== null && !!page.open.private; onClicked: hub.setPrivate(page.openId, checked) }
+            Text { visible: closed.visible; text: closed.checked ? "Private: LibreWispr gives this to no agent" : "Private"; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
+            Toggle { id: closed; visible: page.open !== null; Accessible.name: "Private: LibreWispr gives this to no agent"; checked: page.open !== null && !!page.open.private; onClicked: hub.setPrivate(page.openId, checked) }
         }
         SpeakerNames { id: names; note: page.openId; speakers: page.open ? (hub.recordings, hub.speakers(page.openId)) : []; Layout.fillWidth: true }
         NotesView {

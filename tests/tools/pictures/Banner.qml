@@ -31,7 +31,7 @@ Rectangle {
     }
     Column {
         x: 72; anchors.verticalCenter: parent.verticalCenter; spacing: 0
-        Text { text: "Sotto"; font.family: Theme.serif; font.pixelSize: root.card ? 196 : 168; font.weight: Font.Medium; color: Theme.ink; lineHeight: 0.86 }
+        Text { text: "LibreWispr"; font.family: Theme.serif; font.pixelSize: root.card ? 138 : 122; font.weight: Font.Medium; color: Theme.ink; lineHeight: 0.95 }
         Text { text: "Clear transcription\nat the press of a key."; font.family: Theme.serif; font.italic: true; font.pixelSize: root.card ? 54 : 48; lineHeight: 0.95; color: Theme.ink; bottomPadding: 16 }
         Text { text: "Free dictation for Windows, macOS and Linux"; font.family: Theme.sans; font.pixelSize: 26; color: Theme.soft }
     }

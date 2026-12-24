@@ -1,6 +1,6 @@
 """How one person likes things written: "BP" for "blood pressure", "2.8 mm", "the Claimant", "&".
 
-A phone keyboard learns words. This learns what someone always changes. It compares what Sotto wrote with what the person made of it,
+A phone keyboard learns words. This learns what someone always changes. It compares what LibreWispr wrote with what the person made of it,
 collects small replacements, and keeps only those that would have saved them more work than they'd have caused, in at least two different
 dictations. No model is trained: a habit is one line that can be read, and deleted.
 
@@ -230,7 +230,7 @@ def _candidates(got: list[_Word], wanted: list[_Word]) -> set[tuple[str, str]]:
 
 @dataclass
 class Example:
-    """One dictation: what Sotto wrote before any habits, and what the person made of it."""
+    """One dictation: what LibreWispr wrote before any habits, and what the person made of it."""
     kind: str
     got: str
     wanted: str

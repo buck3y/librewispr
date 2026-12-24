@@ -1,4 +1,4 @@
-"""Does Sotto find what somebody said, and answer from it? A made-up half year with questions whose answers are known, in evals/memory.
+"""Does LibreWispr find what somebody said, and answer from it? A made-up half year with questions whose answers are known, in evals/memory.
 
   uv run python evals/memory.py find                      only finding: is the right moment among those found? No model needed
   uv run python evals/memory.py builtin                   answers from the notes model of the Models page

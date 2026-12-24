@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A stand-in for a coding agent, for a terminal that takes it for Claude Code: standin.py SOTTO LOG
-It writes down every line it gets. "ASK question" and "RUN command" make it run Sotto's hook, with the input Claude Code would give it, and write down the answer."""
+It writes down every line it gets. "ASK question" and "RUN command" make it run LibreWispr's hook, with the input Claude Code would give it, and write down the answer."""
 import json
 import os
 import subprocess

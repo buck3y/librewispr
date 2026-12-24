@@ -27,7 +27,7 @@ For people who want to check it, or write another app that speaks it. If you onl
 **What the server sees:** a random account number; how many devices, their public keys, and when one joined or left; how many items, their ids, how often each one changes, and their size, rounded up; when each device talks to it, and from which network address. Someone who watches for long can guess when you
 work and how much you dictate. The server program doesn't write times or addresses down, but whoever runs it could.
 
-**Not protected:** a device with malware on it, what a device keeps in its own files (Sotto's database and keys are readable by your user account), and the moment a text leaves Sotto. A device that was removed keeps what it already had.
+**Not protected:** a device with malware on it, what a device keeps in its own files (LibreWispr's database and keys are readable by your user account), and the moment a text leaves LibreWispr. A device that was removed keeps what it already had.
 
 ## Keys
 
@@ -243,7 +243,7 @@ If both changed a field, it depends. "The first" is the one that reached the ser
 | `parts` and `slides` of a recording, `voices` of its speakers | Those of both, in the order of their numbers. If both have the same number, the first's |
 | The names of its speakers | Those of both. If both named the same speaker, the first's |
 | Formal or casual, and every other field | The first's |
-| Deleted here, changed there | A change made by a person stays, and a recording that stays keeps who said what. Changed counts (`uses`, `near`) don't bring a word back, and nothing brings back a habit, because only Sotto itself changes those |
+| Deleted here, changed there | A change made by a person stays, and a recording that stays keeps who said what. Changed counts (`uses`, `near`) don't bring a word back, and nothing brings back a habit, because only LibreWispr itself changes those |
 
 ## Choices, and why
 

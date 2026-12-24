@@ -1,4 +1,4 @@
-"""The model server must not outlive Sotto."""
+"""The model server must not outlive LibreWispr."""
 import json
 import os
 import subprocess
@@ -21,7 +21,7 @@ def test_servers_left_by_a_crash_are_ended_and_others_are_not(tmp_path, monkeypa
     gone = subprocess.Popen([sys.executable, "-c", ""])
     gone.wait()
     try:
-        # A dead Sotto's server, its other number now used by some other program, this Sotto's own, and one of a Sotto that still runs.
+        # A dead LibreWispr's server, its other number now used by some other program, this LibreWispr's own, and one of a LibreWispr that still runs.
         (tmp_path / "running.json").write_text(json.dumps([[left.pid, gone.pid], [unrelated.pid, gone.pid], [mine.pid, os.getpid()], [other.pid, os.getppid()]]))
         locallm._started(12345)
         assert left.wait(5) != 0

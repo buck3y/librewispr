@@ -12,7 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 _ENV = {**os.environ, "LC_ALL": "C"}  # events in English, and points in the numbers of the JSON
-_RAW = ["parecord", "--raw", "--rate=16000", "--channels=1", "--format=s16le", "--latency-msec=40", "--client-name=Sotto"]
+_RAW = ["parecord", "--raw", "--rate=16000", "--channels=1", "--format=s16le", "--latency-msec=40", "--client-name=LibreWispr"]
 
 
 def available() -> bool:
@@ -68,7 +68,7 @@ def choose(streams: list[dict], pid: int, name: str, parents: Callable[[int], li
 
 def mic_in_use() -> bool:
     ours, sources = str(os.getpid()), {s["index"]: s["name"] for s in _list("sources")}
-    return any(not sources.get(s.get("source"), "").endswith(".monitor") and s.get("properties", {}).get("application.name") != "Sotto"
+    return any(not sources.get(s.get("source"), "").endswith(".monitor") and s.get("properties", {}).get("application.name") != "LibreWispr"
                and s.get("properties", {}).get("application.process.id") != ours and not s.get("corked") for s in _list("source-outputs"))
 
 

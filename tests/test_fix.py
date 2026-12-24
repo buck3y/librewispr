@@ -62,9 +62,9 @@ def test_the_words_it_marks():
 
 
 def test_it_says_only_what_is_always_true():
-    assert fix.thanks(["Kowalski"]) == "Got it. Sotto listens for Kowalski now."
-    assert fix.thanks(["Kowalski", "Qwen"]) == "Got it. Sotto listens for Kowalski and Qwen now."
-    assert fix.thanks(["Kowalski", "Qwen", "Czech"]) == "Got it. Sotto listens for 3 new words now." and fix.thanks([]) == ""
+    assert fix.thanks(["Kowalski"]) == "Got it. LibreWispr listens for Kowalski now."
+    assert fix.thanks(["Kowalski", "Qwen"]) == "Got it. LibreWispr listens for Kowalski and Qwen now."
+    assert fix.thanks(["Kowalski", "Qwen", "Czech"]) == "Got it. LibreWispr listens for 3 new words now." and fix.thanks([]) == ""
 
 
 # --- the card, in the window it really has ------------------------------------------------------------------------------------------
@@ -155,7 +155,7 @@ def test_tab_type_enter(card):
     assert not card.fix.isOpen and card.desk.swapped == [("Kowalsky about it.", 7)]
     row = card.store.entry(card.engine._last_id)
     assert row["text"] == NEW and row["edited"] == "1" and "Kowalski" in [x["word"] for x in card.store.words()]
-    assert card.engine._notice == "Got it. Sotto listens for Kowalski now." and card.engine._caret.text == NEW
+    assert card.engine._notice == "Got it. LibreWispr listens for Kowalski now." and card.engine._caret.text == NEW
     assert not card.complaints
 
 

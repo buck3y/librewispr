@@ -8,7 +8,7 @@ Window {
     id: win
     width: Math.min(1080, Screen.desktopAvailableWidth - 40); height: Math.min(740, Screen.desktopAvailableHeight - 40)
     minimumWidth: Math.min(820, width); minimumHeight: Math.min(560, height)
-    title: "Sotto"
+    title: "LibreWispr"
     color: "transparent"
     flags: Qt.Window | Qt.FramelessWindowHint
     property int page: 0
@@ -52,7 +52,7 @@ Window {
             Row {
                 Layout.leftMargin: 12; Layout.bottomMargin: 26; spacing: 10
                 Bars { anchors.verticalCenter: parent.verticalCenter; count: 5; maxHeight: 22; color: Theme.ink; bands: [0.95, 0.6, 0.25] }
-                Text { text: "Sotto"; font.family: Theme.serif; font.pixelSize: 29; font.weight: Font.Medium; color: Theme.ink }
+                Text { text: "LibreWispr"; font.family: Theme.serif; font.pixelSize: 29; font.weight: Font.Medium; color: Theme.ink }
             }
             Repeater {
                 model: win.pages
@@ -120,7 +120,7 @@ Window {
                 anchors { right: parent.right; top: parent.top; margins: 9 } spacing: 2
                 IconBtn { glyph: Theme.dark ? "sun" : "moon"; text: Theme.dark ? "Light mode" : "Dark mode"; onClicked: hub.set("theme", Theme.dark ? "light" : "dark") }
                 IconBtn { glyph: "minus"; text: "Minimise"; onClicked: win.showMinimized() }
-                IconBtn { glyph: "x"; text: "Close (Sotto keeps running)"; onClicked: win.close() }
+                IconBtn { glyph: "x"; text: "Close (LibreWispr keeps running)"; onClicked: win.close() }
             }
             Rectangle {
                 id: toast

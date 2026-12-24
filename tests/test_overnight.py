@@ -173,7 +173,7 @@ def test_nothing_is_made_up_from_what_the_model_was_shown():
 
 
 def test_a_night_is_saved_whole_or_not_at_all(monkeypatch, tmp_path):
-    """Sotto is killed, or the computer loses power, in the middle of saving."""
+    """LibreWispr is killed, or the computer loses power, in the middle of saving."""
     s = Store(tmp_path / "s.db")
     busy_day(s)
     night(s)
@@ -215,7 +215,7 @@ def test_a_full_disk_costs_a_night_and_nothing_else(window):
     s.db.execute(f"PRAGMA max_page_count={room}")
     w.hub.nightShift(now=True)
     assert w.wait(lambda: not w.hub._studying, 60)
-    assert len(s.habits().all) == 99 and w.hub.lastNight["title"] == "Sotto learned 99 things last night"
+    assert len(s.habits().all) == 99 and w.hub.lastNight["title"] == "LibreWispr learned 99 things last night"
 
 
 def test_recordings_are_never_learned_from_least_of_all_private_ones(window):

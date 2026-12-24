@@ -13,7 +13,7 @@ Page {
     Heading { text: "Dictation" }
     SettingRow { title: "Dictation key"; detail: "Hold to talk, double-tap for hands-free. With Space it starts a long recording, and with Shift it edits the text you've selected."; Dropdown { model: hub.hotkeys; value: page.s.hotkey; onPicked: v => hub.set("hotkey", v) } }
     component Letter: Dropdown { property var taken; width: 120; model: "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(l => ({ value: l.toLowerCase(), label: l })).filter(l => !taken.includes(l.value)) }  // two things can't share a letter
-    SettingRow { visible: engine.lastLabel !== ""; title: "Key for fixing the last one"; detail: "Hold the dictation key and press this one. What you said last opens on a small card: put a word right, press Enter, and Sotto remembers it."; Letter { taken: [page.s.notes_key, page.s.ask_key]; value: page.s.fix_key; onPicked: v => hub.set("fix_key", v) } }
+    SettingRow { visible: engine.lastLabel !== ""; title: "Key for fixing the last one"; detail: "Hold the dictation key and press this one. What you said last opens on a small card: put a word right, press Enter, and LibreWispr remembers it."; Letter { taken: [page.s.notes_key, page.s.ask_key]; value: page.s.fix_key; onPicked: v => hub.set("fix_key", v) } }
     SettingRow { visible: capture.canSee; title: "Key for taking notes"; detail: "Hold the dictation key and press this one to take notes of the window in front, with Shift to choose one. The same again to stop."; Letter { taken: [page.s.fix_key, page.s.ask_key]; value: page.s.notes_key; onPicked: v => hub.set("notes_key", v) } }
     SettingRow { title: "Microphone"; Dropdown { model: hub.mics; value: page.s.mic; onPicked: v => hub.set("mic", v) } }
     SettingRow {
@@ -22,7 +22,7 @@ Page {
     }
     SettingRow { title: "Type long recordings too"; detail: "When one ends, its text goes into the window you started it in, if that's still in front. Always saved to Recordings as well."; Toggle { checked: page.s.paste_long; onClicked: hub.set("paste_long", checked) } }
     SettingRow { title: "Say \"press enter\" to send"; detail: "At the end of a dictation, it presses Enter instead of typing the words."; Toggle { checked: page.s.press_enter; onClicked: hub.set("press_enter", checked) } }
-    SettingRow { visible: engine.lastLabel !== ""; title: "Paste the last one again"; detail: engine.lastLabel + ", in any app. If the last dictation failed, Sotto tries it again first."; Toggle { checked: page.s.paste_key; onClicked: hub.set("paste_key", checked) } }
+    SettingRow { visible: engine.lastLabel !== ""; title: "Paste the last one again"; detail: engine.lastLabel + ", in any app. If the last dictation failed, LibreWispr tries it again first."; Toggle { checked: page.s.paste_key; onClicked: hub.set("paste_key", checked) } }
     SettingRow { title: "Sound"; detail: "When recording starts and stops. Choose one to hear it."; Dropdown { width: 200; model: hub.sounds; value: page.s.sound; onPicked: v => { hub.set("sound", v); hub.hear(v) } } }
     SettingRow { last: true; title: "Always show the pill"; detail: engine.hiddenUntil ? "Hidden until " + engine.hiddenUntil + ", except while you dictate." : "Off hides it until you start dictating."; Toggle { checked: page.s.idle_pill && !engine.hiddenUntil; onClicked: hub.set("idle_pill", checked) } }
 
@@ -46,7 +46,7 @@ Page {
     SettingRow { title: "Know my project's names"; detail: "In a terminal, file and function names come out the way the open project spells them. Names stay on this computer."; Toggle { checked: page.s.project_names; onClicked: hub.set("project_names", checked) } }
     SettingRow { title: "Know the names of common tools"; detail: "In terminals, editors and AI chats, \"cube control\" becomes kubectl and \"git hub\" becomes GitHub. In English."; Toggle { checked: page.s.tool_names; onClicked: hub.set("tool_names", checked) } }
     SettingRow { title: "Learn the words I use"; detail: "From finished dictations and your corrections in the history. Never from your keyboard."; Toggle { checked: page.s.learn; onClicked: hub.set("learn", checked) } }
-    SettingRow { title: "Learn overnight"; detail: "While the computer is plugged in and nobody uses it, Sotto goes over your corrections and learns how you like things written. New things are only kept if they help. Needs your history. Early version."; Toggle { checked: page.s.overnight; onClicked: hub.set("overnight", checked) } }
+    SettingRow { title: "Learn overnight"; detail: "While the computer is plugged in and nobody uses it, LibreWispr goes over your corrections and learns how you like things written. New things are only kept if they help. Needs your history. Early version."; Toggle { checked: page.s.overnight; onClicked: hub.set("overnight", checked) } }
     SettingRow {
         title: "Keep for"; detail: "Older dictations and recordings are deleted automatically."
         Dropdown { width: 200; model: [{ value: 0, label: "Forever" }, { value: 1, label: "1 day" }, { value: 7, label: "1 week" }, { value: 30, label: "30 days" }, { value: 90, label: "90 days" }, { value: 365, label: "1 year" }]; value: page.s.keep_days; onPicked: v => hub.set("keep_days", v) }
@@ -61,5 +61,5 @@ Page {
         Btn { property bool sure: false; danger: true; text: sure ? "Really forget" : "Forget"; onClicked: { if (sure) hub.forgetLearned(); sure = !sure } }
     }
     SyncSection {}
-    Text { Layout.topMargin: 26; text: "Sotto " + hub.version + ", free software under the GNU GPL"; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
+    Text { Layout.topMargin: 26; text: "LibreWispr " + hub.version + ", free software under the GNU GPL"; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
 }

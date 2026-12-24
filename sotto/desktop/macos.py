@@ -36,7 +36,7 @@ _MODS = Q.kCGEventFlagMaskCommand | Q.kCGEventFlagMaskControl | Q.kCGEventFlagMa
 
 
 def permission() -> str:
-    return "" if AX.AXIsProcessTrusted() else "Let Sotto notice your dictation key and type into your other apps. macOS calls it Accessibility."
+    return "" if AX.AXIsProcessTrusted() else "Let LibreWispr notice your dictation key and type into your other apps. macOS calls it Accessibility."
 
 
 def ask_permission() -> None:
@@ -178,7 +178,7 @@ class Desktop:
         out = []
         for w in Q.CGWindowListCopyWindowInfo(Q.kCGWindowListOptionOnScreenOnly | Q.kCGWindowListExcludeDesktopElements, Q.kCGNullWindowID) or []:
             box, app = w.get("kCGWindowBounds", {}), str(w.get("kCGWindowOwnerName", ""))
-            if w.get("kCGWindowLayer", 1) == 0 and app not in ("", "Sotto") and box.get("Width", 0) >= 300 and box.get("Height", 0) >= 200:
+            if w.get("kCGWindowLayer", 1) == 0 and app not in ("", "LibreWispr") and box.get("Width", 0) >= 300 and box.get("Height", 0) >= 200:
                 out.append({"id": int(w["kCGWindowNumber"]), "app": app, "title": str(w.get("kCGWindowName", "") or app), "pid": int(w.get("kCGWindowOwnerPID", 0))})
         return out
 
@@ -201,7 +201,7 @@ class Desktop:
         return True
 
     def back_to(self, pid: int) -> None:
-        """Give the keyboard back to another app. macOS leaves it with Sotto after one of its windows had it."""
+        """Give the keyboard back to another app. macOS leaves it with LibreWispr after one of its windows had it."""
         if app := AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(pid):
             app.activateWithOptions_(0)
 

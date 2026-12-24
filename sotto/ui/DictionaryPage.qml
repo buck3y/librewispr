@@ -13,7 +13,7 @@ Page {
         if (newest !== hub.settings.dictionary_seen) hub.set("dictionary_seen", newest)
     }
     title: "Dictionary"
-    subtitle: "Your names and terms. Sotto fixes anything that sounds like one of them, and picks up new ones as you talk."
+    subtitle: "Your names and terms. LibreWispr fixes anything that sounds like one of them, and picks up new ones as you talk."
     RowLayout {
         Layout.fillWidth: true; Layout.bottomMargin: 18; spacing: 10
         function add() { if (word.text.trim()) { hub.addWord(word.text, sounds.text); word.clear(); sounds.clear(); word.forceActiveFocus() } }
@@ -69,7 +69,7 @@ Page {
             ColumnLayout {
                 spacing: 5
                 Text { text: "Learn from your notes"; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
-                Detail { text: hub.jobs.study && hub.jobs.study.error ? hub.jobs.study.error : "Choose a folder of your own writing and Sotto picks out the names and jargon you use. It's read on this computer, and only the words are kept." }
+                Detail { text: hub.jobs.study && hub.jobs.study.error ? hub.jobs.study.error : "Choose a folder of your own writing and LibreWispr picks out the names and jargon you use. It's read on this computer, and only the words are kept." }
             }
             Btn { text: hub.jobs.study && !hub.jobs.study.error ? "Reading" : "Choose folder"; enabled: text !== "Reading"; onClicked: hub.studyFolder() }
         }

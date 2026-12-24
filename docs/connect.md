@@ -1,10 +1,10 @@
 # Connect your coding agents
 
 ```sh
-sotto connect
+librewispr connect
 ```
 
-finds the coding agents on this computer, shows exactly what it would change in which file, asks once, and plugs Sotto in. `sotto disconnect` puts everything back as it was, to the byte.
+finds the coding agents on this computer, shows exactly what it would change in which file, asks once, and plugs LibreWispr in. `librewispr disconnect` puts everything back as it was, to the byte.
 
 | Agent | From version | The mark |
 | --- | --- | --- |
@@ -19,11 +19,11 @@ finds the coding agents on this computer, shows exactly what it would change in 
 
 ## What you get
 
-- **A small mark** that shows what Sotto is doing: `▂▄▆▃▁` when it is ready, `▂▄▆▃▁ listening` while you talk, and `▂▄▆▃▁ tidying up` until your words arrive. No mark means that Sotto isn't running.
-- **Names from the project, everywhere.** The agent tells Sotto which folder it works in. So "open engine dot py" also becomes `engine.py` on Wayland, Windows and macOS, in tmux and Herdr, and over SSH. With several
+- **A small mark** that shows what LibreWispr is doing: `▂▄▆▃▁` when it is ready, `▂▄▆▃▁ listening` while you talk, and `▂▄▆▃▁ tidying up` until your words arrive. No mark means that LibreWispr isn't running.
+- **Names from the project, everywhere.** The agent tells LibreWispr which folder it works in. So "open engine dot py" also becomes `engine.py` on Wayland, Windows and macOS, in tmux and Herdr, and over SSH. With several
   sessions open, the one that you used last counts.
 - **Recap.** `/sotto-recap` (in Claude Code `/sotto:recap`, in Codex `$sotto-recap`) goes on where the last session in this project stopped, from what you dictated.
-- **Sotto's tools**, so that an agent can ask you something by voice, find what you said earlier, read your recordings and teach Sotto names. See [what that means for your privacy](agents.md#let-agents-use-sotto).
+- **LibreWispr's tools**, so that an agent can ask you something by voice, find what you said earlier, read your recordings and teach LibreWispr names. See [what that means for your privacy](agents.md#let-agents-use-librewispr).
 
 You dictate as always: hold the key and talk.
 
@@ -31,38 +31,38 @@ You dictate as always: hold the key and talk.
 
 | | |
 | --- | --- |
-| `sotto connect claude pi` | Only these |
-| `sotto connect --dry-run` | Show what would change, and change nothing |
-| `sotto connect --yes` | Don't ask |
-| `sotto connect --status` | What is connected. Also repairs what an update of an agent broke |
-| `sotto disconnect` | Put everything back. With a name, only that one |
+| `librewispr connect claude pi` | Only these |
+| `librewispr connect --dry-run` | Show what would change, and change nothing |
+| `librewispr connect --yes` | Don't ask |
+| `librewispr connect --status` | What is connected. Also repairs what an update of an agent broke |
+| `librewispr disconnect` | Put everything back. With a name, only that one |
 
-Running it twice changes nothing. Codex asks you to approve new hooks the next time it starts. If you once added Sotto to an agent by hand, take that entry away, or its tools show up twice.
+Running it twice changes nothing. Codex asks you to approve new hooks the next time it starts. If you once added LibreWispr to an agent by hand, take that entry away, or its tools show up twice.
 
 ## What it changes
 
-Where an agent loads a folder of Sotto's own, that is all: Claude Code, OpenCode and Pi need no change to your settings. In the others one or two entries go into your settings file. Everything else in there stays as it is, down to
-comments and spaces. The file is backed up first, in `connect/backups` in [Sotto's data folder](privacy.md), readable only by you. If a file can't be read, Sotto leaves it alone and says which line is wrong.
+Where an agent loads a folder of LibreWispr's own, that is all: Claude Code, OpenCode and Pi need no change to your settings. In the others one or two entries go into your settings file. Everything else in there stays as it is, down to
+comments and spaces. The file is backed up first, in `connect/backups` in [LibreWispr's data folder](privacy.md), readable only by you. If a file can't be read, LibreWispr leaves it alone and says which line is wrong.
 
-If you change a settings file after connecting, disconnecting takes out Sotto's part and keeps your changes. What an agent wrote down itself, such as Codex's note that you approved a hook, stays.
+If you change a settings file after connecting, disconnecting takes out LibreWispr's part and keeps your changes. What an agent wrote down itself, such as Codex's note that you approved a hook, stays.
 
-The agents reach Sotto through a small script in that data folder. When Sotto moves or gets a new version, it corrects the script by itself, and your agents don't notice.
+The agents reach LibreWispr through a small script in that data folder. When LibreWispr moves or gets a new version, it corrects the script by itself, and your agents don't notice.
 
-**A status line of your own keeps working.** If it has to run a command of Sotto's (Antigravity, Copilot, Grok and old versions of Claude Code), that command runs yours first, with the same input, and puts the mark after it. When
-Sotto isn't running, you see your line and nothing else. In Codex, Sotto draws the items that you chose; with one that only Codex can draw, such as the pull request, it leaves the footer alone.
+**A status line of your own keeps working.** If it has to run a command of LibreWispr's (Antigravity, Copilot, Grok and old versions of Claude Code), that command runs yours first, with the same input, and puts the mark after it. When
+LibreWispr isn't running, you see your line and nothing else. In Codex, LibreWispr draws the items that you chose; with one that only Codex can draw, such as the pull request, it leaves the footer alone.
 
-**Windows:** the status line of Antigravity, Copilot and Grok runs a shell script, which Sotto only has for Linux and macOS. The rest works.
+**Windows:** the status line of Antigravity, Copilot and Grok runs a shell script, which LibreWispr only has for Linux and macOS. The rest works.
 
 ## Over SSH
 
-Install Sotto on the server too, run `sotto connect` there, and let SSH bring the server's messages to the Sotto in front of you. In `~/.ssh/config` on your own computer:
+Install LibreWispr on the server too, run `librewispr connect` there, and let SSH bring the server's messages to the LibreWispr in front of you. In `~/.ssh/config` on your own computer:
 
 ```
 Host my-server
   RemoteForward /tmp/sotto-NAME_ON_SERVER /tmp/sotto-YOUR_NAME:0
 ```
 
-The second address is Sotto's socket here: its name ends in your display on Linux, and in nothing on macOS, where it is in `$TMPDIR`. The names of files, functions and classes come over the connection, and nothing else from your
+The second address is LibreWispr's socket here: its name ends in your display on Linux, and in nothing on macOS, where it is in `$TMPDIR`. The names of files, functions and classes come over the connection, and nothing else from your
 code. The server needs `StreamLocalBindUnlink yes` in its `sshd_config` if you connect again after a connection broke. The mark doesn't show there.
 
 ## Add an agent
@@ -71,8 +71,8 @@ An adapter is one small file in [`sotto/connect/agents`](../sotto/connect/agents
 
 ```python
 class Pi(Agent):
-    key, name, program = "pi", "Pi", "pi"      # sotto connect pi; how to call it; its command
-    oldest = (1, 0)                            # with an older version, Sotto says so and changes nothing
+    key, name, program = "pi", "Pi", "pi"      # librewispr connect pi; how to call it; its command
+    oldest = (1, 0)                            # with an older version, LibreWispr says so and changes nothing
     gives = ("tools", "names", "recap", "icon")
     look = "in the footer"                     # where the mark shows
     after = "Open sessions pick it up with /reload."
@@ -81,15 +81,15 @@ class Pi(Agent):
         return Path(os.environ.get("PI_CODING_AGENT_DIR") or Path.home() / ".pi/agent")
 
     def changes(self, home, me, version) -> list[Change]:
-        return [Change(home / "extensions/sotto/index.ts", "Sotto as an extension", template("pi.ts", LAUNCHER=js(str(me.launcher))))]
+        return [Change(home / "extensions/sotto/index.ts", "LibreWispr as an extension", template("pi.ts", LAUNCHER=js(str(me.launcher))))]
 ```
 
-- A `Change` with a `text` is a file of Sotto's own. Prefer those: look for a folder that the agent loads by itself.
-- A `Change` with `take` and `put` edits a file of the user's. `take` removes whatever Sotto may ever have put there and gives back the rest; `put` adds it. `member`, `status_line` and
+- A `Change` with a `text` is a file of LibreWispr's own. Prefer those: look for a folder that the agent loads by itself.
+- A `Change` with `take` and `put` edits a file of the user's. `take` removes whatever LibreWispr may ever have put there and gives back the rest; `put` adds it. `member`, `status_line` and
   [`edit.py`](../sotto/connect/edit.py) do this for JSON with comments and for TOML. Never write a file again from its parsed data.
-- `me.launcher` starts Sotto: `mcp` for the tools, `hook KEY` for events, `recap` for the command. `me.icon` prints the mark for a status line that runs a command. Code inside the agent can read the mark's word from the file
+- `me.launcher` starts LibreWispr: `mcp` for the tools, `hook KEY` for events, `recap` for the command. `me.icon` prints the mark for a status line that runs a command. Code inside the agent can read the mark's word from the file
   `@STATE@` itself, as `pi.ts` does.
-- Hooks get the agent's JSON on standard input and run `sotto hook KEY`. Run them in the background where that's possible, with a short timeout. It reads `cwd`, `session_id` and `hook_event_name`; see `hook` in
+- Hooks get the agent's JSON on standard input and run `librewispr hook KEY`. Run them in the background where that's possible, with a short timeout. It reads `cwd`, `session_id` and `hook_event_name`; see `hook` in
   [`agent.py`](../sotto/agent.py) for other spellings.
 - Don't use lists that other agents read as well, such as `~/.agents/skills`: people would see everything twice.
 

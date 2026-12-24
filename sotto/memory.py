@@ -481,7 +481,7 @@ class Memory:
                 words = words.replace(f" {name} ", " \0 ")
                 heard = {plain(s) for s in [*t.sounds, *(h for (h, typed), n in personal.confusions.items() if typed == t.word and n > 0)]} - {name, ""}
                 q.ideas.append([(name, 1.0), *((s, 0.95) for s in heard)])
-        for pair in personal.same if personal else []:  # and what they write instead of what they say. Some of it was said before Sotto knew
+        for pair in personal.same if personal else []:  # and what they write instead of what they say. Some of it was said before LibreWispr knew
             said, typed = map(plain, pair)
             for one, other in ((said, typed), (typed, said)):
                 if one and other and one != other and f" {one} " in words and not set(one.split()) <= small:

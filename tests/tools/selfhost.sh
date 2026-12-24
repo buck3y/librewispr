@@ -37,7 +37,7 @@ guide "### 2. Start it" | run
 cd "$work/$folder"
 for _ in $(seq 60); do docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$work/root.crt" > /dev/null 2>&1 && break; sleep 0.5; done
 export SSL_CERT_FILE=$work/root.crt                   # "localhost" gets a certificate from Caddy itself. A real name gets one that everybody trusts
-up https://localhost:28443 | tee page.txt; grep -q "Sotto sync server" page.txt
+up https://localhost:28443 | tee page.txt; grep -q "LibreWispr sync server" page.txt
 echo "after $((SECONDS - begun)) seconds"
 docker compose ps --format '{{.Service}} {{.Status}}'
 guide "### 3. Make an invitation" | run | tee invitation.txt

@@ -25,7 +25,7 @@ uv run sotto             # SOTTO_DEBUG=1 prints state changes and timings, never
 | `sotto/hooks.py`, `cards.py`, `consent.py`, `route.py` | Coding agents: what they ask, the cards, what a spoken yes may allow, and which terminal they're in |
 | `sotto/sealed.py`, `items.py`, `kept.py`, `sync.py`, `devices.py` | Sync: the cryptography, what syncs and how changes merge, where it's kept, the network, and the Devices section. See [the protocol](docs/sync-protocol.md) |
 | `sotto/app.py`, `sotto/ui/` | Windows, tray and QML |
-| `sotto/connect/` | `sotto connect`: one small file for each coding agent, see [docs/connect.md](docs/connect.md) |
+| `sotto/connect/` | `librewispr connect`: one small file for each coding agent, see [docs/connect.md](docs/connect.md) |
 | `server/` | The sync server. Its licence is the AGPL, not the GPL |
 | `packaging/` | Installers, built by `.github/workflows/build.yml` |
 
@@ -43,7 +43,7 @@ uv run sotto             # SOTTO_DEBUG=1 prints state changes and timings, never
 - **Changed the pill?** `tests/tools/nested.sh .venv/bin/python tests/tools/pill.py` points at it, clicks around it and measures how fast it answers.
 - **Changed the first run?** `tests/tools/firstrun.py` goes through it, from an empty computer to the first dictation.
 - **Changed anything for Wayland?** `tests/tools/wayland/run.sh MODELS_FOLDER kde gnome sway` goes through a first dictation on each desktop, system dialogs included, in a Docker container. `SOTTO_SHOTS=folder` keeps the
-  pictures. The models folder is Sotto's own, with Parakeet small in it.
+  pictures. The models folder is LibreWispr's own, with Parakeet small in it.
 - **Changed how the app looks?** `tests/tools/shots.py` renders every page in light and dark, at the widths you give it. `tests/tools/pictures.sh` makes the pictures in the README again, from the real app.
 - Never log or store what someone says, types or has on their clipboard, outside the history they can see and delete.
 

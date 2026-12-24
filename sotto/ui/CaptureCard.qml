@@ -11,7 +11,7 @@ Window {
     width: 440; height: col.implicitHeight + 34
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Dialog
-    title: capture.running ? "Change what Sotto takes notes of" : "Take notes of a window"
+    title: capture.running ? "Change what LibreWispr takes notes of" : "Take notes of a window"
     readonly property var job: hub.jobs[capture.model]
     readonly property color cream: "#FDFCF0"
     readonly property color soft: "#B9B7A8"
@@ -132,7 +132,7 @@ Window {
                 }
             }
             Pick { visible: capture.canSee; says: "Window"; model: capture.windows; chosen: capture.window; onPicked: v => capture.set("window", v) }
-            Words { visible: !capture.canSee; width: parent.width; color: win.soft; text: "On Wayland, apps can't see other windows. Sotto can take notes of the sound, but not of the slides, and it can't draw an outline." }
+            Words { visible: !capture.canSee; width: parent.width; color: win.soft; text: "On Wayland, apps can't see other windows. LibreWispr can take notes of the sound, but not of the slides, and it can't draw an outline." }
             Either { options: [{ value: "lecture", label: "Lecture" }, { value: "meeting", label: "Meeting" }]; chosen: capture.kind; onPicked: v => capture.set("kind", v) }
             Column {
                 width: parent.width; spacing: 0
@@ -159,13 +159,13 @@ Window {
                 Column {
                     id: may
                     x: 14; y: 12; width: parent.width - 28; spacing: 8
-                    Words { width: parent.width; text: capture.permission + " Sotto looks only at the window you choose, and only while it takes notes. If macOS asks, let it reopen Sotto." }
+                    Words { width: parent.width; text: capture.permission + " LibreWispr looks only at the window you choose, and only while it takes notes. If macOS asks, let it reopen LibreWispr." }
                     Press { text: "Allow"; height: 32; onClicked: capture.allow() }
                 }
             }
             Item {
                 visible: capture.offersModel; width: parent.width; height: Math.max(32, need.height)
-                Words { id: need; width: parent.width - 124; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 13; color: win.soft; text: win.job ? (win.job.error || "Downloading the model for notes, " + Math.round(win.job.progress * 100) + "%") : "To write notes, Sotto needs a model once: " + capture.modelSize + ". You can start right away." }
+                Words { id: need; width: parent.width - 124; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 13; color: win.soft; text: win.job ? (win.job.error || "Downloading the model for notes, " + Math.round(win.job.progress * 100) + "%") : "To write notes, LibreWispr needs a model once: " + capture.modelSize + ". You can start right away." }
                 Press { anchors { right: parent.right; verticalCenter: parent.verticalCenter } visible: !win.job || win.job.error !== ""; text: "Download"; height: 32; onClicked: capture.needModel() }
             }
             Row {

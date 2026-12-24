@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 
-// What Sotto writes instead of what was said, each with a way to get rid of it.
+// What LibreWispr writes instead of what was said, each with a way to get rid of it.
 ColumnLayout {
     id: root
     property var habits: []

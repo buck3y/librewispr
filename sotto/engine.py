@@ -75,7 +75,7 @@ class Session(threading.Thread):
         self.selected = threading.Event()
         self.project: project.Project | None = None  # the code project open in the terminal being dictated into
         self.guess = False  # the project may not be what the words are for
-        self.reply = None  # called with the text instead of pasting it, for `sotto listen` and agents
+        self.reply = None  # called with the text instead of pasting it, for `librewispr listen` and agents
         self.about = ""  # the question of an agent that this answers
         self.asking = False  # it's a question about what was said earlier: not something to keep
         self.folder = ""  # the project the text is about, when that isn't the one in the focused terminal
@@ -205,7 +205,7 @@ class Session(threading.Thread):
 
 
 def marked(data: QMimeData) -> QMimeData:
-    """Recognisable as put on the clipboard by Sotto, which matters on KDE."""
+    """Recognisable as put on the clipboard by LibreWispr, which matters on KDE."""
     if LINUX:
         data.setData(OURS, b"1")
     return data
@@ -642,7 +642,7 @@ class Engine(QObject):
 
     @Slot()
     def toggle(self) -> None:
-        """The pill was clicked, or `sotto toggle` was run."""
+        """The pill was clicked, or `librewispr toggle` was run."""
         self.stop() if self.recorder else self._start(free=True)
 
     @Slot()
@@ -885,14 +885,14 @@ class Engine(QObject):
             session.spool.unlink(missing_ok=True)
 
     def _recover(self) -> None:
-        """A dictation that was under way when Sotto or the computer stopped: put it in the history, ready to try again."""
+        """A dictation that was under way when LibreWispr or the computer stopped: put it in the history, ready to try again."""
         for f in self._untranscribed().glob("live-*.pcm"):
             pcm = f.read_bytes()
             if len(pcm) > audio.RATE * 2 and self.config["history"]:
                 wav = f.with_name(f.stem.removeprefix("live-") + ".wav")
                 try:
                     wav.write_bytes(audio.wav_bytes(pcm[:len(pcm) & ~1]))
-                    self.store.add_failed("", len(pcm) / (audio.RATE * 2), "Sotto stopped while you were talking", str(wav))
+                    self.store.add_failed("", len(pcm) / (audio.RATE * 2), "LibreWispr stopped while you were talking", str(wav))
                 except (OSError, sqlite3.OperationalError):  # the disk is full: next time
                     wav.unlink(missing_ok=True)
                     continue
@@ -1123,7 +1123,7 @@ class Engine(QObject):
                     return self._flush() if not self.recorder or self._free else QTimer.singleShot(60, step)
             serial = self.desktop.clipboard_serial()
             mine.serial = mine.serial or serial
-            # Without a number that goes up, Qt only knows that the clipboard is this program's. But people copy in Sotto's window too.
+            # Without a number that goes up, Qt only knows that the clipboard is this program's. But people copy in LibreWispr's window too.
             if serial != mine.serial if serial else not board.ownsClipboard() or not board.mimeData().hasFormat(PASSING):
                 self._ours = self._saved = None  # the user copied something meanwhile
                 return

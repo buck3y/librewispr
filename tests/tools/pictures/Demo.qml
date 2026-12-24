@@ -4,7 +4,7 @@ import QtQuick.Effects
 import QtQuick.Window
 import Sotto
 
-// The stage for the demo: an ordinary text box that Sotto really pastes into, the key being held, and what is being said.
+// The stage for the demo: an ordinary text box that LibreWispr really pastes into, the key being held, and what is being said.
 Window {
     id: win
     width: 560; height: 338; visible: true

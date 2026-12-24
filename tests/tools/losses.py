@@ -78,10 +78,10 @@ expect(wait(lambda: not spools(), 2), "and the copy on disk is gone")
 
 n = len(box.read_text())
 subprocess.run([SOTTO, "paste"], env=env)
-expect(wait(lambda: box.read_text().count("report") == 2, 4), "`sotto paste` types it again")
+expect(wait(lambda: box.read_text().count("report") == 2, 4), "`librewispr paste` types it again")
 before = box.read_text()
 subprocess.run([SOTTO, "type"], env=env)
-expect(wait(lambda: box.read_text() == before + before[len(before) // 2:], 12), f"`sotto type` does it key by key: {box.read_text()[len(before):]!r}")
+expect(wait(lambda: box.read_text() == before + before[len(before) // 2:], 12), f"`librewispr type` does it key by key: {box.read_text()[len(before):]!r}")
 subprocess.run([SOTTO, "type"], env=env)
 time.sleep(0.6)
 key("Escape", True)
@@ -118,7 +118,7 @@ def copied(words):
 
 time.sleep(8)  # until the clipboard is as it was
 other = copied(b"KEPT")
-for time_ in ("first", "second"):  # by then the clipboard is Sotto's own copy
+for time_ in ("first", "second"):  # by then the clipboard is LibreWispr's own copy
     n = len(box.read_text())
     key("Control_R", True)
     time.sleep(4.6)

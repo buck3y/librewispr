@@ -19,7 +19,7 @@ KEYS = {"Control_R": 97, "Alt_R": 100, "Shift_R": 54, "Super_R": 126, "Menu": 12
         **{f"F{n}": 58 + n for n in range(1, 11)}, "F11": 87, "F12": 88, **{f"F{n}": 170 + n for n in range(13, 25)}}
 _SPACE, _ESC, _SHIFTS = 57, 1, (42, 54)
 _CODES = {"shift": 42, "ctrl": 29, "insert": 110, "v": 47, "c": 46, "enter": 28}
-_NAME = "Sotto keyboard"
+_NAME = "LibreWispr keyboard"
 
 
 def _keyboards() -> list[str]:

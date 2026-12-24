@@ -1,6 +1,6 @@
 """Spoken numbers as people write them, by rule: "eighty dollars" -> "$80", "three thirty pm" -> "3:30 PM", "port eight zero eighty" -> "port 8080".
 
-Large models do this well. Small ones, and Sotto without any model, need the help. English only.
+Large models do this well. Small ones, and LibreWispr without any model, need the help. English only.
 
 A wrong number is the worst mistake there is, because it looks right: "two eighty milligram pills" must never become 280. So a rule only acts
 where nothing else can be meant, and everything else stays in words, which is never wrong. tests/test_numbers.py has the sentences that taught this."""

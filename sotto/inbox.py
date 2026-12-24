@@ -1,4 +1,4 @@
-"""A folder that Sotto looks into now and then. Sound and video that arrive there become text by themselves: voice memos that a phone
+"""A folder that LibreWispr looks into now and then. Sound and video that arrive there become text by themselves: voice memos that a phone
 syncs to this computer, or the recordings that Zoom and OBS leave behind."""
 from __future__ import annotations
 

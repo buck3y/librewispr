@@ -226,7 +226,7 @@ expect(aside.answer(3) == {}, "and never answers it")
 app.terminate()
 app.wait()
 left = question("api", "Is anybody there?")
-expect(left.answer(4) == {} and not left.waits, "without Sotto, the agent carries on as if there were no hook")
+expect(left.answer(4) == {} and not left.waits, "without LibreWispr, the agent carries on as if there were no hook")
 app = start(stt_source="server", stt_url=f"http://127.0.0.1:{server.server_port}/v1", stt_model="x")
 
 # --- "api, run the tests again" -----------------------------------------------------------------------------

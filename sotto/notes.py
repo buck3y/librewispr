@@ -213,7 +213,7 @@ class Notes(QObject):
         self._terms[self.current] = {}
         self._take = take = Take(self.current)
         take.target = not captured and self.desktop and self.desktop.focused() or {}
-        if take.target.get("class", "").lower() == "sotto" and take.target.get("title") == "Sotto":  # started from our own window
+        if take.target.get("class", "").lower() == "sotto" and take.target.get("title") == "LibreWispr":  # started from our own window
             take.target = {}
         self._said_to[self.current] = take.target
         self._paused = False
@@ -440,7 +440,7 @@ class Notes(QObject):
                     continue
                 end = max(end, _until(f))
                 if int(n) not in done:
-                    # An earlier Sotto numbered its pieces one by one, with five digits. So the numbers that cutting one would need belong to others.
+                    # An earlier LibreWispr numbered its pieces one by one, with five digits. So the numbers that cutting one would need belong to others.
                     self._add(int(d.name), int(n), int(ms) / 1000, f, whole=_who(f) in ("", "call") and len(n) == 8)
                     self._ended[int(d.name)] = False
             known = self.store._all("SELECT seconds FROM notes WHERE id=?", int(d.name))[0]["seconds"]
@@ -686,7 +686,7 @@ class Notes(QObject):
                 with open(path, "a", encoding="utf-8", newline="\n") as f:
                     f.write(("" if before is not None else f"**{s['at']}** ![Slide]({urlquote(folder.name)}/{name})\n\n") + (quote + "\n" if quote else ""))
             except OSError:
-                pass  # it is kept in Sotto, and the text's own warning has been given
+                pass  # it is kept in LibreWispr, and the text's own warning has been given
 
     def _describing(self, one: tuple[int, int]) -> bool:
         return self.client.writer != "" and time.monotonic() - self._unshown.get(one, -math.inf) < 180
@@ -726,7 +726,7 @@ class Notes(QObject):
             self.store.set_note(note, filed=max((p["n"] for p in parts), default=info["filed"]))
         except OSError as e:
             if note not in self._unfiled:  # say it once; the next part tries again with everything that's missing
-                self.failed.emit(f"Can't write to {path.name}: {e.strerror}. The recording is safe in Sotto")
+                self.failed.emit(f"Can't write to {path.name}: {e.strerror}. The recording is safe in LibreWispr")
             self._unfiled.add(note)
         else:
             self._unfiled.discard(note)
@@ -770,7 +770,7 @@ class Notes(QObject):
                 body = body[:at].rstrip("\n") + f"\n\n{block}" + (body[at:] or "\n")
             self._replace(path, body)
         except (OSError, UnicodeDecodeError) as e:
-            self.failed.emit(f"Couldn't add the notes to {path.name}. They're in Sotto. {getattr(e, 'strerror', '') or ''}".strip())
+            self.failed.emit(f"Couldn't add the notes to {path.name}. They're in LibreWispr. {getattr(e, 'strerror', '') or ''}".strip())
 
     @staticmethod
     def _replace(path: Path, body: str) -> None:

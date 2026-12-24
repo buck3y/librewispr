@@ -78,7 +78,7 @@ class Cards(QObject):
 
     # --- from agents --------------------------------------------------------------------------------------
     def news(self, q: dict, reply: Callable[[dict], None]) -> Card | None:
-        """What `sotto hook` passes on. The card, if there is something to answer."""
+        """What `librewispr hook` passes on. The card, if there is something to answer."""
         event, session, ask, pane = q.get("event"), (str(q.get("session", "")), str(q.get("sub", ""))), str(q.get("ask", "")), str(q.get("pane", ""))
         self._known.add(pane)
         if event in ("asks", "permission"):

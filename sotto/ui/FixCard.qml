@@ -3,7 +3,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Window
 import Sotto
 
-// The last text, ready to be put right, above the pill and in its look. Enter saves, Escape closes, Tab goes to the words Sotto wasn't sure of.
+// The last text, ready to be put right, above the pill and in its look. Enter saves, Escape closes, Tab goes to the words LibreWispr wasn't sure of.
 // It is a text box like any other: hold the dictation key, and what you say goes in where the cursor is.
 Window {
     id: win

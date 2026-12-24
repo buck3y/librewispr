@@ -12,7 +12,7 @@ import pytest
 SCRIPT = Path(__file__).parents[1] / "packaging/install.sh"
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux") or platform.machine() != "x86_64", reason="for Linux")
 APP = """#!/bin/sh
-# Written by the Sotto installer. (This stands in for the AppImage.)
+# Written by the LibreWispr installer. (This stands in for the AppImage.)
 case $1 in
   --version) echo 9.9.9 ;;
   --help) echo "usage: sotto, disconnect" ;;
@@ -26,10 +26,10 @@ def run(request, tmp_path):
     release, home = tmp_path / "release", tmp_path / "home"
     release.mkdir()
     home.mkdir()
-    app = release / "Sotto-9.9.9-x86_64.AppImage"
+    app = release / "LibreWispr-9.9.9-x86_64.AppImage"
     app.write_text(APP)
-    (release / "SHA256SUMS.txt").write_text(f"{'0' * 64}  Sotto-9.9.9-setup.exe\n{hashlib.sha256(app.read_bytes()).hexdigest()}  {app.name}\n{'1' * 64}  sotto_9.9.9_amd64.deb\n")
-    # Whoever runs the tests may have Sotto from apt. The script must not see it, let alone stop it or take it away.
+    (release / "SHA256SUMS.txt").write_text(f"{'0' * 64}  LibreWispr-9.9.9-setup.exe\n{hashlib.sha256(app.read_bytes()).hexdigest()}  {app.name}\n{'1' * 64}  sotto_9.9.9_amd64.deb\n")
+    # Whoever runs the tests may have LibreWispr from apt. The script must not see it, let alone stop it or take it away.
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     for name in ("dpkg-query", "sudo", "apt-get"):
@@ -47,20 +47,20 @@ def run(request, tmp_path):
 def test_installs_once_and_goes_away(run):
     sotto = run.home / ".local/bin/sotto"
     r = run("--appimage")
-    assert r.returncode == 0 and "Sotto 9.9.9 is in" in r.stdout and "sotto connect" in r.stdout, r.stderr
+    assert r.returncode == 0 and "LibreWispr 9.9.9 is in" in r.stdout and "librewispr connect" in r.stdout, r.stderr
     assert sotto.read_text() == APP and os.access(sotto, os.X_OK)
     assert (run.home / "ran").read_text() == "install\n"  # nobody to ask, so nothing is connected
     r = run("--appimage")
     assert r.returncode == 0 and "already installed" in r.stdout and "Downloading" not in r.stdout
     r = run("--uninstall", "--yes")
-    assert r.returncode == 0 and "Sotto is gone" in r.stdout and not sotto.exists()
+    assert r.returncode == 0 and "LibreWispr is gone" in r.stdout and not sotto.exists()
     assert "disconnect" in (run.home / "ran").read_text()
     assert "isn't installed" in run("--uninstall").stdout
     assert not list(run.release.parent.glob("sotto-install.*"))
 
 
 def test_a_wrong_checksum_is_refused(run):
-    (run.release / "Sotto-9.9.9-x86_64.AppImage").write_text(APP + "echo something else\n")
+    (run.release / "LibreWispr-9.9.9-x86_64.AppImage").write_text(APP + "echo something else\n")
     r = run("--appimage")
     assert r.returncode == 1 and "checksum" in r.stderr and not (run.home / ".local/bin/sotto").exists()
 

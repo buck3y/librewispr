@@ -1,4 +1,4 @@
-"""Pick mode: point at what Sotto should take notes of, as in a screenshot tool.
+"""Pick mode: point at what LibreWispr should take notes of, as in a screenshot tool.
 
 One see-through window covers each screen. It dims everything a little except for what is under the pointer, which gets the lavender outline
 and its name. A click starts, and since the click lands on that cover, the app underneath never notices. For the keyboard: Tab and the arrows

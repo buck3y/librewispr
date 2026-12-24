@@ -19,5 +19,5 @@ mkdir -p "base-$size"; for f in config.json tokenizer.json tokenizer_config.json
 until env/bin/python "$here/textedit.py" train "$gguf" "base-$size" "$here/pairs/$who.json" "adapter-$who-$size" --minutes 600; do [ $? = 75 ] || exit 1; done
 env/bin/python llama.cpp/convert_lora_to_gguf.py "adapter-$who-$size" --base "base-$size" --outfile "adapter-$who-$size/adapter.gguf" --outtype f16
 cat "adapter-$who-$size/state.json"; echo
-echo "Now measure it (Sotto needs its own copy of the model, from the Models page):"
+echo "Now measure it (LibreWispr needs its own copy of the model, from the Models page):"
 echo "  cd $root && WHO=$who CLEANER=text-edit-$size ADAPTER=$work/adapter-$who-$size/adapter.gguf CACHE=$work uv run python evals/month.py HEARD.json test 1.0 today"

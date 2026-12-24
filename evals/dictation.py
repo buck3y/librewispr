@@ -1,6 +1,6 @@
 """Finished text on the public set of the Voice Arena dictation benchmark: how many dictations could be sent as they are?
 
-The clips are CC BY-NC 4.0 and not part of Sotto. Never tune or train on them: that would make the score worthless.
+The clips are CC BY-NC 4.0 and not part of LibreWispr. Never tune or train on them: that would make the score worthless.
   dictation.py FOLDER hear MODEL             transcribe every clip (FOLDER has clips.json and clips/*.audio)
   dictation.py FOLDER clean MODEL NAME       tidy up, with "builtin" clean-up, or a server in SOTTO_LLM_URL, SOTTO_LLM_MODEL, SOTTO_KEY
   dictation.py FOLDER judge MODEL-NAME       what would still have to be fixed? Asks JUDGE_MODEL on the same server with the benchmark's own prompt

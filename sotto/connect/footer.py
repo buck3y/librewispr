@@ -1,4 +1,4 @@
-"""Codex's footer, with Sotto's mark in it.
+"""Codex's footer, with LibreWispr's mark in it.
 
 Codex lets an MCP server draw the footer, but only the whole of it. So this draws what Codex would have drawn, from the items the user chose and in
 their order, and puts the mark at the end. https://developers.openai.com/codex/cli/reference and, in Codex's source, skills/create-statusline."""
@@ -12,7 +12,7 @@ from pathlib import Path
 from .. import presence
 
 URI = "ui://sotto/footer"
-TOOL = {"name": "statusline", "title": "Sotto: your footer and the mark", "description": "Draws the footer for the person at the terminal. There is no reason to call it.",
+TOOL = {"name": "statusline", "title": "LibreWispr: your footer and the mark", "description": "Draws the footer for the person at the terminal. There is no reason to call it.",
         "inputSchema": {"type": "object", "properties": {}}, "_meta": {"openai/ui": {"entrypoints": [{"type": "statusline", "resourceUri": URI}]}}}
 RESOURCE = {"name": "footer", "uri": URI, "mimeType": "application/json"}
 DEFAULT = ["model-with-reasoning", "current-dir", "thread-name"]

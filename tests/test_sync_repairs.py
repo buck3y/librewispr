@@ -239,7 +239,7 @@ def test_the_only_phrase_was_replaced(three, server, tmp_path):
 def test_the_first_words_were_never_written_down(tmp_path, server):
     laptop, desktop = Device(tmp_path, "Laptop"), Device(tmp_path, "Desktop")
     words = laptop.sync.set_up("http://localhost", server.store.invite(1), "Laptop")
-    laptop.again()  # Sotto was closed while they were on the screen
+    laptop.again()  # LibreWispr was closed while they were on the screen
     let_in(laptop, desktop)
     settle(laptop, desktop)
     kept = (tmp_path / "Laptop/sync.json").read_text()
@@ -411,7 +411,7 @@ def test_deleted_there_while_it_is_changed_and_worked_on_here(two):
     assert laptop.store.note(n)["written"] == "My own corrections", "a change made by a person stays"
 
 
-# --- an earlier Sotto on the same database ------------------------------------------------------------------------
+# --- an earlier LibreWispr on the same database ------------------------------------------------------------------------
 def test_what_an_earlier_sotto_tidies_up_stays_on_the_others(two):
     """It has "Keep for" too, but knows nothing of sync: it just deletes what is old, whoever said it."""
     laptop, desktop = two

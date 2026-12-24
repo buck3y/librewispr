@@ -1,4 +1,4 @@
-"""KDE's record of Sotto's shortcuts, for kde.sh. forget: as if never asked. choose-f9: what System Settings does. watch: Sotto's own side, printed."""
+"""KDE's record of LibreWispr's shortcuts, for kde.sh. forget: as if never asked. choose-f9: what System Settings does. watch: LibreWispr's own side, printed."""
 import sys
 import time
 
@@ -16,7 +16,7 @@ if sys.argv[1] == "watch":
             print(f"{was}: {wayland.permission() or keys.label}", flush=True)
         time.sleep(0.05)
 
-from gi.repository import Gio, GLib  # noqa: E402  (not in Sotto's own Python)
+from gi.repository import Gio, GLib  # noqa: E402  (not in LibreWispr's own Python)
 
 bus = Gio.bus_get_sync(Gio.BusType.SESSION)
 
@@ -30,4 +30,4 @@ if sys.argv[1] == "forget":
         call("unregister", GLib.Variant("(ss)", (COMPONENT, name)))
 else:
     f9 = 0x01000038  # Qt's number for it
-    call("setForeignShortcutKeys", GLib.Variant("(asa(ai))", ([COMPONENT, "dictate", "Sotto", ""], [([f9, 0, 0, 0],)])))
+    call("setForeignShortcutKeys", GLib.Variant("(asa(ai))", ([COMPONENT, "dictate", "LibreWispr", ""], [([f9, 0, 0, 0],)])))
