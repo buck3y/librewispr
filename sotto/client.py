@@ -156,18 +156,17 @@ class Client:
         return sorted(str(m["id"]).removeprefix("models/") for m in r.json()["data"])
 
     # --- speech ------------------------------------------------------------------------------------------
-    def transcribe(self, pcm: bytes, words: list[str] = ()) -> str:
-        """words: this person's own, to listen for."""
+    def transcribe(self, pcm: bytes) -> str:
         if len(pcm) < audio.RATE * 2 * 0.2:
             return ""
         pieces = audio.split(pcm)
         if len(pieces) > 1:
-            return " ".join(filter(None, (self.transcribe(p, words) for p in pieces)))
+            return " ".join(filter(None, map(self.transcribe, pieces)))
         c = self.config
         if c["stt_source"] == "builtin":
             if not localstt.installed(c["stt_local"]):
                 raise ServerError("Download a speech model first")
-            return self._tidy(self._local(c["stt_local"], pcm, words))
+            return self._tidy(self._local(c["stt_local"], pcm))
         backup = next((m for m in localstt.MODELS if localstt.installed(m)), "")
         try:
             if self.away and (backup or c["offline_command"]):
@@ -175,15 +174,15 @@ class Client:
             return self._tidy(self._ask_server(audio.wav_bytes(pcm)))
         except ServerError:
             if backup:
-                return self._tidy(self._local(backup, pcm, words))
+                return self._tidy(self._local(backup, pcm))
             if c["offline_command"]:
                 return self._tidy(self._run_command(pcm))
             raise
 
-    def _local(self, model: str, pcm: bytes, words: list[str] = ()) -> str:
+    def _local(self, model: str, pcm: bytes) -> str:
         try:
             # Cohere can leave out ums by itself. With a clean-up model on hand, let that decide instead.
-            return self.local.transcribe(model, pcm, self.config["language"], clean=self.config["cleanup"] and not self.polisher, words=words)
+            return self.local.transcribe(model, pcm, self.config["language"], clean=self.config["cleanup"] and not self.polisher)
         except localstt.SpeechError as e:
             raise ServerError(str(e)) from None
 

@@ -23,7 +23,7 @@ uv run python evals/month.py HEARD.json test 0.4 none today habits nights
 | File | What it does |
 | --- | --- |
 | `speak.py` | Gives the invented people voices, and lets a speech model hear them (makes `HEARD.json`) |
-| `hear_words.py` | Speech recognition that listens for the words a person uses (`_listen_for` in `sotto/cohere.py`) |
+| `listen_for.py`, `hear_words.py` | Speech recognition that listens for the words a person uses |
 | `two_ears.py` | Learns from where a larger speech model hears something else |
 | `bystanders.py` | Do habits touch text they have nothing to do with? |
 | `textedit.py`, `train.sh`, `standard.py` | Trains the clean-up model a little on one person, and checks what it forgot |

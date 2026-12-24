@@ -4,6 +4,7 @@
   voice.py hear OUT/<speaker>.json MODEL          errors of a model that Sotto offers
   voice.py train MODEL_FOLDER OUT/<speaker>.json OUT_ADAPTER [--clips 100] [--minutes 15] [--epochs 4]
   voice.py score MODEL_FOLDER ROWS.json [ADAPTER]  errors on the test part, or on every row of a list without one
+  voice.py merge MODEL_FOLDER ADAPTER OUT         the trained model in one piece, for llama.cpp's convert_hf_to_gguf.py (once as it is, once with --mmproj)
   voice.py errors PAIRS.json -                    errors in a list of [what was said, what was heard]
 
 Rows: {"wav": path, "text": what was said, "test": true or false}. Runs on the processor."""
@@ -115,6 +116,20 @@ def score(a) -> None:
     print(Path(a.b).stem, a.c or "as it comes", errors([(r["text"], r["raw"]) for r in rows]), f"{time.time() - t:.0f} s", flush=True)
 
 
+def merge(a) -> None:
+    import shutil
+
+    import torch
+    from peft import PeftModel
+    from transformers import AutoModelForSpeechSeq2Seq
+    model = AutoModelForSpeechSeq2Seq.from_pretrained(a.a, dtype=torch.float32)
+    model = PeftModel.from_pretrained(model, a.b).merge_and_unload().to(torch.bfloat16)
+    model.save_pretrained(a.c)
+    for f in Path(a.a).iterdir():
+        if f.suffix in (".json", ".jinja") and not (Path(a.c) / f.name).exists():
+            shutil.copy(f, a.c)
+
+
 def train(a) -> None:
     import torch
     from peft import LoraConfig, get_peft_model
@@ -181,7 +196,7 @@ def train(a) -> None:
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("do", choices=["list", "hear", "train", "score", "errors"])
+    p.add_argument("do", choices=["list", "hear", "train", "score", "merge", "errors"])
     p.add_argument("a")
     p.add_argument("b")
     p.add_argument("c", nargs="?")
@@ -194,4 +209,4 @@ if __name__ == "__main__":
     p.add_argument("--where", default="encoder,decoder")
     p.add_argument("--all", action="store_true")
     a = p.parse_args()
-    {"list": make_list, "hear": hear, "train": train, "score": score, "errors": lambda a: print(errors([tuple(p) for p in json.loads(Path(a.a).read_text())]))}[a.do](a)
+    {"list": make_list, "hear": hear, "train": train, "score": score, "merge": merge, "errors": lambda a: print(errors([tuple(p) for p in json.loads(Path(a.a).read_text())]))}[a.do](a)

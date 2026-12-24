@@ -305,16 +305,15 @@ class Recognizer:
         else:
             self._ask({"model": name}, b"")
 
-    def transcribe(self, name: str, pcm: bytes, language: str = "", clean: bool = False, words: list[str] = ()) -> str:
-        """words: what to listen for in particular. Only the small Cohere model can."""
+    def transcribe(self, name: str, pcm: bytes, language: str = "", clean: bool = False) -> str:
         if _llama(name):
             return self._listen(name, pcm, language)
-        return self._ask({"model": name, "language": language, "clean": clean, "words": list(words)}, pcm)
+        return self._ask({"model": name, "language": language, "clean": clean}, pcm)
 
 
 # --- inside the helper process --------------------------------------------------------------------------
 
-def _open(name: str) -> Callable[[np.ndarray, str, bool, list[str]], str]:
+def _open(name: str) -> Callable[[np.ndarray, str, bool], str]:
     d, threads = folder(name), max(2, min(8, (os.cpu_count() or 4) // 2))
     if name == "cohere":
         from .cohere import Cohere
@@ -326,7 +325,7 @@ def _open(name: str) -> Callable[[np.ndarray, str, bool, list[str]], str]:
     rec = sherpa_onnx.OfflineRecognizer.from_transducer(encoder=find("encoder"), decoder=find("decoder"), joiner=find("joiner"),
                                                         tokens=str(d / "tokens.txt"), model_type="nemo_transducer", num_threads=threads)
 
-    def run(samples: np.ndarray, _language: str, _clean: bool, _words: list[str]) -> str:
+    def run(samples: np.ndarray, _language: str, _clean: bool) -> str:
         s = rec.create_stream()
         s.accept_waveform(16000, samples)
         rec.decode_stream(s)
@@ -350,7 +349,7 @@ def worker() -> int:
                 model, current = _open(request["model"]), request["model"]
             text = ""
             if "language" in request:
-                text = model(np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768, request["language"], request["clean"], request["words"])
+                text = model(np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768, request["language"], request["clean"])
             answer = {"text": text}
         except StopIteration:
             answer = {"error": "The speech model is incomplete. Delete it and download it again"}

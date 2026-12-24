@@ -47,7 +47,6 @@ class Session(threading.Thread):
         cfg = client.config
         self.client, self.done = client, done
         self.personal, self.snippets, self.habits, self.earlier = personal, snippets, habits or Habits(), earlier
-        self.listen_for = personal.often() if cfg["overnight"] else []  # an early version, behind the same switch
         self.target = target or {}
         self.category = text.categorize(self.target.get("class", ""), self.target.get("title", ""))
         self.style = cfg["styles"].get(self.category, "formal")
@@ -113,7 +112,7 @@ class Session(threading.Thread):
                 pcm, last = self._q.get()
                 if self.abandoned:
                     return
-                heard = self.client.transcribe(pcm, self.listen_for)
+                heard = self.client.transcribe(pcm)
                 if self.editing:
                     pending = f"{pending} {heard}".strip()
                     if last:

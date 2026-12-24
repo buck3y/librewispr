@@ -40,9 +40,6 @@ In the same night Sotto tries something else: it lets your clean-up model tidy u
 before. If that brings it closer to what you wanted, it goes on doing so. This takes about half a minute, and happens only with a model on this computer or in your home network. A number or
 an unusual word that comes from an earlier dictation and not from this one is refused.
 
-With the same switch on, the smaller **Cohere Transcribe** also listens for the words in your dictionary while it writes down what you say. Where it would have heard "Amber upon", it
-now hears "amlodipine". The other speech models can't do this yet.
-
 It learns from the pen on the Home page, so the more you correct there, the more it helps. How well it works, and how that was measured, is in [research/overnight](../research/overnight/README.md).
 
 ## What it doesn't do

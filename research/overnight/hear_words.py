@@ -13,7 +13,9 @@ import numpy as np
 
 sys.path[:0] = [str(Path(__file__).parents[2]), str(Path(__file__).parents[2] / "evals")]
 import people  # noqa: E402
-from sotto import cohere, localstt  # noqa: E402
+import listen_for  # noqa: E402
+
+from sotto import localstt  # noqa: E402
 from sotto.store import Store  # noqa: E402
 
 
@@ -22,10 +24,10 @@ def samples(path) -> np.ndarray:
         return np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(np.float32) / 32768
 
 
-ear = cohere.Cohere(localstt.folder("cohere"), 8)
+ear = listen_for.Listener(localstt.folder("cohere"), 8)
 if sys.argv[1] == "standard":
     rows, stores, rate = json.loads(Path(sys.argv[2]).read_text()), Path(sys.argv[3]), sys.argv[4]
-    each = cohere.CREDIT = float(sys.argv[5]) if len(sys.argv) > 5 else 0.6
+    each = listen_for.CREDIT = float(sys.argv[5]) if len(sys.argv) > 5 else 0.6
     words = [t.word for who in people.NAMES for t in Store(stores / f"{who}-{rate}.db").personal().terms]
     t, before, after = time.time(), [], []
     for r in rows:
@@ -36,7 +38,7 @@ if sys.argv[1] == "standard":
 else:
     sound, stores, rate, to = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], Path(sys.argv[4])
     out: dict = {}
-    cohere.CREDIT = float(sys.argv[5]) if len(sys.argv) > 5 else 0.6
+    listen_for.CREDIT = float(sys.argv[5]) if len(sys.argv) > 5 else 0.6
     was = json.loads((sound / "heard-cohere.json").read_text())
     for who in os.environ.get("WHO", " ".join(people.NAMES)).split():
         words = [t.word for t in Store(stores / f"{who}-{rate}.db").personal().terms]
