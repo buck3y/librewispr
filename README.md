@@ -101,10 +101,12 @@ claude "$(sotto recap)"             # closed the wrong terminal? start again wit
 ### Writes the notes for you
 
 Record a lecture, a meeting or a long thought, for hours if you like. Sotto writes the summary, the to-do list with its deadlines, and the topics with their key terms. It can
-fill a Markdown file while people talk, and keep every slide from the one window you choose. A model on your own computer does all of it, without internet.
+fill a Markdown file while people talk. A model on your own computer does all of it, without internet.
+
+**A video, a webinar or a call?** Hold the dictation key and press N. Sotto takes notes of that window, with its sound and its slides, and draws a lavender outline around it for as long as it does.
 
 ```sh
-sotto record --to notes.md --lecture --slides Zoom
+sotto capture Zoom --to notes.md
 ```
 
 [Long recordings and notes](docs/recordings.md)
@@ -165,7 +167,7 @@ them. On the 240 ordinary recordings, that learning changed nothing it shouldn't
 | Computers | Windows, macOS, Linux (Wayland is new) | Windows, macOS, Linux |
 | Coding agents | Can ask you by voice, search what you've said, and pick up a closed session | Can read your meetings |
 | Phones | None | **iPhone and Android** |
-| Meetings | The text and written notes, made on your computer. No speaker names. Both sides of a call on Linux only | **Both sides, with speaker names and a summary** |
+| Meetings | The text and written notes, made on your computer. Both sides of a call, as "You" and "Call", but no names | **Both sides, with speaker names and a summary** |
 | Teams | Nothing for them | **Shared words, single sign-on, admin controls** |
 | Audio and video files | Turns them into text | Not supported |
 
@@ -179,7 +181,7 @@ goes to that company, and to nobody else. Your history stays on your computer, a
 ## What it can't do yet
 
 - **Wayland on every desktop.** Support is new. It's tested on Sway, and experimental on GNOME 48+ and KDE Plasma 6. [How to set it up](docs/install.md#wayland)
-- **The other side of a call** on Windows and macOS. There, long recordings hear only your microphone.
+- **The names of the others in a call.** The transcript only tells you from the rest.
 - **Phones.** There are no apps for them.
 - **A long track record.** Every release is tested automatically on all three systems, but few people have used it every day on Windows and macOS. If something is off,
   [tell us](https://github.com/buck3y/sotto/issues/new/choose).
