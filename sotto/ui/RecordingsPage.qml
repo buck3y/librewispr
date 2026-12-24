@@ -36,6 +36,7 @@ Page {
             onActiveFocusChanged: if (!activeFocus && page.open && text !== page.open.name) hub.renameRecording(page.open.id, text)
             HoverHandler { cursorShape: Qt.IBeamCursor }
         }
+        Text { visible: page.reading && text !== ""; text: names.all; textFormat: Text.PlainText; Layout.fillWidth: true; Layout.topMargin: 6; wrapMode: Text.Wrap; font.family: Theme.sans; font.pixelSize: 15; color: Theme.soft }
         GridLayout {
             Layout.fillWidth: true; Layout.topMargin: 8; Layout.bottomMargin: 22; columnSpacing: 8; rowSpacing: 10
             columns: when.implicitWidth + doing.implicitWidth + 8 > width ? 1 : 2
@@ -94,6 +95,7 @@ Page {
             Text { visible: closed.visible; text: closed.checked ? "Private: no agent gets this" : "Private"; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
             Toggle { id: closed; visible: page.open !== null; Accessible.name: "Private: no agent gets this"; checked: page.open !== null && !!page.open.private; onClicked: hub.setPrivate(page.openId, checked) }
         }
+        SpeakerNames { id: names; note: page.openId; speakers: page.open ? (hub.recordings, hub.speakers(page.openId)) : []; Layout.fillWidth: true }
         NotesView { visible: page.reading; Layout.fillWidth: true; sheet: page.reading ? (hub.recordings, hub.sheet(page.openId)) : { summary: "", lists: [], topics: [] } }
         Repeater {
             model: page.open && !page.reading ? (hub.recordings, hub.parts(page.openId)) : []
@@ -101,7 +103,7 @@ Page {
                 id: part
                 required property var modelData
                 Layout.fillWidth: true; Layout.bottomMargin: 16; spacing: 18
-                Text { text: part.modelData.at + (part.modelData.who ? "\n" + part.modelData.who : ""); lineHeight: 1.25; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint; Layout.alignment: Qt.AlignTop; Layout.topMargin: 7; Layout.preferredWidth: 58 }
+                Text { text: part.modelData.at; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint; Layout.alignment: Qt.AlignTop; Layout.topMargin: 7; Layout.preferredWidth: 58 }
                 Rectangle {
                     visible: part.modelData.picture !== ""; Layout.fillWidth: true; implicitHeight: shot.height + 2; radius: 12; color: Theme.hover; border.color: Theme.line; clip: true
                     Image {
@@ -110,7 +112,19 @@ Page {
                         source: part.modelData.picture; sourceSize.width: 1200; asynchronous: true; cache: false; fillMode: Image.PreserveAspectFit
                     }
                 }
-                Said { visible: part.modelData.picture === ""; size: 16; text: part.modelData.text; Layout.fillWidth: true }
+                ColumnLayout {
+                    visible: part.modelData.picture === ""; spacing: 2
+                    AbstractButton {
+                        id: speaks
+                        visible: text !== ""; text: part.modelData.speaks; Layout.topMargin: 5; Accessible.name: "Rename " + text
+                        focusPolicy: part.modelData.first ? Qt.TabFocus : Qt.NoFocus  // one stop for each person, not one for each paragraph
+                        Keys.onReturnPressed: click()
+                        onClicked: names.change(part.modelData.voice, speaks)
+                        contentItem: Text { text: speaks.text; textFormat: Text.PlainText; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; font.underline: speaks.hovered || speaks.visualFocus; color: Theme.ink }
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    }
+                    Said { size: 16; text: part.modelData.text; Layout.fillWidth: true }
+                }
             }
         }
         Text { visible: page.open !== null && page.open.parts === 0; text: notes.waiting > 0 || notes.active ? "The text will appear here a few seconds after you say it." : "No speech was found in this recording."; font.family: Theme.sans; font.pixelSize: 15; color: Theme.soft }
@@ -166,6 +180,17 @@ Page {
             detail: notes.canWrite ? "Topics, key terms and what there is to do, ready soon after you stop." : "Topics, key terms and what there is to do. Needs a larger model, which you can add on the Models page."
             Toggle { visible: notes.canWrite; checked: page.s.notes_write; onClicked: hub.set("notes_write", checked) }
             Btn { visible: !notes.canWrite; text: "Add a model"; onClicked: hub.openPage("models") }
+        }
+        SettingRow {
+            id: apart
+            readonly property var model: hub.speakerModels[0] ?? null
+            readonly property var job: model && hub.jobs[model.id] || null
+            readonly property bool busy: job !== null && !job.error
+            visible: model !== null; title: "Tell speakers apart"
+            detail: job && job.error ? job.error : busy ? job.stage + (job.stage === "Downloading" ? " " + Math.round(job.progress * 100) + "%" : "")
+                : "Shows who said what when several people talk, on this computer." + (model && !model.installed ? " A download of " + model.mb + "\u00a0MB." : "")
+            Toggle { visible: apart.model !== null && apart.model.installed; checked: page.s.notes_speakers; onClicked: hub.set("notes_speakers", checked) }
+            Btn { visible: apart.model !== null && !apart.model.installed; text: apart.busy ? "Cancel" : "Download"; onClicked: apart.busy ? hub.cancelDownload(apart.model.id) : hub.downloadModel(apart.model.id) }
         }
         SettingRow {
             title: "Write to a folder while you talk"

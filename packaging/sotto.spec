@@ -14,7 +14,7 @@ datas += [(os.path.join(root, "sotto/ui"), "sotto/ui"), (os.path.join(root, "sot
 if find_spec("onnxruntime"):
     binaries += collect_dynamic_libs("onnxruntime")
     hidden += ["onnxruntime"]
-hidden += ["PySide6.QtSvg", "sotto.cohere"] + (["sotto.desktop.macos", "sotto.playing.macos", "Quartz", "ApplicationServices", "AppKit", "ScreenCaptureKit"] if sys.platform == "darwin"
+hidden += ["PySide6.QtSvg", "sotto.cohere", "sotto.speakers"] + (["sotto.desktop.macos", "sotto.playing.macos", "Quartz", "ApplicationServices", "AppKit", "ScreenCaptureKit"] if sys.platform == "darwin"
                                else ["sotto.desktop.windows", "sotto.playing.windows"] if sys.platform == "win32" else ["sotto.desktop.x11", "sotto.desktop.wayland", "sotto.desktop.portal", "sotto.desktop.evdev", "sotto.desktop.xcb", "sotto.playing.linux"])
 
 a = Analysis([os.path.join(root, "packaging/entry.py")], pathex=[root], datas=datas, binaries=binaries, hiddenimports=hidden,

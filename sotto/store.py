@@ -32,11 +32,25 @@ CREATE TABLE IF NOT EXISTS slides(note INTEGER NOT NULL REFERENCES notes(id) ON 
   picture TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', PRIMARY KEY(note, n));
 -- When something in a recording was said or shown, by the clock. A table of its own, so that an earlier Sotto can still write to the others.
 CREATE TABLE IF NOT EXISTS clocks(kind TEXT NOT NULL, note INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, n INTEGER NOT NULL, at REAL NOT NULL, PRIMARY KEY(kind, note, n));
+-- Who speaks in a recording: {"part": "you", "call" or "s1"}, what they are called, and what they may be called. It can arrive from another device before the recording does.
+CREATE TABLE IF NOT EXISTS speakers(id INTEGER PRIMARY KEY, started REAL NOT NULL UNIQUE, voices TEXT NOT NULL DEFAULT '{}', names TEXT NOT NULL DEFAULT '{}',
+  maybe TEXT NOT NULL DEFAULT '{}', device TEXT NOT NULL DEFAULT '');
+CREATE TRIGGER IF NOT EXISTS speakers_gone AFTER DELETE ON notes BEGIN DELETE FROM speakers WHERE started=OLD.started; END;
 CREATE TABLE IF NOT EXISTS inbox(path TEXT PRIMARY KEY, size INTEGER NOT NULL);  -- files in the watched folder that need nothing more
 -- Totals survive deleting history, and work when history is switched off.
 CREATE TABLE IF NOT EXISTS daily(day TEXT PRIMARY KEY, words INTEGER NOT NULL, speech_s REAL NOT NULL, count INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, name TEXT NOT NULL);  -- the names of synced devices, see sync.py
 """
+
+
+def label(who: str) -> str:
+    return {"you": "You", "call": "Call"}.get(who) or f"Speaker {who[1:]}"
+
+
+def _named(note: dict) -> dict:
+    """Notes are written, and kept, with "Speaker 2" in them. The names are only filled in here, so they can change at any time."""
+    names = json.loads(note["names"])
+    return {**note, **{k: re.sub(r"\bSpeaker (\d+)\b", lambda m: names.get(f"s{m[1]}", m[0]), note[k]) for k in ("title", "written")}} if names else note
 
 
 def day_name(day: date, today: date) -> str:
@@ -71,6 +85,8 @@ def opening(text: str) -> tuple[str, str]:
 
 
 SESSION_GAP_S = 90 * 60
+FEW_LETTERS = 40  # somebody who said less than this in a whole recording doesn't make it a conversation
+_NAMES = "COALESCE((SELECT names FROM speakers WHERE started=n.started), '{}') AS names"
 
 
 class Store:
@@ -100,8 +116,6 @@ class Store:
                           ("private", "INTEGER NOT NULL DEFAULT 0"), ("device", "TEXT NOT NULL DEFAULT ''")):
             if col not in have:
                 self.db.execute(f"ALTER TABLE notes ADD COLUMN {col} {kind}")
-        if "who" not in {r["name"] for r in self.db.execute("PRAGMA table_info(parts)")}:  # you | call, where the two are heard apart
-            self.db.execute("ALTER TABLE parts ADD COLUMN who TEXT NOT NULL DEFAULT ''")
         self._personal: Personal | None = None
         if str(path) != ":memory:":
             self.db.execute("PRAGMA journal_mode=WAL")
@@ -206,18 +220,61 @@ class Store:
 
     # long recordings ------------------------------------------------------------
     def new_note(self, kind: str = "lecture") -> int:
+        at = time.time()
+        while self._all("SELECT 1 FROM notes WHERE started=?", at):  # it tells recordings apart
+            at += 0.001
         with self.db:
-            return self.db.execute("INSERT INTO notes(started, kind) VALUES(?,?)", (time.time(), kind)).lastrowid
+            return self.db.execute("INSERT INTO notes(started, kind) VALUES(?,?)", (at, kind)).lastrowid
 
     def note(self, note: int) -> dict | None:
-        return next(iter(self._all("SELECT * FROM notes WHERE id=?", note)), None)
+        return next((_named(r) for r in self._all(f"SELECT n.*, {_NAMES} FROM notes n WHERE id=?", note)), None)
 
     def add_part(self, note: int, n: int, start: float, raw: str, text: str, clock: float = 0, who: str = "") -> None:
         with self.db:
             if self.db.execute("SELECT 1 FROM notes WHERE id=?", (note,)).fetchone():  # it may have been deleted meanwhile
-                self.db.execute("INSERT OR REPLACE INTO parts(note, n, start, raw, text, who) VALUES(?,?,?,?,?,?)", (note, n, start, raw, text, who))
+                self.db.execute("INSERT OR REPLACE INTO parts(note, n, start, raw, text) VALUES(?,?,?,?,?)", (note, n, start, raw, text))
                 if clock:
                     self.db.execute("INSERT OR REPLACE INTO clocks VALUES('part',?,?,?)", (note, n, clock))
+                if who:
+                    self._set_speakers(note, voices={**self._speakers(note)["voices"], str(n): who})
+
+    # Who said which part, and what they are called. It hangs on the time the recording began, because it also comes from other devices, perhaps before the recording itself.
+    def _speakers(self, note: int) -> dict[str, dict]:
+        row = next(iter(self._all("SELECT s.* FROM speakers s JOIN notes n ON n.started=s.started WHERE n.id=?", note)), None)
+        return {k: json.loads(row[k]) if row else {} for k in ("voices", "names", "maybe")}
+
+    def _set_speakers(self, note: int, **values: dict) -> None:
+        with self.db:
+            self.db.execute("INSERT INTO speakers(started) SELECT started FROM notes WHERE id=? ON CONFLICT DO NOTHING", (note,))
+            for k, v in values.items():
+                assert k in ("voices", "names", "maybe")
+                self.db.execute(f"UPDATE speakers SET {k}=? WHERE started=(SELECT started FROM notes WHERE id=?)", (json.dumps(v), note))
+
+    def speakers(self, note: int) -> dict[str, str]:
+        """Everybody who speaks in it and what to call them, or nobody if it's all one voice."""
+        s = self._speakers(note)
+        said = Counter()
+        for r in self._all("SELECT n, LENGTH(text) AS long FROM parts WHERE note=? AND text<>'' ORDER BY start, n", note):
+            who = s["voices"].get(str(r["n"]), "")
+            said[who] += r["long"] if who not in ("you", "call") else FEW_LETTERS  # those are known, and not a guess
+        if sum(n >= FEW_LETTERS for who, n in said.items() if who or "you" in said) < 2:
+            return {}
+        return {who: s["names"].get(who) or label(who) for who in said if who}
+
+    def name_speaker(self, note: int, who: str, name: str) -> None:
+        """What to call somebody in this recording. Empty goes back to "Speaker 1"."""
+        s, name = self._speakers(note), " ".join(name.split())[:60]
+        s["maybe"].pop(who, None)
+        s["names"].pop(who, None)
+        self._set_speakers(note, maybe=s["maybe"], names={**s["names"], **({who: name} if name and name != label(who) else {})})
+
+    def suggest_names(self, note: int, names: dict[str, str]) -> None:
+        if names or self.maybe(note):
+            self._set_speakers(note, maybe=names)
+
+    def maybe(self, note: int) -> dict[str, str]:
+        """Names that somebody was called by, for the user to say yes or no to."""
+        return self._speakers(note)["maybe"]
 
     def was_seen(self, path: str, size: int) -> bool:
         return bool(self.db.execute("SELECT 1 FROM inbox WHERE path=? AND size=?", (path, size)).fetchone())
@@ -233,8 +290,8 @@ class Store:
                 self.db.execute(f"UPDATE notes SET {k}=? WHERE id=?", (v, note))
 
     def notes(self) -> list[dict]:
-        rows = self._all("SELECT n.*, (SELECT text FROM parts WHERE note=n.id AND text<>'' ORDER BY n LIMIT 1) AS preview,"
-                         " (SELECT COUNT(*) FROM parts WHERE note=n.id AND text<>'') AS parts FROM notes n ORDER BY started DESC")
+        rows = [_named(r) for r in self._all("SELECT n.*, (SELECT text FROM parts WHERE note=n.id AND text<>'' ORDER BY n LIMIT 1) AS preview,"
+                                             f" (SELECT COUNT(*) FROM parts WHERE note=n.id AND text<>'') AS parts, {_NAMES} FROM notes n ORDER BY started DESC")]
         today, names = date.today(), self._device_names()
         for r in rows:
             d = datetime.fromtimestamp(r["started"])
@@ -247,10 +304,14 @@ class Store:
             r["preview"] = (rest if r["name"] == name else begins)[:200]
         return rows
 
-    def parts(self, note: int) -> list[dict]:
-        rows = self._timed(note, "part", self._all("SELECT n, start, text, who FROM parts WHERE note=? AND text<>'' ORDER BY n", note))
+    def parts(self, note: int, names: bool = True) -> list[dict]:
+        """`who` is what to call the speaker, `voice` whose voice it is, and `said` the text with that before it. Without `names`, it's "Speaker 1" whatever
+        they are called. Empty where there's only one voice."""
+        voices, called = self._speakers(note)["voices"], self.speakers(note)
+        rows = self._timed(note, "part", self._all("SELECT n, start, text FROM parts WHERE note=? AND text<>'' ORDER BY start, n", note))
         for r in rows:
-            r["who"] = {"you": "You", "call": "Call"}.get(r["who"], "")
+            r["voice"] = voices.get(str(r["n"]), "")
+            r["who"] = (called[r["voice"]] if names else label(r["voice"])) if r["voice"] in called else ""
             r["said"] = f"{r['who']}: {r['text']}" if r["who"] else r["text"]
         return rows
 
@@ -291,7 +352,7 @@ class Store:
         with self.db:
             if self.db.execute("SELECT 1 FROM sqlite_master WHERE name='sync_items'").fetchone():
                 # What came from another device is too old for this one only. That device has its own rule, so don't delete it everywhere.
-                for kind, table, at in (("history", "history", "ts"), ("note", "notes", "started")):
+                for kind, table, at in (("history", "history", "ts"), ("note", "notes", "started"), ("speakers", "speakers", "started")):
                     self.db.execute(f"UPDATE sync_items SET state='hidden', local=NULL, dirty=0 WHERE kind=? AND local IN (SELECT CAST(id AS TEXT) FROM {table} WHERE {at}<? AND device<>'')", (kind, before))
             self.db.execute("DELETE FROM history WHERE ts<?", (before,))
             self.db.executemany("DELETE FROM notes WHERE id=?", [(g,) for g in gone])

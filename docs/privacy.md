@@ -36,6 +36,9 @@ stops halfway, that copy stays so you can try again from the history, until you 
 **Other windows.** Sotto looks at another window only while you take notes of it or keep its slides, and only at that one. A lavender outline is around it for exactly that time, on every system. Pictures of slides are kept with the recording and
 go only to the model that writes your notes. Nothing starts by itself. If you turn on the offer for calls, Sotto checks the titles of your windows every few seconds for a call; it doesn't keep them or look inside.
 
+**Voices.** To [tell speakers apart](recordings.md#who-said-what) in a recording, Sotto compares the voices in it with each other, on this computer. What it needs for that stays in memory while the recording runs, and is gone afterwards.
+It never stores a voice print and never recognises anyone from one recording to the next: that would be biometric data about people who didn't ask for it. What is kept is only the text, "Speaker 1", and the names you type in. They belong to that recording and are deleted with it. If you sync recordings, they go along to your other devices, encrypted like everything else.
+
 **The clipboard.** Sotto pastes your text through the clipboard, then puts back what you had there. The entry is marked so that clipboard
 managers skip it.
 

@@ -14,7 +14,7 @@ from .kept import Kept, Styles
 from .sealed import Broken, H, b64, dumps
 
 # What can be switched on by itself -> the kinds of items in it. The first is always on.
-GROUPS = {"words": ("device", "word", "heard", "ignored", "snippet", "style"), "history": ("history",), "recordings": ("note",)}
+GROUPS = {"words": ("device", "word", "heard", "ignored", "snippet", "style"), "history": ("history",), "recordings": ("note", "speakers")}
 COUNTS = ("uses", "n")          # numbers that go up on several devices at once
 QUIET = {"uses", "near"}        # changes with every dictation. Sending it every time would tell the server how many of your words you just used
 QUIET_S = 3600
@@ -69,7 +69,9 @@ def merge(kind: str, base: dict, mine: dict, theirs: dict) -> tuple[dict, dict |
             out[f] = max(t, m)
         elif f == "title":
             out[f] = f"{t} / {m}" if t and m else t or m
-        elif f in ("parts", "slides"):
+        elif f == "names":  # of the speakers in a recording
+            out[f] = {**m, **t}
+        elif f in ("parts", "slides", "voices"):
             out[f] = sorted({p[0]: p for p in [*m, *t]}.values())
         elif f == "text" and kind in ("snippet", "history"):
             spare = mine
@@ -263,7 +265,7 @@ class Items:
                         continue
                     else:
                         data = self.kept.read(r["kind"], r["local"])
-                        if data is None and r["kind"] == "note" and int(r["local"]) in self.kept.busy():
+                        if data is None and self.kept.unfinished(r["kind"], r["local"]):
                             continue  # later, when it's finished
                         news = changed(json.loads(r["base"]), data) if data else set()
                         if not news:

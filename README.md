@@ -180,7 +180,7 @@ The speech model alone (Parakeet Unified) spelled 16 of the names right, and 42 
 | Computers | Windows, macOS, Linux (Wayland is new) | Windows, macOS, Linux |
 | Coding agents | You answer them by voice from any window. They can search what you have said, and pick up a closed session | Can read your meetings |
 | Phones | None | **iPhone and Android** |
-| Meetings | The text and written notes, made on your computer. Both sides of a call, as "You" and "Call", but no names | **Both sides, with speaker names and a summary** |
+| Meetings | The text and written notes, made on your computer. Both sides of a call, with the speakers told apart and names that you confirm | **Both sides, with speaker names and a summary** |
 | Your other computers | Words, snippets, styles and history, through your own server, which cannot read any of it | Words and snippets |
 | Teams | Nothing for them | **Shared words, single sign-on, admin controls** |
 | Audio and video files | Turns them into text | Not supported |
@@ -199,7 +199,7 @@ You do not have to take my word for it either. All of the code is right here, so
 I would rather tell you now than have you find out later:
 
 - **Wayland on every desktop.** Support is new. It is tested on GNOME, KDE Plasma 6 and Sway. If you use something else, please tell me how it goes. [How to set it up](docs/install.md#wayland)
-- **The names of the others in a call.** The transcript tells you apart from the rest, but it does not know who they are.
+- **Know who somebody is.** Sotto tells the people in a call apart, but you say once in each recording who is who. It never recognizes anyone by their voice, and that is on purpose.
 - **Phones.** There are no apps for them yet.
 - **A second pair of eyes on sync.** It is new, and nobody outside of the project has checked the encryption yet. The whole design is [written down](docs/sync-protocol.md) so that anyone can.
 - **A long track record.** Every release is tested automatically on all three systems. However, not many people have used it every day on Windows and macOS. If something is off, please [let me know](https://github.com/buck3y/sotto/issues/new/choose).
@@ -226,6 +226,8 @@ Sotto stands on the work of other people, and I am very grateful for it. It does
 - **Speech:** [Cohere Transcribe](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) (Apache-2.0), NVIDIA
   [Parakeet](https://huggingface.co/nvidia/parakeet-unified-en-0.6b) (NVIDIA Open Model License, CC BY 4.0) and
   [Ribbon 1](https://huggingface.co/OpenWhispr/ribbon-1) by OpenWhispr (AGPL-3.0), run with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0)
+- **Telling speakers apart:** NVIDIA [Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization) (OpenMDW 1.1), in the
+  [ONNX version](https://huggingface.co/onnx-community/Nemotron-3-Diarization-ONNX) by the ONNX community
 - **Clean-up:** [Text Edit](https://huggingface.co/OpenWhispr/openwhispr-text-edit-2b-GGUF) by OpenWhispr (AGPL-3.0), run with
   [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT)
 - **Words, letters and shapes:** [wordfreq](https://github.com/rspeer/wordfreq) (CC BY-SA 4.0), Figtree and EB Garamond (SIL OFL), icons after

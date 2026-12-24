@@ -6,6 +6,7 @@ neither a crash nor an unreachable server loses anything. Leftovers are transcri
 from __future__ import annotations
 
 import itertools
+import json
 import queue
 import re
 import shutil
@@ -20,16 +21,18 @@ from urllib.parse import quote as urlquote
 import numpy as np
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
-from . import audio, handoff, playing, project, sheet, shared, slides, sounds, text, writer
+from . import audio, handoff, localstt, playing, project, sheet, shared, slides, sounds, text, writer
 from .learn import Personal
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .inbox import EVERY_S as INBOX_S
 from .inbox import Inbox
-from .store import Store, clock
+from .speakers import Voices
+from .store import Store, clock, label
 from .system import StayAwake
 
 RETRY_S = 20
+TURNS = 1000  # a piece can be cut into this many, where one speaker follows another: its number and those after it are kept free
 
 
 class Take:
@@ -43,6 +46,21 @@ class Take:
         self.file = False  # it was said some other time
         self.target: dict = {}  # the window in front when it started
         self.captured = False
+
+
+def _who(path: Path | str) -> str:
+    """Whose voice a piece of sound is, if that is known: it's at the end of its name. "call" can be several people."""
+    end = re.search(r"-(you|call|s\d+)$", Path(path).stem)
+    return end[1] if end else ""
+
+
+def _clock(path: Path | str) -> int:
+    """The time of day a piece began, in ms. 0 for files."""
+    return next((int(x) for x in Path(path).stem.split("-")[2:3] if x.isdigit()), 0)
+
+
+def _line(p: dict) -> str:
+    return f"**{p['at']}** {p['said']}"
 
 
 def stamp(started: float) -> str:
@@ -84,6 +102,8 @@ class Notes(QObject):
         self._unfiled: set[int] = set()  # recordings whose file couldn't be written just now
         self._personal = store.personal()
         self._jobs: queue.Queue = queue.Queue()
+        self._pieces: queue.Queue = queue.Queue()  # as they were recorded, perhaps with several speakers in them
+        self._voices: dict[int, Voices | None] = {}  # those of each recording; None: too late to tell them apart
         self._closing = threading.Event()
         self._count = threading.Lock()
         self._tick = QTimer(self, interval=1000)
@@ -123,6 +143,7 @@ class Notes(QObject):
         self._arrivals.start()
         threading.Thread(target=self._write_work, name="sotto-writer", daemon=True).start()
         threading.Thread(target=self._work, name="sotto-notes", daemon=True).start()
+        threading.Thread(target=self._cut_work, name="sotto-speakers", daemon=True).start()
         self._recover()
 
     bands = Property(list, lambda s: s._bands, notify=bandsChanged)
@@ -275,26 +296,65 @@ class Notes(QObject):
         take.bytes += len(pcm)
         if take.captured and (not playing.spoken(pcm) or take.who == "you" and self._is_echo(take, start, len(pcm) / (audio.RATE * 2))):
             return
-        n = next(take.count)
+        n = next(take.count) * TURNS
         d = self.folder / str(note)
         d.mkdir(parents=True, exist_ok=True, mode=0o700)
         said = "" if take.file else f"-{int((time.time() - len(pcm) / (audio.RATE * 2)) * 1000)}"  # the time of day it began
-        path = d / f"{n:05}-{int(start * 1000)}{said}{'-' if take.who else ''}{take.who}.wav"
+        self._add(note, n, start, self._put(d / f"{n:08}-{int(start * 1000)}{said}{'-' if take.who else ''}{take.who}.wav", pcm))
+
+    @staticmethod
+    def _put(path: Path, pcm: bytes) -> Path:
         tmp = path.with_suffix(".tmp")
         tmp.write_bytes(audio.wav_bytes(pcm))
-        tmp.replace(path)
-        self._add(note, n, start, path)
+        return tmp.replace(path)
 
     def _is_echo(self, voice: Take, start: float, seconds: float) -> bool:
         """Without headphones, the microphone hears the call as well. That would be in the transcript twice."""
         a, b = int(start * 50), int((start + seconds) * 50)
         return playing.echo(np.array(voice.recorder.loud[a:b]), np.array(self._take.recorder.loud[a:b]))
 
-    def _add(self, note: int, n: int, start: float, path: Path) -> None:
+    def _add(self, note: int, n: int, start: float, path: Path, whole: bool = True) -> None:
         with self._count:
             self._waiting += 1
             self._left[note] += 1
-        self._jobs.put((note, n, start, path))
+        self._pieces.put((note, n, start, path, whole))
+
+    def _cut_work(self) -> None:
+        """Cuts pieces where the speaker changes, so that each paragraph has one. Runs ahead of the transcription: the sound is needed only once,
+        and a speech server that is away doesn't hold it up."""
+        while not self._closing.is_set():
+            *job, whole = self._pieces.get()
+            note, n, start, path = job
+            jobs, who = [job], _who(path)
+            try:
+                tells = self.config["notes_speakers"] and localstt.installed("speakers")
+                if whole and (who or tells):
+                    if note not in self._voices:
+                        self._voices[note] = Voices(self.client.ear if tells else None)
+                    if voices := self._voices[note]:
+                        with wave.open(str(path)) as f:
+                            pcm = f.readframes(f.getnframes())
+                        turns, said, jobs = voices.split(pcm, who), _clock(path), []
+                        for k, (a, b, one) in enumerate(turns):
+                            ms = a * 1000 // (audio.RATE * 2)
+                            name = "-".join(map(str, [f"{n + k:08}", int(start * 1000) + ms, *([said + ms] if said else []), one]))
+                            jobs.append((note, n + k, start + ms / 1000, self._put(path.with_name(f"{name}.wav"), pcm[a:b])))
+                        if path not in (j[3] for j in jobs):
+                            path.unlink()
+            except (OSError, EOFError, wave.Error, localstt.SpeechError) as e:  # deleted meanwhile, or it can't be done here: then without speakers
+                for j in jobs:
+                    j is not job and j[3].unlink(missing_ok=True)
+                jobs = [job]
+                if isinstance(e, localstt.SpeechError) and not self._closing.is_set():
+                    self._voices[note] = None
+                    self.failed.emit("Speakers can't be told apart right now. The text goes on without them")
+            with self._count:
+                self._waiting += len(jobs) - 1
+                self._left[note] += len(jobs) - 1
+            for j in jobs:
+                self._jobs.put(j)
+            if self._voices.get(note) and self._pieces.empty() and not self._recorder and not self._files:
+                self.client.ear.stop()
 
     def _recover(self) -> None:
         """Transcribe pieces left behind by a crash, or by quitting while the server was away."""
@@ -303,6 +363,12 @@ class Notes(QObject):
             if not d.name.isdigit() or not self.store.has_note(int(d.name)):
                 continue
             done = {r["n"] for r in self.store._all("SELECT n FROM parts WHERE note=?", int(d.name))}
+            if done or any(_who(f).startswith("s") for f in d.glob("*.wav")):  # what the voices before sounded like is forgotten, so the rest stays without names
+                self._voices[int(d.name)] = None
+            for n in {f.name.split("-")[0] for f in d.glob("*.wav")}:
+                if len(same := sorted(d.glob(f"{n}-*.wav"), key=lambda f: f.stat().st_size)) > 1:  # it stopped while cutting this one: start over with the whole
+                    for f in d.glob(f"{n[:-3]}???-*.wav"):
+                        f == same[-1] or f.unlink()
             end = 0.0
             for f in sorted(d.glob("*.wav")):
                 n, ms = (f.stem.split("-") + [""])[:2]
@@ -310,7 +376,7 @@ class Notes(QObject):
                     continue
                 end = max(end, int(ms) / 1000 + (f.stat().st_size - 44) / (audio.RATE * 2))
                 if int(n) not in done:
-                    self._add(int(d.name), int(n), int(ms) / 1000, f)
+                    self._add(int(d.name), int(n), int(ms) / 1000, f, whole=_who(f) in ("", "call"))
                     self._ended[int(d.name)] = False
             known = self.store._all("SELECT seconds FROM notes WHERE id=?", int(d.name))[0]["seconds"]
             if end > known:
@@ -352,8 +418,10 @@ class Notes(QObject):
             self._left[note] -= 1
         self._trouble = ""
         if path:
-            more = Path(path).stem.split("-")[2:]  # the time of day it was said, and by whom
-            self.store.add_part(note, n, start, raw, out, next((int(x) / 1000 for x in more if x.isdigit()), 0), next((x for x in more if x in ("you", "call")), ""))
+            alone = not self.store.speakers(note)
+            self.store.add_part(note, n, start, raw, out, _clock(path) / 1000, _who(path))
+            if alone and self.store.speakers(note):  # a second voice: now the lines before it need a name as well
+                self._refile(note, [({**p, "said": p["text"]}, p) for p in self.store.parts(note) if p["who"]])
             self._append(note)
             if out and self.config["learn"]:
                 self.store.learn_use(out)
@@ -374,6 +442,10 @@ class Notes(QObject):
     def _maybe_finished(self, note: int) -> None:
         if self._left[note] or note not in self._ended:
             return
+        self._voices.pop(note, None)
+        parts = self.store.parts(note)
+        if any(p["voice"] == "you" for p in parts):  # two streams were written down piece by piece: put them in the order in which they were said
+            self._refile(note, list(zip(sorted(parts, key=lambda p: p["n"]), parts)), whole=True)
         live, info = self._ended.pop(note), next((n for n in self.store.notes() if n["id"] == note), None)
         if live and info:
             self.finished.emit(note, info["length"] if info["parts"] else "")
@@ -527,8 +599,8 @@ class Notes(QObject):
                     new = "" if top in before.splitlines() else "\n" * (2 - min(2, len(before) - len(before.rstrip("\n")))) + new
             parts = [p for p in self.store.parts(note) if p["n"] > info["filed"]]
             with open(path, "a", encoding="utf-8", newline="\n") as f:
-                f.write(new + "".join(f"**{p['at']}** {p['said']}\n\n" for p in parts))
-            self.store.set_note(note, filed=parts[-1]["n"] if parts else info["filed"])
+                f.write(new + "".join(f"{_line(p)}\n\n" for p in parts))
+            self.store.set_note(note, filed=max((p["n"] for p in parts), default=info["filed"]))
         except OSError as e:
             if note not in self._unfiled:  # say it once; the next part tries again with everything that's missing
                 self.failed.emit(f"Can't write to {path.name}: {e.strerror}. The recording is safe in Sotto")
@@ -573,12 +645,47 @@ class Notes(QObject):
             else:
                 _, _, at = self._typed(info)
                 body = body[:at].rstrip("\n") + f"\n\n{block}" + (body[at:] or "\n")
-            tmp = path.with_name(f".{path.name}.sotto")
-            tmp.write_text(body, encoding="utf-8", newline="\n")
-            shutil.copymode(path, tmp)
-            tmp.replace(path)
+            self._replace(path, body)
         except (OSError, UnicodeDecodeError) as e:
             self.failed.emit(f"Couldn't add the notes to {path.name}. They're in Sotto. {getattr(e, 'strerror', '') or ''}".strip())
+
+    @staticmethod
+    def _replace(path: Path, body: str) -> None:
+        tmp = path.with_name(f".{path.name}.sotto")
+        tmp.write_text(body, encoding="utf-8", newline="\n")
+        shutil.copymode(path, tmp)
+        tmp.replace(path)
+
+    # --- who said it ---------------------------------------------------------------------------------------
+    @Slot(int, str, str)
+    def nameSpeaker(self, note: int, who: str, name: str) -> None:
+        """Give a voice a name, in this recording only. It changes everywhere: here, in the notes and in the file."""
+        before, info = self.store.parts(note), self.store.note(note)
+        self.store.name_speaker(note, who, name)
+        if info:
+            self._refile(note, [(was, now) for was, now in zip(before, self.store.parts(note)) if was["who"] != now["who"]], info["written"])
+        self.dataChanged.emit()
+
+    def _refile(self, note: int, lines: list[tuple[dict, dict]], written: str = "", whole: bool = False) -> None:
+        """Paragraphs have another name now, or another place: put that in the file as well, and leave everything else as it is. How they were, in the
+        order of the file, and how they are. `whole`: only if none of them was edited there."""
+        info = self.store.note(note)
+        if not info or not info["file"] or not lines and written == info["written"]:
+            return
+        path = Path(info["file"])
+        try:
+            body, at = path.read_text(encoding="utf-8"), 0
+            if written:
+                body = body.replace(self._block(info, written), self._block(info, info["written"]), 1)
+            for was, now in lines:
+                old, new = (_line(p if whole else {**p, "said": p["said"][:len(p["said"]) - len(p["text"]) + 30]}) for p in (was, now))  # they may have corrected the text
+                if (found := body.find(old, at)) >= 0 or not whole and (found := body.find(old)) >= 0:
+                    body, at = body[:found] + new + body[found + len(old):], found + len(new)
+                elif whole:
+                    return
+            self._replace(path, body)
+        except (OSError, UnicodeDecodeError) as e:
+            self.failed.emit(f"Couldn't change {path.name}. {getattr(e, 'strerror', '') or ''}".strip())
 
     def unfile(self, file: str) -> None:
         """Take away the file of a recording that was thrown away, with its pictures. Only if there's nothing in it that isn't ours."""
@@ -619,13 +726,17 @@ class Notes(QObject):
 
     def _feed(self, note: int, last: bool = False) -> None:
         """Hand every finished stretch to the writer. With `last`, the rest too."""
-        ready = writer.stretches(self.store.parts(note))
+        parts = self.store.parts(note, names=False)
+        if not last and any(p["voice"] == "you" for p in parts):  # two streams: what the other one has to say in between may still come
+            parts = [p for p in parts if p["start"] < parts[-1]["start"] - audio.Recorder.MAX_SEGMENT_S]
+        ready = writer.stretches(parts)
         if not last:
             ready = [s for s in ready if writer.full(s)]
         if not last and len(ready) <= self._asked.get(note, 0) or not ready:
             return
         info = self.store.note(note)
         draft = self._drafts.setdefault(note, writer.Draft(note, info["kind"], self.config["notes_style"]))
+        draft.names = {label(k): v for k, v in json.loads(info["names"]).items()}
         self._asked[note] = len(ready)
         self._pages.put((draft, ready, (self._own(note), [s for s in self.store.slides(note) if s["text"]]), last))
         self._writing_changed.emit()
@@ -653,8 +764,7 @@ class Notes(QObject):
                         break
                     end = ready[i + 1][0]["start"] if i + 1 < len(ready) else 1e9
                     here = [s for s in shown if (stretch[0]["start"] if i else 0) <= s["start"] < end]
-                    notes, tasks, *study = draft.messages(stretch, own, here)
-                    draft.add(self.client.ask(notes, 2500), self.client.ask(tasks, 600), " ".join(p["text"] for p in [*stretch, *here]), *(self.client.ask(m, 700) for m in study))
+                    draft.write(self.client.ask, stretch, own, here)
                 else:
                     if last and not draft.dropped:
                         if ask := draft.merge_messages():
@@ -677,7 +787,8 @@ class Notes(QObject):
             self.failed.emit(f"No notes this time. {trouble}")
         elif info and not draft.dropped:
             self.store.set_note(note, written=body, **({} if info["title"] or not title else {"title": title}))
-            self._insert(note, info["written"], body)
+            self.store.suggest_names(note, {f"s{k.split()[1]}": v for k, v in draft.suggestions().items()})
+            self._insert(note, info["written"], self.store.note(note)["written"])
             self.written.emit(note)
         self._writing_changed.emit()
 
@@ -701,6 +812,7 @@ class Notes(QObject):
         self._ended.pop(note, None)
         self._terms.pop(note, None)
         self._mended.pop(note, None)
+        self._voices.pop(note, None)
         self.store.delete_note(note)
         self.forget_audio([note])
         self.dataChanged.emit()
@@ -744,7 +856,7 @@ class Notes(QObject):
             parts = sorted([*shown, *parts], key=lambda p: p["start"])
         if not markdown or not info:
             return "\n\n".join(p["said"] for p in parts) if any(p["who"] for p in parts) else text.join(p["text"] for p in parts)
-        body = "\n\n".join(f"**{p['at']}** {p.get('said', p['text'])}" for p in parts)
+        body = "\n\n".join(_line({"said": p["text"], **p}) for p in parts)
         if info["written"]:
             written = sheet.with_pictures(info["written"], self.store.slides(note), folder, info["started"]) if folder else info["written"]
             body = f"## Notes\n\n{written}\n\n## Transcript\n\n{body}"
