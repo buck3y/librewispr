@@ -1,7 +1,7 @@
-# How Sotto learns your words
+# How LibreWispr learns your words
 
 Speech models know everyday language. They don't know your sister's name, your company's products or the tools you use, so they
-write down whatever sounds closest. Sotto fixes that after the fact, the way a phone keyboard fixes typing.
+write down whatever sounds closest. LibreWispr fixes that after the fact, the way a phone keyboard fixes typing.
 
 For each short stretch of what was heard, it compares the sound with every word it knows you use, and weighs up:
 
@@ -17,9 +17,9 @@ sentence whether it fits.
 ## Where it learns from
 
 1. **Your corrections.** On the Home page, point at a dictation and choose the pen. Fix the word and press Enter. One correction is usually
-   enough. If you undo something Sotto changed, it learns that too.
+   enough. If you undo something LibreWispr changed, it learns that too.
 2. **How you talk.** An unusual word that turns up in three dictations is added by itself.
-3. **Your notes**, if you want. On the Dictionary page, choose a folder of your own writing, and Sotto picks out names and terms. It
+3. **Your notes**, if you want. On the Dictionary page, choose a folder of your own writing, and LibreWispr picks out names and terms. It
    reads Markdown and text files, skips code blocks, links and hidden folders, and keeps only the words.
 4. **Words you add yourself** on the Dictionary page.
 

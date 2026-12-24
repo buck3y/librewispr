@@ -1,6 +1,6 @@
 # Choosing models
 
-Sotto uses two. A **speech** model turns your voice into text, and an optional **clean-up** model turns that text into what you meant to
+LibreWispr uses two. A **speech** model turns your voice into text, and an optional **clean-up** model turns that text into what you meant to
 type. Set both on the **Models** page. Each can run on your computer, on a server you own, or through an API key.
 
 If you just want it to work: on the **Models** page, press **Download** on the suggested speech model, then on the suggested clean-up model. That's all.
@@ -32,7 +32,7 @@ After half an hour without dictation the model leaves memory, and it loads again
 
 Any server with OpenAI's `/v1/audio/transcriptions`. Enter its address up to and including `/v1`, for example
 `http://192.168.1.20:8080/v1`, then choose the model. If the server can't be reached and you've also downloaded a built-in model,
-Sotto uses that one, so it's worth having both on a laptop.
+LibreWispr uses that one, so it's worth having both on a laptop.
 
 ### API key
 
@@ -40,12 +40,12 @@ OpenAI and Groq work with a key. Your audio is sent to them.
 
 ## Clean-up
 
-Without a clean-up model, Sotto still removes ums and repeated words and fixes [the words it knows you use](learning.md). With one, it also applies corrections ("no
+Without a clean-up model, LibreWispr still removes ums and repeated words and fixes [the words it knows you use](learning.md). With one, it also applies corrections ("no
 wait, Thursday"), punctuates properly, formats lists, and writes numbers and paths the way you'd type them.
 
 ### On this computer (recommended)
 
-Choose a model and press **Download**. Sotto fetches the model and the engine that runs it, [llama.cpp](https://github.com/ggml-org/llama.cpp), checks both, and starts
+Choose a model and press **Download**. LibreWispr fetches the model and the engine that runs it, [llama.cpp](https://github.com/ggml-org/llama.cpp), checks both, and starts
 them only while you're dictating. It uses your graphics chip if it can, and is quick without one.
 
 | Model | Download | 30 tricky dictations* | On built-in graphics | On the processor |
@@ -57,14 +57,14 @@ them only while you're dictating. It uses your graphics chip if it can, and is q
 
 These models were trained by [OpenWhispr](https://github.com/OpenWhispr/openwhispr) for this one job (AGPL-3.0). They tidy dictation and nothing else, so they never answer what you say,
 but they can't follow your own instructions from the Style page, [edit by voice](editing.md) or write [notes](recordings.md#written-notes). **Qwen 3.5 4B**, further down on the same page (3.4 GB, better with 16 GB of memory), does the last two and reads slides, all on this computer. Or add a larger general model in one of the ways below. If you use your own server and it's
-away, Sotto uses the model on this computer until it's back.
+away, LibreWispr uses the model on this computer until it's back.
 
 ### Ollama
 
 A free app that runs general models, for editing by voice and your own instructions.
 
 1. Install [Ollama](https://ollama.com/download) and open it.
-2. In Sotto, go to **Models > Clean-up > On this computer**, and press **Download** in the Ollama box.
+2. In LibreWispr, go to **Models > Clean-up > On this computer**, and press **Download** in the Ollama box.
 3. Press **Use**, then **Run a test**.
 
 The suggested model, `qwen3.5:4b`, is a 3.4 GB download. If you have a graphics card with 8 GB or more, or a Mac with 16 GB or more, a larger model
@@ -72,15 +72,15 @@ does noticeably better: run `ollama pull qwen3.5:9b` and choose it from the list
 
 ### LM Studio
 
-Load a model, open the **Developer** tab, and start the server. Sotto finds it by itself.
+Load a model, open the **Developer** tab, and start the server. LibreWispr finds it by itself.
 
 ### llama.cpp, llama-swap, vLLM and others
 
-Enter the address and pick the model under **My own server**. Sotto asks the server to turn "thinking" off. If your model thinks anyway, turn it
+Enter the address and pick the model under **My own server**. LibreWispr asks the server to turn "thinking" off. If your model thinks anyway, turn it
 off on the server, because it makes every dictation slower.
 
 With **llama-swap**, asking for a model can push another one off the graphics card. To stop dictation from doing that, set `llm_guard` in
-[`config.json`](privacy.md) to the name of the model that should already be loaded. When it isn't, Sotto uses basic clean-up instead.
+[`config.json`](privacy.md) to the name of the model that should already be loaded. When it isn't, LibreWispr uses basic clean-up instead.
 
 ### API key
 
@@ -98,7 +98,7 @@ answer. Results so far:
 | Text Edit 0.8B on a laptop processor | 29 of 30 | 0.5 s |
 | Text Edit 2B on a laptop's built-in graphics | 28 of 30 | 0.6 s |
 
-The misses are text left less tidy, such as a spoken list that stays a sentence. Sotto compares every answer with what you said, and falls back to basic clean-up
+The misses are text left less tidy, such as a spoken list that stays a sentence. LibreWispr compares every answer with what you said, and falls back to basic clean-up
 if the model answered a question, summarised, or made something up.
 
 ```sh

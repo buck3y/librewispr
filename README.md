@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.webp">
-    <img src="docs/images/banner-light.webp" width="100%" alt="Sotto. Clear transcription at the press of a key. Free dictation for Windows, macOS and Linux.">
+    <img src="docs/images/banner-light.webp" width="100%" alt="LibreWispr. Clear transcription at the press of a key. Free dictation for Windows, macOS and Linux.">
   </picture>
 </p>
 
@@ -11,13 +11,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/buck3y/sotto/releases/latest"><img src="docs/images/download-windows.webp" width="180" alt="Download for Windows"></a>
-  <a href="https://github.com/buck3y/sotto/releases/latest"><img src="docs/images/download-macos.webp" width="180" alt="Download for macOS"></a>
-  <a href="https://github.com/buck3y/sotto/releases/latest"><img src="docs/images/download-linux.webp" width="180" alt="Download for Linux"></a>
+  <a href="https://github.com/buck3y/librewispr/releases/latest"><img src="docs/images/download-windows.webp" width="180" alt="Download for Windows"></a>
+  <a href="https://github.com/buck3y/librewispr/releases/latest"><img src="docs/images/download-macos.webp" width="180" alt="Download for macOS"></a>
+  <a href="https://github.com/buck3y/librewispr/releases/latest"><img src="docs/images/download-linux.webp" width="180" alt="Download for Linux"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/buck3y/sotto/releases/latest"><img src="https://img.shields.io/github/v/release/buck3y/sotto?style=flat-square&label=latest&labelColor=1A1A1A&color=0F4A43" alt="Latest release"></a>
+  <a href="https://github.com/buck3y/librewispr/releases/latest"><img src="https://img.shields.io/github/v/release/buck3y/librewispr?style=flat-square&label=latest&labelColor=1A1A1A&color=0F4A43" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0--or--later-0F4A43?style=flat-square&labelColor=1A1A1A" alt="Licence: GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/for-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-0F4A43?style=flat-square&labelColor=1A1A1A" alt="For Windows, macOS and Linux">
 </p>
@@ -32,9 +32,12 @@
   <br><sub>One real dictation, in real time. Both models are running on a laptop with no separate graphics card.</sub>
 </p>
 
+> [!NOTE]
+> **LibreWispr was called Sotto until December 24, 2026.** The current download still carries the old name, so you will see Sotto in the app, in the file names below, and in the command `sotto`. The next version brings the new name, and everything you have saved stays where it is.
+
 ## Download
 
-Everything is on the **[latest release](https://github.com/buck3y/sotto/releases/latest)** page.
+Everything is on the **[latest release](https://github.com/buck3y/librewispr/releases/latest)** page.
 
 | Your computer | Choose |
 | --- | --- |
@@ -47,11 +50,11 @@ Everything is on the **[latest release](https://github.com/buck3y/sotto/releases
 **Windows and macOS will show a warning** the first time, because the installers aren't signed with a paid certificate. The
 [install guide](docs/install.md) shows what to press, and how to check your download.
 
-Then open Sotto, download the two models it suggests, and hold **Right Ctrl** (**Right Option** on a Mac).
+Then open the app, download the two models it suggests, and hold **Right Ctrl** (**Right Option** on a Mac).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp">
-  <img src="docs/images/home-light.webp" width="100%" alt="Sotto's Home page. A green panel reads: Hold Right Ctrl and say it. Below it is a searchable list of today's dictations.">
+  <img src="docs/images/home-light.webp" width="100%" alt="LibreWispr's Home page. A green panel reads: Hold Right Ctrl and say it. Below it is a searchable list of today's dictations.">
 </picture>
 
 ## What it does
@@ -68,7 +71,7 @@ Ums and false starts go. Corrections are applied. Times, numbers and paths look 
 
 ### Learns your words
 
-Names, products and jargon usually come out right after one correction. Sotto also notices unusual words you keep using, and can pick them up from a folder
+Names, products and jargon usually come out right after one correction. LibreWispr also notices unusual words you keep using, and can pick them up from a folder
 of your notes if you let it. [How it learns](docs/learning.md)
 
 <picture>
@@ -100,7 +103,7 @@ claude "$(sotto recap)"             # closed the wrong terminal? start again wit
 
 ### Writes the notes for you
 
-Record a lecture, a meeting or a long thought, for hours if you like. Sotto writes the summary, the to-do list with its deadlines, and the topics with their key terms. It can
+Record a lecture, a meeting or a long thought, for hours if you like. LibreWispr writes the summary, the to-do list with its deadlines, and the topics with their key terms. It can
 fill a Markdown file while people talk, and keep every slide from the one window you choose. A model on your own computer does all of it, without internet.
 
 ```sh
@@ -132,7 +135,7 @@ tells you what's going on.
 
 ## Models
 
-Sotto uses two: one hears you, the other tidies up. Press **Download** next to each and they run on your computer, without a graphics card.
+LibreWispr uses two: one hears you, the other tidies up. Press **Download** next to each and they run on your computer, without a graphics card.
 You can also use Ollama, LM Studio, your own server or an API key. [Choosing models](docs/models.md)
 
 | Speech model | Languages | Word errors |
@@ -148,14 +151,14 @@ You can also use Ollama, LM Studio, your own server or an API key. [Choosing mod
 | Text Edit 0.8B | 29 of 30 | 0.5 s on the processor |
 
 Speech was measured on 240 real recordings from public test sets, and everything ran on a Framework 13 laptop with no separate graphics card. We also tried 48
-sentences full of names and jargon, read by computer voices: the speech model alone (Parakeet Unified) spelled 16 of the names right, and 42 once Sotto had learned
+sentences full of names and jargon, read by computer voices: the speech model alone (Parakeet Unified) spelled 16 of the names right, and 42 once LibreWispr had learned
 them. On the 240 ordinary recordings, that learning changed nothing it shouldn't have.
 
-## Sotto and Wispr Flow
+## LibreWispr and Wispr Flow
 
-[Wispr Flow](https://wisprflow.ai) does the same job with models in the cloud. It does more, on more devices. Sotto is free and works on your own computer.
+[Wispr Flow](https://wisprflow.ai) does the same job with models in the cloud. It does more, on more devices. LibreWispr is free and works on your own computer.
 
-| | Sotto | Wispr Flow |
+| | LibreWispr | Wispr Flow |
 | --- | --- | --- |
 | Price | Free, all of it | Free with a weekly word limit, or $15 a month ($12 if you pay yearly) |
 | Your voice is processed | On your computer, or on a server or service you choose | In Wispr's cloud |
@@ -169,7 +172,7 @@ them. On the 240 ordinary recordings, that learning changed nothing it shouldn't
 | Teams | Nothing for them | **Shared words, single sign-on, admin controls** |
 | Audio and video files | Turns them into text | Not supported |
 
-Checked on 23 December 2026. [The details, with sources](docs/comparison.md). Sotto is an independent project and has nothing to do with Wispr.
+Checked on 23 December 2026. [The details, with sources](docs/comparison.md). LibreWispr is an independent project and has nothing to do with Wispr.
 
 ## Privacy
 
@@ -182,14 +185,25 @@ goes to that company, and to nobody else. Your history stays on your computer, a
 - **The other side of a call** on Windows and macOS. There, long recordings hear only your microphone.
 - **Phones.** There are no apps for them.
 - **A long track record.** Every release is tested automatically on all three systems, but few people have used it every day on Windows and macOS. If something is off,
-  [tell us](https://github.com/buck3y/sotto/issues/new/choose).
+  [tell us](https://github.com/buck3y/librewispr/issues/new/choose).
+
+## This is free software, baby
+
+Free as in freedom, not only as in price. I believe your voice should belong to you, and so should the program that listens to it. The GNU Project calls these the [four essential freedoms](https://www.gnu.org/philosophy/free-sw.html), and it counts them from zero:
+
+- **0. Run it** for anything you like, on as many computers as you like.
+- **1. Study it, and change it.** You do not have to take my word for what it does with your voice, you can read it.
+- **2. Share it** with your friends, your class or your whole company.
+- **3. Improve it, and pass your version on,** so that everybody gets something out of it.
+
+LibreWispr's code is under the [GNU General Public License](LICENSE), version 3 or later. Whoever passes it on has to pass these freedoms on too.
 
 ## Build it yourself
 
 With [uv](https://docs.astral.sh/uv/) installed:
 
 ```sh
-git clone https://github.com/buck3y/sotto && cd sotto
+git clone https://github.com/buck3y/librewispr && cd librewispr
 uv sync
 uv run sotto
 ```
@@ -201,7 +215,7 @@ and how to test it. Found a security problem? [Report it privately](SECURITY.md)
 
 ## Credits
 
-Sotto stands on other people's work. It doesn't belong to, or work with, any of these projects.
+LibreWispr stands on other people's work. It doesn't belong to, or work with, any of these projects.
 
 - **Speech:** [Cohere Transcribe](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) (Apache-2.0), NVIDIA
   [Parakeet](https://huggingface.co/nvidia/parakeet-unified-en-0.6b) (NVIDIA Open Model License, CC BY 4.0) and

@@ -1,6 +1,6 @@
 # Privacy
 
-Sotto has no account, no analytics and no server of its own. What leaves your computer depends only on the models you choose.
+LibreWispr has no account, no analytics and no server of its own. What leaves your computer depends only on the models you choose.
 
 | You choose | What is sent, and where |
 | --- | --- |
@@ -11,7 +11,7 @@ Sotto has no account, no analytics and no server of its own. What leaves your co
 
 The built-in models, and the engine for clean-up, are downloaded once, from Hugging Face and GitHub.
 
-**On your computer** Sotto keeps your settings (with any API keys) and one database with your history, recordings, dictionary and snippets.
+**On your computer** LibreWispr keeps your settings (with any API keys) and one database with your history, recordings, dictionary and snippets.
 Both can be read only by your user account. They aren't encrypted, so use disk encryption if others can get at the computer. API
 keys can be kept elsewhere: enter `$VARIABLE` or `!command` instead of the key.
 
@@ -21,15 +21,15 @@ keys can be kept elsewhere: enter `$VARIABLE` or `!command` instead of the key.
 | macOS | `~/Library/Application Support/Sotto` | the same folder |
 | Windows | `%APPDATA%\Sotto` | `%LOCALAPPDATA%\Sotto` |
 
-**Coding agents.** If you add Sotto to an agent, that agent can read your dictations and recordings and passes what it reads to its own model. Nothing is shared until you add one. See
+**Coding agents.** If you add LibreWispr to an agent, that agent can read your dictations and recordings and passes what it reads to its own model. Nothing is shared until you add one. See
 [terminals and agents](agents.md).
 
-**The keyboard.** To notice your dictation key, Sotto gets told about every key press, as any app with a global shortcut does. It checks whether
+**The keyboard.** To notice your dictation key, LibreWispr gets told about every key press, as any app with a global shortcut does. It checks whether
 the key is the dictation key, Space or Escape, and otherwise notes only that *something* was pressed. Which key it was is never
 stored, logged or sent. The code is in [`sotto/desktop`](../sotto/desktop).
 
 **Sound.** While you talk, a copy of the sound is kept next to the database, and deleted the moment it has become text. If a dictation fails, or the computer
 stops halfway, that copy stays so you can try again from the history, until you do or delete it. With history off, dictations are never written to disk. Long recordings are saved piece by piece and each piece is deleted once it's text, unless you choose to keep them.
 
-**The clipboard.** Sotto pastes your text through the clipboard, then puts back what you had there. The entry is marked so that clipboard
+**The clipboard.** LibreWispr pastes your text through the clipboard, then puts back what you had there. The entry is marked so that clipboard
 managers skip it.

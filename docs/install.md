@@ -1,6 +1,8 @@
-# Installing Sotto
+# Installing LibreWispr
 
-Get the file for your computer from the [latest release](https://github.com/buck3y/sotto/releases/latest).
+> LibreWispr was called Sotto until December 24, 2026. Version 0.6 still has the old name in its files, in the app, and in the command `sotto`.
+
+Get the file for your computer from the [latest release](https://github.com/buck3y/librewispr/releases/latest).
 
 | Your computer | File |
 | --- | --- |
@@ -10,9 +12,9 @@ Get the file for your computer from the [latest release](https://github.com/buck
 | Ubuntu, Debian, Linux Mint, Pop!_OS | `sotto_…_amd64.deb` |
 | Any other Linux | `Sotto-…-x86_64.AppImage` |
 
-Sotto isn't signed with a paid Apple or Microsoft certificate yet, so both systems ask you to confirm the first
+LibreWispr isn't signed with a paid Apple or Microsoft certificate yet, so both systems ask you to confirm the first
 time. You can check a download against `SHA256SUMS.txt` in the release, and every file is built in public by
-[GitHub Actions](https://github.com/buck3y/sotto/actions) from the source in this repository.
+[GitHub Actions](https://github.com/buck3y/librewispr/actions) from the source in this repository.
 
 ## Windows
 
@@ -20,19 +22,19 @@ Run the installer. If you see "Windows protected your PC", choose **More info**,
 for your account only and doesn't need an administrator.
 
 Windows doesn't let ordinary apps type into programs that run as administrator. To dictate into one of those,
-paste the text yourself from Sotto's history.
+paste the text yourself from LibreWispr's history.
 
 ## macOS
 
-1. Open the DMG and drag Sotto to Applications.
+1. Open the DMG and drag LibreWispr to Applications.
 2. Open it. If macOS says it can't check the app, go to **System Settings > Privacy & Security**, scroll down, and choose
    **Open Anyway**.
-3. Allow **Accessibility** when asked. Sotto needs it to notice your dictation key and to paste for you. Newer versions of macOS may use a different name
+3. Allow **Accessibility** when asked. LibreWispr needs it to notice your dictation key and to paste for you. Newer versions of macOS may use a different name
    and a sterner warning for this permission; the reason is the same for every app with a global key.
 4. Allow the **microphone** the first time you dictate.
 
-The dictation key is **Right Option**, because MacBooks have no right Ctrl. You can change it in Settings, for example to Fn. Sotto
-lives in the menu bar. After an update, macOS may ask for Accessibility again: remove Sotto from the list with the
+The dictation key is **Right Option**, because MacBooks have no right Ctrl. You can change it in Settings, for example to Fn. LibreWispr
+lives in the menu bar. After an update, macOS may ask for Accessibility again: remove LibreWispr from the list with the
 minus button, then add it back.
 
 ## Linux
@@ -44,10 +46,10 @@ chmod +x Sotto-*.AppImage && ./Sotto-*.AppImage                    # anything el
 
 ### Wayland
 
-Wayland support is new. It has been tested on Sway. On GNOME 48+ and KDE Plasma 6 it's experimental, so please [report](https://github.com/buck3y/sotto/issues) how it goes. If something doesn't work, choose the "Xorg" or "X11" session when you log in, if your
+Wayland support is new. It has been tested on Sway. On GNOME 48+ and KDE Plasma 6 it's experimental, so please [report](https://github.com/buck3y/librewispr/issues) how it goes. If something doesn't work, choose the "Xorg" or "X11" session when you log in, if your
 system has one.
 
-- **GNOME and KDE:** the first time, your desktop opens a window to choose the shortcut keys, and asks whether Sotto may press the paste keys (it calls that remote control). A single key such as F9 works best.
+- **GNOME and KDE:** the first time, your desktop opens a window to choose the shortcut keys, and asks whether LibreWispr may press the paste keys (it calls that remote control). A single key such as F9 works best.
 - **Sway, Hyprland, niri and others:** install `wtype` and `wl-clipboard`, and add two key bindings. For Sway:
 
   ```
@@ -63,7 +65,7 @@ The AppImage needs `parecord` (from `pulseaudio-utils`) or `pw-record`, which ne
 ## From source
 
 ```sh
-git clone https://github.com/buck3y/sotto && cd sotto
+git clone https://github.com/buck3y/librewispr && cd librewispr
 uv sync
 uv run sotto
 ```
