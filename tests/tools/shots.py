@@ -228,6 +228,22 @@ for name, state in {
 steps += [show(OPEN, then=aside), lambda: QCursor.setPos(a.pill.x() + a.pill.width() // 2, a.pill.y() + a.pill.height() - 18), lambda: None, lambda: None, lambda: desktop("set-aside-hover"), lambda: QCursor.setPos(5, 5)]
 
 
+def capture_card(kind, title, app):
+    """The choices before the first capture, without starting one."""
+    def go():
+        c = a.capture
+        c._windows = [{"id": 1, "app": app, "title": title, "pid": 0}, {"id": 2, "app": "firefox", "title": "Lecture 7: CPU scheduling", "pid": 0}]
+        c._window, c._kind, c._folder, c._permission = c._windows[0], kind, os.path.expanduser("~/Documents/Sotto"), ""
+        a.config.data["capture_known"] = []
+        c._recall()
+        c._show_card()
+    return go
+
+
+for kind, title, app_ in (("lecture", "Lecture 7: CPU scheduling", "firefox"), ("meeting", "Zoom Meeting", "zoom")):
+    steps += [capture_card(kind, title, app_), lambda: None, lambda: None, lambda k=kind: a.choices.grabWindow().save(str(out / f"capture-{k}.png")), a.capture.close]
+
+
 def tick():
     if not steps:
         return a.qt.quit()

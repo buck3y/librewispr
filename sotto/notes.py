@@ -5,6 +5,7 @@ neither a crash nor an unreachable server loses anything. Leftovers are transcri
 """
 from __future__ import annotations
 
+import itertools
 import queue
 import re
 import shutil
@@ -16,9 +17,11 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote as urlquote
 
+import numpy as np
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
-from . import audio, handoff, project, slides, sounds, text, writer
+from . import audio, handoff, playing, project, sheet, shared, slides, sounds, text, writer
+from .learn import Personal
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .inbox import EVERY_S as INBOX_S
@@ -33,10 +36,13 @@ class Take:
     """One run of audio being cut into pieces: a live recording, or a file."""
 
     def __init__(self, note: int):
-        self.note, self.n, self.bytes = note, 0, 0
+        self.note, self.bytes = note, 0
+        self.count = itertools.count()  # shared by the two takes of a capture
+        self.who = ""  # you | call: whose sound this is, when the two are heard apart
         self.recorder: audio.Recorder | None = None
         self.file = False  # it was said some other time
         self.target: dict = {}  # the window in front when it started
+        self.captured = False
 
 
 def stamp(started: float) -> str:
@@ -69,6 +75,8 @@ class Notes(QObject):
         self._recorder: audio.Recorder | None = None
         self._awake: StayAwake | None = None
         self._take: Take | None = None
+        self._voice: Take | None = None  # the microphone during a capture
+        self._mine: list[float] = []     # how loud it is
         self._files: list[Take] = []
         self._paused = False
         self._waiting = 0   # pieces recorded but not transcribed yet
@@ -93,13 +101,16 @@ class Notes(QObject):
         self._pages: queue.Queue = queue.Queue()
         self._wrote.connect(self._set_written)
         self._writing_changed.connect(self.dataChanged)
+        self.trim = lambda picture: picture  # takes off what lies on top of a window, where that is in its picture
         self.desktop = None          # set by the app: finds windows and takes their picture
         self._window: dict = {}      # the window whose slides are being kept
-        self._watcher = slides.Watcher()
+        self._watcher = shared.Watcher()
         self._slide = 0              # the last slide's number
         self._newest: dict[tuple[int, int], int] = {}  # how often each slide was replaced by a fuller version
         self._filed_slides: dict[int, str] = {}  # the text of those that are
         self._unshown: dict[int, float] = {}  # slides not in the file yet, and since when: more bullets may still be coming
+        self._terms: dict[int, dict[str, int]] = {}  # names and words on the slides, to spell them right in the transcript
+        self._mended: dict[int, list[tuple[str, str]]] = {}  # paragraphs that were put right after they went into the file
         self._shown: dict[int, dict[int, dict]] = {}  # what was on the screen, for the writer; only its thread uses this
         self._seen.connect(self._set_seen)
         self._look = QTimer(self, interval=int(slides.EVERY_S * 1000))
@@ -122,6 +133,9 @@ class Notes(QObject):
     waiting = Property(int, lambda s: s._waiting, notify=changed)
     trouble = Property(str, lambda s: s._trouble, notify=changed)
 
+    def _both_levels(self, bands: list) -> None:
+        self._level.emit([max(b) for b in zip(bands, self._mine)] if self._mine and self._voice else bands)
+
     def _set_bands(self, bands: list) -> None:
         self._bands = bands
         self.bandsChanged.emit()
@@ -131,30 +145,37 @@ class Notes(QObject):
         self.stop() if self._recorder else self.start()
 
     @Slot()
-    def start(self, to: str = "", kind: str = "") -> None:
-        """`to` is a Markdown file or a folder to write to while it runs, instead of the one in the settings."""
+    def start(self, to: str = "", kind: str = "", captured=None, voice=None) -> None:
+        """`to` is a Markdown file or a folder to write to while it runs, instead of the one in the settings. For a capture, `captured` is the
+        sound of the computer, and `voice` the microphone."""
         if self._recorder:
             return
         try:
-            source = audio.open_source(self.config["mic"], self.config["mic_command"])
-            if self.config["computer_sound"] and audio.can_hear_computer():
-                source = audio.WithComputerSound(source)
+            source = captured or audio.open_source(self.config["mic"], self.config["mic_command"])
+            if self.config["computer_sound"] and playing.available() and not captured:
+                source = playing.WithMicrophone(source)
         except (OSError, RuntimeError):
             self.failed.emit("Can't open the microphone")
             return
         self.current = self.store.new_note(kind if kind in writer.KINDS else self.config["notes_kind"])
-        if to or self.config["notes_folder"]:
+        if to or self.config["notes_folder"] and not captured:
             self.save_to(self.current, to or self.config["notes_folder"])
-        self._watcher, self._slide, self._unshown, self._filed_slides = slides.Watcher(), 0, {}, {}
+        self._watcher, self._slide, self._unshown, self._filed_slides = shared.Watcher(), 0, {}, {}
+        self._terms[self.current] = {}
         self._take = take = Take(self.current)
-        take.target = self.desktop and self.desktop.focused() or {}
+        take.target = not captured and self.desktop and self.desktop.focused() or {}
         if take.target.get("class", "").lower() == "sotto" and take.target.get("title") == "Sotto":  # started from our own window
             take.target = {}
         self._said_to[self.current] = take.target
         self._paused = False
         self._personal = self.store.personal()
-        self._recorder = audio.Recorder(source, lambda pcm: self._segment(take, pcm), self._level.emit, self._micError.emit, lambda: self._paused)
+        self._recorder = take.recorder = audio.Recorder(source, lambda pcm: self._segment(take, pcm), self._both_levels, self._micError.emit, lambda: self._paused)
         self._recorder.start()
+        if voice:
+            self._voice = mine = Take(self.current)
+            mine.count, take.captured, mine.captured = take.count, True, True
+            mine.recorder = audio.Recorder(voice, lambda pcm: self._segment(mine, pcm), lambda bands: setattr(self, "_mine", bands), lambda why: None, lambda: self._paused)
+            mine.recorder.start()
         self._awake = StayAwake()
         self._tick.start()
         sounds.play("start", self.config["sound"])
@@ -218,6 +239,10 @@ class Notes(QObject):
         rec, self._recorder = self._recorder, None
         self._tick.stop()
         tail = rec.stop()
+        if self._voice:
+            mine, self._voice, self._mine = self._voice, None, []
+            if len(end := mine.recorder.stop()) > audio.RATE // 2:
+                self._segment(mine, end)
         if len(tail) > audio.RATE // 2:
             self._segment(self._take, tail)
         self._awake.release()
@@ -246,17 +271,24 @@ class Notes(QObject):
     # --- pieces of audio ----------------------------------------------------------------------------------
     def _segment(self, take: Take, pcm: bytes) -> None:
         """Called from the recording thread, and once more at the end."""
-        note, n, start = take.note, take.n, take.bytes / (audio.RATE * 2)
-        take.n += 1
+        note, start = take.note, take.bytes / (audio.RATE * 2)
         take.bytes += len(pcm)
+        if take.captured and (not playing.spoken(pcm) or take.who == "you" and self._is_echo(take, start, len(pcm) / (audio.RATE * 2))):
+            return
+        n = next(take.count)
         d = self.folder / str(note)
         d.mkdir(parents=True, exist_ok=True, mode=0o700)
         said = "" if take.file else f"-{int((time.time() - len(pcm) / (audio.RATE * 2)) * 1000)}"  # the time of day it began
-        path = d / f"{n:05}-{int(start * 1000)}{said}.wav"
+        path = d / f"{n:05}-{int(start * 1000)}{said}{'-' if take.who else ''}{take.who}.wav"
         tmp = path.with_suffix(".tmp")
         tmp.write_bytes(audio.wav_bytes(pcm))
         tmp.replace(path)
         self._add(note, n, start, path)
+
+    def _is_echo(self, voice: Take, start: float, seconds: float) -> bool:
+        """Without headphones, the microphone hears the call as well. That would be in the transcript twice."""
+        a, b = int(start * 50), int((start + seconds) * 50)
+        return playing.echo(np.array(voice.recorder.loud[a:b]), np.array(self._take.recorder.loud[a:b]))
 
     def _add(self, note: int, n: int, start: float, path: Path) -> None:
         with self._count:
@@ -301,7 +333,8 @@ class Notes(QObject):
                         names = kind == "prompts" and self.config["project_names"]
                         where[note] = kind, self.config["styles"].get(kind, "formal"), project.of_terminal(to.get("pid", 0)) if names else None
                     kind, style, names = where[note]
-                    out = self.client.clean(raw, kind, style, self._personal, before.get(note, ""), names)[0] if raw else ""
+                    names = names or shared.spelled(self._terms.get(note, {}))
+                    out = self.client.clean(raw, kind, style, self._knowing(note), before.get(note, ""), names)[0] if raw else ""
                     before[note] = (before.get(note, "") + " " + out)[-400:]
                     self._part.emit(note, n, start, raw, out, str(path))
                     break
@@ -319,8 +352,8 @@ class Notes(QObject):
             self._left[note] -= 1
         self._trouble = ""
         if path:
-            said = Path(path).stem.split("-")[2:]
-            self.store.add_part(note, n, start, raw, out, int(said[0]) / 1000 if said else 0)
+            more = Path(path).stem.split("-")[2:]  # the time of day it was said, and by whom
+            self.store.add_part(note, n, start, raw, out, next((int(x) / 1000 for x in more if x.isdigit()), 0), next((x for x in more if x in ("you", "call")), ""))
             self._append(note)
             if out and self.config["learn"]:
                 self.store.learn_use(out)
@@ -350,7 +383,27 @@ class Notes(QObject):
 
     # --- slides --------------------------------------------------------------------------------------------
     watching = Property(str, lambda s: s._window.get("title", ""), notify=changed)
-    canWatch = Property(bool, lambda s: hasattr(s.desktop, "picture") and bool(s.client.writer), notify=changed)
+    canWatch = Property(bool, lambda s: getattr(s.desktop, "sees_windows", False) and bool(s.client.writer), notify=changed)
+
+    @property
+    def window(self) -> dict:
+        """The window that is being looked at right now. Wherever it is set, capture.py puts an outline around it."""
+        return self._window
+
+    def _knowing(self, note: int) -> Personal:
+        """The user's own words, and those on the slides so far."""
+        seen = self._terms.get(note)
+        return Personal([*self._personal.terms, *shared.terms(seen, self._personal)], self._personal.confusions) if seen else self._personal
+
+    def _learn_slide(self, note: int, start: float, words: str) -> None:
+        """A slide has been read: spell its names right, also in what was said since it appeared."""
+        for w in shared.names(words):
+            self._terms.setdefault(note, {})[w] = self._terms.get(note, {}).get(w, 0) + 1
+        knowing = self._knowing(note)
+        for p in self.store.parts(note):
+            if p["start"] >= start - 60 and (better := knowing.fix(p["text"])[0]) != p["text"]:
+                self.store.set_part(note, p["n"], better)
+                self._mended.setdefault(note, []).append((p["text"], better))
 
     @Slot(result=list)
     def windows(self) -> list:
@@ -361,8 +414,12 @@ class Notes(QObject):
     @Slot(float)
     def watchWindow(self, window: float) -> None:
         """Keep the slides shown in this window until the recording ends. 0 stops."""
-        self._window = next((w for w in self.desktop.windows() if w["id"] == int(window)), {}) if window else {}
-        self._watcher = slides.Watcher()
+        self.watch(next((w for w in self.desktop.windows() if w["id"] == int(window)), {}) if window else {})
+
+    def watch(self, what: dict) -> None:
+        """The same for a window as in desktop.windows(), or a part of the screen: {"area": …, "rect": (left, top, width, height)}."""
+        self._window = what
+        self._watcher.start_over()
         self._look.start() if self._window else self._look.stop()
         self.changed.emit()
 
@@ -377,13 +434,10 @@ class Notes(QObject):
     def _watch(self) -> None:
         if not self._recorder or self._paused:
             return
-        picture = self.desktop.picture(self._window["id"])
-        if picture is None:  # closed, or a call that went full screen in a window of its own
-            here = self.desktop.windows()
-            if not any(w["id"] == self._window["id"] for w in here):
-                self._window = next((w for w in here if w["app"] == self._window["app"]), self._window)
+        picture = self.desktop.area(*self._window["rect"]) if self._window.get("area") else self.desktop.picture(self._window["id"])
+        if picture is None:  # minimised, or closed: capture.py deals with that
             return
-        what = self._watcher.look(slides.small(picture))
+        what, picture = self._watcher.look(self.trim(picture))
         self._show_slides(later=True)
         if not what:
             return
@@ -413,6 +467,7 @@ class Notes(QObject):
             self._unshown.pop(n, None)
         elif words:
             self.store.set_slide(note, n, slide["start"], slide["picture"], words)
+            self._learn_slide(note, slide["start"], words)
         self._show_slides(later=bool(self._recorder))
         self.dataChanged.emit()
 
@@ -429,7 +484,7 @@ class Notes(QObject):
             try:
                 folder = path.with_name(f"{path.stem} slides")
                 folder.mkdir(exist_ok=True)
-                name = f"{clock(s['start']).replace(':', '.')}.jpg"
+                name = sheet.picture(s)
                 shutil.copyfile(s["picture"], folder / name)
                 before, self._filed_slides[s["n"]] = self._filed_slides.get(s["n"]), s["text"]
                 lines = s["text"].splitlines()
@@ -472,7 +527,7 @@ class Notes(QObject):
                     new = "" if top in before.splitlines() else "\n" * (2 - min(2, len(before) - len(before.rstrip("\n")))) + new
             parts = [p for p in self.store.parts(note) if p["n"] > info["filed"]]
             with open(path, "a", encoding="utf-8", newline="\n") as f:
-                f.write(new + "".join(f"**{p['at']}** {p['text']}\n\n" for p in parts))
+                f.write(new + "".join(f"**{p['at']}** {p['said']}\n\n" for p in parts))
             self.store.set_note(note, filed=parts[-1]["n"] if parts else info["filed"])
         except OSError as e:
             if note not in self._unfiled:  # say it once; the next part tries again with everything that's missing
@@ -494,7 +549,13 @@ class Notes(QObject):
             typed = self._typed(info)[0] if info and info["file"] else ""
         except (OSError, UnicodeDecodeError):
             return ""
-        return typed.replace(f"## Notes\n\n{info['written']}", "").strip() if info["written"] else typed
+        return typed.replace(self._block(info, info["written"]).strip(), "").strip() if info["written"] else typed
+
+    def _block(self, info: dict, written: str) -> str:
+        """The notes as they stand in the file: with the slides that have been put next to it."""
+        folder = Path(info["file"]).with_name(f"{Path(info['file']).stem} slides")
+        shown = [s for s in self.store.slides(info["id"]) if (folder / sheet.picture(s)).exists()]
+        return f"## Notes\n\n{sheet.with_pictures(written, shown, folder.name, info['started'])}\n"
 
     def _insert(self, note: int, old: str, new: str) -> None:
         """Put the finished notes above the transcript, in place of an earlier version if that is still as we wrote it."""
@@ -504,9 +565,11 @@ class Notes(QObject):
         self._append(note)
         path = Path(info["file"])
         try:
-            body, block = path.read_text(encoding="utf-8"), f"## Notes\n\n{new}\n"
-            if old and f"## Notes\n\n{old}\n" in body:
-                body = body.replace(f"## Notes\n\n{old}\n", block, 1)
+            body, block, before = path.read_text(encoding="utf-8"), self._block(info, new), self._block(info, old)
+            for was, now in self._mended.pop(note, []):  # words that a slide showed how to spell
+                body = body.replace(was, now, 1)
+            if old and before in body:
+                body = body.replace(before, block, 1)
             else:
                 _, _, at = self._typed(info)
                 body = body[:at].rstrip("\n") + f"\n\n{block}" + (body[at:] or "\n")
@@ -516,6 +579,31 @@ class Notes(QObject):
             tmp.replace(path)
         except (OSError, UnicodeDecodeError) as e:
             self.failed.emit(f"Couldn't add the notes to {path.name}. They're in Sotto. {getattr(e, 'strerror', '') or ''}".strip())
+
+    def unfile(self, file: str) -> None:
+        """Take away the file of a recording that was thrown away, with its pictures. Only if there's nothing in it that isn't ours."""
+        path = Path(file)
+        try:
+            if len(re.findall(r"(?m)^# ", path.read_text(encoding="utf-8"))) == 1:
+                path.unlink()
+                shutil.rmtree(path.with_name(f"{path.stem} slides"), ignore_errors=True)
+        except (OSError, UnicodeDecodeError):
+            pass
+
+    def set_voices(self, both: bool, call: bool) -> None:
+        """Whether the user's voice and the rest are told apart in the transcript of the capture that is running."""
+        if self._voice:
+            self._voice.who, self._take.who = "you" if both else "", "call" if both and call else ""
+
+    @property
+    def seconds(self) -> float:
+        return self._recorder.seconds if self._recorder else 0.0
+
+    def set_kind(self, note: int, kind: str) -> None:
+        self.store.set_note(note, kind=kind)
+        if note in self._drafts:
+            self._drafts[note].kind = kind  # what is written from here on
+        self.dataChanged.emit()
 
     # --- writing notes -------------------------------------------------------------------------------------
     canWrite = Property(bool, lambda s: bool(s.client.writer), notify=changed)
@@ -565,8 +653,8 @@ class Notes(QObject):
                         break
                     end = ready[i + 1][0]["start"] if i + 1 < len(ready) else 1e9
                     here = [s for s in shown if (stretch[0]["start"] if i else 0) <= s["start"] < end]
-                    notes, tasks = draft.messages(stretch, own, here)
-                    draft.add(self.client.ask(notes, 2500), self.client.ask(tasks, 600), " ".join(p["text"] for p in [*stretch, *here]))
+                    notes, tasks, *study = draft.messages(stretch, own, here)
+                    draft.add(self.client.ask(notes, 2500), self.client.ask(tasks, 600), " ".join(p["text"] for p in [*stretch, *here]), *(self.client.ask(m, 700) for m in study))
                 else:
                     if last and not draft.dropped:
                         if ask := draft.merge_messages():
@@ -611,6 +699,8 @@ class Notes(QObject):
             self._drafts.pop(note).dropped = True
             self._asked.pop(note, None)
         self._ended.pop(note, None)
+        self._terms.pop(note, None)
+        self._mended.pop(note, None)
         self.store.delete_note(note)
         self.forget_audio([note])
         self.dataChanged.emit()
@@ -618,6 +708,22 @@ class Notes(QObject):
     def unfinished(self) -> set[int]:
         """Recordings whose text or notes are still growing. Asked from another thread."""
         return {*([self.current] if self._recorder else []), *list(self._ended), *(t.note for t in list(self._files)), *list(self._drafts)}
+
+    def left(self, note: int) -> int:
+        """How many pieces of it are still to be transcribed."""
+        return self._left[note]
+
+    def export(self, note: int, path: Path) -> None:
+        """A copy as Markdown with its slides, or as plain text."""
+        if path.suffix == ".txt":
+            path.write_text(self.as_text(note), encoding="utf-8")
+            return
+        shown, folder = self.store.slides(note), path.with_name(f"{path.stem} slides")
+        path.write_text(self.as_text(note, markdown=True, folder=folder.name if shown else ""), encoding="utf-8")
+        if shown:
+            folder.mkdir(exist_ok=True)
+            for s in shown:
+                shutil.copyfile(s["picture"], folder / sheet.picture(s))
 
     def forget_audio(self, notes: list[int]) -> None:
         for n in notes:
@@ -630,17 +736,18 @@ class Notes(QObject):
             return ""
         return handoff.message(handoff.write(self.folder / str(note), info, self.as_text(note, markdown=True)), info)
 
-    def as_text(self, note: int, markdown: bool = False) -> str:
+    def as_text(self, note: int, markdown: bool = False, folder: str = "") -> str:
         info = next((n for n in self.store.notes() if n["id"] == note), None)
         parts = self.store.parts(note)
         if markdown:
             shown = [{**s, "text": "Slide:\n\n" + "\n".join(f"> {line}" for line in s["text"].splitlines())} for s in self.store.slides(note) if s["text"]]
             parts = sorted([*shown, *parts], key=lambda p: p["start"])
         if not markdown or not info:
-            return text.join(p["text"] for p in parts)
-        body = "\n\n".join(f"**{p['at']}** {p['text']}" for p in parts)
+            return "\n\n".join(p["said"] for p in parts) if any(p["who"] for p in parts) else text.join(p["text"] for p in parts)
+        body = "\n\n".join(f"**{p['at']}** {p.get('said', p['text'])}" for p in parts)
         if info["written"]:
-            body = f"## Notes\n\n{info['written']}\n\n## Transcript\n\n{body}"
+            written = sheet.with_pictures(info["written"], self.store.slides(note), folder, info["started"]) if folder else info["written"]
+            body = f"## Notes\n\n{written}\n\n## Transcript\n\n{body}"
         return f"# {info['name']}\n\n{info['when']}, {info['length']}\n\n{body}\n"
 
     def shutdown(self) -> None:

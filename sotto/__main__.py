@@ -9,6 +9,8 @@ USAGE = """usage: sotto [command]
   record           start or stop a long recording
   record --to F    start one and write it to a Markdown file or a folder as you talk; also --lecture, --meeting, --memo, --stop,
                    and --slides "Zoom" to keep the slides shown in that window
+  capture [WINDOW] take notes of a window: its sound, its slides, and the microphone for calls. Again, or with --stop, to end.
+                   Also --to FILE, --lecture or --meeting. Without a name it takes the window in front
   paste            type the last dictation again
   type             the same key by key, for windows that take no paste, such as remote desktops
   cancel           throw away the current dictation
@@ -96,6 +98,9 @@ def main() -> int:
     if cmd == "sync":
         from . import sync_cli
         return sync_cli.command(args[1:])
+    if cmd == "capture":
+        from . import agent
+        return agent.capture(args[1:])
     if cmd in ("listen", "recap", "handoff", "mcp", "hook") or cmd == "transcribe" and len(args) > 1:
         from . import agent
         if cmd == "hook":

@@ -7,7 +7,13 @@ Pasting: a virtual keyboard if the system allows one, else `wtype` on the deskto
 
 Sotto's own windows run through XWayland, because Wayland has no way for an ordinary app to keep a small window on top. The desktop then
 shares the X11 clipboard with Wayland apps, except on Sway, Hyprland and their relatives, where `wl-copy` is needed. KDE shares it in one
-direction only: what Wayland apps copy has to be read another way (datacontrol.py)."""
+direction only: what Wayland apps copy has to be read another way (datacontrol.py).
+
+Taking notes of a window hears here, but doesn't see. The way to see would be the ScreenCast service: the desktop shows its own list of windows
+and hands over the chosen one as a video stream, and can remember that (restore_token, version 4). Two things speak against it for now. Reading
+the stream takes a PipeWire client, which means a new library in every package. And the outline stays impossible: the position is only given for
+whole screens, never for windows, and apps can't place a window anywhere, except with layer-shell on wlroots and KDE. Desktops show a sign of
+their own in the panel while it runs, so that could stand in for the outline."""
 from __future__ import annotations
 
 import os
@@ -100,6 +106,9 @@ class KeyWatcher:
         if self.reader:
             self.reader.set_hotkey(name)
 
+    def set_letter(self, letter: str) -> None:
+        pass  # a key can't be kept from the app in front here, and there Ctrl + N may well do something. The pill and `sotto capture` do it
+
     def ignore_for(self, seconds: float) -> None:
         pass  # our own keyboard isn't among the ones being read
 
@@ -123,6 +132,10 @@ def _run(*cmd: str, stdin: str | None = None) -> str | None:
 
 
 class Desktop(x11.Desktop):
+    sees_windows = False  # Wayland keeps them apart. Only the sound can be captured, and there's nowhere to draw an outline
+
+    def composited(self) -> bool:
+        return True
     # KDE starts XWayland with the first program that needs it, often Sotto, and doesn't tell it about panels that were there before.
     # A screen without any panel may be such a case, so this much at the bottom stays free: the height of KDE's usual one.
     hidden_panel = 54 if portal.KDE else 0

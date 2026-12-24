@@ -214,6 +214,8 @@ class Engine(QObject):
     pressed = Signal(str)  # a key or mouse button went down somewhere while the pill's menu was open
     chooseMicrophone = Signal()  # open that menu at the list of microphones
     longRecording = Signal()  # the dictation key plus Space
+    takeNotes = Signal(bool)  # the dictation key plus N: write down the window in front. With Shift as well: choose one
+    escaped = Signal()        # Escape, with no dictation to cancel
     rehearsed = Signal(bool)  # the key was tried before there is a model: was there a voice?
     unready = Signal()  # someone dictated without a model
     _key = Signal(str, float)
@@ -268,6 +270,7 @@ class Engine(QObject):
         self._allowed.connect(lambda: QTimer.singleShot(600, self.pasteLast))  # once the permission window has gone
         QGuiApplication.clipboard().dataChanged.connect(lambda: setattr(self, "_copied", None))
         self.keys = KeyWatcher(config["hotkey"], self._key.emit)
+        self.keys.set_letter(config["notes_key"])
         self.keys.start()
         if hasattr(self.desktop, "prepare"):
             self.desktop.prepare(config["paste_token"], lambda t: config.set("paste_token", t))
@@ -298,7 +301,7 @@ class Engine(QObject):
         self._state, self._notice, self._action, self._detail = state, notice, action, detail
         if state != "notice":
             self._offer = None
-        log("state", state, notice)
+        log("state", state, notice.partition("“")[0])  # a title from another window is quoted
         self._clear.stop()
         if state == "notice":
             self._clear.start(8000 if action or detail else 2200 + 45 * len(notice))  # long enough to read
@@ -410,11 +413,16 @@ class Engine(QObject):
         elif what == "escape":
             if active and self.session.reply and self.cards and not self.recorder.vad.spoke:
                 self.cards.later()  # nothing was said yet, so this is about the card
-            else:
+            elif active:
                 self.cancel()
+            else:
+                self.escaped.emit()
         elif what == "space":
             self.cancel(silent=True)
             self.longRecording.emit()
+        elif what in ("notes", "choose"):
+            self.cancel(silent=True)
+            self.takeNotes.emit(what == "choose")
         else:
             self._caret = None
             # Hotkey plus another key is an ordinary shortcut, not dictation.
@@ -968,6 +976,7 @@ class Engine(QObject):
 
     def apply_config(self) -> None:
         self.keys.set_hotkey(self.config["hotkey"])
+        self.keys.set_letter(self.config["notes_key"])
         self.changed.emit()
 
     def shutdown(self) -> None:

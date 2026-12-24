@@ -59,8 +59,10 @@ class Window:
         self.notes = app.Notes(self.config, self.store, self.client, tmp_path / "recordings")
         self.hub = app.Hub(self.config, self.store, self.client, self.engine, self.notes)
         self.devices = app.Devices(self.config, self.store, self.notes, self.hub)
+        from sotto.capture import Capture
+        self.capture = Capture(self.notes, self.engine)
         self.qml = QQmlApplicationEngine()
-        for name in ("engine", "hub", "notes", "devices"):
+        for name in ("engine", "hub", "notes", "devices", "capture"):
             self.qml.rootContext().setContextProperty(name, getattr(self, name))
         self.qml.addImportPath(str(app.UI))
         self.complaints = []

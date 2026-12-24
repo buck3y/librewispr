@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import threading
 import wave
+from array import array
 from collections.abc import Callable
 from pathlib import Path
 
@@ -215,49 +216,6 @@ def pieces(source):
         yield start / (RATE * 2), bytes(buf)
 
 
-class WithComputerSound:
-    """The microphone plus whatever this computer is playing: both sides of a call. Linux only."""
-
-    def __init__(self, mic):
-        self._mic = mic
-        self._playing = CommandSource(["parecord", "--raw", f"--rate={RATE}", "--channels=1", "--format=s16le", "--latency-msec=40",
-                                       "--client-name=Sotto", "--device=@DEFAULT_MONITOR@"])
-        self._q: queue.Queue[bytes] = queue.Queue(maxsize=50)  # a second; the microphone sets the pace
-        threading.Thread(target=self._listen, name="sotto-monitor", daemon=True).start()
-
-    def _listen(self) -> None:
-        while chunk := self._playing.read():
-            if self._q.full():
-                try:
-                    self._q.get_nowait()
-                except queue.Empty:
-                    pass
-            self._q.put(chunk)
-
-    def read(self) -> bytes:
-        a = self._mic.read()
-        try:
-            b = self._q.get_nowait()
-        except queue.Empty:  # nothing is playing
-            return a
-        if len(a) != len(b):
-            return a
-        both = np.frombuffer(a, "<i2").astype(np.int32) + np.frombuffer(b, "<i2")
-        return np.clip(both, -32768, 32767).astype("<i2").tobytes()
-
-    def stop(self) -> None:
-        self._mic.stop()
-        self._playing.stop()
-
-    def close(self) -> None:
-        self._mic.close()
-        self._playing.close()
-
-
-def can_hear_computer() -> bool:
-    return LINUX and bool(shutil.which("parecord"))
-
-
 def open_source(mic: str = "", override: str = ""):
     if override:
         return CommandSource(shlex.split(override, posix=not WINDOWS))
@@ -335,6 +293,7 @@ class Recorder:
         self._buf = bytearray()
         self._thread: threading.Thread | None = None
         self._stopping = False
+        self.loud = array("f")  # how loud each 20 ms were
         self._ref = 1.0  # loudest band seen recently, for scaling the waveform
 
     @classmethod
@@ -365,6 +324,7 @@ class Recorder:
                     self._spool.flush()
             x = np.frombuffer(chunk, dtype="<i2").astype(np.float32)
             db = float(20 * np.log10(np.sqrt(np.mean(x * x)) / 32768 + 1e-9))
+            self.loud.append(db)
             if self.total > RATE * 2 * 0.1:  # ignore the microphone's switch-on pop
                 self.vad.feed(db)
             recent = np.concatenate([recent[320:], x])

@@ -19,6 +19,8 @@ Item {
         sun: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
         pen: "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4",
         copy: "M9 9h11v11H9zM5 15H4V4h11v1", trash: "M3 6h18M8 6V4h8v2M19 6l-1 15H6L5 6",
+        notes: "M8 4H5a1 1 0 0 0-1 1v3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M4 16v3a1 1 0 0 0 1 1h3M8.5 9.5h7M8.5 14.5h4.5",
+        screen: "M3 5h18v12H3zM9 21h6M12 17v4", window: "M4 4h16v16H4zM4 9h16", selection: "M4 7V4h3M10.5 4h3M17 4h3v3M20 10.5v3M20 17v3h-3M13.5 20h-3M7 20H4v-3M4 13.5v-3",
         mic: "M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v1a7 7 0 0 1-14 0v-1M12 18v4"
     })
     width: size; height: size

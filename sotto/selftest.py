@@ -75,7 +75,11 @@ def run(args: list[str]) -> int:
         assert sealed.content_keys(page, me) == {1: key} and len(sealed.phrase_of(bytes(16)).split()) == 12
         return f"ok, QR code {segno.make('sotto:join').designator}"
 
+    def playing():
+        from . import playing as p
+        return f"{'can' if p.available() else 'can not'} be recorded, permission: {p.permission() or 'none needed'}, a microphone is {'' if p.mic_in_use() else 'not '}in use"
     step("sound", sound)
+    step("what the computer plays", playing)
     step("learning", learning)
     step("sync", sync)
     def runtime():

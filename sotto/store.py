@@ -100,6 +100,8 @@ class Store:
                           ("private", "INTEGER NOT NULL DEFAULT 0"), ("device", "TEXT NOT NULL DEFAULT ''")):
             if col not in have:
                 self.db.execute(f"ALTER TABLE notes ADD COLUMN {col} {kind}")
+        if "who" not in {r["name"] for r in self.db.execute("PRAGMA table_info(parts)")}:  # you | call, where the two are heard apart
+            self.db.execute("ALTER TABLE parts ADD COLUMN who TEXT NOT NULL DEFAULT ''")
         self._personal: Personal | None = None
         if str(path) != ":memory:":
             self.db.execute("PRAGMA journal_mode=WAL")
@@ -210,10 +212,10 @@ class Store:
     def note(self, note: int) -> dict | None:
         return next(iter(self._all("SELECT * FROM notes WHERE id=?", note)), None)
 
-    def add_part(self, note: int, n: int, start: float, raw: str, text: str, clock: float = 0) -> None:
+    def add_part(self, note: int, n: int, start: float, raw: str, text: str, clock: float = 0, who: str = "") -> None:
         with self.db:
             if self.db.execute("SELECT 1 FROM notes WHERE id=?", (note,)).fetchone():  # it may have been deleted meanwhile
-                self.db.execute("INSERT OR REPLACE INTO parts(note, n, start, raw, text) VALUES(?,?,?,?,?)", (note, n, start, raw, text))
+                self.db.execute("INSERT OR REPLACE INTO parts(note, n, start, raw, text, who) VALUES(?,?,?,?,?,?)", (note, n, start, raw, text, who))
                 if clock:
                     self.db.execute("INSERT OR REPLACE INTO clocks VALUES('part',?,?,?)", (note, n, clock))
 
@@ -246,11 +248,19 @@ class Store:
         return rows
 
     def parts(self, note: int) -> list[dict]:
-        return self._timed(note, "part", self._all("SELECT n, start, text FROM parts WHERE note=? AND text<>'' ORDER BY n", note))
+        rows = self._timed(note, "part", self._all("SELECT n, start, text, who FROM parts WHERE note=? AND text<>'' ORDER BY n", note))
+        for r in rows:
+            r["who"] = {"you": "You", "call": "Call"}.get(r["who"], "")
+            r["said"] = f"{r['who']}: {r['text']}" if r["who"] else r["text"]
+        return rows
 
     def _timed(self, note: int, kind: str, rows: list[dict]) -> list[dict]:
         at = {r["n"]: r["at"] for r in self._all("SELECT n, at FROM clocks WHERE kind=? AND note=?", kind, note)} if self.by_the_clock else {}
         return [{**r, "at": time_of_day(at[r["n"]]) if r["n"] in at else clock(r["start"])} for r in rows]
+
+    def set_part(self, note: int, n: int, text: str) -> None:
+        with self.db:
+            self.db.execute("UPDATE parts SET text=? WHERE note=? AND n=?", (text, note, n))
 
     def set_slide(self, note: int, n: int, start: float, picture: str, text: str = "") -> None:
         with self.db:

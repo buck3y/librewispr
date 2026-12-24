@@ -52,6 +52,7 @@ user32.CallNextHookEx.restype = _LRESULT
 user32.UnhookWindowsHookEx.argtypes = [w.HHOOK]
 user32.SendInput.argtypes = [w.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
 user32.GetForegroundWindow.restype = w.HWND
+user32.IsWindow.argtypes = user32.IsWindowVisible.argtypes = user32.IsIconic.argtypes = [ctypes.c_void_p]
 user32.GetWindowTextW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
 user32.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
 user32.GetWindowThreadProcessId.argtypes = [w.HWND, ctypes.POINTER(w.DWORD)]
@@ -98,11 +99,16 @@ class KeyWatcher(threading.Thread):
         self._swallowed: set[int] = set()  # keys whose release must be swallowed too
         self._thread_id = 0
         self._ready = threading.Event()
+        self._letter = 0
         self.set_hotkey(hotkey)
 
     def set_hotkey(self, name: str) -> None:
         self.code = _VK.get(name, _VK["Control_R"])
         self._down = False
+
+    def set_letter(self, letter: str) -> None:
+        """The key that takes notes of a window, together with the dictation key."""
+        self._letter = ord(letter.upper()) if letter else 0
 
     def ignore_for(self, seconds: float) -> None:
         pass  # our own keys carry a tag instead
@@ -132,9 +138,10 @@ class KeyWatcher(threading.Thread):
             return swallow
         if k.vk in self._swallowed:
             return True
-        if k.vk == _ESC and self._escape or k.vk == _SPACE and self._down and not self._reply or k.vk in _WITH_REPLY and self._reply:
+        if k.vk == _ESC and self._escape or k.vk in (_SPACE, self._letter) and self._down and not self._reply or k.vk in _WITH_REPLY and self._reply:
             self._swallowed.add(k.vk)
-            self.on_key({_ESC: "escape", _SPACE: "space", **_WITH_REPLY}[k.vk], now)
+            note = "choose" if user32.GetAsyncKeyState(0x10) & 0x8000 else "notes"
+            self.on_key({_ESC: "escape", _SPACE: "space", **_WITH_REPLY}.get(k.vk, note), now)
             return True
         if k.vk in _ALTS and self._down:
             self._reply = True
@@ -159,7 +166,22 @@ class KeyWatcher(threading.Thread):
             user32.UnhookWindowsHookEx(hook)
 
 
+def _program(hwnd) -> tuple[str, int]:
+    """The program a window belongs to, and its process number."""
+    pid, name, buf = w.DWORD(), "", ctypes.create_unicode_buffer(512)
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    proc = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if proc:
+        size = w.DWORD(512)
+        if kernel32.QueryFullProcessImageNameW(proc, 0, buf, ctypes.byref(size)):
+            name = PureWindowsPath(buf.value).stem
+        kernel32.CloseHandle(proc)
+    return name, pid.value
+
+
 class Desktop:
+    sees_windows = True  # can other windows be looked at here?
+
     def focused(self) -> dict | None:
         hwnd = user32.GetForegroundWindow()
         if not hwnd:
@@ -169,20 +191,13 @@ class Desktop:
         if buf.value in ("Progman", "WorkerW", "Shell_TrayWnd"):  # the desktop and the taskbar
             return None
         user32.GetWindowTextW(hwnd, buf, 512)
-        title, pid, name = buf.value, w.DWORD(), ""
-        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        proc = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
-        if proc:
-            size = w.DWORD(512)
-            if kernel32.QueryFullProcessImageNameW(proc, 0, buf, ctypes.byref(size)):
-                name = PureWindowsPath(buf.value).stem
-            kernel32.CloseHandle(proc)
+        title, (name, _) = buf.value, _program(hwnd)
         low = name.lower()
         return {"class": name, "title": title, "terminal": low in ("alacritty", "wezterm-gui", "ghostty", "kitty", "hyper", "tabby"),
                 "mintty": low == "mintty", "window": int(hwnd)}
 
     def windows(self) -> list[dict]:
-        """[{"id", "app", "title"}] of the windows someone could be showing slides in."""
+        """[{"id", "app", "title", "pid"}] of the windows someone could be showing slides in, the one in front first."""
         out = []
 
         @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
@@ -193,18 +208,54 @@ class Desktop:
             tool = user32.GetWindowLongW(ctypes.c_void_p(hwnd), -20) & 0x80
             if user32.IsWindowVisible(ctypes.c_void_p(hwnd)) and title.value and not tool and title.value not in ("Sotto", "Program Manager") \
                     and box.right - box.left >= 300 and box.bottom - box.top >= 200:
-                out.append({"id": int(hwnd), "app": title.value.rsplit(" - ", 1)[-1], "title": title.value})
+                app, pid = _program(hwnd)
+                out.append({"id": int(hwnd), "app": app or title.value.rsplit(" - ", 1)[-1], "title": title.value, "pid": pid})
             return True
         user32.EnumWindows(each, None)
         return out
 
+    def front(self) -> int:
+        """The window in front, as in windows()."""
+        return int(user32.GetForegroundWindow() or 0)
+
+    glance = 50  # ms between looks at where a window is. One costs a few millionths of a second
+
+    def place(self, window: int) -> dict | None:
+        """Where a window is on the screen, in the screen's own pixels: {"rect", "shown"}. None once it's closed."""
+        hwnd, box, cloaked = ctypes.c_void_p(window), w.RECT(), w.DWORD()
+        if not user32.IsWindow(hwnd):
+            return None
+        dwm = ctypes.windll.dwmapi
+        # What can be seen of it. GetWindowRect includes a border that hasn't been visible since Windows 10.
+        if dwm.DwmGetWindowAttribute(hwnd, 9, ctypes.byref(box), ctypes.sizeof(box)):
+            user32.GetWindowRect(hwnd, ctypes.byref(box))
+        dwm.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(cloaked), 4)  # on another virtual desktop
+        return {"rect": (box.left, box.top, box.right - box.left, box.bottom - box.top),
+                "shown": bool(user32.IsWindowVisible(hwnd)) and not user32.IsIconic(hwnd) and not cloaked.value}
+
+    def composited(self) -> bool:
+        return True
+
+    def to_front(self, window_id: int) -> None:
+        """Windows only lets a program take the keyboard if it was the last to get a key press. So it presses one that means nothing."""
+        send_keys([(0xE8, True), (0xE8, False)])
+        user32.SetForegroundWindow(ctypes.c_void_p(window_id))
+
     def picture(self, window: int):
         """What a window shows, even behind others. None if it can't be read, such as when it is minimised."""
-        from PySide6.QtGui import QImage
         hwnd, box = ctypes.c_void_p(window), w.RECT()
         if not user32.IsWindow(hwnd) or user32.IsIconic(hwnd) or not user32.GetClientRect(hwnd, ctypes.byref(box)) or not box.right or not box.bottom:
             return None
-        gdi, wide, high = ctypes.windll.gdi32, box.right, box.bottom
+        return self._draw(box.right, box.bottom, lambda dc, screen: user32.PrintWindow(hwnd, dc, 3))  # the inside only, and also what the graphics card drew
+
+    def area(self, x: int, y: int, width: int, height: int):
+        """What a part of the screen shows, in the screen's own pixels."""
+        return self._draw(width, height, lambda dc, screen: ctypes.windll.gdi32.BitBlt(dc, 0, 0, width, height, screen, x, y, 0x00CC0020))
+
+    @staticmethod
+    def _draw(wide: int, high: int, draw):
+        from PySide6.QtGui import QImage
+        gdi = ctypes.windll.gdi32
         for f in (user32.GetDC, gdi.CreateCompatibleDC, gdi.CreateDIBSection, gdi.SelectObject):
             f.restype = ctypes.c_void_p
         screen = ctypes.c_void_p(user32.GetDC(None))
@@ -214,7 +265,7 @@ class Desktop:
         bitmap = ctypes.c_void_p(gdi.CreateDIBSection(dc, head, 0, ctypes.byref(bits), None, 0))
         try:
             old = ctypes.c_void_p(gdi.SelectObject(dc, bitmap))
-            ok = bitmap and user32.PrintWindow(hwnd, dc, 3)  # the inside only, and also what the graphics card drew
+            ok = bitmap and draw(dc, screen)
             gdi.GdiFlush()
             image = QImage(ctypes.string_at(bits, wide * high * 4), wide, high, wide * 4, QImage.Format.Format_RGB32).copy() if ok else None
             gdi.SelectObject(dc, old)

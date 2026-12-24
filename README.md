@@ -90,11 +90,13 @@ Anything that deletes, publishes or spends still needs you to press a key, your 
 
 ### It writes your notes for you
 
-Record a lecture, a meeting, or a long thought, for hours if you need to. Sotto will write a summary, a to-do list with the deadlines, and the topics with their key terms. It can fill a Markdown file while people are still talking, and it can keep every
-slide from the one window you choose. A larger model that you can download in the app does all of it on your own computer, without internet.
+Record a lecture, a meeting, or a long thought, for hours if you need to. Sotto will write a summary, a to-do list with the deadlines, and the topics with their key terms. It can fill a Markdown file while people are still talking.
+A larger model that you can download in the app does all of it on your own computer, without internet.
+
+Is it a video, a webinar or a call? Hold the dictation key and press N. Sotto takes notes of that window, with its sound and its slides, and draws a lavender outline around it for as long as it does.
 
 ```sh
-sotto record --to notes.md --lecture --slides Zoom
+sotto capture Zoom --to notes.md
 ```
 
 [Long recordings and notes](docs/recordings.md) shows you how.
@@ -172,7 +174,7 @@ The speech model alone (Parakeet Unified) spelled 16 of the names right, and 42 
 | Computers | Windows, macOS, Linux (Wayland is new) | Windows, macOS, Linux |
 | Coding agents | You answer them by voice from any window. They can search what you have said, and pick up a closed session | Can read your meetings |
 | Phones | None | **iPhone and Android** |
-| Meetings | The text and written notes, made on your computer. No speaker names. Both sides of a call on Linux only | **Both sides, with speaker names and a summary** |
+| Meetings | The text and written notes, made on your computer. Both sides of a call, as "You" and "Call", but no names | **Both sides, with speaker names and a summary** |
 | Teams | Nothing for them | **Shared words, single sign-on, admin controls** |
 | Audio and video files | Turns them into text | Not supported |
 
@@ -190,7 +192,7 @@ You do not have to take my word for it either. All of the code is right here, so
 I would rather tell you now than have you find out later:
 
 - **Wayland on every desktop.** Support is new. It is tested on GNOME, KDE Plasma 6 and Sway. If you use something else, please tell me how it goes. [How to set it up](docs/install.md#wayland)
-- **The other side of a call** on Windows and macOS. On those two, long recordings only hear your microphone.
+- **The names of the others in a call.** The transcript tells you apart from the rest, but it does not know who they are.
 - **Phones.** There are no apps for them yet.
 - **A long track record.** Every release is tested automatically on all three systems. However, not many people have used it every day on Windows and macOS. If something is off, please [let me know](https://github.com/buck3y/sotto/issues/new/choose).
 
