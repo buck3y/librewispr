@@ -28,6 +28,8 @@ class Found(NamedTuple):
 
 def _alike(a: str, b: str) -> bool:
     """Could b be what a was misheard as? Then they belong together as a word and not as a snippet."""
+    if len(b.split()) > 1 and a.lower() == "".join(w[0] for w in b.lower().split()):  # "omw" is short for "on my way"
+        return False
     x, y = (re.sub(r"\W", "", t).lower() for t in (a, b))
     return bool(x and y) and (x == y or difflib.SequenceMatcher(None, x, y, autojunk=False).ratio() >= 0.55)
 
