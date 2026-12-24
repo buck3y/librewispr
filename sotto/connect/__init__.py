@@ -359,8 +359,9 @@ def connect(args: list[str]) -> int:
         print(f"{'✗' if seen is False else '✓'} {p.agent.name}: {', '.join(gives)}" + (f". It doesn't list Sotto, though. Try: sotto connect --status" if seen is False else ""))
         if "icon" in p.agent.gives and not (WINDOWS and p.agent.look_needs_a_shell):
             print(f"  The mark is {p.agent.look}.")
-        if p.agent.after:
-            print(f"  {p.agent.after}")
+        for more in (p.agent.after, p.agent.hint(p.home)):
+            if more:
+                print(f"  {more}")
     print("\nHold your dictation key in any of them and talk. The mark shows when Sotto is ready, listening or tidying up.")
     return int(failed)
 

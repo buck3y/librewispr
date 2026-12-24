@@ -63,6 +63,10 @@ class Agent:
     def changes(self, home: Path, me: Me, version: tuple[int, ...]) -> list[Change]:
         raise NotImplementedError
 
+    def hint(self, home: Path) -> str:
+        """Something the user should know about their own settings."""
+        return ""
+
 
 def which(program: str) -> str | None:
     places = [os.environ.get("PATH", ""), *(str(Path.home() / p) for p in (".local/bin", f".{program}/bin", "bin", ".npm-global/bin", ".bun/bin")), "/opt/homebrew/bin", "/usr/local/bin"]

@@ -3,6 +3,7 @@
 https://code.claude.com/docs/en/plugins/loading.md and https://code.claude.com/docs/en/plugins/mods/overview.md"""
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -27,6 +28,14 @@ class Claude(Agent):
 
     def home(self) -> Path:
         return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+
+    def hint(self, home: Path) -> str:
+        path = home / ".claude.json" if os.environ.get("CLAUDE_CONFIG_DIR") else home.with_name(".claude.json")
+        try:
+            twice = "sotto" in json.loads(path.read_text(encoding="utf-8")).get("mcpServers", {})
+        except (OSError, ValueError, AttributeError):
+            return ""
+        return "You added Sotto here by hand before, so its tools would show up twice. Take the old one away with: claude mcp remove sotto" if twice else ""
 
     def changes(self, home: Path, me: Me, version: tuple[int, ...]) -> list[Change]:
         own, mods = home / "skills/sotto", version >= MODS

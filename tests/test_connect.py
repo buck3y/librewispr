@@ -225,6 +225,12 @@ def test_a_codex_footer_that_only_codex_can_draw_is_left_alone(home, tui):
     assert data(path)["tui"] == tomllib.loads(tui) and data(path)["mcp_servers"]["sotto"]
 
 
+def test_says_when_sotto_was_added_by_hand(home, capsys):
+    (home / ".claude.json").write_text('{"mcpServers": {"sotto": {"command": "sotto", "args": ["mcp"]}}}')
+    connect.connect(["claude", "--yes"])
+    assert "claude mcp remove sotto" in capsys.readouterr().out
+
+
 def test_nobody_to_ask(home, monkeypatch, capsys):
     monkeypatch.setattr(connect, "_yes", lambda question: False)
     assert connect.connect(["pi"]) == 1 and not look(home)

@@ -88,10 +88,10 @@ Full sentences in an email, relaxed in a chat, exact in a terminal. You choose t
 ### Works with your terminal and coding agents
 
 In a terminal, file and function names come out the way your project spells them: say "open engine dot py" and you get `engine.py`. And Claude Code, or any
-agent that speaks MCP, can ask you something out loud and hear your answer.
+agent that speaks MCP, can ask you something out loud and hear your answer. One command connects them, with a small mark in each that shows when Sotto is listening.
 
 ```sh
-claude mcp add sotto -- sotto mcp   # your agent can ask you questions by voice
+sotto connect                       # plug Sotto into Claude Code, Codex, Antigravity, OpenCode, Pi and more
 claude "$(sotto listen)"            # talk instead of typing the prompt
 claude "$(sotto recap)"             # closed the wrong terminal? start again with everything you said in it
 ```
