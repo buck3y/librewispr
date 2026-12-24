@@ -70,6 +70,7 @@ class DevicesTest {
     }
 
     @After fun after() {
+        if (door.isNotEmpty()) laptop("server", "do" to "start") // a test may have ended while it was away
         if (app.devices.state.on || app.devices.state.stage != Devices.Stage.NONE) Phone.onMain { app.devices.stop() }
         Microphone.open = ::Microphone
         dark(false)
@@ -83,13 +84,7 @@ class DevicesTest {
     private fun openDevices() {
         Phone.openApp()
         press("Settings")
-        for (i in 1..6) {
-            val row = device.findObject(By.text(Pattern.compile("Connect|Open")))
-            if (row != null) return row.click()
-            device.swipe(device.displayWidth / 2, device.displayHeight * 2 / 3, device.displayWidth / 2, device.displayHeight / 3, 20)
-            SystemClock.sleep(500)
-        }
-        error("no way to the devices")
+        Phone.scrollTo("Connect|Open").click()
     }
 
     /** As a person does it: paste the link, compare the numbers, and say yes twice. */
@@ -257,6 +252,7 @@ class DevicesTest {
         shown("Stop").click()
         shown("Really stop").click()
         until("it's out", 30) { !app.devices.state.on && !busy() }
+        laptop("now")
         assertEquals(listOf("Laptop"), laptopKnows())
         assertEquals(setOf("Phoneword", "Zanzibar"), app.store.words().map { it.word }.toSet())
     }

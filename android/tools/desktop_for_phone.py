@@ -143,7 +143,7 @@ class Laptop:
         s, copy = self.server, self.home / "backup.db"
         if do == "stop":
             s.stop()
-        elif do == "start":
+        elif do == "start" and s.proc.poll() is not None:
             s.start()
         elif do == "backup":
             copy.unlink(missing_ok=True)

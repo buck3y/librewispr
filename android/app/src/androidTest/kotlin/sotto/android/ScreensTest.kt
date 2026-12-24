@@ -106,10 +106,10 @@ class ScreensTest {
         Phone.device.pressBack()
         press("Home")
         press("Settings")
-        press("Choose")
+        Phone.scrollTo("Choose").click()
         seen("Used in Slack.*")
         shot("style")
-        press("Back")
+        Phone.device.pressBack()
         press("Home")
     }
 

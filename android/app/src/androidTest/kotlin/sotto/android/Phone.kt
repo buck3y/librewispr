@@ -97,6 +97,18 @@ object Phone {
         SystemClock.sleep(800) // a page that still moves takes a tap as "stop"
     }
 
+    /** Something further down on a long page, wherever that page was left. */
+    fun scrollTo(words: String): UiObject2 {
+        repeat(4) { device.swipe(device.displayWidth / 2, device.displayHeight / 4, device.displayWidth / 2, device.displayHeight * 3 / 4, 12) }
+        for (i in 1..14) {
+            SystemClock.sleep(700)
+            val there = device.findObject(By.text(Pattern.compile(words)))
+            if (there != null && there.visibleBounds.bottom < device.displayHeight * 0.82) return there // and not behind the row of pages
+            device.swipe(device.displayWidth / 2, device.displayHeight * 6 / 10, device.displayWidth / 2, device.displayHeight * 4 / 10, 25)
+        }
+        return seen(words)
+    }
+
     /** Keeps what is on the screen, for tools/phone.sh to collect. */
     fun picture(name: String, settle: Long = 700) {
         SystemClock.sleep(settle)
