@@ -72,7 +72,7 @@ make two items, and the devices tidy that up: the lower id stays. (Ids worked ou
 | `snippet` | `trigger`, `text` | `trigger` |
 | `style` | `category` (`chat`, `work`, `email`, `prompts`, `other`, or `notes` for written notes), `style` (`formal`, `casual`…), `note` (the user's own wishes). No item means that nothing was changed from the default | `category` |
 | `history` | `ts` (seconds since 1970), `raw` (as heard), `text`, `app`, `words`, `speech_s`, `latency_ms`, `polished` (0 or 1), `folder` (of the project, or empty), `device` (where it was said) | `ts` and `raw` |
-| `note` | A recording: `started`, `title`, `seconds`, `kind` (`lecture`, `meeting`, `talk`), `written` (Markdown), `parts` (`[number, second, raw, text, clock]`), `slides` (`[number, second, text, clock]`), `device`. `clock` is when it was said, in seconds since 1970, or 0 | `started` |
+| `note` | A recording: `started`, `title`, `seconds`, `kind` (`lecture`, `meeting`, `talk`), `written` (Markdown), `private` (1: never for agents), `parts` (`[number, second, raw, text, clock]`), `slides` (`[number, second, text, clock]`), `device`. `clock` is when it was said, in seconds since 1970, or 0 | `started` |
 | `device` | `id` (its public signing key), `name` | `id` |
 
 An app leaves kinds alone that it doesn't know. It would lose fields that it doesn't know as soon as it changes the item, so something new needs a new kind.
@@ -182,6 +182,7 @@ Items are compared field by field with what both devices last had. If only one s
 | A snippet's text, a corrected dictation | The one that reached the server first keeps its place. The other is kept next to it, marked with the device's name |
 | Your own wishes for a style, written notes of a recording | Both, one below the other |
 | A recording's title | Both, with a slash |
+| Whether a recording is private | Private, if one of them says so |
 | Formal or casual | The one that reached the server first |
 | Deleted here, changed there | A change made by a person stays. A changed count doesn't bring a word back |
 

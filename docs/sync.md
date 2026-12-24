@@ -65,6 +65,7 @@ You get everything you said in the last session, also when that was on the lapto
 - **Deleted here, changed there:** if you changed it by hand, it stays.
 - Your word count and streak are for each device.
 - A recording syncs up to about 15 hours of talking. A longer one stays on its device, and Sotto says so.
+- A recording that you marked private stays private on all your devices, so agents there don't get it either.
 - When a device joins, your other devices tell you. If it wasn't you, remove it, and make a new recovery phrase.
 
 ## A device is lost or stolen

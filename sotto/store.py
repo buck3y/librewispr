@@ -96,13 +96,9 @@ class Store:
             if col not in have:
                 self.db.execute(f"ALTER TABLE history ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
         have = {r["name"] for r in self.db.execute("PRAGMA table_info(notes)")}
-<<<<<<< HEAD
-        # What it is, the notes written from it, the Markdown file it goes to, the last part that is in there, and the device it came from.
-        for col, kind in (("kind", "TEXT NOT NULL DEFAULT 'lecture'"), ("written", "TEXT NOT NULL DEFAULT ''"), ("file", "TEXT NOT NULL DEFAULT ''"), ("filed", "INTEGER NOT NULL DEFAULT -1"), ("device", "TEXT NOT NULL DEFAULT ''")):
-=======
-        # What it is, the notes written from it, the Markdown file it goes to, and the last part that is in there.
-        for col, kind in (("kind", "TEXT NOT NULL DEFAULT 'lecture'"), ("written", "TEXT NOT NULL DEFAULT ''"), ("file", "TEXT NOT NULL DEFAULT ''"), ("filed", "INTEGER NOT NULL DEFAULT -1"), ("private", "INTEGER NOT NULL DEFAULT 0")):  # private: never for agents
->>>>>>> origin/seven
+        # What it is, the notes written from it, the Markdown file it goes to, the last part that is in there, whether agents may never have it, and the device it came from.
+        for col, kind in (("kind", "TEXT NOT NULL DEFAULT 'lecture'"), ("written", "TEXT NOT NULL DEFAULT ''"), ("file", "TEXT NOT NULL DEFAULT ''"), ("filed", "INTEGER NOT NULL DEFAULT -1"),
+                          ("private", "INTEGER NOT NULL DEFAULT 0"), ("device", "TEXT NOT NULL DEFAULT ''")):
             if col not in have:
                 self.db.execute(f"ALTER TABLE notes ADD COLUMN {col} {kind}")
         self._personal: Personal | None = None

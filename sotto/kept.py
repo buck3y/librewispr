@@ -108,7 +108,7 @@ class Kept:
                 return None
             parts = [list(p) for p in self.db.execute("SELECT n, start, raw, text, clock FROM parts WHERE note=? ORDER BY n", (d["id"],))]
             slides = [list(p) for p in self.db.execute("SELECT n, start, text, clock FROM slides WHERE note=? AND text<>'' ORDER BY n", (d["id"],))]
-            return {**{f: d[f] for f in ("started", "title", "seconds", "kind", "written")}, "parts": parts, "slides": slides, "device": d["device"] or self.me} if parts else None
+            return {**{f: d[f] for f in ("started", "title", "seconds", "kind", "written", "private")}, "parts": parts, "slides": slides, "device": d["device"] or self.me} if parts else None
         return d
 
     def find(self, kind: str, data: dict) -> str | None:
@@ -157,7 +157,8 @@ class Kept:
         if kind == "history":
             return self._set("history", local, {"ts": float(d["ts"]), "raw": str(d["raw"]), "text": str(d["text"]), "app": str(d["app"]), "words": int(d["words"]), "speech_s": float(d["speech_s"]),
                                                 "latency_ms": int(d["latency_ms"]), "polished": int(d["polished"]), "folder": str(d["folder"]), "device": origin})
-        local = self._set("notes", local, {"started": float(d["started"]), "title": str(d["title"]), "seconds": float(d["seconds"]), "kind": str(d["kind"]), "written": str(d["written"]), "device": origin})
+        local = self._set("notes", local, {"started": float(d["started"]), "title": str(d["title"]), "seconds": float(d["seconds"]), "kind": str(d["kind"]), "written": str(d["written"]),
+                                           "private": int(bool(d["private"])), "device": origin})
         self.db.execute("DELETE FROM parts WHERE note=?", (local,))
         self.db.executemany("INSERT INTO parts(note, n, start, raw, text, clock) VALUES(?,?,?,?,?,?)",
                             [(local, int(n), float(at), str(raw), str(text), float(clock)) for n, at, raw, text, clock in d["parts"]])

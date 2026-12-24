@@ -486,3 +486,21 @@ def test_words_brought_from_another_app(three):
     settle(laptop, desktop, phone)
     assert same(laptop, desktop, phone) and len(phone.words()) == 401 and phone.words()["Cloudflare"] == "cloud flare, cloud flair"
     assert {w["source"] for w in phone.store.words()} == {"you"}
+
+
+def test_a_private_recording_is_private_everywhere(three):
+    laptop, desktop, _, _ = three
+    for d in (laptop, desktop):
+        d.sync.switch("recordings", True)
+    n = laptop.store.new_note("meeting")
+    laptop.store.add_part(n, 0, 0, "x", "About the salary.", 1.7e9)
+    settle(laptop, desktop)
+    there = desktop.store.notes()[0]
+    assert not there["private"]
+    laptop.store.set_note(n, private=1)
+    desktop.store.set_note(there["id"], title="Salary")
+    settle(laptop, desktop)
+    assert [(x.store.notes()[0]["private"], x.store.notes()[0]["title"]) for x in (laptop, desktop)] == [(1, "Salary")] * 2
+    desktop.store.set_note(there["id"], private=0)
+    settle(desktop, laptop)
+    assert not laptop.store.notes()[0]["private"], "and it can be taken back"

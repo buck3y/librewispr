@@ -65,6 +65,8 @@ def merge(kind: str, base: dict, mine: dict, theirs: dict) -> tuple[dict, dict |
             out[f] = max(t, m, key=lambda s: TRUST.index(s) if s in TRUST else -1)
         elif f in ("note", "written"):
             out[f] = _both(t, m)
+        elif f == "private":  # not for agents: if one of them said so, it is
+            out[f] = max(t, m)
         elif f == "title":
             out[f] = f"{t} / {m}" if t and m else t or m
         elif f in ("parts", "slides"):

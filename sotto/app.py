@@ -26,12 +26,8 @@ from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, ask_permission
 from .desktop import permission as permission_needed
-<<<<<<< HEAD
 from .devices import Devices
-from .engine import Engine
-=======
 from .engine import Engine, plain
->>>>>>> origin/seven
 from .learn import study
 from .notes import Notes
 from .rows import Rows
