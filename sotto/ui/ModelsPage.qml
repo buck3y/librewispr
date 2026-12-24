@@ -38,7 +38,7 @@ Page {
             ColumnLayout {
                 spacing: 3
                 Strong { text: card.modelData.label }
-                Body { text: card.modelData.detail + " " + (card.modelData.mb >= 1000 ? (card.modelData.mb / 1000).toFixed(1) + " GB." : card.modelData.mb + " MB.") }
+                Body { text: card.modelData.detail + " " + (card.modelData.mb >= 1000 ? (card.modelData.mb / 1000).toFixed(1) + "\u00a0GB." : card.modelData.mb + "\u00a0MB.") }
             }
             Btn { visible: !card.modelData.installed; primary: card.best && !card.busy; text: card.busy ? "Cancel" : "Download"; onClicked: { if (card.busy) hub.cancelDownload(card.modelData.id); else { card.use(); hub.downloadModel(card.modelData.id) } } }
             Text { visible: card.modelData.installed && card.chosen; text: "In use"; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.good }

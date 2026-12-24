@@ -1,4 +1,4 @@
-"""Renders every page to PNGs with sample data. Run on a throwaway display: python shots.py OUTDIR"""
+"""Renders every page to PNGs with sample data. Run on a throwaway display: python shots.py OUTDIR [WIDTH ...]"""
 import os
 import sys
 import tempfile
@@ -9,6 +9,7 @@ for v in ("CONFIG", "DATA", "CACHE"):
     os.environ[f"XDG_{v}_HOME"] = f"{tmp}/{v.lower()}"
 out = Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)
+widths = [int(w) for w in sys.argv[2:]] or [1080]
 
 from PySide6.QtCore import QTimer  # noqa: E402
 
@@ -81,9 +82,11 @@ a.hub.dataChanged.emit()
 steps = []
 for theme in ("light", "dark"):
     steps.append(lambda th=theme: a.hub.set("theme", th))
-    for i, name in enumerate(("home", "recordings", "dictionary", "snippets", "style", "models", "settings")):
-        steps.append(lambda i=i: a.window.setProperty("page", i))
-        steps.append(lambda n=f"{theme}-{name}": a.window.grabWindow().save(str(out / f"{n}.png")))
+    for width in widths:
+        steps.append(lambda w=width: a.window.setWidth(w))
+        for i, name in enumerate(("home", "recordings", "dictionary", "snippets", "style", "models", "settings")):
+            steps.append(lambda i=i: a.window.setProperty("page", i))
+            steps.append(lambda n=f"{theme}-{name}" + f"-{width}" * (len(widths) > 1): a.window.grabWindow().save(str(out / f"{n}.png")))
 
 
 a.hub.set("theme", "light")

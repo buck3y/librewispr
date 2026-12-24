@@ -46,7 +46,8 @@ Page {
                 required property var modelData
                 required property int index
                 readonly property bool on: hub.settings.styles[page.kind.key] === modelData[0]
-                Layout.fillWidth: true; Layout.preferredWidth: 1; implicitHeight: 268; padding: 12
+                Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 1; padding: 12
+                implicitHeight: Math.max(268, sub.y + sub.height + sample.implicitHeight + 28 + 38)
                 onClicked: hub.setStyle(page.kind.key, modelData[0])
                 Accessible.name: modelData[1]
                 background: Rectangle {
@@ -57,7 +58,7 @@ Page {
                     Text { id: head; x: 6; y: 2; text: card.modelData[1]; font.family: Theme.serif; font.pixelSize: 29; color: Theme.ink }
                     Text { id: sub; x: 6; anchors.top: head.bottom; anchors.topMargin: 2; width: parent.width - 16; wrapMode: Text.Wrap; text: card.modelData[2]; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
                     Rectangle {
-                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 0 } height: Math.min(sample.implicitHeight + 28, 176); radius: 14; color: card.on ? Theme.lavender : Theme.hover; clip: true
+                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 0 } height: sample.implicitHeight + 28; radius: 14; color: card.on ? Theme.lavender : Theme.hover
                         Behavior on color { ColorAnimation { duration: Theme.quick } }
                         Text { id: sample; x: 14; y: 14; width: parent.width - 28; wrapMode: Text.Wrap; lineHeight: 1.3; text: page.kind.samples[card.index]; font.family: Theme.sans; font.pixelSize: 14; color: card.on ? Theme.lavenderInk : Theme.ink }
                     }
@@ -66,7 +67,7 @@ Page {
             }
         }
     }
-    Text { Layout.topMargin: 24; Layout.bottomMargin: 6; text: "Anything else for " + page.kind.name.toLowerCase() + "?"; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
+    Text { Layout.topMargin: 24; Layout.bottomMargin: 6; text: "Anything else to keep in mind?"; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
     Field {
         Layout.fillWidth: true; text: hub.settings.style_notes[page.kind.key] ?? ""
         placeholderText: ({ email: "For example: start with Hi and sign off with Best, Sam", prompts: "For example: put file names and commands on their own line" })[page.kind.key] ?? "For example: use British spelling, and never use exclamation marks"

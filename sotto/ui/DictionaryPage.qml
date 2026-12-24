@@ -9,8 +9,8 @@ Page {
         Layout.fillWidth: true; Layout.bottomMargin: 18; spacing: 10
         function add() { if (word.text.trim()) { hub.addWord(word.text, sounds.text); word.clear(); sounds.clear(); word.forceActiveFocus() } }
         id: form
-        Field { id: word; Layout.fillWidth: true; placeholderText: "Word or name"; onAccepted: form.add() }
-        Field { id: sounds; Layout.fillWidth: true; placeholderText: "Misheard as (optional, comma separated)"; onAccepted: form.add() }
+        Field { id: word; Layout.fillWidth: true; Layout.preferredWidth: 2; placeholderText: "Word or name"; onAccepted: form.add() }
+        Field { id: sounds; Layout.fillWidth: true; Layout.preferredWidth: 3; placeholderText: width > 300 ? "Misheard as (optional, comma separated)" : "Misheard as (optional)"; onAccepted: form.add() }
         Btn { text: "Add word"; primary: true; enabled: word.text.trim() !== ""; onClicked: form.add() }
     }
     Text { visible: hub.words.length === 0; Layout.topMargin: 30; Layout.alignment: Qt.AlignHCenter; text: "Add your first word above"; font.family: Theme.serif; font.pixelSize: 23; color: Theme.soft }
@@ -29,7 +29,7 @@ Page {
                 HoverHandler { id: over }
                 RowLayout {
                     anchors { fill: parent; leftMargin: 14; rightMargin: 8 } spacing: 12
-                    Text { text: row.modelData.word; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.Medium; color: Theme.ink }
+                    Text { text: row.modelData.word; elide: Text.ElideRight; Layout.maximumWidth: row.width * 0.55; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.Medium; color: Theme.ink }
                     Text { text: row.modelData.sounds; font.family: Theme.sans; font.pixelSize: 14; color: Theme.faint; elide: Text.ElideRight; Layout.fillWidth: true }
                     Text { visible: row.modelData.uses > 0 && row.modelData.source !== "notes"; text: "said " + row.modelData.uses + (row.modelData.uses === 1 ? " time" : " times"); font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
                     IconBtn { opacity: over.hovered || visualFocus ? 1 : 0; glyph: "trash"; text: row.modelData.source === "you" ? "Delete" : "Delete, and don't learn it again"; onClicked: hub.deleteWord(row.modelData.id) }

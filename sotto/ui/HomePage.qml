@@ -5,24 +5,30 @@ import Sotto
 
 Page {
     id: page
-    RowLayout {
-        Layout.fillWidth: true; Layout.bottomMargin: 22; spacing: 8
-        Text { text: hub.greeting; font.family: Theme.serif; font.pixelSize: 36; color: Theme.ink; elide: Text.ElideRight; Layout.fillWidth: true }
-        Repeater {
-            model: [
-                [hub.stats.streak, hub.stats.streak === 1 ? "day" : "day streak", hub.stats.streak > 0],
-                [Number(hub.stats.words).toLocaleString(Qt.locale(), "f", 0), "words", true],
-                [hub.stats.wpm, "wpm", hub.stats.wpm > 0]
-            ]
-            Rectangle {
-                required property var modelData
-                visible: modelData[2]
-                implicitWidth: chip.implicitWidth + 26; implicitHeight: 34; radius: 17; color: Theme.raised; border.color: Theme.line
-                Row {
-                    id: chip
-                    anchors.centerIn: parent; spacing: 5
-                    Text { text: modelData[0]; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.Bold; color: Theme.ink }
-                    Text { text: modelData[1]; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
+    GridLayout {
+        id: top
+        Layout.fillWidth: true; Layout.bottomMargin: 22; columnSpacing: 8; rowSpacing: 12
+        columns: hello.implicitWidth + chips.implicitWidth + 16 > width ? 1 : 2  // the numbers go below when there's no room beside the name
+        Text { id: hello; text: hub.greeting; font.family: Theme.serif; font.pixelSize: 36; color: Theme.ink; elide: Text.ElideRight; Layout.fillWidth: true }
+        Row {
+            id: chips
+            spacing: 8
+            Repeater {
+                model: [
+                    [hub.stats.streak, hub.stats.streak === 1 ? "day" : "day streak", hub.stats.streak > 0],
+                    [Number(hub.stats.words).toLocaleString(Qt.locale(), "f", 0), "words", true],
+                    [hub.stats.wpm, "wpm", hub.stats.wpm > 0]
+                ]
+                Rectangle {
+                    required property var modelData
+                    visible: modelData[2]
+                    implicitWidth: chip.implicitWidth + 26; implicitHeight: 34; radius: 17; color: Theme.raised; border.color: Theme.line
+                    Row {
+                        id: chip
+                        anchors.centerIn: parent; spacing: 5
+                        Text { text: modelData[0]; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.Bold; color: Theme.ink }
+                        Text { text: modelData[1]; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
+                    }
                 }
             }
         }
@@ -37,12 +43,14 @@ Page {
         }
     }
     Rectangle {
-        Layout.fillWidth: true; Layout.bottomMargin: 30; implicitHeight: 176; radius: 20; color: Theme.green; clip: true
+        id: banner
+        Layout.fillWidth: true; Layout.bottomMargin: 30; implicitHeight: Math.max(176, pitch.implicitHeight + 56); radius: 20; color: Theme.green; clip: true
         Column {
-            x: 32; anchors.verticalCenter: parent.verticalCenter; spacing: 10; width: parent.width - 260
+            id: pitch
+            x: 32; anchors.verticalCenter: parent.verticalCenter; spacing: 10; width: wave.x + wave.width * (1 - wave.scale) - x - 24
             Text {
                 width: parent.width; wrapMode: Text.Wrap; textFormat: Text.StyledText; lineHeight: 0.98
-                text: "Hold <i>" + engine.hotkeyLabel + "</i> and say it"; font.family: Theme.serif; font.pixelSize: 38; color: "#FDFCF0"
+                text: "Hold <i>" + engine.hotkeyLabel + "</i> and say it"; font.family: Theme.serif; font.pixelSize: Math.min(38, banner.width * 0.0615); color: "#FDFCF0"
             }
             Text {
                 width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.35; font.family: Theme.sans; font.pixelSize: 15; color: "#C9DDD6"
@@ -50,8 +58,9 @@ Page {
             }
         }
         Bars {
+            id: wave
             anchors { right: parent.right; rightMargin: 34; verticalCenter: parent.verticalCenter }
-            scale: 2.1; transformOrigin: Item.Right; count: 11; maxHeight: 40; color: "#E6CFFB"
+            scale: Math.min(2.1, banner.width / 330); transformOrigin: Item.Right; count: 11; maxHeight: 40; color: "#E6CFFB"
             bands: engine.state === "recording" ? engine.bands : [0.92, 0.6, 0.78, 0.36, 0.5, 0.16]
         }
     }
@@ -81,7 +90,7 @@ Page {
                 anchors { left: parent.left; right: parent.right; margins: 14; verticalCenter: parent.verticalCenter } spacing: 3
                 RowLayout {
                     spacing: 12
-                    Text { text: session.modelData.name; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
+                    Text { text: session.modelData.name; elide: Text.ElideRight; Layout.maximumWidth: session.width * 0.4; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
                     Text { Layout.fillWidth: true; elide: Text.ElideRight; text: session.modelData.when + ", " + session.modelData.count + (session.modelData.count === 1 ? " dictation" : " dictations"); font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
                     Btn { text: "Copy for a new session"; implicitHeight: 32; onClicked: hub.copySession(session.modelData.id) }
                 }
@@ -112,7 +121,7 @@ Page {
                 font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.faint
             }
             Rectangle {
-                Layout.fillWidth: true; implicitHeight: Math.max(46, words.implicitHeight + 28); radius: 12
+                Layout.fillWidth: true; implicitHeight: Math.max(46, entry.modelData.failed ? failed.implicitHeight + 14 : words.implicitHeight + 28); radius: 12
                 color: over.hovered ? Theme.hover : "transparent"
                 HoverHandler { id: over }
                 Text { x: 14; y: 15; text: entry.modelData.time; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
@@ -126,9 +135,10 @@ Page {
                     Keys.onEscapePressed: { entry.editing = false; text = entry.modelData.text }
                     Rectangle { visible: entry.editing; z: -1; anchors { fill: parent; margins: -8 } radius: 9; color: Theme.raised; border.color: Theme.ink }
                 }
-                Row {
-                    visible: entry.modelData.failed !== ""; x: 104; y: 7; spacing: 14
-                    Text { text: entry.modelData.failed + ". Your " + Math.max(1, Math.round(entry.modelData.speech_s)) + " seconds are saved"; anchors.verticalCenter: parent.verticalCenter; font.family: Theme.sans; font.pixelSize: 15; color: Theme.bad }
+                RowLayout {
+                    id: failed
+                    visible: entry.modelData.failed !== ""; x: 104; y: 7; width: Math.min(implicitWidth, parent.width - x - 52); spacing: 14
+                    Text { text: entry.modelData.failed + ". Your " + Math.max(1, Math.round(entry.modelData.speech_s)) + " seconds are saved"; Layout.fillWidth: true; wrapMode: Text.Wrap; font.family: Theme.sans; font.pixelSize: 15; color: Theme.bad }
                     Btn { text: "Try again"; implicitHeight: 32; onClicked: { hub.retryEntry(entry.modelData.id); text = "Trying" } }
                 }
                 Row {
