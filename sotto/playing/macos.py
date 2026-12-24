@@ -8,9 +8,11 @@ import subprocess
 import threading
 from collections.abc import Callable
 
+import CoreMedia as CM
 import numpy as np
 import objc
 import Quartz as Q
+import ScreenCaptureKit as S  # before the class below, which needs to know how its methods are called
 from AppKit import NSObject
 
 
@@ -18,11 +20,7 @@ _HEARD = 30  # of 32768: quieter than this is silence
 
 
 def available() -> bool:
-    try:
-        import ScreenCaptureKit  # noqa: F401
-        return True
-    except ImportError:
-        return False
+    return True
 
 
 def permission() -> str:
@@ -59,10 +57,10 @@ class _Listener(NSObject):
             self.put, self.ended = put, ended
         return self
 
+    @objc.typedSelector(b"v@:@^{opaqueCMSampleBuffer=}q")
     def stream_didOutputSampleBuffer_ofType_(self, stream, buffer, kind):
-        if kind != 1:  # SCStreamOutputTypeAudio
+        if kind != S.SCStreamOutputTypeAudio:
             return
-        import CoreMedia as CM
         block = CM.CMSampleBufferGetDataBuffer(buffer)
         size = CM.CMBlockBufferGetDataLength(block) if block else 0
         if not size:
@@ -93,7 +91,6 @@ class _Stream:
     """One capture without a picture. window 0: everything but this app."""
 
     def __init__(self, window: int, put: Callable[[bytes], None], ended: Callable[[str], None]):
-        import ScreenCaptureKit as S
         content, error = _wait(lambda b: S.SCShareableContent.getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler_(False, False, b))
         if content is None:
             raise OSError(str(error.localizedDescription()) if error else "not allowed")
@@ -113,7 +110,7 @@ class _Stream:
         how.setHeight_(2)
         self._listener = _Listener.alloc().initWithPut_ended_(put, ended)
         self._stream = S.SCStream.alloc().initWithFilter_configuration_delegate_(what, how, self._listener)
-        ok, error = self._stream.addStreamOutput_type_sampleHandlerQueue_error_(self._listener, 1, None, None)
+        ok, error = self._stream.addStreamOutput_type_sampleHandlerQueue_error_(self._listener, S.SCStreamOutputTypeAudio, None, None)
         if not ok:
             raise OSError(str(error))
         (error,) = _wait(self._stream.startCaptureWithCompletionHandler_)

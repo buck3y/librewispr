@@ -125,11 +125,6 @@ class Outline(QObject):
         self._sides = [_Side() for _ in range(4)]
         self._label, self._change = _Tag("Sotto is taking notes"), _Tag("Change what Sotto takes notes of", self._on_change)
         self._change.text = "Change"
-        for w in self.windows:
-            w.create()
-            self.desktop.overlay(int(w.winId()))
-            if w is self._change and hasattr(self.desktop, "click_through"):
-                self.desktop.click_through(int(w.winId()), False)
 
     def show(self, rect: tuple[int, int, int, int], text: str, paused: bool = False) -> None:
         if not self._sides:
@@ -162,6 +157,9 @@ class Outline(QObject):
         for w in self.windows:
             if not w.isVisible():
                 w.show()
+                self.desktop.overlay(int(w.winId()))
+                if w is self._change and hasattr(self.desktop, "click_through"):
+                    self.desktop.click_through(int(w.winId()), False)
 
     def lift(self) -> None:
         """Back on top, for window managers that put a window used just now above everything."""

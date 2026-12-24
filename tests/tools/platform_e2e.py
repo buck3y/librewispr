@@ -249,8 +249,11 @@ if other:
     pump(1)
     expect(a.capture.running and framed(other["id"]), "another app's window has its outline too")
     seen = a.engine.desktop.picture(other["id"])
-    lavender = 0 if seen is None else float((np.abs(shared.pixels(seen, 1) - np.array([0xEE, 0xA9, 0xC9])).sum(2) < 40).mean())
-    expect(seen is None or lavender < 0.0005, f"which isn't in the picture of the window: {lavender}")
+    if seen is not None:
+        p = shared.pixels(seen, 1)
+        edge = np.concatenate([x.reshape(-1, 3) for x in (p[:26], p[-4:], p[:, :4], p[:, -4:])])  # where the frame and its label would be
+        lavender = int((np.abs(edge - np.array([0xEE, 0xA9, 0xC9])).sum(1) < 40).sum())
+        expect(not lavender, f"which isn't in the picture of the window: {lavender}")
     screen(f"{sys.platform}-capture")
     a.notes.stop()
     expect(not a.capture.outline.visible, "and it's gone at the end")

@@ -286,6 +286,7 @@ class Capture(QObject):
 
     def _pick(self, among: list[int] | None) -> None:
         windows = [{**w, "rect": p["rect"]} for w in self.desktop.windows() if (not among or w["id"] in among) and (p := self.desktop.place(w["id"])) and p["shown"]]
+        self._before = (self.desktop.focused() or {}).get("window", 0)
         self.engine.keys.capture_escape(True)
         self.picker.open(windows)
         self.changed.emit()
@@ -293,6 +294,12 @@ class Capture(QObject):
     def _left(self) -> None:
         self.engine.keys.capture_escape(False)
         self.picking_ended.emit(False)
+        self._give_back(self._before)
+
+    def _give_back(self, pid: int) -> None:
+        """macOS leaves the keyboard with Sotto after it had it."""
+        if pid and hasattr(self.desktop, "back_to"):
+            QTimer.singleShot(50, lambda: self.desktop.back_to(pid))
 
     def _picked(self, w: dict) -> None:
         self.engine.keys.capture_escape(False)
@@ -303,6 +310,8 @@ class Capture(QObject):
             w = {"id": 0, "app": below.get("app", ""), "title": below.get("title", ""), "pid": below.get("pid", 0), "sound": below.get("id", 0), **w}
         self.picking_ended.emit(True)
         self.begin(target=w, kind=kind, voice=voice)
+        if not self._open:
+            self._give_back(w.get("pid", 0) or self._before)
 
     @Slot(str)
     def setArea(self, mode: str) -> None:
