@@ -34,7 +34,7 @@ After half an hour without dictation the model leaves memory, and it loads again
 
 ### My own server
 
-Any server with OpenAI's `/v1/audio/transcriptions`. Enter its address up to and including `/v1`, for example
+Another computer with Sotto can be that server: [`sotto serve`](serve.md) sets it up in a minute. Otherwise, any server with OpenAI's `/v1/audio/transcriptions` works. Enter its address up to and including `/v1`, for example
 `http://192.168.1.20:8080/v1`, then choose the model. If the server can't be reached and you've also downloaded a built-in model,
 Sotto uses that one, so it's worth having both on a laptop.
 
