@@ -6,17 +6,23 @@ import Sotto
 Page {
     id: page
     property int tab: 0
+    // Each sample is what Text Edit 2B writes for `said`, word for word. evals/style.py checks it.
     readonly property var kinds: [
         { key: "chat", name: "Personal chat", apps: "Discord, Telegram, Signal, WhatsApp",
-          samples: ["I'm running about ten minutes late, sorry. Could you order me a coffee if you get there first?", "I'm running about ten minutes late, sorry. Could you order me a coffee if you get there first?", "running about ten minutes late, sorry. could you order me a coffee if you get there first?"] },
+          said: "um i am running late so please order me a coffee if you get there first",
+          samples: ["I am running late, so please order me a coffee if you get there first.", "I'm running late, so please order me a coffee if you get there first", "i'm running late so please order me a coffee if u get there first"] },
         { key: "work", name: "Work chat", apps: "Slack, Teams, Linear",
-          samples: ["The export is fixed and live. Please check it with your own file, and tell me if any columns are missing.", "The export is fixed and live. Check it with your own file and tell me if any columns are missing", "the export is fixed and live, check it with your own file and tell me if any columns are missing"] },
+          said: "the export is fixed and it is live now let me know if any columns are missing",
+          samples: ["The export is fixed and it is live now. Let me know if any columns are missing.", "The export's fixed and it's live now. Let me know if any columns are missing", "the export is fixed and it is live now lmk if any columns are missing"] },
         { key: "email", name: "Email", apps: "Gmail, Outlook, Thunderbird",
-          samples: ["Dear Priya,\n\nThank you for the samples. We would like to order the blue ones. I will confirm the number on Monday.", "Hi Priya,\n\nThanks for the samples. We'd like to order the blue ones, I'll confirm the number on Monday.", "hi priya\n\nthanks for the samples, we'd like the blue ones. i'll confirm the number on monday"] },
+          said: "Thank you for the samples. We would like to order the blue ones, and I will confirm the number on Monday.",
+          samples: ["Thank you for the samples. We would like to order the blue ones, and I will confirm the number on Monday.", "Thank you for the samples. We'd like to order the blue ones, and I'll confirm the number on Monday.", "thank u for the samples. we'd like to order the blue ones, and i'll confirm the number on monday"] },
         { key: "prompts", name: "Terminal and AI", apps: "Terminals, code editors, Claude, ChatGPT",
-          samples: ["The import fails when a row is empty. Add a test for that first, then fix it in reader.py.", "The import fails when a row is empty. Add a test for that first, then fix it in reader.py", "the import fails when a row is empty, add a test for that first then fix it in reader.py"] },
+          said: "the import does not work when a row is empty add a test for that first then fix it in reader dot py",
+          samples: ["The import does not work when a row is empty. Add a test for that first, then fix it in reader.py.", "The import doesn't work when a row is empty. Add a test for that first, then fix it in reader.py", "the import doesn't work when a row is empty, add a test for that first, then fix it in reader.py"] },
         { key: "other", name: "Everything else", apps: "Documents, notes and any other app",
-          samples: ["The tomatoes did better this year. I think it was the extra compost, and moving them away from the wall.", "The tomatoes did better this year. I think it was the extra compost and moving them away from the wall", "the tomatoes did better this year, i think it was the extra compost and moving them away from the wall"] }
+          said: "the tomatoes did better this year i do not know if it was the compost or the weather but i am going to do it again",
+          samples: ["The tomatoes did better this year. I do not know if it was the compost or the weather, but I am going to do it again.", "The tomatoes did better this year. I don't know if it was the compost or the weather, but I'm going to do it again", "the tomatoes did better this year i don't know if it was the compost or the weather but i'm gonna do it again"] }
     ]
     readonly property var kind: kinds[tab]
     title: "Style"
@@ -40,6 +46,8 @@ Page {
     }
     Text { text: "Used in " + page.kind.apps; font.family: Theme.sans; font.pixelSize: 14; color: Theme.faint; Layout.topMargin: 16; Layout.bottomMargin: 14 }
     RowLayout {
+        id: cards
+        readonly property real tallest: Array.from(children).reduce((most, c) => Math.max(most, c.needs ?? 0), 0)
         Layout.fillWidth: true; spacing: 14
         Repeater {
             model: [["formal", "Formal", "Full punctuation"], ["casual", "Casual", "Lighter punctuation"], ["very_casual", "very casual", "no caps, barely any punctuation"]]
@@ -49,7 +57,8 @@ Page {
                 required property int index
                 readonly property bool on: hub.settings.styles[page.kind.key] === modelData[0]
                 Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 1; padding: 12
-                implicitHeight: Math.max(268, sub.y + sub.height + sample.implicitHeight + 28 + 38)
+                readonly property real needs: sample.implicitHeight + 28
+                implicitHeight: Math.max(268, sub.y + sub.height + cards.tallest + 38)
                 onClicked: hub.setStyle(page.kind.key, modelData[0])
                 Keys.onReturnPressed: click()
                 Accessible.name: modelData[1]
@@ -61,7 +70,7 @@ Page {
                     Text { id: head; x: 6; y: 2; text: card.modelData[1]; font.family: Theme.serif; font.pixelSize: 29; color: Theme.ink }
                     Text { id: sub; x: 6; anchors.top: head.bottom; anchors.topMargin: 2; width: parent.width - 16; wrapMode: Text.Wrap; text: card.modelData[2]; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
                     Rectangle {
-                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 0 } height: sample.implicitHeight + 28; radius: 14; color: card.on ? Theme.lavender : Theme.hover
+                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 0 } height: cards.tallest; radius: 14; color: card.on ? Theme.lavender : Theme.hover
                         Behavior on color { ColorAnimation { duration: Theme.quick } }
                         Text { id: sample; x: 14; y: 14; width: parent.width - 28; wrapMode: Text.Wrap; lineHeight: 1.3; text: page.kind.samples[card.index]; font.family: Theme.sans; font.pixelSize: 14; color: card.on ? Theme.lavenderInk : Theme.ink }
                     }
@@ -69,6 +78,10 @@ Page {
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
             }
         }
+    }
+    Text {
+        visible: !hub.server.llm; Layout.fillWidth: true; Layout.topMargin: 14; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft
+        text: "Basic clean-up writes all three the same. They need a clean-up model, which you can add on the Models page."
     }
     Text { Layout.topMargin: 24; Layout.bottomMargin: 6; text: "Anything else to keep in mind?"; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
     Field {

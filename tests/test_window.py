@@ -213,3 +213,16 @@ def test_the_first_run_crosses_out_once_the_text_has_landed(window):
     assert heard.property("done") == 0  # a moment to read it first
     assert w.wait(lambda: heard.property("done") == 2, 1.2)
     assert w.find("Typed 0.6 seconds after you let go.") and w.complaints == []
+
+
+def test_the_three_styles_differ_and_stand_level(window):
+    w = window().page(4)
+    page = next(c for c in w.items() if c.property("kinds") is not None)
+    for tab in range(5):
+        page.setProperty("tab", tab)
+        w.wait()
+        shown = page.property("kind").toVariant()["samples"] if hasattr(page.property("kind"), "toVariant") else page.property("kind")["samples"]
+        assert len({re.sub(r"[.\s]+$", "", s) for s in shown}) == 3  # by more than a full stop
+        boxes = [w.find(s).parentItem() for s in shown]
+        assert len({b.height() for b in boxes}) == 1 and len({b.mapToScene(QPointF(0, 0)).y() for b in boxes}) == 1
+    assert w.complaints == []
