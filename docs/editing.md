@@ -8,7 +8,7 @@ with it. When you let go, the result replaces the selection.
 
 With nothing selected, it writes at the cursor: "Write a short thank-you note to the team."
 
-- It needs a general language model: Ollama, LM Studio, your own server or an API key. The small [clean-up models](models.md#clean-up) built into Sotto only know how to tidy dictation.
+- It needs a general language model: Qwen 3.5 4B from the Models page, Ollama, LM Studio, your own server or an API key. The small [clean-up models](models.md#clean-up) built into Sotto only know how to tidy dictation.
 - You can press the two keys in either order. The pill shows a pen while you're talking.
 - Didn't like it? The app's own undo (Ctrl+Z) brings your text back.
 - In a terminal the result is typed at the prompt, because a terminal can't replace what's on the screen.

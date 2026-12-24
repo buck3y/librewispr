@@ -160,6 +160,7 @@ class Desktop:
                 w = self.d.get_input_focus().focus
             if w is None or isinstance(w, int) or w == self.root:
                 return None
+            window = w.id
             cls = w.get_wm_class()
             while cls is None:
                 w = w.query_tree().parent
@@ -173,9 +174,41 @@ class Desktop:
             joined = " ".join(cls).lower()
             owner = w.get_full_property(self.d.intern_atom("_NET_WM_PID"), X.AnyPropertyType)
             return {"class": cls[1], "title": str(title), "terminal": any(n in joined for n in _TERMINALS), "xterm": "xterm" in joined,
-                    "pid": int(owner.value[0]) if owner and owner.value else 0}
+                    "pid": int(owner.value[0]) if owner and owner.value else 0, "window": window}
         except (error.XError, AttributeError):
             return {"class": "", "title": "", "terminal": False}
+
+    def windows(self) -> list[dict]:
+        """[{"id", "app", "title"}] of the windows someone could be showing slides in."""
+        out = []
+        try:
+            ids = self.root.get_full_property(self.d.intern_atom("_NET_CLIENT_LIST"), X.AnyPropertyType)
+            for i in ids.value if ids else []:
+                w = self.d.create_resource_object("window", i)
+                try:
+                    cls, t = w.get_wm_class(), w.get_full_property(self._name, X.AnyPropertyType)
+                    size = w.get_geometry()
+                except error.XError:
+                    continue
+                if not cls or any(c.lower() in (*_DESKTOPS, "sotto") for c in cls) or size.width < 300 or size.height < 200:
+                    continue
+                title = t.value.decode("utf-8", "replace") if t and isinstance(t.value, bytes) else (w.get_wm_name() or "")
+                out.append({"id": int(i), "app": cls[1], "title": str(title)})
+        except error.XError:
+            pass
+        return out
+
+    def picture(self, window: int):
+        """What a window shows, even behind others where the desktop is composited. None if it can't be read, such as when it is minimised."""
+        try:
+            w = self.d.create_resource_object("window", window)
+            if w.get_attributes().map_state != X.IsViewable:
+                return None
+        except error.XError:
+            return None
+        from PySide6.QtGui import QGuiApplication
+        shot = QGuiApplication.primaryScreen().grabWindow(window)
+        return None if shot.isNull() else shot.toImage()
 
     def modifiers_down(self) -> bool:
         return bool(self.root.query_pointer().mask & (X.ShiftMask | X.ControlMask | X.Mod1Mask | X.Mod4Mask))

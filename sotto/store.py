@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS snippets(id INTEGER PRIMARY KEY, trigger TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, started REAL NOT NULL, title TEXT NOT NULL DEFAULT '', seconds REAL NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS parts(note INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, n INTEGER NOT NULL, start REAL NOT NULL,
   raw TEXT NOT NULL, text TEXT NOT NULL, PRIMARY KEY(note, n));
+CREATE TABLE IF NOT EXISTS slides(note INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, n INTEGER NOT NULL, start REAL NOT NULL,
+  picture TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', PRIMARY KEY(note, n));
 -- Totals survive deleting history, and work when history is switched off.
 CREATE TABLE IF NOT EXISTS daily(day TEXT PRIMARY KEY, words INTEGER NOT NULL, speech_s REAL NOT NULL, count INTEGER NOT NULL);
 """
@@ -65,6 +67,11 @@ class Store:
         for col in ("failed", "audio", "folder"):
             if col not in have:
                 self.db.execute(f"ALTER TABLE history ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
+        have = {r["name"] for r in self.db.execute("PRAGMA table_info(notes)")}
+        # What it is, the notes written from it, the Markdown file it goes to, and the last part that is in there.
+        for col, kind in (("kind", "TEXT NOT NULL DEFAULT 'lecture'"), ("written", "TEXT NOT NULL DEFAULT ''"), ("file", "TEXT NOT NULL DEFAULT ''"), ("filed", "INTEGER NOT NULL DEFAULT -1")):
+            if col not in have:
+                self.db.execute(f"ALTER TABLE notes ADD COLUMN {col} {kind}")
         self._personal: Personal | None = None
         if str(path) != ":memory:":
             self.db.execute("PRAGMA journal_mode=WAL")
@@ -159,9 +166,12 @@ class Store:
         return {"words": r["w"], "wpm": round(r["w"] / (r["s"] / 60)) if r["s"] > 5 else 0, "streak": streak}
 
     # long recordings ------------------------------------------------------------
-    def new_note(self) -> int:
+    def new_note(self, kind: str = "lecture") -> int:
         with self.db:
-            return self.db.execute("INSERT INTO notes(started) VALUES(?)", (time.time(),)).lastrowid
+            return self.db.execute("INSERT INTO notes(started, kind) VALUES(?,?)", (time.time(), kind)).lastrowid
+
+    def note(self, note: int) -> dict | None:
+        return next(iter(self._all("SELECT * FROM notes WHERE id=?", note)), None)
 
     def add_part(self, note: int, n: int, start: float, raw: str, text: str) -> None:
         with self.db:
@@ -171,7 +181,7 @@ class Store:
     def set_note(self, note: int, **values) -> None:
         with self.db:
             for k, v in values.items():
-                assert k in ("title", "seconds")
+                assert k in ("title", "seconds", "kind", "written", "file", "filed")
                 self.db.execute(f"UPDATE notes SET {k}=? WHERE id=?", (v, note))
 
     def notes(self) -> list[dict]:
@@ -191,6 +201,18 @@ class Store:
         for r in rows:
             r["at"] = clock(r["start"])
         return rows
+
+    def set_slide(self, note: int, n: int, start: float, picture: str, text: str = "") -> None:
+        with self.db:
+            if self.has_note(note):
+                self.db.execute("INSERT OR REPLACE INTO slides VALUES(?,?,?,?,?)", (note, n, start, picture, text))
+
+    def drop_slide(self, note: int, n: int) -> None:
+        with self.db:
+            self.db.execute("DELETE FROM slides WHERE note=? AND n=?", (note, n))
+
+    def slides(self, note: int) -> list[dict]:
+        return [{**r, "at": clock(r["start"])} for r in self._all("SELECT n, start, picture, text FROM slides WHERE note=? ORDER BY start", note)]
 
     def has_note(self, note: int) -> bool:
         return bool(self.db.execute("SELECT 1 FROM notes WHERE id=?", (note,)).fetchone())

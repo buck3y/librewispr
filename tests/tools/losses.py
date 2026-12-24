@@ -13,6 +13,7 @@ from Xlib import XK, X, display
 from Xlib.ext import xtest
 
 here = Path(__file__).resolve().parent
+SOTTO = os.environ.get("SOTTO_TEST_APP") or Path(sys.executable).parent / "sotto"  # a packaged app can be tested too
 tmp = Path(tempfile.mkdtemp(prefix="sotto-losses-"))
 env = {**os.environ, **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")}, "SOTTO_MODELS": os.path.abspath(sys.argv[1]), "SOTTO_DEBUG": "1"}
 pcm = (here.parent / "data/speech.wav").read_bytes()[44:]
@@ -29,7 +30,7 @@ failures = []
 
 def start(mic):
     (tmp / "sotto/config.json").write_text(json.dumps({"setup_done": True, "sound": "off", "cleanup": False, "stt_source": "builtin", "stt_local": "parakeet-small", "mic_command": mic}))
-    p = subprocess.Popen([Path(sys.executable).parent / "sotto", "run", "--hidden"], env=env, stderr=open(tmp / "log", "a"))
+    p = subprocess.Popen([SOTTO, "run", "--hidden"], env=env, stderr=open(tmp / "log", "a"))
     time.sleep(2.5)
     return p
 
@@ -75,7 +76,7 @@ expect(wait(lambda: "report" in box.read_text(), 12) and "day" in box.read_text(
 expect(wait(lambda: not spools(), 2), "and the copy on disk is gone")
 
 n = len(box.read_text())
-subprocess.run([Path(sys.executable).parent / "sotto", "paste"], env=env)
+subprocess.run([SOTTO, "paste"], env=env)
 expect(wait(lambda: box.read_text().count("report") == 2, 4), "`sotto paste` types it again")
 
 key("Control_R", True)

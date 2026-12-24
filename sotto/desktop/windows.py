@@ -168,7 +168,50 @@ class Desktop:
             kernel32.CloseHandle(proc)
         low = name.lower()
         return {"class": name, "title": title, "terminal": low in ("alacritty", "wezterm-gui", "ghostty", "kitty", "hyper", "tabby"),
-                "mintty": low == "mintty"}
+                "mintty": low == "mintty", "window": int(hwnd)}
+
+    def windows(self) -> list[dict]:
+        """[{"id", "app", "title"}] of the windows someone could be showing slides in."""
+        out = []
+
+        @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        def each(hwnd, _):
+            box, title = w.RECT(), ctypes.create_unicode_buffer(300)
+            user32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(box))
+            user32.GetWindowTextW(ctypes.c_void_p(hwnd), title, 300)
+            tool = user32.GetWindowLongW(ctypes.c_void_p(hwnd), -20) & 0x80
+            if user32.IsWindowVisible(ctypes.c_void_p(hwnd)) and title.value and not tool and title.value not in ("Sotto", "Program Manager") \
+                    and box.right - box.left >= 300 and box.bottom - box.top >= 200:
+                out.append({"id": int(hwnd), "app": title.value.rsplit(" - ", 1)[-1], "title": title.value})
+            return True
+        user32.EnumWindows(each, None)
+        return out
+
+    def picture(self, window: int):
+        """What a window shows, even behind others. None if it can't be read, such as when it is minimised."""
+        from PySide6.QtGui import QImage
+        hwnd, box = ctypes.c_void_p(window), w.RECT()
+        if not user32.IsWindow(hwnd) or user32.IsIconic(hwnd) or not user32.GetClientRect(hwnd, ctypes.byref(box)) or not box.right or not box.bottom:
+            return None
+        gdi, wide, high = ctypes.windll.gdi32, box.right, box.bottom
+        for f in (user32.GetDC, gdi.CreateCompatibleDC, gdi.CreateDIBSection, gdi.SelectObject):
+            f.restype = ctypes.c_void_p
+        screen = ctypes.c_void_p(user32.GetDC(None))
+        dc = ctypes.c_void_p(gdi.CreateCompatibleDC(screen))
+        head = (ctypes.c_uint32 * 10)(40, wide, ctypes.c_uint32(-high).value, 1 | 32 << 16, 0, 0, 0, 0, 0, 0)  # BITMAPINFOHEADER: 32 bits, first line on top
+        bits = ctypes.c_void_p()
+        bitmap = ctypes.c_void_p(gdi.CreateDIBSection(dc, head, 0, ctypes.byref(bits), None, 0))
+        try:
+            old = ctypes.c_void_p(gdi.SelectObject(dc, bitmap))
+            ok = bitmap and user32.PrintWindow(hwnd, dc, 3)  # the inside only, and also what the graphics card drew
+            gdi.GdiFlush()
+            image = QImage(ctypes.string_at(bits, wide * high * 4), wide, high, wide * 4, QImage.Format.Format_RGB32).copy() if ok else None
+            gdi.SelectObject(dc, old)
+            return image
+        finally:
+            gdi.DeleteObject(bitmap)
+            gdi.DeleteDC(dc)
+            user32.ReleaseDC(None, screen)
 
     def modifiers_down(self) -> bool:
         return any(user32.GetAsyncKeyState(vk) & 0x8000 for vk in (0x10, 0x11, 0x12, 0x5B, 0x5C))

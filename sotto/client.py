@@ -1,6 +1,7 @@
 """Speech-to-text (built in, or a server) and transcript clean-up (any OpenAI-compatible chat API)."""
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -30,10 +31,12 @@ class Client:
         self.http = httpx.Client(timeout=httpx.Timeout(60, connect=3), limits=httpx.Limits(keepalive_expiry=120), follow_redirects=True)
         self.local = localstt.Recognizer()
         self.local_llm = locallm.LocalServer()
+        self.local_big = locallm.LocalServer(idle=300)  # the notes model takes a lot of memory: let go of it soon
         self.llm_ready = False   # the clean-up model on a server can be used right now
         self._warmed = 0.0
         self.away = False  # the speech server couldn't be reached at the last check
         self._plain: set[tuple[str, str]] = set()  # models that reject our optional settings
+        self._blind: set[tuple[str, str]] = set()  # models that can't take pictures
 
     def _headers(self, which: str) -> dict:
         return providers.headers(self.config[f"{which}_url"], self.config.secret(f"{which}_key"))
@@ -258,16 +261,20 @@ class Client:
 
     def edit(self, instruction: str, selection: str, category: str, personal: Personal) -> str:
         """Carry out a spoken instruction on the selected text, or write something new."""
-        # The built-in model only knows how to tidy dictation. Instructions need a general one.
-        if not self.has_server_llm:
+        # The clean-up model only knows how to tidy dictation. Instructions need a general one.
+        own = locallm.installed(locallm.NOTES)
+        if not self.has_server_llm and not own:
             raise ServerError("Editing by voice needs a larger model. Add one on the Models page")
-        if not self.llm_ready and (self.config["llm_source"] == "server" or not self._editor_up()):
+        server = self.has_server_llm and (self.llm_ready or self.config["llm_source"] != "server" and self._editor_up())
+        if not server and not own:
             raise ServerError("The model for editing isn't available right now")
         if len(selection) > text.EDIT_LIMIT:
             raise ServerError("That's too much text to edit at once")
         url, model = self.config["llm_url"], self.config["llm_model"]
         limit = len(selection) // 2 + 900
         msgs = text.edit_messages(personal.fix(instruction)[0], selection, category, personal.relevant(instruction, 20))
+        if not server:
+            return text.tidy_edit(self._ask_big(msgs, limit), selection)
         plain = (url, model) in self._plain or urlsplit(url).hostname == "api.anthropic.com"
         status, out = self._stream(self._body(msgs, limit, plain, url, model), limit, first=20)
         if status == 400 and not plain:
@@ -277,16 +284,72 @@ class Client:
             raise ServerError("The model didn't come up with anything")
         return text.tidy_edit(out, selection)
 
+    # --- notes -------------------------------------------------------------------------------------------
+    @property
+    def writer(self) -> str:
+        """Who writes notes: "server", "builtin" or "". With clean-up on this computer, recordings stay on it too, whatever else is set up."""
+        c = self.config
+        if c["llm_source"] == "server" and self.has_server_llm and not text.is_tuned(c["llm_model"]):
+            return "server"
+        return "builtin" if locallm.installed(locallm.NOTES) else ""
+
+    def ask(self, messages: list[dict], limit: int) -> str:
+        """An answer from a general model, however long it takes."""
+        who = self.writer
+        if not who:
+            raise ServerError("Writing notes needs a larger model. Add one on the Models page")
+        if who == "builtin":
+            return self._ask_big(messages, limit)
+        if not self._editor_up():
+            if locallm.installed(locallm.NOTES):
+                return self._ask_big(messages, limit)
+            raise ServerError("The model for notes isn't available right now")
+        url, model = self.config["llm_url"], self.config["llm_model"]
+        plain = (url, model) in self._plain or urlsplit(url).hostname == "api.anthropic.com"
+        status, out = self._stream(self._body(messages, limit, plain, url, model), limit, first=120, pace=4)
+        if status == 400 and not plain:
+            self._plain.add((url, model))
+            status, out = self._stream(self._body(messages, limit, True, url, model), limit, first=120, pace=4)
+        if not out or not out.strip():
+            raise ServerError("The model didn't answer")
+        return out
+
+    def look(self, jpeg: bytes, prompt: str) -> str | None:
+        """What a picture shows, or None if no model here can see."""
+        msgs = [{"role": "user", "content": [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(jpeg).decode()}}, {"type": "text", "text": prompt}]}]
+        url, model = self.config["llm_url"], self.config["llm_model"]
+        if self.writer == "server" and (url, model) not in self._blind and self._editor_up():
+            for plain in dict.fromkeys(((url, model) in self._plain or urlsplit(url).hostname == "api.anthropic.com", True)):
+                status, out = self._stream(self._body(msgs, 1200, plain, url, model), 1200, first=60, pace=8)
+                if out is not None:
+                    return out
+            if 400 <= status < 500:
+                self._blind.add((url, model))
+        try:
+            return self._ask_big(msgs, 1200) if locallm.installed(locallm.NOTES) else None
+        except ServerError:
+            return None
+
+    def _ask_big(self, messages: list[dict], limit: int) -> str:
+        if not self.local_big.ensure(locallm.NOTES):
+            raise ServerError("The notes model couldn't start")
+        _, out = self._stream(self._body(messages, limit, False, "http://127.0.0.1", "local"), limit, first=400, pace=2, local=self.local_big)
+        if not out or not out.strip():
+            raise ServerError("The model didn't answer")
+        return out
+
     def _editor_up(self) -> bool:
         return self._guard_ok() if self.config["llm_guard"] else self._probe("llm") == ""
 
-    def _stream(self, body: dict, limit: int, first: float = FIRST_TOKEN_S, builtin: bool = False) -> tuple[int, str | None]:
-        if builtin:
-            url, headers = self.local_llm.url + "/chat/completions", {"Authorization": f"Bearer {self.local_llm.key}"}
+    def _stream(self, body: dict, limit: int, first: float = FIRST_TOKEN_S, builtin: bool = False, pace: float = 25, local=None) -> tuple[int, str | None]:
+        """first: seconds to wait for the first word; pace: the fewest tokens a second worth waiting for."""
+        local = local or (self.local_llm if builtin else None)
+        if local:
+            url, headers = local.url + "/chat/completions", {"Authorization": f"Bearer {local.key}"}
         else:
             url, headers = self._url("llm", "/chat/completions"), self._headers("llm")
         out: list[str] = []
-        deadline = time.monotonic() + first + 2 + limit / 25
+        deadline = time.monotonic() + first + 2 + limit / pace
         try:
             with self.http.stream("POST", url, headers=headers, json=body,
                                   timeout=httpx.Timeout(first, connect=2)) as r:

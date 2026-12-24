@@ -150,6 +150,11 @@ Page {
             text: hub.trial.got ? "Typed: " + hub.trial.got + "  (" + (hub.trial.ms / 1000).toFixed(1) + " s)" : "No usable answer. Check the address, key and model, or try a different model."
         }
     }
+    Heading {
+        visible: !page.welcome && hub.notesModels.length > 0; Layout.topMargin: 38; text: "3. Notes"
+        note: page.s.llm_source === "server" && notes.canWrite ? "Your clean-up model writes the notes for long recordings too. With this one, they can also be written while it's away." : "Writes up long recordings and edits by voice, on this computer. Optional."
+    }
+    Repeater { model: page.welcome ? [] : hub.notesModels; Offer { chosen: true; best: false } }
     RowLayout {
         visible: page.welcome; Layout.topMargin: 34; spacing: 14
         Btn { primary: true; text: "Start dictating"; enabled: hub.server.ok; onClicked: { hub.set("setup_done", true); hub.openPage("home") } }

@@ -98,6 +98,17 @@ claude "$(sotto recap)"             # closed the wrong terminal? start again wit
 
 [Terminals and coding agents](docs/agents.md)
 
+### Writes the notes for you
+
+Record a lecture, a meeting or a long thought, for hours if you like. Sotto writes the summary, the to-do list with its deadlines, and the topics with their key terms. It can
+fill a Markdown file while people talk, and keep every slide from the one window you choose. A model on your own computer does all of it, without internet.
+
+```sh
+sotto record --to notes.md --lecture --slides Zoom
+```
+
+[Long recordings and notes](docs/recordings.md)
+
 ### Holds on to what you said
 
 If a dictation fails, the microphone drops out or the computer crashes, the sound is kept and you can try again. A small pill at the bottom of the screen
@@ -110,8 +121,7 @@ tells you what's going on.
 
 ### And the rest
 
-- **Keeps up for hours.** Add Space to the key for a lecture, a meeting or a long think. The text is saved as you go, and voice memos, podcasts and videos work too.
-  [Long recordings](docs/recordings.md)
+- **Keeps up for hours.** Add Space to the key and talk for as long as you like. When you stop, the text goes where you started. Voice memos, podcasts and videos work too.
 - **Hands-free.** Double-tap the key and put your hands down. Tap once more to finish.
 - **Edit by voice.** Select some text, hold Shift and the key, and say "make this shorter". It needs a general language model, such as one from Ollama.
   [Editing](docs/editing.md)
@@ -155,7 +165,7 @@ them. On the 240 ordinary recordings, that learning changed nothing it shouldn't
 | Computers | Windows, macOS, Linux (Wayland is new) | Windows, macOS, Linux |
 | Coding agents | Can ask you by voice, search what you've said, and pick up a closed session | Can read your meetings |
 | Phones | None | **iPhone and Android** |
-| Meetings | The text, without speaker names. Both sides of a call on Linux only | **Both sides, with speaker names and a summary** |
+| Meetings | The text and written notes, made on your computer. No speaker names. Both sides of a call on Linux only | **Both sides, with speaker names and a summary** |
 | Teams | Nothing for them | **Shared words, single sign-on, admin controls** |
 | Audio and video files | Turns them into text | Not supported |
 

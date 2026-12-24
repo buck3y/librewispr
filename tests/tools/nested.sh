@@ -5,13 +5,13 @@ here=$(cd "$(dirname "$0")" && pwd)
 n=${SOTTO_TEST_DISPLAY:-97} size=${SOTTO_TEST_SCREEN:-1280x860}
 exec 3< <(exec "$here/../../.venv/bin/python" "$here/hidden_parent.py" "$size")
 parent=$! wm= x=
-trap 'kill $wm $x $parent 2>/dev/null || true' EXIT
+trap 'kill -- -$wm 2>/dev/null; kill $x $parent 2>/dev/null || true' EXIT  # the window manager's whole group: its message bus would stay behind
 read -r id <&3
 Xephyr ":$n" -parent "$id" -ac -br -noreset >/dev/null 2>&1 &
 x=$!
 for _ in $(seq 40); do [ -S "/tmp/.X11-unix/X$n" ] && break; sleep 0.1; done
 sleep 0.3
-DISPLAY=:$n dbus-run-session metacity --sm-disable >/dev/null 2>&1 &
+DISPLAY=:$n setsid dbus-run-session metacity --sm-disable >/dev/null 2>&1 &
 wm=$!
 sleep 0.7
 DISPLAY=:$n "$@"
