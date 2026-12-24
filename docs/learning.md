@@ -36,6 +36,9 @@ stops at once when you come back.
 - **You can see it and take it back.** The Home page lists what was learned, with a way to delete one line or undo the whole night. All of it is on the Dictionary page too. Sotto doesn't
   learn again what you've deleted.
 
+With the same switch on, the smaller **Cohere Transcribe** also listens for the words in your dictionary while it writes down what you say. Where it would have heard "Amber upon", it
+now hears "amlodipine". The other speech models can't do this yet.
+
 It learns from the pen on the Home page, so the more you correct there, the more it helps. How well it works, and how that was measured, is in [research/overnight](../research/overnight/README.md).
 
 ## What it doesn't do
