@@ -26,7 +26,16 @@ These rules are in `sotto/cards.py`, under `strict`. The CLI has no say in them.
 
 ## Size
 
-@SIZE@
+Measured on Linux, 23 December 2026, from source and at rest; `tests/tools/split.py` measures it again:
+
+| | The engine alone | The app |
+| --- | --- | --- |
+| Memory at rest | 117 MB | 282 MB |
+| With a small speech model loaded | 403 MB | |
+| Download | 122 MB | |
+| On the disk | 354 MB | 456 MB |
+
+Nearly all of the space is what hears: the two speech engines, NumPy, and the library that reads audio and video files. Qt is 70 MB of it, half of that a table of the world's scripts that QtCore can't start without.
 
 ## Without Qt?
 
