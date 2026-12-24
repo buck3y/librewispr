@@ -5,6 +5,7 @@ import Sotto
 
 Page {
     id: page
+    objectName: "recordingsPage"
     readonly property int openId: Window.window ? Window.window.recording : 0  // kept by the window, so it survives changing pages
     function show(id) { Window.window.recording = id; contentY = 0; tab = "notes" }
     property string tab: "notes"

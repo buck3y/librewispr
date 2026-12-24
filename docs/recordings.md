@@ -25,7 +25,7 @@ Sotto can turn a recording into notes: a short summary, what there is to do with
 
 This needs a general language model. Download **Qwen 3.5 4B** on the Models page (3.4 GB) and everything stays on this computer, or use a larger model on your own server or an API.
 
-**Check what matters.** In our tests, the notes had 34 to 38 of the 38 facts we looked for, but a small model sometimes adds a conclusion that nobody drew. Every topic shows its time, so you can look it up in the transcript.
+**Check what matters.** In our tests with a lecture and a meeting, the notes had 36 of the 39 facts we looked for with the small model, and all 39 with a large one. A small model can still leave something out, or draw a conclusion that nobody drew. Every topic shows its time, so you can look it up in the transcript.
 
 ## Into a file, while you listen
 

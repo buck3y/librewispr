@@ -20,7 +20,7 @@ env = {**os.environ, **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "C
 url = os.environ.get("SOTTO_NOTES_URL", "")
 (tmp / "sotto").mkdir()
 (tmp / "sotto/config.json").write_text(json.dumps({
-    "setup_done": True, "sound": "off", "language": "en", "stt_source": "builtin", "stt_local": os.environ.get("SOTTO_TEST_MODEL", "parakeet-unified"), "mic_command": f"{sys.executable} {here / 'fake_mic.py'} {speech}",
+    "setup_done": True, "sound": "off", "language": "en", "stt_source": "builtin", "stt_local": os.environ.get("SOTTO_TEST_MODEL", "parakeet-en"), "mic_command": f"{sys.executable} {here / 'fake_mic.py'} {speech}",
     "llm_source": "server" if url else "builtin", "llm_url": url, "llm_model": os.environ.get("SOTTO_NOTES_MODEL", ""), "llm_key": "$SOTTO_KEY", "llm_guard": os.environ.get("SOTTO_GUARD", ""), "cleanup": bool(url)}))
 failures = []
 

@@ -56,6 +56,19 @@ s.set_note(n, written="""Fast water carries big grains and slow water drops smal
 |---|---|
 | A flood | Days |
 | The channel moving sideways | A few hundred years |""")
+from PySide6.QtGui import QColor, QFont, QImage, QPainter  # noqa: E402
+
+im = QImage(1280, 720, QImage.Format.Format_RGB32)
+im.fill(QColor("white"))
+p = QPainter(im)
+p.setFont(QFont("Figtree", 34))
+p.drawText(90, 130, "Bedding and cross-bedding")
+p.setFont(QFont("Figtree", 22))
+for i, t in enumerate(("Flat layers: still water", "Slanted layers: a current", "The slope points downstream")):
+    p.drawText(120, 260 + i * 80, "\u2022  " + t)
+p.end()
+im.save(f"{tmp}/slide.jpg")
+s.set_slide(n, 1, 90, f"{tmp}/slide.jpg", "# Bedding and cross-bedding")
 m = s.new_note("talk")
 s.add_part(m, 0, 0, "x", "Notes for the shed. We need two more sheets of plywood and a better hinge for the side door.")
 s.set_note(m, seconds=212)
@@ -75,8 +88,9 @@ for theme in ("light", "dark"):
 
 a.hub.set("theme", "light")
 steps += [lambda: a.window.setProperty("recording", n), lambda: a.window.setProperty("page", 1), lambda: None, lambda: a.window.grabWindow().save(str(out / "light-recording.png")),
+          lambda: a.window.findChild(__import__("PySide6.QtCore", fromlist=["QObject"]).QObject, "recordingsPage").setProperty("tab", "text"), lambda: None, lambda: None, lambda: a.window.grabWindow().save(str(out / "light-transcript.png")),
           lambda: a.window.setProperty("recording", 0)]
-steps[-5:-5] = [lambda: a.hub.set("theme", "light")]
+steps[-9:-9] = [lambda: a.hub.set("theme", "light")]
 
 
 def pill(state, free=False, notice="", action="", bands=(0.95, 0.7, 0.85, 0.5, 0.6, 0.3, 0.2)):
