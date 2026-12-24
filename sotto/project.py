@@ -21,13 +21,11 @@ _CODE = {".py", ".js", ".ts", ".tsx", ".jsx", ".go", ".rs", ".java", ".kt", ".sw
 _SHELLS = {"bash", "zsh", "fish", "nu", "sh", "dash", "pwsh", "elvish", "xonsh"}
 
 
-def front(pid: int) -> int:
-    """The newest foreground program under a terminal's process (Linux). 0 when there is none."""
-    if not os.path.isdir("/proc"):
-        return 0
+def _processes() -> tuple[dict[int, list[int]], dict[int, tuple[int, int, int, int]]]:
+    """Who started whom, and about each: its start time, its group, its terminal's foreground group, its terminal."""
     kids: dict[int, list[int]] = {}
-    info: dict[int, tuple[int, int, int, int]] = {}  # start time, its group, its terminal's foreground group, its terminal
-    for p in os.listdir("/proc"):
+    info: dict[int, tuple[int, int, int, int]] = {}
+    for p in os.listdir("/proc") if os.path.isdir("/proc") else []:
         if p.isdigit():
             try:
                 with open(f"/proc/{p}/stat") as f:
@@ -36,6 +34,27 @@ def front(pid: int) -> int:
                 continue
             kids.setdefault(int(rest[1]), []).append(int(p))
             info[int(p)] = (int(rest[19]), int(rest[2]), int(rest[5]), int(rest[4]))
+    return kids, info
+
+
+def runs_a_terminal(pid: int) -> bool:
+    """Is there a terminal in this program's window, or could there be? Then something it started has one that isn't its own (Linux).
+    Yes, if the program isn't known."""
+    kids, info = _processes()
+    if pid not in info:
+        return True
+    own, todo = info.get(pid, (0, 0, 0, 0))[3], list(kids.get(pid, []))
+    while todo:
+        here = todo.pop()
+        todo += kids.get(here, [])
+        if (tty := info.get(here, (0, 0, 0, 0))[3]) and tty != own:
+            return True
+    return False
+
+
+def front(pid: int) -> int:
+    """The newest foreground program under a terminal's process (Linux). 0 when there is none."""
+    kids, info = _processes()
     best, todo = None, [pid]  # (when its terminal last had input, when it started, process)
     while todo:
         here = todo.pop()

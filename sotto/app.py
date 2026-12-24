@@ -32,6 +32,7 @@ from .desktop import HOTKEYS, ask_permission
 from .desktop import permission as permission_needed
 from .devices import Devices
 from .engine import Engine, plain
+from .fix import Fix
 from .habits import Habits
 from .learn import study
 from .notes import FULL, NO_MB, Notes
@@ -309,10 +310,23 @@ class Hub(QObject):
 
     @Slot(int, str)
     def editEntry(self, id_: int, value: str) -> None:
-        """The user corrected a transcript: keep the new text, and learn from the difference."""
-        learned = self.store.edit_history(id_, value.strip(), learn=self.config["learn"])
+        learned, problem = self.correct(id_, "", value)
+        self.toast.emit(problem or ("Learned " + ", ".join(learned) if learned else "Saved"))
+
+    def correct(self, id_: int, before: str, after: str) -> tuple[list[str], str]:
+        """The user put a dictation right, here or on the card above the pill: keep the new text, and learn from the difference. What was
+        learned, and what went wrong if anything did. Without a history there's still something to learn."""
+        after, learned, problem = after.strip(), [], ""
+        try:
+            if id_:
+                learned = self.store.edit_history(id_, after, learn=self.config["learn"])
+            elif before and self.config["learn"]:
+                learned = self.store.learn_correction(before, after)
+        except sqlite3.OperationalError:
+            problem = "The disk is full, so Sotto can't remember this"
+        self.engine.corrected(id_, before, after)
         self.dataChanged.emit()
-        self.toast.emit("Learned " + ", ".join(learned) if learned else "Saved")
+        return learned, problem
 
     # --- learning while nobody is here ------------------------------------------------------------------------
     @Slot()
@@ -938,7 +952,11 @@ class App:
         self.capture.picking_ended.connect(self._picked)
         self.capture.changed.connect(self._place_bar)
         self.capture.ours = self._ours
-        self.choices = self.bar = None  # the capture card, and what to choose from in pick mode. Loaded when they're first needed
+        self.choices = self.bar = self.right = None  # the capture card, what to choose from in pick mode, and the card that puts the last text right. Loaded when they're first needed
+        self.fix = Fix(self.hub)
+        self.fix.opened.connect(self._show_fix)
+        self.fix.closed.connect(lambda: self.right and self.right.hide())
+        self.engine.on_us = self._on_us
         self.notes.written.connect(lambda note: self.engine.offer("Your notes are ready", "Open", lambda: self._open_recording(note)))
 
         self.qml = interface()
@@ -949,6 +967,7 @@ class App:
         ctx.setContextProperty("devices", self.devices)
         ctx.setContextProperty("capture", self.capture)
         ctx.setContextProperty("cards", self.cards)
+        ctx.setContextProperty("fix", self.fix)
         for name in ("Cards.qml", "Pill.qml", "Hub.qml"):
             self.qml.load(QUrl.fromLocalFile(str(UI / name)))
         if len(self.qml.rootObjects()) != 3:
@@ -1015,8 +1034,9 @@ class App:
     def _stack(self) -> None:
         """An agent's card stands on top of whatever the pill has to say, or of its menu."""
         above = self.pill.property("hotAbove")
-        if self.choices and self.choices.isVisible():
-            self._place_card()
+        for card in (self.choices, self.right):
+            if card and card.isVisible():
+                self._place_card(card)
         self.card.setProperty("base", self._bottom - max(64, round(self.pill.height() - above.y()) + 10 if above.height() > 0 else 0))
 
     def _follow_mouse(self) -> None:
@@ -1041,6 +1061,7 @@ class App:
         self.menu = QMenu()
         for label, fn in (("Open Sotto", self.show), ("Start or stop dictating", self.engine.toggle),
                           ("Start or stop a long recording", self.notes.toggle), ("Take notes of a window", lambda: QTimer.singleShot(250, self.capture.choose)),
+                          ("Fix my last dictation" + (f"\t{self.engine.fixLabel}" if self.engine.fixLabel else ""), lambda: QTimer.singleShot(300, self.fix.open)),
                           ("Paste my last dictation" + (f"\t{self.engine.lastLabel}" if self.engine.lastLabel and self.config["paste_key"] else ""), lambda: QTimer.singleShot(300, self.engine.pasteLast)), ("Type it out, key by key", lambda: QTimer.singleShot(300, self.engine.typeLast)), (None, None), ("Quit", self.qt.quit)):
             if label is None:
                 self.menu.addSeparator()
@@ -1074,7 +1095,7 @@ class App:
             return self._bound_key(*cmd.split(" "))
         if cmd.startswith("transcribe\t"):
             return self._transcribe(c, cmd.split("\t", 1)[1])
-        fn = {"show": self.show, "toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "type": self.engine.typeLast, "words": self._words_changed, "quit": self.qt.quit}.get(cmd)
+        fn = {"show": self.show, "toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "type": self.engine.typeLast, "fix": self.fix.open, "words": self._words_changed, "quit": self.qt.quit}.get(cmd)
         c.disconnectFromServer()
         if fn:
             fn()
@@ -1147,13 +1168,30 @@ class App:
         if not self.choices:
             self.qml.load(QUrl.fromLocalFile(str(UI / "CaptureCard.qml")))
             self.choices = self.qml.rootObjects()[-1]
-            self.choices.heightChanged.connect(self._place_card)
-        self._place_card()
-        self.choices.show()
-        self.choices.raise_()
-        self.choices.requestActivate()
+            self.choices.heightChanged.connect(lambda: self._place_card(self.choices))
+        self._open_card(self.choices)
+
+    def _show_fix(self) -> None:
+        """The last text, ready to be put right, in the same place."""
+        if not self.right:
+            self.qml.load(QUrl.fromLocalFile(str(UI / "FixCard.qml")))
+            self.right = self.qml.rootObjects()[-1]
+            self.right.heightChanged.connect(lambda: self._place_card(self.right))
+        self._open_card(self.right)
+
+    def _open_card(self, card) -> None:
+        self._place_card(card)
+        card.show()
+        card.raise_()
+        card.requestActivate()
         if hasattr(self.engine.desktop, "to_front"):
-            self.engine.desktop.to_front(int(self.choices.winId()))
+            self.engine.desktop.to_front(int(card.winId()))
+
+    def _on_us(self) -> bool:
+        """Is the mouse on the pill or on one of the cards? A click there changes nothing in the app being used."""
+        at, on = QCursor.pos(), self.pill.position()
+        parts = [r.toRect() for r in (self.pill.property("hot"), self.pill.property("hotAbove")) if r and r.width() > 1]
+        return any(p.contains(at - on) for p in parts) or any(c and c.isVisible() and c.geometry().contains(at) for c in (self.card, self.choices, self.right))
 
     def _make_way(self) -> None:
         """Pick mode starts: our own window is most likely lying on top of the one that's wanted."""
@@ -1170,7 +1208,7 @@ class App:
     def _ours(self) -> list[QRect]:
         """Where the pill and the cards cover the screen."""
         parts = [r.toAlignedRect() for r in (self.pill.property("hot"), self.pill.property("hotAbove")) if r and r.width() > 1]
-        return [real(self.pill, p) for p in parts] + [real(w) for w in (self.card, self.choices) if w and w.isVisible()]
+        return [real(self.pill, p) for p in parts] + [real(w) for w in (self.card, self.choices, self.right) if w and w.isVisible()]
 
     def _place_bar(self) -> None:
         """The three choices, at the bottom of the screen the pointer is on."""
@@ -1189,14 +1227,14 @@ class App:
                 self.engine.desktop.click_through(int(self.bar.winId()), False)
             self.bar.raise_()
 
-    def _place_card(self) -> None:
+    def _place_card(self, card) -> None:
         """On top of the pill, of what the pill has to say, and of an agent's card."""
         pill, above, base = self.pill.geometry(), self.pill.property("hotAbove"), self._bottom - 64
         if above.height() > 0:
             base = min(base, pill.y() + round(above.y()) - 10)
         if self.card.isVisible():
             base = min(base, self.card.y() - 10)
-        self.choices.setPosition(pill.x() + (pill.width() - self.choices.width()) // 2, base - self.choices.height())
+        card.setPosition(pill.x() + (pill.width() - card.width()) // 2, base - card.height())
 
     def _open_recording(self, note: int) -> None:
         self.show()

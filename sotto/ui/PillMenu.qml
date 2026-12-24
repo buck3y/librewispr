@@ -45,6 +45,7 @@ Rectangle {
         Column {
             visible: root.page === ""; width: parent.width
             Choice { glyph: "notes"; text: capture.running ? "Stop taking notes" : "Take notes of a window"; onPicked: { root.close(); capture.choose() } }
+            Choice { glyph: "pen"; text: "Fix the last one"; onPicked: { root.close(); fix.open() } }
             Choice { glyph: "copy"; text: "Paste the last one again"; onPicked: { root.close(); engine.pasteLast() } }
             Choice { glyph: "type"; text: "Type it out, key by key"; onPicked: { root.close(); engine.typeLast() } }
             Choice { glyph: "mic"; text: "Microphone"; after: "right"; onPicked: root.page = "mics" }

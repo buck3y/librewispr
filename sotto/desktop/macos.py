@@ -50,7 +50,7 @@ class KeyWatcher(threading.Thread):
         self._swallowed: set[int] = set()
         self._running = True
         self._loop = self._tap = None
-        self._letter: int | None = None
+        self._letters: dict[int, str] = {}
         self.set_hotkey(hotkey)
 
     def set_hotkey(self, name: str) -> None:
@@ -58,9 +58,9 @@ class KeyWatcher(threading.Thread):
         self.code = _CODES[self.name]
         self._down = False
 
-    def set_letter(self, letter: str) -> None:
-        """The key that takes notes of a window, together with the dictation key."""
-        self._letter = _LETTERS.get(letter)
+    def set_letters(self, letters: dict[str, str]) -> None:
+        """{letter: what it does together with the dictation key}, "notes" or "fix"."""
+        self._letters = {_LETTERS[k]: what for k, what in letters.items() if k in _LETTERS}
 
     def ignore_for(self, seconds: float) -> None:
         pass  # our own keys carry a tag instead
@@ -112,10 +112,10 @@ class KeyWatcher(threading.Thread):
             return swallow
         if code in self._swallowed:
             return True
-        if code == _ESC and self._escape or code in (_SPACE, self._letter) and self._down and not self._reply or code in _WITH_REPLY and self._reply:
+        if code == _ESC and self._escape or (code == _SPACE or code in self._letters) and self._down and not self._reply or code in _WITH_REPLY and self._reply:
             self._swallowed.add(code)
-            note = "choose" if Q.CGEventGetFlags(event) & Q.kCGEventFlagMaskShift else "notes"
-            self.on_key({_ESC: "escape", _SPACE: "space", **_WITH_REPLY}.get(code, note), time.monotonic())
+            what = {_ESC: "escape", _SPACE: "space", **(_WITH_REPLY if self._reply else self._letters)}[code]
+            self.on_key("choose" if what == "notes" and Q.CGEventGetFlags(event) & Q.kCGEventFlagMaskShift else what, time.monotonic())
             return True
         if code == _V and self._last and Q.CGEventGetFlags(event) & _MODS == Q.kCGEventFlagMaskCommand | Q.kCGEventFlagMaskControl:
             self._swallowed.add(code)

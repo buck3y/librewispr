@@ -144,17 +144,17 @@ class Store:
         return {r["id"]: r["name"] for r in self._all("SELECT * FROM devices")}
 
     # history -----------------------------------------------------------------
-    def add(self, raw: str, text: str, app: str, speech_s: float, latency_ms: int, polished: bool, keep: bool, folder: str = "", kind: str = "", plain: str = "") -> None:
+    def add(self, raw: str, text: str, app: str, speech_s: float, latency_ms: int, polished: bool, keep: bool, folder: str = "", kind: str = "", plain: str = "") -> int:
+        """Counts what was said and, with `keep`, puts it into the history. Its number there, or 0."""
         words = len(text.split())
         day = date.today().isoformat()
         with self.db:
             self.db.execute(
                 "INSERT INTO daily VALUES(?,?,?,1) ON CONFLICT(day) DO UPDATE SET words=words+excluded.words,"
                 " speech_s=speech_s+excluded.speech_s, count=count+1", (day, words, speech_s))
-            if keep:
-                self.db.execute(
-                    "INSERT INTO history(ts,raw,text,app,words,speech_s,latency_ms,polished,folder,kind,plain) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                    (time.time(), raw, text, app, words, speech_s, latency_ms, int(polished), folder, kind, plain))
+            return self.db.execute(
+                "INSERT INTO history(ts,raw,text,app,words,speech_s,latency_ms,polished,folder,kind,plain) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                (time.time(), raw, text, app, words, speech_s, latency_ms, int(polished), folder, kind, plain)).lastrowid if keep else 0
 
     def sessions(self, folder: str = "", limit: int = 40, query: str = "") -> list[dict]:
         """What was dictated into one project without a long break, newest first: the prompts of a working session.

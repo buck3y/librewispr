@@ -249,6 +249,22 @@ for kind, title, app_ in (("lecture", "Lecture 7: CPU scheduling", "firefox"), (
     steps += [capture_card(kind, title, app_), lambda: None, lambda: None, lambda k=kind: a.choices.grabWindow().save(str(out / f"capture-{k}.png")), a.capture.close]
 
 
+def fix_card(words, raw=""):
+    """The last text, ready to be put right."""
+    def go():
+        a.engine._last_id, a.engine._last_text, a.engine._last_raw = 0, words, raw
+        a.fix.open()
+    return go
+
+
+SAID = "Hi Anna, can you ask Kowalsky about the invoice? He said it's on its way, but nothing came."
+for name, words in (("short", SAID), ("long", "\n\n".join([SAID] * 5))):
+    steps += [fix_card(words), lambda: None, lambda: None, lambda n=name: a.right.grabWindow().save(str(out / f"fix-{n}.png")),
+              lambda: a.right.findChild(object, "edit").select(21, 29), lambda: None, lambda n=name: a.right.grabWindow().save(str(out / f"fix-{n}-tab.png")), a.fix.close]
+steps += [lambda: a.engine.tell("Got it. Next time it's Kowalski."), lambda: None, lambda: a.pill.grabWindow().save(str(out / "pill-learned.png")),
+          lambda: a.engine.leave("x", "Got it. Next time it's Kowalski.", {}), lambda: None, lambda: a.pill.grabWindow().save(str(out / "pill-learned-copied.png"))]
+
+
 def tick():
     if not steps:
         return a.qt.quit()

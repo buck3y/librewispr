@@ -68,14 +68,14 @@ from sotto import app, desktop  # noqa: E402
 
 if sys.platform == "win32":
     from sotto.desktop import windows as W
-    CODES = {"hot": 0xA3, "space": 0x20, "escape": 0x1B, "shift": 0xA0, "reply": 0xA4, "enter": 0x0D, "two": 0x32, "z": 0x5A, "n": 0x4E, "tab": 0x09}
+    CODES = {"hot": 0xA3, "space": 0x20, "escape": 0x1B, "shift": 0xA0, "reply": 0xA4, "enter": 0x0D, "two": 0x32, "z": 0x5A, "n": 0x4E, "j": 0x4A, "tab": 0x09}
     LAST = ("reply", "shift", "z")
 
     def key(name, down):
         W.send_keys([(CODES[name], down)], tag=0)
 elif sys.platform == "darwin":
     import Quartz as Q
-    CODES = {"hot": 61, "space": 49, "escape": 53, "shift": 56, "reply": 55, "enter": 36, "two": 19, "control": 59, "v": 9, "n": 45, "tab": 48}
+    CODES = {"hot": 61, "space": 49, "escape": 53, "shift": 56, "reply": 55, "enter": 36, "two": 19, "control": 59, "v": 9, "n": 45, "j": 38, "tab": 48}
     LAST = ("control", "reply", "v")
     FLAGS = {"hot": Q.kCGEventFlagMaskAlternate | 0x40, "shift": Q.kCGEventFlagMaskShift | 0x2, "reply": Q.kCGEventFlagMaskCommand | 0x8, "control": Q.kCGEventFlagMaskControl | 0x1}
     held = set()
@@ -91,7 +91,7 @@ else:
     from Xlib import XK, X, display
     from Xlib.ext import xtest
     _d = display.Display()
-    CODES = {"hot": "Control_R", "space": "space", "escape": "Escape", "shift": "Shift_L", "reply": "Alt_L", "enter": "Return", "two": "2", "z": "z", "n": "n", "tab": "Tab"}
+    CODES = {"hot": "Control_R", "space": "space", "escape": "Escape", "shift": "Shift_L", "reply": "Alt_L", "enter": "Return", "two": "2", "z": "z", "n": "n", "j": "j", "tab": "Tab"}
     LAST = ("reply", "shift", "z")
 
     def key(name, down):
@@ -313,6 +313,39 @@ show.kill()
 box.raise_()
 box.activateWindow()
 pump(0.8)
+
+
+# putting the last text right
+box.setPlainText("Hello. ")
+box.moveCursor(QTextCursor.MoveOperation.End)
+box.setFocus()
+pump(0.5)
+session = a.engine._new_session(a.engine.desktop.focused())
+a.engine.pending.append(session)
+a.engine._done.emit(session, {"raw": "ask kowalsky about it", "text": "Ask Kowalsky about it.", "polished": False, "plain": "", "enter": False})
+expect(pump(4, lambda: "Kowalsky" in box.toPlainText()), "a text with a wrong name in it")
+pump(1)
+key("hot", True)
+pump(0.15)
+tap("j")
+pump(0.05)
+key("hot", False)
+expect(pump(4, lambda: a.fix.active), "the key plus J opens a card with it, which has the keyboard")
+expect("j" not in box.toPlainText().lower() and a.right and a.right.findChild(object, "edit").property("text") == "Ask Kowalsky about it.", "and the J isn't typed")
+if a.right:
+    screen(f"{sys.platform}-fix")
+    tap("tab")
+    pump(0.2)
+    a.right.findChild(object, "edit").setProperty("text", "Ask Kowalski about it.")
+    tap("enter")
+    expect(pump(3, lambda: not a.fix.isOpen), "Enter closes it")
+    expect(pump(3, box.isActiveWindow), "and the app has the keyboard again")
+    pump(1.5)
+    if sys.platform == "linux":
+        expect(box.toPlainText() == "Hello. Ask Kowalski about it.", f"the text is right where it was typed: {box.toPlainText()!r}")
+    else:
+        expect(box.toPlainText() == "Hello. Ask Kowalsky about it." and QGuiApplication.clipboard().text() == "Ask Kowalski about it.", f"the right version is on the clipboard, and the text is left alone: {box.toPlainText()!r}, {a.engine._notice!r}, {a.engine._detail!r}")
+    expect("Kowalski" in [w["word"] for w in a.store.words()] and a.store.history()[0]["text"] == "Ask Kowalski about it.", "and it's learned")
 
 
 def edit(select, first, second):

@@ -16,8 +16,8 @@ sentence whether it fits.
 
 ## Where it learns from
 
-1. **Your corrections.** On the Home page, point at a dictation and choose the pen. Fix the word and press Enter. One correction is usually
-   enough. If you undo something Sotto changed, it learns that too.
+1. **Your corrections.** Hold the dictation key and press J to [put the last one right](editing.md#put-the-last-one-right). For older ones, point at a dictation on the Home page and choose the pen. Fix the word and press Enter.
+   One correction is usually enough. If you undo something Sotto changed, it learns that too.
 2. **How you talk.** An unusual word that turns up in three dictations is added by itself.
 3. **Your notes**, if you want. On the Dictionary page, choose a folder of your own writing, and Sotto picks out names and terms. It
    reads Markdown and text files, skips code blocks, links and hidden folders, and keeps only the words.
@@ -43,7 +43,7 @@ an unusual word that comes from an earlier dictation and not from this one is re
 If you [sync](sync.md), habits go to your other devices like the words in your dictionary, and so does what you deleted. Each device goes over its own corrections. Recordings are never learned from this way, and
 private ones don't even teach it words.
 
-It learns from the pen on the Home page, so the more you correct there, the more it helps. How well it works, and how that was measured, is in [research/overnight](../research/overnight/README.md).
+It learns from your corrections, so the more you put right, the more it helps. How well it works, and how that was measured, is in [research/overnight](../research/overnight/README.md).
 
 ## What it doesn't do
 

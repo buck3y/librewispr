@@ -106,8 +106,8 @@ class KeyWatcher:
         if self.reader:
             self.reader.set_hotkey(name)
 
-    def set_letter(self, letter: str) -> None:
-        pass  # a key can't be kept from the app in front here, and there Ctrl + N may well do something. The pill and `sotto capture` do it
+    def set_letters(self, letters: dict[str, str]) -> None:
+        pass  # a key can't be kept from the app in front here, and there Ctrl + N may well do something. The pill, `sotto capture` and `sotto fix` do it
 
     def ignore_for(self, seconds: float) -> None:
         pass  # our own keyboard isn't among the ones being read
@@ -142,6 +142,8 @@ class Desktop(x11.Desktop):
     # KDE starts XWayland with the first program that needs it, often Sotto, and doesn't tell it about panels that were there before.
     # A screen without any panel may be such a case, so this much at the bottom stays free: the height of KDE's usual one.
     hidden_panel = 54 if portal.KDE else 0
+
+    swap = None  # nor say which window is in front, so nothing that was typed is ever changed afterwards
 
     def __init__(self):
         super().__init__()

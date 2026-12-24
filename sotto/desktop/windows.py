@@ -99,16 +99,16 @@ class KeyWatcher(threading.Thread):
         self._swallowed: set[int] = set()  # keys whose release must be swallowed too
         self._thread_id = 0
         self._ready = threading.Event()
-        self._letter = 0
+        self._letters: dict[int, str] = {}
         self.set_hotkey(hotkey)
 
     def set_hotkey(self, name: str) -> None:
         self.code = _VK.get(name, _VK["Control_R"])
         self._down = False
 
-    def set_letter(self, letter: str) -> None:
-        """The key that takes notes of a window, together with the dictation key."""
-        self._letter = ord(letter.upper()) if letter else 0
+    def set_letters(self, letters: dict[str, str]) -> None:
+        """{letter: what it does together with the dictation key}, "notes" or "fix"."""
+        self._letters = {ord(k.upper()): what for k, what in letters.items() if k}
 
     def ignore_for(self, seconds: float) -> None:
         pass  # our own keys carry a tag instead
@@ -141,10 +141,10 @@ class KeyWatcher(threading.Thread):
             return swallow
         if k.vk in self._swallowed:
             return True
-        if k.vk == _ESC and self._escape or k.vk in (_SPACE, self._letter) and self._down and not self._reply or k.vk in _WITH_REPLY and self._reply:
+        if k.vk == _ESC and self._escape or (k.vk == _SPACE or k.vk in self._letters) and self._down and not self._reply or k.vk in _WITH_REPLY and self._reply:
             self._swallowed.add(k.vk)
-            note = "choose" if user32.GetAsyncKeyState(0x10) & 0x8000 else "notes"
-            self.on_key({_ESC: "escape", _SPACE: "space", **_WITH_REPLY}.get(k.vk, note), now)
+            what = {_ESC: "escape", _SPACE: "space", **(_WITH_REPLY if self._reply else self._letters)}[k.vk]
+            self.on_key("choose" if what == "notes" and user32.GetAsyncKeyState(0x10) & 0x8000 else what, now)
             return True
         if k.vk == 0x5A and self._last and not self._down and [bool(user32.GetAsyncKeyState(vk) & 0x8000) for vk in (0x12, 0x10, 0x11, 0x5B, 0x5C)] == [True, True, False, False, False]:
             self._swallowed.add(k.vk)

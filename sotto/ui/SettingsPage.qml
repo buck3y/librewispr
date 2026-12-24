@@ -12,7 +12,9 @@ Page {
 
     Heading { text: "Dictation" }
     SettingRow { title: "Dictation key"; detail: "Hold to talk, double-tap for hands-free. With Space it starts a long recording, and with Shift it edits the text you've selected."; Dropdown { model: hub.hotkeys; value: page.s.hotkey; onPicked: v => hub.set("hotkey", v) } }
-    SettingRow { visible: capture.canSee; title: "Key for taking notes"; detail: "Hold the dictation key and press this one to take notes of the window in front, with Shift to choose one. The same again to stop."; Dropdown { width: 120; model: "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(l => ({ value: l.toLowerCase(), label: l })); value: page.s.notes_key; onPicked: v => hub.set("notes_key", v) } }
+    component Letter: Dropdown { property string taken; width: 120; model: "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(l => ({ value: l.toLowerCase(), label: l })).filter(l => l.value !== taken) }
+    SettingRow { visible: engine.lastLabel !== ""; title: "Key for fixing the last one"; detail: "Hold the dictation key and press this one. What you said last opens on a small card: put a word right, press Enter, and Sotto remembers it."; Letter { taken: page.s.notes_key; value: page.s.fix_key; onPicked: v => hub.set("fix_key", v) } }
+    SettingRow { visible: capture.canSee; title: "Key for taking notes"; detail: "Hold the dictation key and press this one to take notes of the window in front, with Shift to choose one. The same again to stop."; Letter { taken: page.s.fix_key; value: page.s.notes_key; onPicked: v => hub.set("notes_key", v) } }
     SettingRow { title: "Microphone"; Dropdown { model: hub.mics; value: page.s.mic; onPicked: v => hub.set("mic", v) } }
     SettingRow {
         title: "Language"; detail: "Choosing one helps with very short dictations. Used by Cohere Transcribe and by servers that support it."

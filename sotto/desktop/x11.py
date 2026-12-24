@@ -12,6 +12,7 @@ import struct
 import threading
 import time
 from collections.abc import Callable
+from contextlib import suppress
 
 from Xlib import XK, X, display, error
 from Xlib.ext import shape, xinput, xtest
@@ -74,16 +75,25 @@ class KeyWatcher(threading.Thread):
         self._holding = False  # the reply key is down, and the keyboard is ours
         self._wake_r, self._wake_w = os.pipe()
         self._running = True
-        self.letter = ""
+        self.letters: dict[str, str] = {}
+        self.touched = 0.0  # when a key or button was last pressed by hand, rather than by a program such as this one
+        self._pretend = self._pretenders()
         self.set_hotkey(hotkey)
 
     def set_hotkey(self, name: str) -> None:
         self.code = keycode(self.d, name)
         self._down = False
 
-    def set_letter(self, letter: str) -> None:
-        """The key that takes notes of a window, together with the dictation key."""
-        self.letter = letter
+    def _pretenders(self) -> set[int]:
+        """The devices that programs press keys and buttons with."""
+        try:
+            return {i.deviceid for i in self.d.xinput_query_device(xinput.AllDevices).devices if "XTEST" in str(i.name)}
+        except (error.XError, AttributeError):
+            return set()
+
+    def set_letters(self, letters: dict[str, str]) -> None:
+        """{letter: what it does together with the dictation key}, "notes" or "fix"."""
+        self.letters = letters
 
     def ignore_for(self, seconds: float) -> None:
         """Our own synthetic paste must not look like the user typing."""
@@ -153,7 +163,7 @@ class KeyWatcher(threading.Thread):
         return any(keys[c // 8] & (1 << (c % 8)) for c in codes)
 
     def run(self) -> None:
-        esc, note, with_it, shifted = self.d.keysym_to_keycode(XK.XK_Escape), 0, {}, False
+        esc, letters, with_it, shifted = self.d.keysym_to_keycode(XK.XK_Escape), {}, {}, False
         enters = {self.d.keysym_to_keycode(k) for k in (XK.XK_Return, XK.XK_KP_Enter)}
         digits = {self.d.keysym_to_keycode(key + n): str(n) for key in (XK.XK_0, XK.XK_KP_0) for n in range(1, 10)}
         alts = {keycode(self.d, "Alt_R"), self.d.keysym_to_keycode(XK.XK_Alt_L)} - {0}
@@ -174,6 +184,10 @@ class KeyWatcher(threading.Thread):
                 continue
             ev = self.d.next_event()
             kind = getattr(ev, "evtype", None)
+            by_hand = False
+            if kind in (_RAW_BUTTON, _RAW_PRESS):
+                by_hand = bool(self._pretend) and struct.unpack("=HIIH", bytes(ev._data["data"])[:12])[3] not in self._pretend
+                self.touched = time.monotonic() if by_hand else self.touched
             if kind == _RAW_BUTTON:
                 self.on_key("click", time.monotonic())
                 continue
@@ -201,9 +215,9 @@ class KeyWatcher(threading.Thread):
                         continue
                     self._hold(False)
                     if down:
-                        note = XK.string_to_keysym(self.letter) if self.letter else 0
-                        with_it = {self.d.keysym_to_keycode(k): what for k, what in ((XK.XK_space, "space"), (note, "notes")) if k}
-                    self._grab([XK.XK_space, *([note] if note else [])], down)  # only while the hotkey is held
+                        letters = {XK.string_to_keysym(k): what for k, what in self.letters.items() if k}
+                        with_it = {self.d.keysym_to_keycode(k): what for k, what in {XK.XK_space: "space", **letters}.items()}
+                    self._grab([XK.XK_space, *letters], down)  # only while the hotkey is held
                     self.on_key("down" if down else "up", now)
             elif kind == _RAW_PRESS and self._down and code in alts:
                 self.on_key("reply" if self._hold(True) else "other", now)
@@ -211,7 +225,7 @@ class KeyWatcher(threading.Thread):
                 self.on_key(digits.get(code, "enter"), now)
             elif kind == _RAW_PRESS and code == esc and self._has_escape:  # never one of our own keys
                 self.on_key("escape", now)
-            elif kind == _RAW_PRESS and now >= self._muted_until:
+            elif kind == _RAW_PRESS and (by_hand or now >= self._muted_until):
                 what = with_it.get(code) if self._down and not self._holding else None
                 self.on_key("choose" if what == "notes" and shifted else what if what
                             else "shift" if code in shifts else "other", now)
@@ -403,8 +417,125 @@ def type_out(words: str, stopped=lambda: False) -> bool:
         d.close()
 
 
+def _at_once(left: str) -> int:
+    """How many presses of Shift+Left surely go over as many characters, before looking again. For emoji and the like, apps differ, so there it's one."""
+    n = 0
+    while n < min(40, len(left)) and (left[-1 - n].isalnum() and ord(left[-1 - n]) < 0x3000 or left[-1 - n] in " .,;:!?'\"()-/&%€$£@#+=*_–—…’‘“”"):
+        n += 1
+    return max(1, n)
+
+
+def swap(words: str, target: dict, stopped, done) -> None:
+    """Highlight exactly these words, which end at the cursor, and paste over them. done(when), or done(0) if anything was other than expected.
+
+    What is highlighted can be read here without copying: X11 has a selection of its own for it. So the first key, one Shift+Left, already shows
+    whether this is a text box, and whether our own last character is what stands before the cursor. If not, that one key is taken back, and
+    nothing else happens. The rest goes in steps. Each has to have arrived, and to be what was typed, before the next. Every step holds the X
+    server while it presses its keys, so that no window can come to the front between looking and pressing. For a thread.
+
+    Whoever types at that very moment types over what is highlighted, so it has to be over quickly, and `stopped` says when a key was pressed by
+    hand. Holding the real keyboards still for as long would be possible (XIGrabDevice), but it brought the X server down in a test."""
+    d = display.Display()
+    root, active = d.screen().root, d.intern_atom("_NET_ACTIVE_WINDOW")
+    codes = {n: d.keysym_to_keycode(XK.string_to_keysym(n)) for n in ("Left", "Right", "Shift_L", "Control_L", "v")}
+    slot, utf8 = d.intern_atom("SOTTO"), d.intern_atom("UTF8_STRING")
+    w = root.create_window(-9, -9, 1, 1, 0, X.CopyFromParent)
+    focus = 0
+
+    def in_front() -> bool:
+        """Is it still the same window, and in it the same place, that keys go to?"""
+        nonlocal focus
+        p, now = root.get_full_property(active, X.AnyPropertyType), d.get_input_focus().focus
+        if not (p and p.value and p.value[0] == target["window"]) or isinstance(now, int):
+            return False
+        if not focus:
+            up = now
+            while up and up != root and up.id != target["window"]:
+                up = up.query_tree().parent
+            focus = now.id if up and up != root else 0
+        return now.id == focus
+
+    def press(name: str, times: int, *with_it: str) -> bool:
+        d.grab_server()
+        try:
+            if ok := in_front() and not stopped():
+                for h in with_it:
+                    xtest.fake_input(d, X.KeyPress, codes[h])
+                for _ in range(times):
+                    xtest.fake_input(d, X.KeyPress, codes[name])
+                    xtest.fake_input(d, X.KeyRelease, codes[name])
+                for h in reversed(with_it):
+                    xtest.fake_input(d, X.KeyRelease, codes[h])
+            return ok
+        finally:
+            d.ungrab_server()
+            d.sync()
+
+    def highlighted() -> str:
+        w.convert_selection(XK_PRIMARY, utf8, slot, X.CurrentTime)
+        d.flush()
+        end = time.monotonic() + 0.4
+        while time.monotonic() < end:
+            while d.pending_events():
+                ev = d.next_event()
+                if ev.type == X.SelectionNotify:
+                    p = w.get_full_property(slot, X.AnyPropertyType, 1 << 18) if ev.property else None
+                    return p.value.decode("utf-8", "replace") if p and isinstance(p.value, bytes) else ""
+            select.select([d.fileno()], [], [], max(0.0, end - time.monotonic()))
+        return ""
+
+    def tell(when: float) -> None:
+        nonlocal done
+        done, tell_it = None, done
+        if tell_it:
+            tell_it(when)
+
+    try:
+        end = time.monotonic() + 1.5
+        while any(d.query_keymap()):  # with a key down, ours would mean something else
+            if time.monotonic() > end:
+                return
+            time.sleep(0.01)
+        w.set_selection_owner(XK_PRIMARY, X.CurrentTime)  # so that it's plain to see when the app takes it
+        got, steps = "", 0
+        while got != words:
+            n = _at_once(words[:len(words) - len(got)]) if got else 1
+            if not press("Left", n, "Shift_L"):
+                break
+            steps += 1
+            before, whole, end = got, words[len(words) - len(got) - n:], time.monotonic() + (0.5 if not got else 0.8)
+            while time.monotonic() < end:
+                got = highlighted().replace("\u00a0", " ") if d.get_selection_owner(XK_PRIMARY) != w else ""
+                if not words.endswith(got) or got and (got != before if n == 1 else got == whole):
+                    break  # it isn't what was typed, or it has all arrived
+                time.sleep(0.0005)
+            else:
+                break
+            if not words.endswith(got):
+                break
+        now = time.monotonic()
+        if got == words and press("v", 1, "Control_L"):
+            tell(now)
+            return
+        # Take it back: one key too many by one the other way. After that, an arrow without Shift goes to where the cursor was. If another window
+        # has come to the front, as soon as this one is back, or the next letter somebody types there would replace what is highlighted.
+        end, back = time.monotonic() + 60, ["Shift_L"] if steps == 1 else []
+        while steps and not press("Right", 1, *back) and not stopped() and time.monotonic() < end:
+            tell(0.0)
+            time.sleep(0.02)
+    except (error.XError, error.ConnectionClosedError, OSError, TypeError, ValueError):
+        pass
+    finally:
+        with suppress(error.XError, error.ConnectionClosedError, OSError, ValueError):
+            w.destroy()
+            d.close()
+        tell(0.0)
+
+
 class Desktop:
     """Focus queries and synthetic paste. Use from one thread."""
+
+    swap = staticmethod(swap)
 
     sees_windows = True  # can other windows be looked at here?
 
@@ -551,6 +682,13 @@ class Desktop:
 
     def press_enter(self) -> None:
         self._chord(["Return"])
+
+    def to_front(self, window_id: int) -> None:
+        """Give a window the keyboard. Asked for the way a taskbar does it, because window managers refuse it to a program nobody has used just now."""
+        w = self.d.create_resource_object("window", window_id)
+        self.root.send_event(event.ClientMessage(window=w, client_type=self._active, data=(32, [2, X.CurrentTime, 0, 0, 0])),
+                             event_mask=X.SubstructureRedirectMask | X.SubstructureNotifyMask)
+        self.d.sync()
 
     def shift_down(self) -> bool:
         return bool(self.root.query_pointer().mask & X.ShiftMask)

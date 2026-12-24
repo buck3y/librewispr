@@ -59,6 +59,7 @@ DEFAULTS: dict = {
     "notes_speakers": True,  # tell the voices in them apart, if the model for it is there
     "notes_style": "",     # the user's own instructions for them
     "notes_key": "n",      # with the dictation key: take notes of the window in front
+    "fix_key": "j",        # with the dictation key: put the last text right. Why J is in docs/editing.md
     # What to take in when a window is captured, for each kind, as chosen last. The window itself is never remembered.
     "capture": {"lecture": {"screen": True, "sound": True, "voice": False}, "meeting": {"screen": True, "sound": True, "voice": True}},
     "capture_folder": "auto",  # where its file goes: a folder, "auto" for Documents/Sotto, or empty for only in Sotto

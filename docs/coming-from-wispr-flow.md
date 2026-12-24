@@ -26,7 +26,7 @@ You already know how this works: hold a key, talk, let go. This page is for the 
 | Command Mode | [Editing by voice](editing.md): hold Shift and the key. It needs a general model, which Sotto can download |
 | "Press enter" | Turn it on in Settings |
 | Styles | **Style**, for chats, work, email, agents and everything else, with your own instructions |
-| Dictionary | **Dictionary**. Correct a word in Sotto's history and it's learned |
+| Dictionary | **Dictionary**. [Put the last one right](editing.md#put-the-last-one-right) with the key and J, and it's learned |
 | Snippets | **Snippets** |
 | Notetaker | [Long recordings](recordings.md): the key and Space. You get a summary, decisions, to-dos and the whole text |
 | History | **Home**. A dictation that failed waits there with its sound, to be tried again |

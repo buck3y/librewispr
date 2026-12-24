@@ -104,7 +104,7 @@ Sotto will never hand it to an agent. [Long recordings and notes](docs/recording
 
 ### It learns your words
 
-Think of a new coworker who spells your name wrong once, and never again after you correct them. Sotto works the same way. Names, products and jargon usually come out right after one correction. It also picks up on unusual words you keep using, and it
+Think of a new coworker who spells your name wrong once, and never again after you correct them. Sotto works the same way: hold the key, press J, put the word right, press Enter. Names, products and jargon usually come out right after one correction. It also picks up on unusual words you keep using, and it
 can learn them from a folder of your notes if you let it. Here is [how it learns](docs/learning.md).
 
 <picture>

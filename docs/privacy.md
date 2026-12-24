@@ -35,6 +35,8 @@ stored, logged or sent. The code is in [`sotto/desktop`](../sotto/desktop).
 **Sound.** While you talk, a copy of the sound is kept next to the database, and deleted the moment it has become text. If a dictation fails, or the computer
 stops halfway, that copy stays so you can try again from the history, until you do or delete it. With history off, dictations are never written to disk. Long recordings are saved piece by piece and each piece is deleted once it's text, unless you choose to keep them.
 
+**The text it typed.** When you [put the last one right](editing.md#put-the-last-one-right), Sotto highlights its own words again, compares them with what it typed, and replaces them. It reads nothing else there: if the last character isn't its own, it stops.
+
 **Other windows.** Sotto looks at another window only while you take notes of it or keep its slides, and only at that one. A lavender outline is around it for exactly that time, on every system. Pictures of slides are kept with the recording and
 go only to the model that writes your notes. Nothing starts by itself. If you turn on the offer for calls, Sotto checks the titles of your windows every few seconds for a call; it doesn't keep them or look inside.
 
