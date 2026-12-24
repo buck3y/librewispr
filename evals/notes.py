@@ -65,14 +65,18 @@ Tom: Me too.
 Ann: Fine, 12 dollars a month, first month free.
 
 Tom: What about yearly?
-Ann: Let's leave yearly open until we have Priya, she had thoughts about refunds. Then the crash on Android 12. Lena, any news?
+Ann: Let's leave yearly open until we have Priya, she had thoughts about refunds.
+
+Ann: Then the crash on Android 12. Lena, any news?
 Lena: So I can reproduce it now, it's the camera permission. I don't have a fix yet. I think two days.
 Ann: So Thursday?
 Lena: Let's say by Thursday, yes, I'll have a fix by Thursday.
 
 Ann: Anything else? The support inbox, there's about 80 unanswered mails. Who's got time?
 Tom: I could do an hour a day.
-Ann: Okay, thank you Tom. Should we hire somebody? Let's not decide that today. Cool. Same time next week. Bye.
+Ann: Okay, thank you Tom. Should we hire somebody? Let's not decide that today.
+
+Ann: Cool. Same time next week. Bye.
 """
 CALL = """
 Sam: Hi Dana, can you hear us okay?
@@ -109,7 +113,9 @@ Sam: For payments, are you on Stripe?
 Marcus: No, squire. Square, sorry, we use Square in the shops for everything.
 Sam: We could move you to Stripe, the fees are a bit lower online.
 Marcus: Honestly I don't want two systems.
-Sam: Then we stay with Square, that's no problem, it does online payments too. When do you need it?
+Sam: Then we stay with Square, that's no problem, it does online payments too.
+
+Sam: When do you need it?
 Dana: The spring sale starts March 14. So we said March 1 for launch, right?
 Sam: That was before we added the booking back in. I'd rather say March 10, that gives us four days before the sale.
 Dana: Is that cutting it close?
@@ -129,10 +135,13 @@ Dana: I think so. I'll dig it out and mail it to you this afternoon.
 
 Sam: One thing, the invoices, where do they go?
 Dana: To Chris in accounting. Different Chris, sorry, we have two. Chris Boyle does the books, Chris Tanaka is the photographer.
+Sam: Good to know.
 
-Sam: Good to know. We'll also need access to your Square account to connect the booking.
+Sam: We'll also need access to your Square account to connect the booking.
 Marcus: That's me, I can set you up on Monday.
-Sam: Monday's good. And who writes the texts for the pages?
+Sam: Monday's good.
+
+Sam: And who writes the texts for the pages?
 Dana: Uh, good question. I thought you do that.
 Sam: We can, but it's not in the price. Priya and I could edit what you have.
 Dana: Hmm. Let me think about whether I write it or my sister does, she's good at that. Can we leave that open?
@@ -149,8 +158,9 @@ Sam: And we do a short check in every Thursday at ten?
 Dana: Thursdays are bad for me, that's delivery day. Wednesdays at ten?
 Sam: Wednesday works. Marcus?
 Marcus: Works.
+Sam: Great, Wednesdays at ten, starting next week.
 
-Sam: Great, Wednesdays at ten, starting next week. Anything else?
+Sam: Anything else?
 Dana: No, I think that's it. Thanks so much, this feels a lot better than last time.
 Sam: Thank you, talk soon. Bye.
 Dana: Bye bye.
