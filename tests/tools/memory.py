@@ -2,6 +2,7 @@
 Real keys, a spoken question, the built-in speech model and the notes model, and the made-up half year from evals/memory. It never sees your own history."""
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -198,10 +199,23 @@ expect(got.get("found") and "205/55" in got["answer"], f"`sotto ask` gets its an
 a.store.delete_history()
 expect(not a.memory.find("spare key").moments or all(m.recorded for m in a.memory.find("spare key").moments), "deleted means gone from the index")
 
+a.sock.close()
 a.qt.quit()
 a.notes.shutdown()
 a.engine.shutdown()
 for s in (a.client.local, a.client.local_llm, a.client.local_big):
     s.stop()
+
+# --- in a terminal, out loud, without the app or any window ------------------------------------------------------------------------
+(tmp / "sotto/sotto.db").unlink()
+for left in (tmp / "sotto").glob("sotto.db-*"):
+    left.unlink()
+life.live(tmp / "sotto/sotto.db")
+(tmp / "now.pcm").write_bytes((here.parent / "data/ask-price.wav").read_bytes()[44:])
+begun = time.monotonic()
+p = subprocess.run([Path(sys.executable).parent / "sotto", "ask", "--voice"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=240)
+print(f"     {time.monotonic() - begun:.1f} s, with loading both models and 4 s of listening:\n" + "\n".join("       " + line for line in p.stdout.splitlines()), flush=True)
+expect(p.returncode == 0 and re.search("twelve|12", p.stdout) and "Pricing, second round" in p.stdout, "`sotto ask --voice` listens until a pause and answers, without a window")
+
 print(f"{len(failures)} failures" if failures else "all good")
 os._exit(bool(failures))

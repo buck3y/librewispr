@@ -109,6 +109,7 @@ class Moment:
     file: str = ""       # the readable file it is in, if there is one
     id: int = 0
     score: float = 0.0
+    extract: str = ""  # of a long one, the stretch that matters
 
     @property
     def key(self) -> tuple[str, int, int]:

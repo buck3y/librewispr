@@ -18,6 +18,7 @@ from .memory import COMMON, FAINT, Found, Memory, Moment, language, plain
 from .when import fold
 
 PASSAGES = 10
+LONG = 130         # words of one passage. Ten of them take a laptop a few seconds to read
 FOLLOW_S = 600     # for this long, a question can lean on the one before
 NOT_FOUND = "I can't find that."
 _LANGUAGES = {"en": "English", "de": "German", "nl": "Dutch", "fr": "French", "es": "Spanish", "it": "Italian", "pt": "Portuguese", "pl": "Polish", "el": "Greek", "ar": "Arabic", "vi": "Vietnamese", "zh": "Chinese", "ja": "Japanese", "ko": "Korean"}
@@ -100,7 +101,7 @@ def stamp(m: Moment) -> str:
 
 def excerpt(m: Moment, most: int = 400) -> str:
     """The words themselves, on one line. An answer comes with what an agent had asked."""
-    words = " ".join((f"“{m.title}” " if m.title and not m.recorded else "").split() + m.text.replace("**", "").replace("### ", "").split())
+    words = " ".join((f"“{m.title}” " if m.title and not m.recorded else "").split() + (m.extract or m.text).replace("**", "").replace("### ", "").split())
     return words if len(words) <= most else words[:most].rsplit(" ", 1)[0] + " …"
 
 
@@ -195,6 +196,22 @@ def _matter(text: str) -> set[str]:
     return {w[:4] for w in plain(text).split() if w not in COMMON["en"] and w not in FAINT} | numbers(text)
 
 
+def cut(text: str, matter: set[str], most: int) -> str:
+    """Of a long text, the stretch of at most this many words that has the most to do with something, from the beginning of a sentence."""
+    words = text.split()
+    if len(words) <= most:
+        return text
+    hits = [bool(_matter(w) & matter) for w in words]
+    starts = [0] + [i for i in range(1, len(words)) if re.search(r"[.!?。:]$", words[i - 1])]
+    starts += range(0, len(words), most // 2) if len(starts) < len(words) / most else []  # without punctuation
+
+    def worth(i: int) -> tuple[int, float]:
+        at = [k for k in range(i, min(i + most, len(words))) if hits[k]]
+        return len({words[k] for k in at}), -abs(sum(at) / len(at) - i - most / 3) if at else -i  # what matters isn't at the very end
+    best = max(starts, key=worth)
+    return ("… " if best else "") + " ".join(words[best:best + most]) + (" …" if best + most < len(words) else "")
+
+
 _STOP = re.compile(r"[.!?]+[\"'”)]*\s+|[。！？]\s*")
 _NO_STOP = re.compile(r"(?:\b(?:mr|mrs|ms|dr|prof|st|vs|no|nr|e\.g|i\.e|z\.b|approx|sra?|mme|dott)|\b[a-z]|\d)\.\s*$", re.I)  # "Mrs. Halloran", "18. Januar"
 _CITED = r"\[[\d,\s]+\]"
@@ -280,7 +297,7 @@ class Recall:
         leans = before is not None and leaning(question)
         asked = f"{question} {before.question}" if leans else question
         found = self.search(asked, personal, now, kinds=kinds)
-        a = Answer(question, sources=found.moments[:3], at=real)
+        a = Answer(question, sources=self._closest(found, question), at=real)
         first(a)
         a.by = who_reads(self.client)[0] if write and self.client.config["memory_write"] else ""
         try:
@@ -299,13 +316,19 @@ class Recall:
             found = self.search(a.question, personal, now, more=words, kinds=kinds)
             have = {m.key for m in found.moments}  # what the first answer came from is likely to be of use again
             found.moments = [*found.moments[:PASSAGES - 3], *[m for m in before.sources if m.key not in have][:3]]
-        a.sources = found.moments[:3]
+        a.sources = self._closest(found, a.question)
         if self._read(a, found.moments, now) or not self.second_look:
             return
         # Not in there. It may have been said in other words: the model knows some, and there are passages it hasn't read.
         read = {m.key for m in found.moments}
         again = self.search(a.question, personal, now, more=words or self._words(a.question, None)[1], limit=2 * PASSAGES, kinds=kinds)
         self._read(a, [m for m in again.moments if m.key not in read][:PASSAGES], now)
+
+    @staticmethod
+    def _closest(found: Found, question: str) -> list[Moment]:
+        for m in found.moments[:3]:
+            m.extract = cut(m.text, _matter(question), 60)
+        return found.moments[:3]
 
     def _words(self, question: str, before: Answer | None) -> tuple[str, list[str]]:
         return read_words(self.client.ask(word_messages(question, before, self.memory.languages()), 90, cut=True), question)
@@ -314,32 +337,43 @@ class Recall:
         """Have the model answer from these passages. False if they don't have the answer."""
         if not moments:
             return False
-        near = self.passages(moments)
+        near = self.passages(moments, _matter(a.question))
         passages = [(m, text) for m, text, _ in near]
         a.read += len(passages)
         written = self.client.ask(answer_messages(a.question, passages, now), 260)
         kept = [] if re.match(r"\W*not found\b", written, re.I) else check(written, passages, a.question)
         if not kept:
             return False
-        exact = [(words, [_where(words, *near[n][::2]) for n in cited]) for words, cited in kept]
+        exact = [(words, [_where(words, near[n][0], near[n][2]) for n in cited]) for words, cited in kept]
         order = {m.key: m for _, sources in exact for m in sources}
+        for words, sources in reversed(exact):
+            for m in sources:
+                order[m.key].extract = cut(m.text, _matter(words), 60)
         a.found, a.sources = True, list(order.values())
         a.marks = [(words, list(dict.fromkeys(list(order).index(m.key) for m in sources))) for words, sources in exact]
         a.text = " ".join(words for words, _ in kept)
         return True
 
-    def passages(self, moments: list[Moment]) -> list[tuple[Moment, str, list[Moment]]]:
-        """In the order they were said, short pieces of a recording together with what comes right before and after: the moment, the text, and the pieces it is made of."""
+    def passages(self, moments: list[Moment], matter: set[str]) -> list[tuple[Moment, str, list[Moment]]]:
+        """In the order they were said: the moment, the text to read, and the pieces that text is made of. A short piece of a recording comes with what was said
+        right before and after it, and of a long one only the stretch that matters."""
         out, seen = [], set()
         for m in sorted(moments, key=lambda m: (m.ts, m.id)):
             if m.key in seen:
                 continue
+            seen.add(m.key)
+            text, near = cut(m.text, matter, LONG), [m]
             if m.title and not m.recorded:
-                out.append((m, f"The agent asked: {m.title[:300]}\nThe user answered: {m.text}", [m]))
-                continue
-            near = self.memory.shelf.around(m) if len(m.text.split()) < 80 else [m]
-            seen |= {x.key for x in near}
-            out.append((m, " ".join(" ".join(x.text for x in near).split()[:220]) if m.source != "notes" else " ".join(m.text.split(" ")[:220]), near))
+                text = f"The agent asked: {m.title[:300]}\nThe user answered: {text}"
+            elif m.source == "parts" and len(m.text.split()) < LONG // 2:
+                around = self.memory.shelf.around(m)
+                before, after = [x for x in around if x.n < m.n], [x for x in around if x.n > m.n]
+                room = LONG - len(m.text.split())
+                lead = " ".join(" ".join(x.text for x in before).split()[-room // 3:])
+                text = f"{lead} {m.text} {' '.join(' '.join(x.text for x in after).split()[:room - len(lead.split())])}".strip()
+                near = around
+                seen |= {x.key for x in after[:1] if len(x.text.split()) < room // 2}  # it's in there whole
+            out.append((m, text, near))
         return out
 
 
@@ -391,7 +425,7 @@ def as_data(a: Answer) -> dict:
     """The same for programs. A source says what it is, when it was said, and which file and place it is in."""
     return {"question": a.question, "found": a.found, "answer": a.text if a.found else NOT_FOUND if a.by and not a.trouble or not a.sources else "", "by": a.by, "trouble": a.trouble, "ms": a.ms,
             "sentences": [{"text": words, "sources": [n + 1 for n in cited]} for words, cited in a.marks],
-            "sources": [{"n": i, "what": m.kind if not m.recorded else {"parts": "transcript", "slides": "slide", "notes": "notes"}[m.source], "label": stamp(m), "said": datetime.fromtimestamp(m.ts).isoformat(timespec="minutes"), "text": m.text[:1200], "asked": "" if m.recorded else m.title,
+            "sources": [{"n": i, "what": m.kind if not m.recorded else {"parts": "transcript", "slides": "slide", "notes": "notes"}[m.source], "label": stamp(m), "said": datetime.fromtimestamp(m.ts).isoformat(timespec="minutes"), "text": m.text[:1200], "extract": excerpt(m, 300), "asked": "" if m.recorded else m.title,
                          "place": m.place or m.title if m.recorded else m.place, "at": clock(m.start) if m.start >= 0 else "", "file": m.file, "id": m.ref, "n_in": m.n, "source": m.source} for i, m in enumerate(a.sources, 1)]}
 
 
