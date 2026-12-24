@@ -29,8 +29,8 @@ Rectangle {
     width: Math.ceil(words.width + extras + 36); height: Math.ceil(Math.max(words.height + 26, shown.action ? 50 : 0)); radius: 16
     color: "#161614"; border.color: "#3DFDFCF0"
     opacity: on ? 1 : 0; visible: opacity > 0
-    transform: Translate { y: root.on ? 0 : 6; Behavior on y { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } } }
-    Behavior on opacity { NumberAnimation { duration: 110 } }
+    transform: Translate { y: root.on ? 0 : 6; Behavior on y { NumberAnimation { duration: Theme.ms(120); easing.type: Easing.OutCubic } } }
+    Behavior on opacity { NumberAnimation { duration: Theme.ms(110) } }
     Accessible.role: Accessible.AlertMessage; Accessible.name: text
 
     MouseArea { anchors.fill: parent }  // it's solid

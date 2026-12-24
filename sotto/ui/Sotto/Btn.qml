@@ -15,7 +15,7 @@ AbstractButton {
         border.width: root.visualFocus ? 2 : 1
         border.color: root.visualFocus ? Theme.ink : root.primary ? Qt.darker(Theme.lavender, 1.12) : Theme.line
         scale: root.down ? 0.97 : 1
-        Behavior on scale { NumberAnimation { duration: 90 } }
+        Behavior on scale { NumberAnimation { duration: Theme.ms(90) } }
         Behavior on color { ColorAnimation { duration: Theme.quick } }
     }
     contentItem: Text {

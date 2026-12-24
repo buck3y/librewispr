@@ -146,7 +146,7 @@ Page {
                 }
                 Row {
                     anchors { right: parent.right; rightMargin: 8; top: parent.top; topMargin: 7 } opacity: over.hovered || entry.editing ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: 100 } }
+                    Behavior on opacity { NumberAnimation { duration: Theme.ms(100) } }
                     IconBtn { visible: !entry.showRaw && !entry.modelData.failed; glyph: entry.editing ? "check" : "pen"; text: entry.editing ? "Save, and learn from it" : "Fix a word"; onClicked: { if (entry.editing) entry.save(); else { entry.editing = true; words.forceActiveFocus(); words.cursorPosition = words.length } } }
                     IconBtn { visible: !entry.editing && !entry.modelData.failed; glyph: "mic"; text: entry.showRaw ? "Show cleaned text" : "Show what was heard"; onClicked: entry.showRaw = !entry.showRaw }
                     IconBtn { visible: !entry.modelData.failed; glyph: "copy"; text: "Copy"; onClicked: hub.copy(words.text) }

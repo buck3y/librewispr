@@ -20,5 +20,7 @@ QtObject {
     readonly property color bad: dark ? "#F08A72" : "#B93F28"
     readonly property string sans: "Figtree"
     readonly property string serif: "EB Garamond"
-    readonly property int quick: 140
+    property bool still: false      // this computer has been asked for less movement
+    function ms(n) { return still ? 0 : n }  // how long a movement takes
+    readonly property int quick: ms(140)
 }

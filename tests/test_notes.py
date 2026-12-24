@@ -3,7 +3,7 @@ import sys
 import time
 
 import pytest
-from PySide6.QtCore import QCoreApplication
+from PySide6.QtWidgets import QApplication
 
 from sotto import notes as notes_module
 from sotto.client import ServerError
@@ -34,7 +34,7 @@ class FakeClient:
 
 @pytest.fixture(scope="module")
 def qt():
-    return QCoreApplication.instance() or QCoreApplication([])
+    return QApplication.instance() or QApplication([])
 
 
 def spin(qt, until, seconds=8):

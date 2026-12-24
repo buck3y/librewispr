@@ -12,7 +12,7 @@ AbstractButton {
         Rectangle {
             width: 20; height: 20; radius: 10; color: "#FFFFFF"; y: 3
             x: root.checked ? 21 : 3
-            Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            Behavior on x { NumberAnimation { duration: Theme.ms(180); easing.type: Easing.OutCubic } }
         }
     }
     HoverHandler { cursorShape: Qt.PointingHandCursor }

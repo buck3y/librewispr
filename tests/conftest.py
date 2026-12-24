@@ -6,3 +6,105 @@ _tmp = tempfile.mkdtemp(prefix="sotto-tests-")
 for _v in ("CONFIG", "DATA", "CACHE"):
     os.environ[f"XDG_{_v}_HOME"] = _tmp
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("QT_QUICK_BACKEND", "software")
+
+import time  # noqa: E402
+
+import pytest  # noqa: E402
+
+
+class Keyboard:
+    """Stands in for the watcher of the dictation key, and for the desktop, so that no test needs a screen or presses a real key."""
+    label = ""
+
+    def __init__(self, *_):
+        pass
+
+    def __getattr__(self, name):
+        return lambda *a, **k: None
+
+
+class Window:
+    """The real window on a screen that doesn't exist, with everything behind it except the keyboard and the models."""
+
+    def __init__(self, tmp_path, monkeypatch, **settings):
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QFontDatabase
+        from PySide6.QtQml import QQmlApplicationEngine
+        from PySide6.QtQuickControls2 import QQuickStyle
+        from PySide6.QtWidgets import QApplication
+
+        from sotto import app, engine
+        QQuickStyle.setStyle("Basic")
+        self.qt = QApplication.instance() or QApplication([])
+        for f in (app.UI / "fonts").glob("*.ttf"):
+            QFontDatabase.addApplicationFont(str(f))
+        monkeypatch.setattr(engine, "KeyWatcher", Keyboard)
+        monkeypatch.setattr(engine, "Desktop", lambda: type("Desktop", (), {"focused": lambda s: None, "shift_down": lambda s: False, "key_down": lambda s, k: True})())
+        monkeypatch.setattr(app, "microphones", lambda: [{"value": "", "label": "System default"}])
+        monkeypatch.setattr(app, "prefers_dark", lambda: False)
+        monkeypatch.setattr(app, "prefers_still", lambda: self.still)
+        self.still = False
+        self.config = app.Config(tmp_path / "config.json")
+        self.config.data.update({"setup_done": True, "sound": "off", "name": "Sam", "stt_source": "server", "cleanup": False, **settings})
+        self.store, self.client = app.Store(":memory:"), app.Client(self.config)
+        self.client.check = lambda warm=False: dict(self.hub._server)
+        self.engine = engine.Engine(self.config, self.store, self.client)
+        self.notes = app.Notes(self.config, self.store, self.client, tmp_path / "recordings")
+        self.hub = app.Hub(self.config, self.store, self.client, self.engine, self.notes)
+        self.qml = QQmlApplicationEngine()
+        for name in ("engine", "hub", "notes"):
+            self.qml.rootContext().setContextProperty(name, getattr(self, name))
+        self.qml.addImportPath(str(app.UI))
+        self.complaints = []
+        self.qml.warnings.connect(lambda found: self.complaints.extend(w.toString() for w in found))
+        self.qml.load(QUrl.fromLocalFile(str(app.UI / "Hub.qml")))
+        self.win = self.qml.rootObjects()[0]
+        self.win.show()
+        self.win.requestActivate()
+        self.wait(lambda: self.win.isActive(), 2)
+
+    def wait(self, until=lambda: False, seconds=0.15) -> bool:
+        end = time.monotonic() + seconds
+        while time.monotonic() < end and not until():
+            self.qt.processEvents()
+            time.sleep(0.002)
+        return bool(until())
+
+    def page(self, n: int):
+        self.win.setProperty("page", n)
+        self.wait()
+        return self
+
+    def press(self, key, modifiers=None) -> None:
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        QTest.keyClick(self.win, key, modifiers or Qt.KeyboardModifier.NoModifier)
+        self.wait()
+
+    def items(self, at=None):
+        """Everything on the page that can be seen, in the order in which it is drawn."""
+        for c in (at or self.win.contentItem()).childItems():
+            if c.isVisible():
+                yield c
+                yield from self.items(c)
+
+    def find(self, text: str):
+        return next((c for c in self.items() if c.property("text") == text), None)
+
+    def close(self) -> None:
+        self.notes.shutdown()
+        self.win.close()
+        self.win = self.qml = None  # before what it is bound to
+
+
+@pytest.fixture
+def window(tmp_path, monkeypatch):
+    opened = []
+
+    def open_(**settings) -> Window:
+        opened.append(Window(tmp_path, monkeypatch, **settings))
+        return opened[-1]
+    yield open_
+    for w in opened:
+        w.close()

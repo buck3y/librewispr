@@ -28,7 +28,7 @@ from .learn import study
 from .notes import Notes
 from .rows import Rows
 from .store import Store
-from .system import LINUX, MAC, desktop_entry, first_name, microphones, prefers_dark, start_at_login, starts_at_login
+from .system import LINUX, MAC, desktop_entry, first_name, microphones, prefers_dark, prefers_still, start_at_login, starts_at_login
 
 UI = Path(__file__).parent / "ui"
 PAGE = 40  # rows of history shown before scrolling further
@@ -62,7 +62,7 @@ class Hub(QObject):
     modelsChanged = Signal()
     toast = Signal(str)
     themeChanged = Signal()
-    _scheme = Signal(bool)
+    _scheme = Signal(bool, bool)
     openPage = Signal(str)
     openRecording = Signal(int)
     windowWanted = Signal()
@@ -83,6 +83,7 @@ class Hub(QObject):
         self.config, self.store, self.client, self.engine, self.notes = config, store, client, engine, notes
         self._query, self._shown, self._rows = "", PAGE, Rows()
         self._dark = prefers_dark() if config["theme"] == "system" else False
+        self._still = False
         self._scheme.connect(self._set_scheme)
         self._server = {"ok": True, "message": "", "llm": True, "clean": ""}
         self._local: dict = {}
@@ -110,6 +111,7 @@ class Hub(QObject):
         self.poll.timeout.connect(self.checkServer)
         self._sweep = QTimer(self, interval=3600_000)
         self._sweep.timeout.connect(self.prune)
+        self._sweep.timeout.connect(self.lookAtTheme)
         self._sweep.start()
         self.prune()
 
@@ -376,15 +378,16 @@ class Hub(QObject):
 
     @Slot()
     def lookAtTheme(self) -> None:
-        """The system may have switched between light and dark."""
+        """The system may have switched between light and dark, or to less movement."""
         def work():
-            self._scheme.emit(prefers_dark())
-        if self.config["theme"] == "system":
-            work() if not LINUX else self._run(work)
+            self._scheme.emit(prefers_dark(), prefers_still())
+        work() if not LINUX else self._run(work)
 
-    def _set_scheme(self, dark: bool) -> None:
-        self._dark = dark
+    def _set_scheme(self, dark: bool, still: bool) -> None:
+        self._dark, self._still = dark, still
         self.themeChanged.emit()
+
+    still = Property(bool, lambda s: s._still, notify=themeChanged)
 
     hotkeys = Property(list, lambda s: [{"value": k, "label": v} for k, v in HOTKEYS.items()], constant=True)
     version = Property(str, lambda s: __version__, constant=True)
@@ -679,6 +682,7 @@ class App:
         self.hub.windowWanted.connect(self.show)
         self._listen()
         self.hub.checkServer()
+        self.hub.lookAtTheme()
         self.hub.poll.start()
         if not hidden or not self.config["setup_done"]:
             self.show()

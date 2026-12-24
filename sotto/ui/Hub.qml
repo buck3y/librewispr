@@ -19,6 +19,7 @@ Window {
     Connections { target: hub; function onOpenPage(name) { win.page = win.pages.findIndex(p => p[0] === name) } function onOpenRecording(id) { win.recording = id; win.page = win.pages.findIndex(p => p[0] === "recordings") } }
     readonly property bool maxed: visibility === Window.Maximized
     Binding { target: Theme; property: "dark"; value: hub.dark }
+    Binding { target: Theme; property: "still"; value: hub.still }
     onPageChanged: stack.currentItemFade()
 
     Shortcut { sequences: ["Ctrl+W", "Escape"]; onActivated: win.close() }
@@ -97,7 +98,7 @@ Window {
                 id: stack
                 anchors { fill: parent; margins: 1; topMargin: 46 }
                 function currentItemFade() { fade.restart() }
-                NumberAnimation { id: fade; target: stack; property: "opacity"; from: 0; to: 1; duration: 180; easing.type: Easing.OutCubic }
+                NumberAnimation { id: fade; target: stack; property: "opacity"; from: 0; to: 1; duration: Theme.ms(180); easing.type: Easing.OutCubic }
                 Loader { anchors.fill: parent; source: (win.page === 0 && !hub.settings.setup_done ? "WelcomePage" : win.pages[win.page][2]) + ".qml" }
             }
             Row {
@@ -114,9 +115,9 @@ Window {
                 Text { id: toastText; anchors.centerIn: parent; text: toast.message; color: "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 14 }
                 SequentialAnimation {
                     id: toastAnim
-                    NumberAnimation { target: toast; property: "opacity"; to: 1; duration: 120 }
+                    NumberAnimation { target: toast; property: "opacity"; to: 1; duration: Theme.ms(120) }
                     PauseAnimation { duration: 1300 }
-                    NumberAnimation { target: toast; property: "opacity"; to: 0; duration: 220 }
+                    NumberAnimation { target: toast; property: "opacity"; to: 0; duration: Theme.ms(220) }
                 }
                 Connections { target: hub; function onToast(m) { toast.message = m; toastAnim.restart() } }
             }

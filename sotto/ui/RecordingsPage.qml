@@ -88,7 +88,7 @@ Page {
             anchors { fill: parent; leftMargin: 30; rightMargin: 26 } spacing: 14
             Rectangle {
                 visible: notes.active; width: 12; height: 12; radius: 6; color: "#FF7A5C"
-                SequentialAnimation on opacity { running: notes.active && !notes.paused; loops: Animation.Infinite; NumberAnimation { to: 0.3; duration: 800 } NumberAnimation { to: 1; duration: 800 } }
+                SequentialAnimation on opacity { running: notes.active && !notes.paused && !Theme.still; loops: Animation.Infinite; NumberAnimation { to: 0.3; duration: 800 } NumberAnimation { to: 1; duration: 800 } }
             }
             ColumnLayout {
                 spacing: 4

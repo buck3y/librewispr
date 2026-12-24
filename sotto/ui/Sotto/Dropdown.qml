@@ -33,6 +33,6 @@ ComboBox {
         implicitHeight: Math.min(contentItem.implicitHeight + 12, 300)
         contentItem: ListView { clip: true; implicitHeight: contentHeight; model: root.popup.visible ? root.delegateModel : null; currentIndex: root.highlightedIndex; ScrollBar.vertical: ScrollBar {} }
         background: Rectangle { radius: 13; color: Theme.raised; border.color: Theme.line }
-        enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 110 } }
+        enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.ms(110) } }
     }
 }

@@ -46,15 +46,15 @@ Window {
         border.width: 1
         border.color: win.resting && !win.open && !win.note ? "#77FDFCF0" : "#3DFDFCF0"
         opacity: win.hidden ? 0 : win.resting && !win.note && !win.open ? 0.72 : 1
-        Behavior on width { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
-        Behavior on height { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
-        Behavior on opacity { NumberAnimation { duration: 110 } }
+        Behavior on width { NumberAnimation { duration: Theme.ms(110); easing.type: Easing.OutCubic } }
+        Behavior on height { NumberAnimation { duration: Theme.ms(110); easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: Theme.ms(110) } }
 
         component Face: Item {
             property bool on
             anchors.fill: parent; clip: true
             opacity: on ? 1 : 0; visible: opacity > 0
-            Behavior on opacity { NumberAnimation { duration: 80 } }
+            Behavior on opacity { NumberAnimation { duration: Theme.ms(80) } }
         }
         component Round: Rectangle {
             id: round

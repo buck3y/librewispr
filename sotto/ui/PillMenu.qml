@@ -19,8 +19,8 @@ Rectangle {
     width: 271; height: rows.height + 12; radius: 16
     color: "#161614"; border.color: "#3DFDFCF0"
     opacity: on ? 1 : 0; visible: opacity > 0
-    transform: Translate { y: root.on ? 0 : 6; Behavior on y { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } } }
-    Behavior on opacity { NumberAnimation { duration: 90 } }
+    transform: Translate { y: root.on ? 0 : 6; Behavior on y { NumberAnimation { duration: Theme.ms(110); easing.type: Easing.OutCubic } } }
+    Behavior on opacity { NumberAnimation { duration: Theme.ms(90) } }
     HoverHandler { id: hover }
     MouseArea { anchors.fill: parent }  // it's solid
     Timer { interval: 1600; running: root.on && !root.hovered && !root.pointed; onTriggered: root.close() }
