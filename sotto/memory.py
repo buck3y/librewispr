@@ -256,7 +256,7 @@ def language(words: str) -> str:
 _SAME = [g.split() for g in (
     "decide decided decision agree agreed settle settled choose chose final entscheiden entschieden entscheidung beschlossen decidir decidido decision decider",
     "price pricing cost costs charge fee dollar dollars euro euros preis preise kostet kosten precio cuesta prix coute",
-    "phone telephone number telefon nummer telefono", "mail mails email emails", "deadline due", "buy bought order ordered purchase kaufen gekauft bestellt", "launch launched release live opening",
+    "phone telephone number telefon nummer telefono", "mail mails email emails", "deadline due", "buy bought order ordered purchase kaufen gekauft bestellt", "launch launched release opening",
     "bug error broken crash problem fehler", "appointment termin cita", "child children kid kids kinder ninos", "ill sick krank", "meeting call", "colour color farbe", "flat apartment wohnung", "holiday holidays vacation urlaub ferien",
     "doctor dr arzt", "team colleague colleagues", "picture photo image", "start begin", "end finish", "wedding married marry hochzeit boda")]
 _ALSO = {w: [x for x in g if x != w] for g in _SAME for w in g}
@@ -555,4 +555,4 @@ class Memory:
     def languages(self) -> list[str]:
         """What is spoken here, the most used first, for a general model that thinks of other words."""
         rows = self.db.execute("SELECT lang, COUNT(*) FROM moments WHERE lang<>'' GROUP BY lang ORDER BY 2 DESC").fetchall()
-        return [r[0] for r in rows if r[1] >= max(2, 0.005 * rows[0][1])]
+        return [r[0] for r in rows if r[1] >= max(2, 0.002 * rows[0][1])]
