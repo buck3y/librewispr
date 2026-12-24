@@ -413,7 +413,7 @@ class Engine(QObject):
         elif what == "escape":
             if active and self.session.reply and self.cards and not self.recorder.vad.spoke:
                 self.cards.later()  # nothing was said yet, so this is about the card
-            elif active:
+            elif active or self.cards and self.cards.sending:  # a dictation, or a message that is about to go to an agent
                 self.cancel()
             else:
                 self.escaped.emit()
