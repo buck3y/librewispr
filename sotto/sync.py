@@ -584,6 +584,8 @@ class Sync:
                         envelopes.append((id_, version, over, item, sealed.seal(self.keys[self.page.epoch], self.account, id_, version, self.page.epoch, item)))
                     except ValueError:
                         self.notice(f"Something is too long to sync. The limit is {BIGGEST // 1_000_000} MB of text")
+                        with i:
+                            i.leaving(id_, None, item)
                 with i:
                     for id_, _, _, item, envelope in envelopes:
                         i.leaving(id_, H(envelope), item)

@@ -182,3 +182,18 @@ def test_a_deletion_that_was_about_to_be_sent(two):
     laptop.again()
     settle(laptop, desktop)
     assert desktop.said() == []
+
+
+def test_something_that_was_about_to_be_sent_again(two):
+    """The same content, because the server lost it or there's a new key."""
+    laptop, desktop = two
+    i, before = laptop.sync.items, laptop.sync.items.marks()
+    with i:
+        assert all([i.again(id_) for id_ in before])
+    next(i.outgoing(laptop.sync.over))
+    laptop.again()
+    settle(laptop, desktop)
+    after = desktop.sync.items.marks()
+    assert after == laptop.sync.items.marks() and all(after[id_][0] == version + 1 for id_, (version, _) in before.items())
+    laptop.round()
+    assert laptop.sync.items.marks() == after, "once"

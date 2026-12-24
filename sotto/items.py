@@ -22,7 +22,8 @@ MANY = 20                       # when more than this has vanished, and more tha
 TRUST = ("used", "notes", "fixed", "you")
 SCHEMA = """
 -- state: here (row `local` stands for it), gone (deleted everywhere), hidden (too old for this device only), skipped (a kind that is off here).
--- version, mark: of the envelope that the server has, 0 if none. seen: whose changes are in what was agreed on, and how many of each. dirty: 1 may have changed, 2 has to be sent again anyway.
+-- version, mark: of the envelope that the server has, 0 if none. seen: whose changes are in what was agreed on, and how many of each. dirty: 1 may have changed, 2 has to be sent again anyway,
+-- 4 was picked up for sending, and nothing more is known.
 -- sent, sent_base, sent_seen: the mark and content of an envelope that is on its way, or whose arrival nobody confirmed.
 CREATE TABLE IF NOT EXISTS sync_items(id BLOB PRIMARY KEY, kind TEXT NOT NULL, local TEXT, state TEXT NOT NULL DEFAULT 'here', version INTEGER NOT NULL DEFAULT 0,
   mark BLOB NOT NULL DEFAULT x'', base TEXT NOT NULL DEFAULT '{}', dirty INTEGER NOT NULL DEFAULT 1, sent BLOB, sent_base TEXT, seen TEXT NOT NULL DEFAULT '{}', sent_seen TEXT);
@@ -115,8 +116,7 @@ class Items:
         for col in {"seen", "sent_seen"} - {r["name"] for r in self.db.execute("PRAGMA table_info(sync_items)")}:  # from a test version of 0.8
             self.db.execute(f"ALTER TABLE sync_items ADD COLUMN {col} TEXT" + " NOT NULL DEFAULT '{}'" * (col == "seen"))
         with self:
-            # Sotto stopped while these were on their way, or just before. A deletion keeps what was agreed on until it has arrived.
-            self.db.execute("UPDATE sync_items SET dirty=dirty|2 WHERE sent IS NOT NULL OR state='gone' AND base<>'{}'")
+            self.db.execute("UPDATE sync_items SET dirty=3 WHERE sent IS NOT NULL")  # Sotto stopped while these were on their way
             for kind in (k for g in GROUPS.values() for k in g):
                 self.kept.watch(kind, kind in self.kinds)
             for kind in {r["kind"] for r in self.db.execute("SELECT DISTINCT kind FROM sync_items WHERE state='here'")} - self.kinds:
@@ -230,7 +230,7 @@ class Items:
                 merged, spare = merge(kind, {}, mine, data)
                 if other and (other["version"] or other["sent"] is not None) and other["id"] < id_:
                     self.kept.write(kind, local, merged)
-                    self.db.execute("UPDATE sync_items SET dirty=1 WHERE id=?", (other["id"],))
+                    self.db.execute("UPDATE sync_items SET dirty=dirty|1 WHERE id=?", (other["id"],))
                     self._map(id_, kind, None, "gone", version, mark, theirs, seen, 1)
                     return self._keep_beside(kind, spare) if spare else None
                 if other and (other["version"] or other["sent"] is not None):
@@ -255,7 +255,7 @@ class Items:
                    for r in self.db.execute("SELECT * FROM sync_items WHERE dirty LIMIT 200").fetchall())
 
     def outgoing(self, over: dict[bytes, int], most: int = 200, size: int = 2_500_000):
-        """Batches of [(id, new version, version it replaces, item)]. They count as sent, so call `arrived` or `returned` for every one of them."""
+        """Batches of [(id, new version, version it replaces, item)]. Call `leaving` for every one of them, and then `arrived` or `returned`."""
         self.scan({"style"})
         after, quiet_too = 0, time.time() - float(self.get("counts_at", 0)) > QUIET_S
         while True:
@@ -295,14 +295,15 @@ class Items:
                     item["seen"] = {**seen, me: seen.get(me, 0) + 1} if news else seen
                     replaces = over.get(id_, r["version"])
                     batch.append((id_, max(r["version"], replaces) + 1, replaces, item))
-                    self.db.execute(clean, (id_,))
+                    self.db.execute("UPDATE sync_items SET dirty=4 WHERE id=?", (id_,))  # until `leaving`, in case Sotto is killed before that
             if batch:
                 yield batch
             if done:
                 return
 
-    def leaving(self, id_: bytes, mark: bytes, item: dict) -> None:
-        self.db.execute("UPDATE sync_items SET sent=?, sent_base=?, sent_seen=? WHERE id=?", (mark, json.dumps(agreed(item.get("data") or {})), json.dumps(item["seen"]), id_))
+    def leaving(self, id_: bytes, mark: bytes | None, item: dict) -> None:
+        """mark: None if it can't be sent at all."""
+        self.db.execute("UPDATE sync_items SET dirty=dirty&~4, sent=?, sent_base=?, sent_seen=? WHERE id=?", (mark, json.dumps(agreed(item.get("data") or {})), json.dumps(item["seen"]), id_))
 
     def arrived(self, id_: bytes, version: int, mark: bytes) -> None:
         self.db.execute("UPDATE sync_items SET version=?, mark=?, base=sent_base, seen=sent_seen, sent=NULL, dirty=dirty&1 WHERE id=?", (version, mark, id_))
