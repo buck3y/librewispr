@@ -199,6 +199,36 @@ def test_escape_in_the_first_seconds(made):
     assert notes.active, "later, Escape belongs to the app in front again"
 
 
+OWN = ["- call Ana\n- three pages of my own notes\n", "no line break at the end", "", "# Week 3\r\n\r\nwritten on Windows\r\n", "\ufeffnot \x00 really text"]
+
+
+@pytest.mark.parametrize("own", OWN)
+def test_escape_gives_back_a_file_that_was_there_before(made, own):
+    c, engine, notes, config, tmp = made
+    mine, pictures = tmp / "mine.md", tmp / "mine slides"
+    mine.write_bytes(own.encode())
+    pictures.mkdir()
+    (pictures / "holiday.jpg").write_bytes(b"mine")
+    c.begin(1, to=str(mine), clear=True)
+    assert notes.active and b"## Transcript" in mine.read_bytes()
+    engine.escaped.emit()
+    assert not notes.active and mine.read_bytes() == own.encode() and (pictures / "holiday.jpg").exists()
+
+
+def test_escape_keeps_what_was_typed_meanwhile(made):
+    c, engine, notes, config, tmp = made
+    for own, typed in (("mine\n", "mine, changed\n"), (None, "typed below the line\n")):
+        file = tmp / "typed.md"
+        file.unlink(missing_ok=True)
+        if own:
+            file.write_text(own)
+        c.begin(1, to=str(file), clear=True)
+        there = file.read_text().replace(own, typed) if own else file.read_text() + typed
+        file.write_text(there)
+        engine.escaped.emit()
+        assert not notes.active and file.read_text() == there
+
+
 def test_every_capture_gets_a_file_of_its_own(made):
     c, engine, notes, config, tmp = made
     for _ in range(3):

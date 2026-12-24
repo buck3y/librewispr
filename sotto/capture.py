@@ -480,7 +480,7 @@ class Capture(QObject):
         note, info = self.note, self.notes.store.note(self.note)
         self.notes.delete(note)
         if info and info["file"]:
-            self.notes.unfile(info["file"])
+            self.notes.unfile(info)
         self.engine.tell("Thrown away. Nothing was kept")
 
     def _ended(self) -> None:

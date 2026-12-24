@@ -44,7 +44,7 @@ Tab goes through the windows and Enter chooses, 1, 2 and 3 switch, Escape leaves
 **The lavender outline** is around whatever Sotto is looking at, for exactly as long as it does. It follows the window, turns grey while you pause, and goes when you stop or close the window, which
 ends the notes too. There is no way to capture a window without it. If the window is minimised, the outline goes with it, and only the sound is captured until it's back.
 
-- **Pressed it by mistake?** Escape in the first 5 seconds throws everything away.
+- **Pressed it by mistake?** Escape in the first 5 seconds throws everything away. A file of your own that you had chosen with `--to` stays, with exactly what was in it before.
 - **The first time,** a small card asks what to take in and where to save. Your choices are remembered for lectures and for meetings, the window never is. **Change** on the outline or the pill opens the card again.
 - **Files** go to `Documents/Sotto`, one for each capture, with the pictures in a folder next to it. You can choose another folder, or keep everything only in Sotto.
 - **Another letter** instead of N: Settings, *Key for taking notes*.

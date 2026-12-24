@@ -5,8 +5,10 @@ neither a crash nor an unreachable server loses anything. Leftovers are transcri
 """
 from __future__ import annotations
 
+import hashlib
 import itertools
 import json
+import os
 import queue
 import re
 import shutil
@@ -57,6 +59,10 @@ def _who(path: Path | str) -> str:
 def _clock(path: Path | str) -> int:
     """The time of day a piece began, in ms. 0 for files."""
     return next((int(x) for x in Path(path).stem.split("-")[2:3] if x.isdigit()), 0)
+
+
+def _hash(content: bytes) -> str:
+    return hashlib.blake2b(content, digest_size=16).hexdigest()
 
 
 def _line(p: dict) -> str:
@@ -579,7 +585,7 @@ class Notes(QObject):
             d = datetime.fromtimestamp(info["started"])
             name = f"{d:%Y-%m-%d %H.%M} {writer.KINDS[info['kind']][0]}"
             path = next(p for n in range(1, 1000) if not (p := path / (f"{name} {n}.md" if n > 1 else f"{name}.md")).exists())
-        self.store.set_note(note, file=str(path.absolute()), filed=-1)
+        self.store.set_note(note, file=str(path.absolute()), filed=-1, before="")
         self._append(note)
         return str(path.absolute())
 
@@ -595,8 +601,11 @@ class Notes(QObject):
             if new:
                 info["filed"] = -1  # a new file, or the old one was moved away: write all of it
                 path.parent.mkdir(parents=True, exist_ok=True)
-                if path.exists() and (before := path.read_text(encoding="utf-8", errors="replace")):
+                had = path.read_bytes() if path.exists() else None
+                if before := (had or b"").decode("utf-8", "replace"):
                     new = "" if top in before.splitlines() else "\n" * (2 - min(2, len(before) - len(before.rstrip("\n")))) + new
+                if new:
+                    self.store.set_note(note, before="new" if had is None else f"{len(had)} {_hash(had)}")
             parts = [p for p in self.store.parts(note) if p["n"] > info["filed"]]
             with open(path, "a", encoding="utf-8", newline="\n") as f:
                 f.write(new + "".join(f"{_line(p)}\n\n" for p in parts))
@@ -687,14 +696,19 @@ class Notes(QObject):
         except (OSError, UnicodeDecodeError) as e:
             self.failed.emit(f"Couldn't change {path.name}. {getattr(e, 'strerror', '') or ''}".strip())
 
-    def unfile(self, file: str) -> None:
-        """Take away the file of a recording that was thrown away, with its pictures. Only if there's nothing in it that isn't ours."""
-        path = Path(file)
+    def unfile(self, info: dict) -> None:
+        """A recording was thrown away right after it began. Its file goes too if the recording made it, and one that was there before gets back exactly what it had.
+        Neither if somebody has typed something meanwhile. Pictures are never in there this early."""
+        path, size = Path(info["file"]), int(info["before"].split()[0]) if info["before"][:1].isdigit() else 0
         try:
-            if len(re.findall(r"(?m)^# ", path.read_text(encoding="utf-8"))) == 1:
+            had = path.read_bytes()
+            if not info["before"] or not re.fullmatch(rf"\s*# .*{re.escape(stamp(info['started']))}\s+## Transcript\s*", had[size:].decode("utf-8", "replace")):
+                return
+            if info["before"] == "new":
                 path.unlink()
-                shutil.rmtree(path.with_name(f"{path.stem} slides"), ignore_errors=True)
-        except (OSError, UnicodeDecodeError):
+            elif info["before"] == f"{size} {_hash(had[:size])}":
+                os.truncate(path, size)
+        except OSError:
             pass
 
     def set_voices(self, both: bool, call: bool) -> None:
@@ -802,6 +816,7 @@ class Notes(QObject):
     @Slot(int)
     def delete(self, note: int) -> None:
         if note == self.current and self._recorder:
+            self._unshown = {}  # nothing more goes into its file
             self.stop()
         for take in [t for t in self._files if t.note == note]:
             self._files.remove(take)
