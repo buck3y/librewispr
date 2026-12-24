@@ -234,8 +234,6 @@ class Client:
         body |= {"temperature": 0, "max_tokens": limit}
         if providers.is_local(url):  # turn "thinking" off, in the two dialects local servers understand
             body |= {"reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": False}}
-            # Presets for chatting often punish a model for using a word again. Here that made it swap words that were said for others.
-            body |= {"presence_penalty": 0, "frequency_penalty": 0, "repeat_penalty": 1.0}
         return body
 
     def polish(self, raw: str, category: str, style: str, words: list[str], before: str = "", hints=()) -> str | None:
