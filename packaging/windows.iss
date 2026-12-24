@@ -25,6 +25,9 @@ Source: "..\dist\sotto\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\_internal"
+; what the version before the new name left behind
+Type: files; Name: "{app}\Sotto.exe"
+Type: files; Name: "{autoprograms}\Sotto.lnk"
 
 [Icons]
 Name: "{autoprograms}\LibreWispr"; Filename: "{app}\LibreWispr.exe"

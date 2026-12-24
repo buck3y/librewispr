@@ -1,6 +1,11 @@
 # 0.9
 
-Ask LibreWispr what you've said, and get the answer with the moment it comes from.
+The first version under the new name. Ask LibreWispr what you've said, and get the answer with the moment it comes from.
+
+## Sotto is now LibreWispr
+
+Only the name has changed, and the color of the pill. An update takes the place of Sotto. Your settings, history, models, connected agents and starting at login stay as they are, and the command `sotto` goes on working next to `librewispr`.
+On a Mac, delete `Sotto` from the Applications folder after the update, unless you use the install script, which does that for you.
 
 ## New
 
@@ -23,8 +28,11 @@ We asked 118 questions about half a year of a made-up person. Qwen 3.5 4B got ab
 
 - **The words are there when you let go.** With a speech model on your computer, LibreWispr now listens along at every short pause while you're still speaking, so only the end is left when you let go. On a laptop with the larger Cohere model,
   412 words were in the terminal 0.45 seconds after the key went up, the first of them after 0.08. A dictation of 3 to 18 seconds takes about 0.6 seconds instead of 1. Your words still never leave the computer for this
+- **The pill in your terminal.** In Claude Code it is drawn in the middle under the prompt and moves with your voice, like the one on your screen. In the other agents, the bars in the status line move
 - **Long dictations in a terminal** begin to appear the moment you let go, while the last sentence is still being heard
 - **Notes of a window keep each slide once.** Subtitles, a player's buttons and a speaker in front of the slide don't make it a new one, and of a web page only the video is kept
+- **Calls in Jitsi Meet:** only the shared slide is kept, without the faces beside it. In every recording, a slide now stands with the topic whose words are on it
+- **Charts don't hold up the notes.** The notes model could get stuck on drawing a chart, which cost a minute and the text of that slide
 - **All sound, or only this app's:** a choice on the card for taking notes, remembered for lectures and for meetings. The pictures always come from the one window you chose
 - What you delete on one computer is now also overwritten in the files of your others, not only taken out
 - Something you copy in LibreWispr soon after a dictation stays on the clipboard
@@ -51,7 +59,7 @@ Notes of any window, who said what, and the same LibreWispr on all your computer
 | Windows 10 or 11 | `LibreWispr-0.8.0-setup.exe` |
 | Mac, Apple silicon, macOS 14+ | `LibreWispr-0.8.0-apple-silicon.dmg` |
 | Mac, Intel, macOS 14+ | `LibreWispr-0.8.0-intel.dmg` |
-| Ubuntu, Debian, Mint | `sotto_0.8.0_amd64.deb` |
+| Ubuntu, Debian, Mint | `librewispr_0.8.0_amd64.deb` |
 | Other Linux | `LibreWispr-0.8.0-x86_64.AppImage` |
 
 **These files aren't signed with a paid certificate**, so Windows and macOS will ask you to confirm. The

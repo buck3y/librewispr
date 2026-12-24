@@ -55,7 +55,7 @@ First off, download the file for your computer from the **[latest release](https
 | Windows 10 or 11 | `LibreWispr-…-setup.exe` |
 | Mac with Apple silicon, macOS 14 or later | `LibreWispr-…-apple-silicon.dmg` |
 | Mac with an Intel processor, macOS 14 or later | `LibreWispr-…-intel.dmg` |
-| Ubuntu, Debian, Linux Mint, Pop!_OS | `sotto_…_amd64.deb` |
+| Ubuntu, Debian, Linux Mint, Pop!_OS | `librewispr_…_amd64.deb` |
 | Any other Linux | `LibreWispr-…-x86_64.AppImage` |
 
 Second, open LibreWispr and press **Download**. Lastly, hold **Right Ctrl** (**Right Option** on a Mac) and say something.

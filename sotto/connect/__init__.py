@@ -40,7 +40,7 @@ GIVES = {"tools": "LibreWispr's tools", "names": "file and function names from t
 def me() -> Me:
     if WINDOWS:  # there the installed program never moves
         exe = Path(command()[0])
-        return Me(exe.with_name("sotto-cli.exe") if exe.name.lower() == "sotto.exe" and exe.with_name("sotto-cli.exe").exists() else exe, None)
+        return Me(exe.with_name("sotto-cli.exe") if exe.name.lower() in ("librewispr.exe", "sotto.exe") and exe.with_name("sotto-cli.exe").exists() else exe, None)
     return Me(FOLDER / "sotto", FOLDER / "sotto-icon")
 
 

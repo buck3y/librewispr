@@ -41,7 +41,7 @@ from .notes import FULL, NO_MB, Notes
 from .outline import real
 from .rows import Rows
 from .store import NO_SHOWING, Store, label
-from .system import LINUX, MAC, desktop_entry, first_name, microphones, prefers_dark, prefers_still, start_at_login, starts_at_login, tidy
+from .system import LINUX, MAC, desktop_entry, first_name, microphones, prefers_dark, prefers_still, refresh_login, start_at_login, starts_at_login, tidy
 
 UI = Path(__file__).parent / "ui"
 KINDS = {"chat": "personal chats", "work": "work chats", "email": "email", "prompts": "terminals and AI", "other": "documents"}
@@ -1051,7 +1051,7 @@ class App:
         self._moving = QTimer(interval=95)  # the pill in a terminal moves while something is heard
         self._moving.timeout.connect(self._presence)
         self._presence()
-        threading.Thread(target=connect.refresh, daemon=True).start()
+        threading.Thread(target=lambda: (refresh_login(), connect.refresh()), daemon=True).start()
         self.hub.checkServer()
         self.hub.lookAtTheme()
         self.hub.poll.start()

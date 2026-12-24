@@ -6,6 +6,7 @@ import getpass
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from contextlib import suppress
@@ -228,6 +229,25 @@ def starts_at_login() -> bool:
                 return bool(winreg.QueryValueEx(k, name)[0])
         return False
     return _login_file().exists()
+
+
+def refresh_login() -> None:
+    """The program was renamed or moved, as with the update from Sotto: what starts it at login has to find it again."""
+    with suppress(OSError, ValueError, ImportError):
+        if WINDOWS:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN_KEY) as k:
+                winreg.QueryValueEx(k, "Sotto")  # nothing to do if it isn't there
+            return start_at_login(True)
+        if not _login_file().exists():
+            return
+        if MAC:
+            import plistlib
+            program = plistlib.loads(_login_file().read_bytes())["ProgramArguments"][0]
+        else:
+            program = shlex.split(next(line for line in _login_file().read_text().splitlines() if line.startswith("Exec="))[5:])[0]
+        if not Path(program).exists() or MAC and "/Sotto.app/" in program and FROZEN:
+            start_at_login(True)
 
 
 def start_at_login(on: bool) -> None:

@@ -7,7 +7,7 @@ Get the file for your computer from the [latest release](https://github.com/libr
 | Windows 10 or 11 | `LibreWispr-…-setup.exe` |
 | Mac with Apple silicon (M1 or newer), macOS 14 or later | `LibreWispr-…-apple-silicon.dmg` |
 | Mac with an Intel processor, macOS 14 or later | `LibreWispr-…-intel.dmg` |
-| Ubuntu, Debian, Linux Mint, Pop!_OS | `sotto_…_amd64.deb` |
+| Ubuntu, Debian, Linux Mint, Pop!_OS | `librewispr_…_amd64.deb` |
 | Any other Linux | `LibreWispr-…-x86_64.AppImage` |
 
 LibreWispr isn't signed with a paid Apple or Microsoft certificate yet, so both systems ask you to confirm the first
@@ -47,7 +47,7 @@ minus button, then add it back.
 ## Linux
 
 ```sh
-sudo apt install ./sotto_*_amd64.deb                               # Debian, Ubuntu, Mint
+sudo apt install ./librewispr_*_amd64.deb                          # Debian, Ubuntu, Mint
 chmod +x LibreWispr-*.AppImage && ./LibreWispr-*.AppImage                    # anything else
 ```
 

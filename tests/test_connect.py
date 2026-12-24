@@ -266,6 +266,14 @@ def test_which_hooks_are_ours(line, mine):
     assert agents.ours({"hooks": [{"type": "command", "command": line}]}) is mine
 
 
+def test_agents_on_windows_get_the_program_with_a_console(tmp_path, monkeypatch):
+    for name in ("LibreWispr.exe", "sotto-cli.exe"):
+        (tmp_path / name).touch()
+    monkeypatch.setattr(connect, "WINDOWS", True)
+    monkeypatch.setattr(connect, "command", lambda *a: [str(tmp_path / "LibreWispr.exe"), *a])
+    assert connect.me().launcher.name == "sotto-cli.exe"
+
+
 # --- the mark ---------------------------------------------------------------------------------------------------
 
 @pytest.fixture

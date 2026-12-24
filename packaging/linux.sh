@@ -1,20 +1,25 @@
 #!/usr/bin/env bash
-# dist/sotto -> release/LibreWispr-VERSION-x86_64.AppImage and release/sotto_VERSION_amd64.deb
+# dist/sotto -> release/LibreWispr-VERSION-x86_64.AppImage and release/librewispr_VERSION_amd64.deb
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version=$(sed -nE 's/.*"(.+)".*/\1/p' sotto/__init__.py)
 mkdir -p release
-desktop() { printf '[Desktop Entry]\nType=Application\nName=LibreWispr\nComment=Talk instead of typing\nExec=sotto\nIcon=sotto\nCategories=Utility;AudioVideo;\nStartupWMClass=sotto\nTerminal=false\n'; }
+desktop() { printf '[Desktop Entry]\nType=Application\nName=LibreWispr\nComment=Talk instead of typing\nExec=librewispr\nIcon=sotto\nCategories=Utility;AudioVideo;\nStartupWMClass=sotto\nTerminal=false\n'; }
 
 deb=build/deb
-rm -rf $deb && mkdir -p $deb/DEBIAN $deb/opt $deb/usr/{bin,share/{applications,icons/hicolor/256x256/apps,doc/sotto}}
+rm -rf $deb && mkdir -p $deb/DEBIAN $deb/opt $deb/usr/{bin,share/{applications,icons/hicolor/256x256/apps,doc/librewispr}}
 cp -a dist/sotto $deb/opt/sotto
+# It was called Sotto until 0.9. The folder and the old command stay, because shortcuts, autostart and coding agents point there.
+ln -s /opt/sotto/sotto $deb/usr/bin/librewispr
 ln -s /opt/sotto/sotto $deb/usr/bin/sotto
 desktop > $deb/usr/share/applications/sotto.desktop
 cp build/icon-256.png $deb/usr/share/icons/hicolor/256x256/apps/sotto.png
-printf 'LibreWispr is free software under the GNU GPL, version 3 or later.\nSee /usr/share/common-licenses/GPL-3. Bundled fonts: SIL OFL, see /opt/sotto/_internal/sotto/ui/fonts.\n' > $deb/usr/share/doc/sotto/copyright
+printf 'LibreWispr is free software under the GNU GPL, version 3 or later.\nSee /usr/share/common-licenses/GPL-3. Bundled fonts: SIL OFL, see /opt/sotto/_internal/sotto/ui/fonts.\n' > $deb/usr/share/doc/librewispr/copyright
 cat > $deb/DEBIAN/control <<C
-Package: sotto
+Package: librewispr
+Provides: sotto
+Conflicts: sotto
+Replaces: sotto
 Version: $version
 Section: utils
 Priority: optional
@@ -28,7 +33,7 @@ Description: Talk instead of typing, in any app
  Speech recognition runs on your own computer.
 C
 chmod -R u+rwX,go+rX,go-w $deb
-dpkg-deb --root-owner-group -Zxz --build $deb "release/sotto_${version}_amd64.deb"
+dpkg-deb --root-owner-group -Zxz --build $deb "release/librewispr_${version}_amd64.deb"
 
 dir=build/LibreWispr.AppDir
 rm -rf $dir && mkdir -p $dir/usr/lib

@@ -141,7 +141,7 @@ jobs:
         if: runner.os != 'Windows'
         env: { APPIMAGE_EXTRACT_AND_RUN: "1", CI_HOME: "${{ runner.temp }}/home" }
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get remove -y sotto; else rm -rf /Applications/LibreWispr.app; fi
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get remove -y librewispr; else rm -rf /Applications/LibreWispr.app; fi
           files="$RUNNER_TEMP/files"; mkdir -p "$files" "$CI_HOME" "$RUNNER_TEMP/agents"; cp release/* "$files"
           (cd "$files" && if command -v sha256sum > /dev/null; then sha256sum *; else shasum -a 256 *; fi > "$RUNNER_TEMP/sums" && mv "$RUNNER_TEMP/sums" SHA256SUMS.txt)
           printf '#!/bin/sh\n[ "$1" = --version ] && echo 9.9.9\n' > "$RUNNER_TEMP/agents/pi"; chmod +x "$RUNNER_TEMP/agents/pi"
@@ -151,7 +151,7 @@ jobs:
           librewispr connect pi --yes
           grep -q 'registerMcpServer("sotto"' "$HOME/.pi/agent/extensions/sotto/index.ts"
           sh packaging/install.sh --uninstall --yes
-          test ! -e "$HOME/.pi" && test ! -e "$HOME/.local/bin/sotto"
+          test ! -e "$HOME/.pi" && test ! -e "$HOME/.local/bin/librewispr" && test ! -e "$HOME/.local/bin/sotto"
 
       - name: Installer
         if: runner.os == 'Windows'
@@ -182,7 +182,7 @@ jobs:
           & "$env:LOCALAPPDATA\Programs\LibreWispr\sotto-cli.exe" disconnect
           if (Test-Path "$env:USERPROFILE\.pi") { exit 1 }
       - uses: actions/upload-artifact@v4
-        with: { name: "sotto-${{ matrix.name }}", path: release/*, if-no-files-found: error }
+        with: { name: "librewispr-${{ matrix.name }}", path: release/*, if-no-files-found: error }
 
   distros:
     needs: build
@@ -193,7 +193,7 @@ jobs:
       - uses: actions/cache/restore@v4
         with: { path: models, key: parakeet-small-1, enableCrossOsArchive: true, fail-on-cache-miss: true }
       - uses: actions/download-artifact@v4
-        with: { name: sotto-linux, path: release }
+        with: { name: librewispr-linux, path: release }
       - name: Start the AppImage on five distributions, and install the .deb on two
         run: chmod +x release/*.AppImage && DEB=$(ls release/*.deb) tests/tools/distros.sh release/*.AppImage models
 
@@ -205,7 +205,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { pattern: sotto-*, path: release, merge-multiple: true }
+        with: { pattern: librewispr-*, path: release, merge-multiple: true }
       - run: cd release && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
       - run: gh release create "$GITHUB_REF_NAME" release/* --draft --title "LibreWispr ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md
         env: { GH_TOKEN: "${{ github.token }}" }
