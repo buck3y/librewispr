@@ -161,11 +161,14 @@ class Draft:
             new["decided" if mark.startswith("deci") else "open" if mark == "open" else "todo"].append(item)
         old = {"decided": self.decided, "todo": self.todo, "open": self.open}
         had = sum(old.values(), [])
-        facts = _facts(" ".join(had))
-        new = {k: [x for x in xs if _facts(x) <= facts and any(_covers(h, x) or _covers(x, h) for h in had)] for k, xs in new.items()}  # nothing made up
+
+        def holds(x: str) -> bool:  # who does it, the figures and the days all come from what it was made of, and not from another item
+            of = [h for h in had if _share(x, h) > 0.9] or sorted((h for h in had if _covers(h, x) or _covers(x, h)), key=lambda h: -_share(x, h))[:1]
+            return bool(of) and _facts(x) <= _facts(" ".join(of)) and _owner(x) <= set().union(*map(_owner, of))
+        new = {k: [x for x in xs if holds(x)] for k, xs in new.items()}  # nothing made up
         for k, xs in old.items():
             for x in xs:  # and nothing left out
-                there = [n for n in sum(new.values(), []) if _covers(n, x)]
+                there = [n for n in sum(new.values(), []) if max(_share(n, x), _share(x, n)) >= 0.75 and _owner(x) <= _owner(n) | ({""} if not _owner(n) else set())]
                 if not there or _facts(x) and not _facts(" ".join(there)):  # other figures than before: they changed their minds during the meeting
                     new[k].append(x)
         self.decided, self.todo, self.open = new["decided"], new["todo"], new["open"]
@@ -223,10 +226,20 @@ def _facts(t: str) -> set[str]:
     return _numbers(t) | set(_weekdays(t))
 
 
+def _owner(t: str) -> set[str]:
+    """Who is to do it: "Dana: send the logo", "Dana and Sam: ..."."""
+    m = re.match(r"([^\W\d_][\w .&/-]{0,40}?)(?: \([^)]*\))?: ", t)
+    return {w.lower() for w in re.findall(r"[^\W\d_]{2,}", m[1]) if w.lower() not in ("and", "or", "the")} if m else set()
+
+
+def _share(a: str, b: str) -> float:
+    """How much of what b says is in a? Counts the words that mean something."""
+    x, y = ({w[:5] for w in re.findall(r"[^\W\d_]{3,}", t.lower())} - _LITTLE for t in (a, b))
+    return len(x & y) / len(y) if y else 1.0
+
+
 def _covers(a: str, b: str) -> bool:
-    """Does a say what b says? Most of b's words that mean something are in it."""
-    x, y = ({w[:5] for w in re.findall(r"[^\W_]{3,}", t.lower())} - _LITTLE for t in (a, b))
-    return len(x & y) >= 0.6 * len(y) if y else True
+    return _share(a, b) >= 0.6
 
 
 def _same(a: str, b: str) -> bool:

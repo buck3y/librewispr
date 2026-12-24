@@ -32,16 +32,19 @@ def _alike(a: str, b: str) -> bool:
     return bool(x and y) and (x == y or difflib.SequenceMatcher(None, x, y, autojunk=False).ratio() >= 0.55)
 
 
-def _table(text: str) -> list[list[str]]:
+def _table(text: str, comma: str = ",") -> list[list[str]]:
     try:
-        return [[c.strip() for c in row] for row in csv.reader(io.StringIO(text.replace("\r\n", "\n").replace("\r", "\n"))) if any(c.strip() for c in row)]
+        return [[c.strip() for c in row] for row in csv.reader(io.StringIO(text.replace("\r\n", "\n").replace("\r", "\n")), delimiter=comma) if any(c.strip() for c in row)]
     except csv.Error:
         return []
 
 
 def _rows(text: str) -> list[list[str]]:
     lines = [ln[:5000] for ln in text.splitlines() if ln.strip()]
-    if lines and lines[0].count('"') >= 4 and (rows := _table(text)) and len(rows[0]) > 1:  # quoted from the first line on: a table, whatever is in it
+    mark = re.sub(r'["\s]', "", lines[0].lower()) if lines else ""
+    if mark in (",".join(_OURS), ";".join(_OURS)):  # our own, perhaps saved by a spreadsheet since
+        return _table(text, mark[len(_OURS[0])])
+    if lines and lines[0].count('"') >= 4 and not re.search(r'"\s*(?:->|=>|\u2192)\s*"', lines[0]) and (rows := _table(text)) and len(rows[0]) > 1:  # quoted from the first line on: a table, whatever is in it
         return rows
     if any(_ARROW.search(_BULLET.sub("", ln).strip()) for ln in lines):
         return [[c.strip().strip('"') for c in _ARROW.split(_BULLET.sub("", ln).strip(), maxsplit=1)] for ln in lines]
@@ -57,7 +60,8 @@ def _rows(text: str) -> list[list[str]]:
 
 def read(text: str) -> Found:
     """Everything usable in a pasted list or a file."""
-    rows = _rows(text.lstrip("\ufeff").replace("\0", ""))[:MOST]
+    text = text.lstrip("\ufeff").replace("\0", "")
+    rows, arrows = _rows(text)[:MOST], bool(_ARROW.search(text))
     words: dict[str, tuple[str, str]] = {}
     snippets: dict[str, tuple[str, str]] = {}
     heard, typed = 0, 1
@@ -69,14 +73,14 @@ def read(text: str) -> Found:
     for row in rows:
         a, b = (row[heard] if len(row) > heard else "", row[typed] if len(row) > typed else "")
         a, b = (a, b) if a else (b, "")
-        if not ours and b.lower() in ("true", "false", "yes", "no") or not ours and re.fullmatch(r"(?:\d{1,4}|\d{4}-\d\d-\d\d[\dT:.Z +-]*|\d{1,2}[/.]\d{1,2}[/.]\d{2,4}[\d: APMapm]*)", b):  # some other column: a star, a count, a date
+        if not ours and b.lower() in ("true", "false", "yes", "no") or not ours and not arrows and re.fullmatch(r"(?:\d{1,4}|\d{4}-\d\d-\d\d[\dT:.Z +-]*|\d{1,2}[/.]\d{1,2}[/.]\d{2,4}[\d: APMapm]*)", b):  # some other column: a star, a count, a date
             b = ""
         if not re.search(r"\w", a) or len(a) > 200:
             continue
         if ours and row[-1] == "snippet":
             snippets[a.lower()] = (a, b)
         elif not b or a == b:
-            if len(a.split()) <= 6:
+            if ours or len(a.split()) <= 6:
                 words.setdefault(a.lower(), (a, ""))
         elif ours or len(b.split()) <= 4 and "\n" not in b and not re.search(r"[@/]", b) and _alike(a, b):
             had = words.get(b.lower(), (b, ""))[1]
