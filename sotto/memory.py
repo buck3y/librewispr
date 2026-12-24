@@ -76,8 +76,9 @@ def prepare(db: sqlite3.Connection) -> bool:
 
 
 def delete(db: sqlite3.Connection, statement: str, *given) -> int:
-    """Delete rows of history, in a transaction that is open. One by one their words are overwritten in the index, which takes a millisecond each. For many it's faster to
-    take them out and have the index write itself again. Returns how many went."""
+    """Delete something that was said, in a transaction that is open. One by one the words are overwritten in the index, which takes a millisecond each. For many it's faster to
+    take them out and have the index write itself again. Returns how many went.
+    Counting them first has another use: SQLite reads the tables anew if they were made again meanwhile. Finding that out in the middle of deleting makes it say "no such table"."""
     many = db.execute(statement.replace("DELETE", "SELECT COUNT(*)", 1), given).fetchone()[0] > 500 and db.execute("SELECT 1 FROM sqlite_master WHERE name='said'").fetchone()
     if many and OVERWRITES:
         db.execute("INSERT INTO said(said, rank) VALUES('secure-delete', 0)")
@@ -184,8 +185,8 @@ class Shelf:
         return found[0] if found else ""
 
     def private(self) -> set[int]:
-        """Recordings that are kept from agents."""
-        return {r[0] for r in self.db.execute("SELECT id FROM notes WHERE private")}
+        """Recordings that are kept from agents. The column counts how often that was switched, and odd is private."""
+        return {r[0] for r in self.db.execute("SELECT id FROM notes WHERE private%2")}
 
     def around(self, m: Moment, before: int = 1, after: int = 2) -> list[Moment]:
         """A moment with what was said just before and after it. For dictations that's the same project within an hour: orders to an agent come in series."""

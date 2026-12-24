@@ -46,6 +46,7 @@ class Kept:
         self.db, self.styles, self.me, self.name, self.busy = db, styles, "", "", lambda: set()
         self.touched: set[str] = set()  # kinds that were changed from outside since someone last looked
         self.notes_gone: list[int] = []  # recordings that were deleted elsewhere: their sound has to go too
+        self.said_gone = False  # and so do the words of whatever was said, from the files of the database
 
     def _one(self, q: str, *a) -> sqlite3.Row | None:
         return self.db.execute(q, a).fetchone()
@@ -191,6 +192,7 @@ class Kept:
             self.db.execute("DELETE FROM ignored WHERE word=?", (local,))
         else:
             self.db.execute(f"DELETE FROM {KINDS[kind][0]} WHERE id=?", (local,))
+            self.said_gone |= kind in ("history", "note")
             if kind == "note":
                 self.notes_gone.append(int(local))
 

@@ -10,6 +10,7 @@ import sqlite3
 import time
 from pathlib import Path
 
+from . import memory
 from .kept import Kept, Styles
 from .sealed import Broken, H, b64, dumps
 
@@ -85,6 +86,7 @@ class Items:
         self.db = sqlite3.connect(str(path), timeout=20, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys=ON")
+        self.db.execute("PRAGMA secure_delete=ON")
         self.kept = Kept(self.db, styles)
         self.clashes: list[str] = []
 
@@ -95,6 +97,10 @@ class Items:
 
     def __exit__(self, kind, *_):
         self.db.execute("ROLLBACK" if kind else "COMMIT")
+        if self.kept.said_gone and not kind:
+            memory.wipe(self.db)
+            self.kept.said_gone = False
+            self.kept.touched.add("gone")  # an answer on the screen may still have it
         time.sleep(min(0.05, time.monotonic() - self._since))  # leave the database alone for as long as it was held, so that a dictation gets its turn
 
     def _one(self, q: str, *a) -> sqlite3.Row | None:

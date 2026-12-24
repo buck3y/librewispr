@@ -225,7 +225,7 @@ class Store:
             if id_ is None:
                 memory.delete(self.db, "DELETE FROM history")
             else:
-                self.db.execute("DELETE FROM history WHERE id=?", (id_,))
+                memory.delete(self.db, "DELETE FROM history WHERE id=?", id_)
         memory.wipe(self.db)
 
     def words_said(self) -> int:
@@ -344,7 +344,7 @@ class Store:
 
     def drop_slide(self, note: int, n: int) -> None:
         with self.db:
-            self.db.execute("DELETE FROM slides WHERE note=? AND n=?", (note, n))
+            memory.delete(self.db, "DELETE FROM slides WHERE note=? AND n=?", note, n)
 
     def slides(self, note: int) -> list[dict]:
         return self._timed(note, "slide", self._all("SELECT n, start, picture, text FROM slides WHERE note=? ORDER BY start", note))
@@ -354,7 +354,7 @@ class Store:
 
     def delete_note(self, note: int) -> None:
         with self.db:
-            self.db.execute("DELETE FROM notes WHERE id=?", (note,))
+            memory.delete(self.db, "DELETE FROM notes WHERE id=?", note)
         memory.wipe(self.db)
 
     def prune(self, days: int, skip: int = 0) -> list[int]:

@@ -534,6 +534,37 @@ def test_what_came_from_another_device_is_found_too(three):
     found.close()
 
 
+def test_what_another_device_deletes_is_gone_from_the_index_at_once(three):
+    from sotto.memory import Memory
+    laptop, desktop, _, _ = three
+    for d in (laptop, desktop):
+        d.sync.switch("history", True)
+        d.sync.switch("recordings", True)
+    laptop.say("The zeppelin leaves at nine")
+    note = laptop.store.new_note("meeting")
+    laptop.store.add_part(note, 1000, 0, "x", "Tune the balalaika first, it takes half an hour in the cold", who="s1")
+    laptop.store.add_part(note, 2000, 0.1, "x", "And then the xylophone, which nobody has touched since the summer", who="s2")
+    laptop.store.name_speaker(note, "s2", "Theodora")
+    laptop.store.set_note(note, title="Orchestra", seconds=60, written="### Order\n\nBalalaika, xylophone")
+    settle(laptop, desktop)
+    found = {d: Memory(d.folder / "sotto.db") for d in (laptop, desktop)}
+    for m in found.values():
+        m.refresh()
+    assert not [(d.name, w) for d, m in found.items() for w in ("zeppelin", "balalaika", "xylophone", "Theodora") if not m.find(w).moments]
+    desktop.store.set_note(desktop.store.notes()[0]["id"], title="Orchestra 2")
+    settle(desktop, laptop)  # and now it's waiting to be read again
+    laptop.store.delete_note(note)
+    laptop.store.delete_history(laptop.store.history()[0]["id"])
+    settle(laptop, desktop)
+    assert "gone" in desktop.sync.items.kept.touched, "so that an answer on the screen goes too"
+    for d, m in found.items():  # before anybody asks, and so before the index looks for news
+        left = [m.db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] for table in ("moments", "said", "unread", "vocabulary")]
+        assert left == [0, 0, 0, 0], d.name
+        held = b"".join(f.read_bytes().lower() for f in d.folder.glob("sotto.db*"))
+        assert not [w for w in (b"zeppelin", b"balalaika", b"xylophone", b"theodora", b"orchestra") if w in held], f"{d.name}: nor anywhere in its files"
+        m.close()
+
+
 def test_who_said_what_travels_along_and_an_older_sotto_leaves_it_alone(three):
     laptop, desktop, phone, _ = three
     for d in three[:3]:

@@ -98,6 +98,41 @@ def test_deleted_words_are_gone_from_the_files(tmp_path):
     assert not there(b"zeppelin")
 
 
+def test_private_can_be_switched_again_and_again(kept):
+    """No agent gets it while it's private. The person finds it all the time. The column may count the switches: odd is private."""
+    s, m = kept
+    n = record(s, "Doctor", "meeting", "2026-12-01 09:00", (0, "The thyroid needs another test"), written="### Thyroid (0:00)\n\nAnother test")
+
+    def for_an_agent() -> bool:
+        assert m.find("What about the thyroid?", now=NOW).moments
+        return bool(m.find("What about the thyroid?", now=NOW, for_agent=True).moments)
+    assert for_an_agent()
+    for private in (1, 0, 1, 0, 1):
+        s.set_note(n, private=private)
+        assert for_an_agent() != bool(private)
+    s.delete_note(n)
+    n = record(s, "Doctor", "meeting", "2026-12-01 09:00", (0, "The thyroid needs another test"))
+    for count in range(1, 6):
+        s.set_note(n, private=count)
+        assert for_an_agent() != bool(count % 2), count
+
+
+def test_deleting_right_after_the_index_was_made_again(tmp_path):
+    """Another connection has thrown the tables away and made them again. SQLite notices that only while it deletes, and used to say "no such table: notes"."""
+    s = Store(tmp_path / "sotto.db")
+    m = Memory(tmp_path / "sotto.db")
+    for delete in (s.delete_note, lambda n: s.drop_slide(n, 1), lambda n: s.delete_history(s.history()[0]["id"])):
+        say(s, "The zeppelin leaves at nine")
+        n = record(s, "Tides", "lecture", "2026-09-14 18:00", (0, "Neap tides are weak"))
+        s.set_slide(n, 1, 0, "0001.jpg", "Spring tides")
+        m.db.execute("CREATE TABLE another(x)")  # as sync does with its triggers
+        m.db.execute("DROP TABLE another")
+        assert s.notes()
+        m.rebuild()
+        delete(n)
+    s.db.close()
+
+
 def test_it_can_be_made_again_from_what_is_stored(kept):
     s, m = kept
     say(s, "Tyres are 205/55 R16")
