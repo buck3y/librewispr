@@ -595,6 +595,21 @@ def test_cut_pieces_keep_their_speakers_over_a_restart(qt, tmp_path, monkeypatch
     again.shutdown()
 
 
+def test_pieces_left_by_an_earlier_sotto_are_not_cut(qt, tmp_path, monkeypatch):
+    """It numbered them 0, 1, 2: cut in two, each would take the next one's place."""
+    from sotto import audio
+    client, n = conversation(tmp_path, monkeypatch)
+    note = n.store.new_note()
+    folder = tmp_path / "recordings" / str(note)
+    folder.mkdir(parents=True)
+    for i in range(3):
+        (folder / f"{i:05}-{i * 1000}.wav").write_bytes(audio.wav_bytes(bytes(32000)))
+    n._recover()
+    assert spin(qt, lambda: n.waiting == 0)
+    assert client.lengths == [32000] * 3 and [p["start"] for p in n.store.parts(note)] == [0, 1, 2]
+    n.shutdown()
+
+
 def test_your_own_microphone_needs_no_telling_apart():
     import numpy as np
 

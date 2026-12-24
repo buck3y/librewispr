@@ -428,7 +428,8 @@ class Notes(QObject):
                     continue
                 end = max(end, int(ms) / 1000 + (f.stat().st_size - 44) / (audio.RATE * 2))
                 if int(n) not in done:
-                    self._add(int(d.name), int(n), int(ms) / 1000, f, whole=_who(f) in ("", "call"))
+                    # An earlier Sotto numbered its pieces one by one, with five digits. So the numbers that cutting one would need belong to others.
+                    self._add(int(d.name), int(n), int(ms) / 1000, f, whole=_who(f) in ("", "call") and len(n) == 8)
                     self._ended[int(d.name)] = False
             known = self.store._all("SELECT seconds FROM notes WHERE id=?", int(d.name))[0]["seconds"]
             if end > known:
