@@ -519,7 +519,8 @@ class App:
         self.tray = QSystemTrayIcon(icon, self.qt)
         self.menu = QMenu()
         for label, fn in (("Open Sotto", self.show), ("Start or stop dictating", self.engine.toggle),
-                          ("Start or stop a long recording", self.notes.toggle), (None, None), ("Quit", self.qt.quit)):
+                          ("Start or stop a long recording", self.notes.toggle),
+                          ("Paste my last dictation", lambda: QTimer.singleShot(300, self.engine.pasteLast)), (None, None), ("Quit", self.qt.quit)):
             if label is None:
                 self.menu.addSeparator()
             else:
@@ -544,7 +545,7 @@ class App:
         cmd = bytes(c.readAll().data()).decode().strip()
         if cmd.startswith("transcribe\t"):
             return self._transcribe(c, cmd.split("\t", 1)[1])
-        fn = {"show": self.show, "toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "quit": self.qt.quit}.get(cmd)
+        fn = {"show": self.show, "toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "quit": self.qt.quit}.get(cmd)
         c.disconnectFromServer()
         if fn:
             fn()

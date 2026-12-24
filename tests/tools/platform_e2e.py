@@ -144,7 +144,7 @@ expect(box.toPlainText() == CLEAN, "and it is the cleaned-up text")
 if h := a.store.history():
     print(f"     heard: {h[0]['raw']!r}", flush=True)
     expect("report by" in h[0]["raw"].lower(), "speech was recognised")
-expect(pump(4, lambda: QGuiApplication.clipboard().text() == "ORIGINAL"), "the clipboard is put back")
+expect(pump(9, lambda: QGuiApplication.clipboard().text() == "ORIGINAL"), "the clipboard is put back")
 
 tap("hot")
 pump(0.12)
@@ -202,7 +202,7 @@ for order in (("shift", "hot"), ("hot", "shift")):
     expect(edit(True, *order), f"{order[0]} then {order[1]} starts editing by voice")
     expect(pump(10, lambda: "EDITED" in box.toPlainText()), "the edit is pasted")
     expect(box.toPlainText() == "keep this. EDITED CHANGE THIS", f"only the selection changed: {box.toPlainText()!r}")
-    expect(pump(4, lambda: QGuiApplication.clipboard().text() == "ORIGINAL"), "the clipboard is put back")
+    expect(pump(9, lambda: QGuiApplication.clipboard().text() == "ORIGINAL"), "the clipboard is put back")
 edit(False, "shift", "hot")
 expect(pump(10, lambda: "WRITTEN" in box.toPlainText()) and box.toPlainText() == "keep this. change thisWRITTEN", f"with nothing selected it writes at the cursor: {box.toPlainText()!r}")
 print(f"     {a.store.notes()[0]['name']!r}, {a.store.notes()[0]['length']}", flush=True)

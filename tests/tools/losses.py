@@ -1,0 +1,112 @@
+"""Ways to lose a dictation, tried for real on a hidden Linux display: nested.sh python losses.py MODELS_FOLDER"""
+import json
+import os
+import signal
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+from Xlib import XK, X, display
+from Xlib.ext import xtest
+
+here = Path(__file__).resolve().parent
+tmp = Path(tempfile.mkdtemp(prefix="sotto-losses-"))
+env = {**os.environ, **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")}, "SOTTO_MODELS": os.path.abspath(sys.argv[1]), "SOTTO_DEBUG": "1"}
+pcm = (here.parent / "data/speech.wav").read_bytes()[44:]
+(tmp / "speech.pcm").write_bytes(pcm)
+(tmp / "quiet.pcm").write_bytes(b"")
+(tmp / "dies.py").write_text(f"import sys,time\nd=open({str(tmp / 'speech.pcm')!r},'rb').read()\n"
+                             "for i in range(0,len(d)*4//5,640):\n sys.stdout.buffer.write(d[i:i+640]); sys.stdout.buffer.flush(); time.sleep(.02)\n")
+MIC = f"{sys.executable} {here / 'fake_mic.py'} {tmp / 'speech.pcm'}"
+(tmp / "sotto").mkdir()
+box = tmp / "box.txt"
+d = display.Display()
+failures = []
+
+
+def start(mic):
+    (tmp / "sotto/config.json").write_text(json.dumps({"setup_done": True, "sounds": False, "cleanup": False, "stt_source": "builtin", "stt_local": "parakeet-small", "mic_command": mic}))
+    p = subprocess.Popen([Path(sys.executable).parent / "sotto", "run", "--hidden"], env=env, stderr=open(tmp / "log", "a"))
+    time.sleep(2.5)
+    return p
+
+
+def key(name, down):
+    xtest.fake_input(d, X.KeyPress if down else X.KeyRelease, d.keysym_to_keycode(XK.string_to_keysym(name)))
+    d.sync()
+
+
+def wait(cond, seconds):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end and not cond():
+        time.sleep(0.03)
+    return cond()
+
+
+def expect(ok, what):
+    print(("ok   " if ok else "FAIL ") + what, flush=True)
+    ok or failures.append(what)
+
+
+def rows():
+    with sqlite3.connect(tmp / "sotto/sotto.db") as c:
+        return c.execute("SELECT text, failed, audio, speech_s FROM history ORDER BY id").fetchall()
+
+
+def spools():
+    return list((tmp / "sotto/untranscribed").glob("live-*"))
+
+
+box.write_text("")
+text = subprocess.Popen([sys.executable, here / "textbox.py", box], env=env)
+app = start(MIC)
+
+key("Control_R", True)
+time.sleep(2.5)
+key("F8", True)  # a slip of the finger, well into the sentence
+key("F8", False)
+time.sleep(3)
+expect(len(spools()) == 1 and spools()[0].stat().st_size > 100_000, "the sound is on disk while recording")
+key("Control_R", False)
+expect(wait(lambda: "report" in box.read_text(), 12) and "day" in box.read_text(), f"a stray key doesn't cancel: {box.read_text()!r}")
+expect(wait(lambda: not spools(), 2), "and the copy on disk is gone")
+
+n = len(box.read_text())
+subprocess.run([Path(sys.executable).parent / "sotto", "paste"], env=env)
+expect(wait(lambda: box.read_text().count("report") == 2, 4), "`sotto paste` types it again")
+
+key("Control_R", True)
+time.sleep(4)
+app.send_signal(signal.SIGKILL)
+app.wait()
+key("Control_R", False)
+app = start(MIC)
+last = rows()[-1]
+expect("stopped" in last[1] and last[3] > 2.5 and Path(last[2]).exists(), f"after a crash it's in the history: {last[1]!r}, {last[3]:.1f} s")
+app.terminate()
+app.wait()
+
+app = start(f"{sys.executable} {tmp / 'dies.py'}")
+before = box.read_text()
+key("Control_R", True)
+time.sleep(6)
+key("Control_R", False)
+expect(wait(lambda: len(box.read_text()) > len(before) + 15, 10), f"a microphone that drops out keeps what it heard: {box.read_text()[len(before):]!r}")
+app.terminate()
+app.wait()
+
+app = start(f"{sys.executable} {here / 'fake_mic.py'} {tmp / 'quiet.pcm'}")
+key("Control_R", True)
+time.sleep(7.5)
+subprocess.run(["import", "-window", "root", os.environ.get("SOTTO_SHOTS", str(tmp)) + "/quiet.png"])
+key("Control_R", False)
+time.sleep(1.5)
+expect("quiet" in (tmp / "log").read_text(), "silence brings up a warning")
+app.terminate()
+app.wait()
+text.terminate()
+print(f"{len(failures)} failures" if failures else "all good")
+sys.exit(bool(failures))

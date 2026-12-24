@@ -27,7 +27,8 @@ paste the text yourself from Sotto's history.
 1. Open the DMG and drag Sotto to Applications.
 2. Open it. If macOS says it can't check the app, go to **System Settings > Privacy & Security**, scroll down, and choose
    **Open Anyway**.
-3. Allow **Accessibility** when asked. Sotto needs it to notice your dictation key and to paste for you.
+3. Allow **Accessibility** when asked. Sotto needs it to notice your dictation key and to paste for you. Newer versions of macOS may use a different name
+   and a sterner warning for this permission; the reason is the same for every app with a global key.
 4. Allow the **microphone** the first time you dictate.
 
 The dictation key is **Right Option**, because MacBooks have no right Ctrl. You can change it in Settings, for example to Fn. Sotto

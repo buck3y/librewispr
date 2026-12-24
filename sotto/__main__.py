@@ -5,6 +5,7 @@ USAGE = """usage: sotto [command]
   run [--hidden]   start the app (default; opens the window if it is already running)
   toggle           start or stop hands-free dictation
   record           start or stop a long recording
+  paste            type the last dictation again
   cancel           throw away the current dictation
   transcribe FILE  print the text of a 16 kHz mono WAV file, using the running app
   show             open the window
@@ -50,7 +51,7 @@ def main() -> int:
     if cmd == "install" and sys.platform.startswith("linux"):
         return install()
     from . import app
-    if cmd in ("toggle", "record", "cancel", "show", "quit"):
+    if cmd in ("toggle", "record", "paste", "cancel", "show", "quit"):
         if app.send(cmd):
             return 0
         print("Sotto isn't running", file=sys.stderr)

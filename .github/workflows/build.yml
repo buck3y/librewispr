@@ -28,7 +28,7 @@ jobs:
       - uses: actions/cache@v4
         with: { path: models, key: parakeet-small-1, enableCrossOsArchive: true }
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox xclip pulseaudio-utils libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox xclip imagemagick pulseaudio-utils libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0
       - run: uv sync
       - name: Rules, settings, client and recordings
         run: uv run pytest -q
@@ -39,6 +39,9 @@ jobs:
         if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; uv run python tests/tools/platform_e2e.py models'
         env: { SOTTO_SHOTS: shots }
+      - name: Every known way to lose a dictation (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; .venv/bin/python tests/tools/losses.py models'
       - name: The whole app, with real keys and a real paste
         if: runner.os != 'Linux'
         run: uv run python tests/tools/platform_e2e.py models

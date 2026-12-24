@@ -18,7 +18,9 @@ Select text, hold Shift and your dictation key, and say what should change.
 - **Edit by voice.** "Make this shorter", "turn this into bullets", "reply that Thursday works". [How it works](https://github.com/buck3y/sotto/blob/main/docs/editing.md)
 - **Transcribe files.** Voice memos, Zoom recordings, podcasts and videos.
 - **Record both sides of a call** on Linux.
-- **Nothing gets lost.** A dictation that fails is kept, sound and all, with a button to try again.
+- **Nothing gets lost.** If a dictation fails, the microphone drops out or the computer crashes, what you said is kept, with a button to try again.
+- **A warning when it can't hear you**, instead of finding out at the end.
+- **Paste your last dictation again** from the tray, or with `sotto paste`.
 - **Your own instructions** for each kind of app, on the Style page.
 - **Say "press enter"** to send a message. Off until you turn it on.
 

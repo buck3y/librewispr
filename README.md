@@ -22,7 +22,7 @@ that aren't signed with a paid certificate.
   [How it learns](docs/learning.md)
 - **Records for hours.** Add Space to the key for a lecture or meeting. The text is saved as you go, and audio and video files work too.
   [Long recordings](docs/recordings.md)
-- **Never loses what you said.** If a dictation fails, the sound is kept and you can try again from the history.
+- **Never loses what you said.** If a dictation fails, the microphone drops out or the computer crashes, the sound is kept and you can try again.
 - **Fits the app.** Formal in email, relaxed in chat, exact in a terminal, plus your own instructions for each.
 - **Your models.** Use the built-in speech models, Ollama, LM Studio, your own server, or an API key. [Choosing models](docs/models.md)
 - **Private.** No account and no analytics. History stays on your computer for as long as you want. [Privacy](docs/privacy.md)
@@ -49,7 +49,7 @@ uv sync
 uv run sotto
 ```
 
-You need [uv](https://docs.astral.sh/uv/). `sotto toggle`, `record`, `cancel`, `show`, `quit` and `transcribe FILE.wav` control the running app, for your own shortcuts and scripts.
+You need [uv](https://docs.astral.sh/uv/). `sotto toggle`, `record`, `paste` (the last dictation again), `cancel`, `show`, `quit` and `transcribe FILE.wav` control the running app, for your own shortcuts and scripts.
 
 ## Contributing
 
