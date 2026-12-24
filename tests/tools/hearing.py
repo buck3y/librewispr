@@ -43,6 +43,12 @@ begun = time.monotonic()
 while time.monotonic() - begun < 15:
     heard.append(source.read())
 source.stop()
+if sys.platform == "win32":  # the way for older versions, which can't tell apps apart
+    got, until = [], time.monotonic() + 4
+    playing.windows._ole.CoInitializeEx(None, 0)
+    playing.windows._record(playing.windows._speaker_client(), got.append, lambda: time.monotonic() < until)
+    x = np.frombuffer(b"".join(got), "<i2").astype(float)
+    print("speakers:", len(x) / playing.RATE, "s, loudest", float(np.abs(x).max(initial=0)), flush=True)
 other.kill()
 mine.kill()
 

@@ -374,6 +374,11 @@ if "escape" in wanted:
     expect("Rivers" in sotto("capture", "rivers") and wait(outline, 3), "`sotto capture rivers` starts it from a terminal")
     expect(sotto("capture") == "Stopped" and wait(lambda: not outline(), 3), "and `sotto capture` ends it")
     expect("no window" in sotto("capture", "nonsense"), "a window that isn't there is said so")
+    subprocess.run([Path(sys.executable).parent / "sotto", "record"], env=env, timeout=10)
+    time.sleep(2)
+    print("     for comparison, an ordinary recording: %.1f %% of one processor, %.0f MB" % cost(app, 5))
+    subprocess.run([Path(sys.executable).parent / "sotto", "record"], env=env, timeout=10)
+    time.sleep(1)
     player.kill()
     end(app)
 
