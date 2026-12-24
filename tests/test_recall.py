@@ -82,6 +82,21 @@ def test_sources_name_the_file_they_are_in(life):
     assert recall.as_data(a)["sources"][0]["file"] == "/home/maya/notes/pricing.md" and "(/home/maya/notes/pricing.md)" in recall.as_text(a)
 
 
+def test_the_thread_of_a_conversation_holds(life):
+    """A question that led nowhere, or one in between that stands by itself."""
+    s, model, _ = life
+    r, asked = model("The spare key is with Mrs. Halloran [1].", "QUESTION: Does Mrs. Halloran have a dog?\nWORDS: pet", "NOT FOUND", "QUESTION: On which floor is Mrs. Halloran?\nWORDS: floor", "She is on the second floor [1].")
+    r.ask("who has the spare key", now=NOW)
+    assert "Question: Who has the spare key?" in asked.asked[0][-1]["content"], "typed in a hurry"
+    r.ask("Does she have a dog?", now=NOW)
+    a = r.ask("And on which floor is she?", now=NOW)
+    given = asked.asked[3][-1]["content"]
+    assert a.found and "Before: Who has the spare key? The spare key is with Mrs. Halloran.\nBefore: Does Mrs. Halloran have a dog? Not found." in given
+    r, _ = model("NOT FOUND", "WORDS: x", "NOT FOUND")
+    r.ask("What did we decide about the garden shed?", now=NOW)
+    assert [x.question for x in r.talk] == ["What did we decide about the garden shed?"]
+
+
 def test_what_was_never_said(life):
     s, model, _ = life
     r, asked = model("NOT FOUND", "WORDS: door, neighbour")

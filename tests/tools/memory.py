@@ -166,7 +166,7 @@ click(a.answer_card, find(a.answer_card, "typeIt"))
 expect(pump(5, lambda: box.toPlainText() == words), f"'Type it here' types it into the app in front: {box.toPlainText()!r}")
 
 # --- an agent's card stays in view next to an answer ----------------------------------------------------------------------
-a.asking._card = asking.Asked("done", "What did we decide?", a.asking.recall.last)
+a.asking._card = asking.Asked("done", "What did we decide?", a.asking.recall.talk[-1])
 a.asking.changed.emit()
 a.cards.news({"event": "permission", "does": "run", "text": "git push --force", "name": "api"}, lambda got: None)
 pump(1)

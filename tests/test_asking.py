@@ -95,7 +95,7 @@ def test_what_is_deleted_is_not_on_the_screen_any_more(life):
     type_question(w, "who has the spare key?")
     assert w.wait(lambda: w.asking.home["stage"] == "done", 5)
     w.hub.deleteEntry(next(h["id"] for h in w.store.history(limit=99) if "Halloran" in h["text"]))
-    assert w.asking.home["stage"] == "" and w.asking.recall.last is None
+    assert w.asking.home["stage"] == "" and w.asking.recall.talk == []
 
 
 def test_switches(life):
