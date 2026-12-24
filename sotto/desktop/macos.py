@@ -164,7 +164,7 @@ class Desktop:
         app = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
         return next((w["id"] for w in self.windows() if app and w["pid"] == app.processIdentifier()), 0)
 
-    glance = 100  # ms between looks at where a window is
+    glance = 200  # ms between looks at where a window is
 
     def place(self, window: int) -> dict | None:
         """Where a window is on the screen, in points: {"rect", "shown"}. None once it's closed. Needs no permission."""

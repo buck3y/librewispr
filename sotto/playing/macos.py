@@ -1,6 +1,6 @@
 """macOS: ScreenCaptureKit. It needs the Screen Recording permission, which the pictures of the window need too, so people are asked once.
 
-Sound is told apart by app, never by window: Apple's rule is that a stream made for one window carries everything its app plays."""
+Sound is told apart by app, never by window. That's Apple's rule for every kind of stream."""
 from __future__ import annotations
 
 import ctypes
@@ -98,11 +98,14 @@ class _Stream:
         content, error = _wait(lambda b: S.SCShareableContent.getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler_(False, False, b))
         if content is None:
             raise OSError(str(error.localizedDescription()) if error else "not allowed")
+        if not content.displays():
+            raise OSError("no screen")
         if window:
-            one = next((x for x in content.windows() if x.windowID() == window), None)
-            if one is None:
+            app = next((x.owningApplication() for x in content.windows() if x.windowID() == window), None)
+            if app is None:
                 raise OSError("the window is gone")
-            what = S.SCContentFilter.alloc().initWithDesktopIndependentWindow_(one)
+            # The app on a screen, not its window: that goes on when the window is minimised, or moves to full screen as another one.
+            what = S.SCContentFilter.alloc().initWithDisplay_includingApplications_exceptingWindows_(content.displays()[0], [app], [])
         else:
             what = S.SCContentFilter.alloc().initWithDisplay_excludingApplications_exceptingWindows_(content.displays()[0], [], [])
         how = S.SCStreamConfiguration.alloc().init()
@@ -132,6 +135,7 @@ class Playing:
         self.window = window
         self.alone = self._stopped = False
         self.trouble = ""
+        self.ways: list[str] = []  # what was started, for the test
         self._wake = threading.Event()
 
     def start(self, new_lane: Callable) -> None:
@@ -158,10 +162,11 @@ class Playing:
             try:
                 with objc.autorelease_pool():
                     stream = _Stream(self.window if own else 0, put, ended)
+                self.ways.append("app" if own else "everything but Sotto")
                 while not self._stopped and not over.is_set() and (own or not self.alone):
                     self._wake.wait(0.5) if not own else over.wait(0.5)
             except OSError as e:
-                self.trouble = str(e)
+                self.trouble = f"{'the app' if own else 'everything'}: {e}"
                 if own:
                     break
                 self._wake.wait(3)
