@@ -93,6 +93,30 @@ def listen(args: list[str]) -> int:
     return 0 if result.get("text") else 1
 
 
+def record(args: list[str]) -> int:
+    """`sotto record --to notes.md --meeting`: start a long recording with its own file and kind, or give the running one a file."""
+    kinds = {"--lecture": "lecture", "--meeting": "meeting", "--memo": "talk"}
+    request, rest = {"do": "record"}, list(args)
+    while rest:
+        a = rest.pop(0)
+        if a == "--to" and rest:
+            to = os.path.expanduser(rest.pop(0))
+            request["to"] = os.path.abspath(to) + ("/" if to.endswith(("/", os.sep)) else "")
+        elif a in kinds:
+            request["kind"] = kinds[a]
+        elif a == "--stop":
+            request["stop"] = True
+        else:
+            print("usage: sotto record [--to FILE_OR_FOLDER] [--lecture | --meeting | --memo] [--stop]", file=sys.stderr)
+            return 2
+    try:
+        got = ask(request)
+    except NotRunning:
+        got = {"error": "Sotto isn't running"}
+    print(got.get("error") or got["text"], file=sys.stderr if "error" in got else sys.stdout)
+    return int("error" in got)
+
+
 def recap(args: list[str]) -> int:
     """Print what was said in this project's last session, as a prompt for a new one."""
     try:

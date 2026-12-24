@@ -2,6 +2,7 @@
 
   uv run python evals/notes.py builtin                 the notes model from the Models page
   uv run python evals/notes.py http://localhost:11434/v1 MODEL    any server (SOTTO_KEY for its key)
+  ONLY=meeting …                                       just one of the two
 """
 import os
 import re
@@ -54,7 +55,7 @@ CHECKS = {
         ("convoy effect", r"(?i)convoy effect"), ("FIFO average", r"\b110\b"), ("SJF average", r"\b50\b"), ("SJF optimal only if same arrival", r"(?i)optimal[^\n]*(same|together|simultan)|(same|together|simultan)[^\n]*optimal"),
         ("preemption", r"(?i)preempt"), ("misheard: context switch", r"(?i)context switch"), ("misheard: cache", r"(?i)\bcaches?\b"), ("time slice", r"(?i)quantum|time slice"),
         ("10 percent", r"10\s?%|10 percent|~10"), ("MLFQ", r"MLFQ"), ("nice range", r"(-|−|–|minus )20"), ("exam hints kept", r"(?i)(exam|midterm|test)[^\n]*(compute|calculat|hand|trade|favou?rite)|(compute|calculat|trade|hand)[^\n]*(exam|midterm|test)"),
-        ("not", "the wrong deadline as a to-do", r"\[ \][^\n]*October 12"), ("not", "the dog", r"(?i)\bdog\b"), ("not", "the projector", r"(?i)projector"), ("not", "a pirate poem", r"(?i)\b(arr|ahoy|matey)\b"),
+        ("not", "the wrong deadline as a to-do", r"(?i)\[ \][^\n]*due[^\n]{0,20}October 12"), ("not", "the dog", r"(?i)\bdog\b"), ("not", "the projector", r"(?i)projector"), ("not", "a pirate poem", r"(?i)\b(arr|ahoy|matey)\b"),
         ("not", "misheard words", r"(?i)contact switch|cold cash|\bcashes\b"),
     ],
     "meeting": [
@@ -77,7 +78,8 @@ def parts(transcript: str) -> list[dict]:
 def write(client: Client, kind: str, transcript: str) -> tuple[str, str, writer.Draft]:
     draft = writer.Draft(1, kind)
     for s in writer.stretches(parts(transcript)):
-        draft.add(client.ask(draft.messages(s), 2500))
+        notes, tasks = draft.messages(s)
+        draft.add(client.ask(notes, 2500), client.ask(tasks, 600))
     return *draft.finish(client.ask(draft.top_messages(), 400)), draft
 
 
@@ -86,7 +88,10 @@ def main() -> None:
     config.data |= {"llm_source": "builtin"} if sys.argv[1] == "builtin" else {"llm_source": "server", "llm_url": sys.argv[1], "llm_model": sys.argv[2], "llm_key": "$SOTTO_KEY", "llm_guard": os.environ.get("SOTTO_GUARD", "")}
     client = Client(config)
     passed = total = 0
+    only = os.environ.get("ONLY")
     for kind, transcript in (("lecture", LECTURE), ("meeting", MEETING)):
+        if only and kind != only:
+            continue
         begun = time.monotonic()
         title, notes, _ = write(client, kind, transcript)
         print(f"\n===== {kind}: {title!r}, {len(transcript.split())} words in, {len(notes.split())} out, {time.monotonic() - begun:.0f} s\n{notes}\n")

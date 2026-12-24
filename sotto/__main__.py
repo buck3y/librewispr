@@ -7,6 +7,7 @@ USAGE = """usage: sotto [command]
   toggle           start or stop hands-free dictation
   press, release   the dictation key goes down or up, for key bindings on Linux desktops without a shortcut service
   record           start or stop a long recording
+  record --to F    start one and write it to a Markdown file or a folder as you talk; also --lecture, --meeting, --memo or --stop
   paste            type the last dictation again
   cancel           throw away the current dictation
   listen           speak, press Enter, and print the text: claude "$(sotto listen)"
@@ -57,6 +58,9 @@ def main() -> int:
         from . import __version__
         print(__version__)
         return 0
+    if cmd == "record" and len(args) > 1:
+        from . import agent
+        return agent.record(args[1:])
     if cmd in ("listen", "recap", "mcp"):
         from . import agent
         if cmd == "recap":

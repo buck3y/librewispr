@@ -14,6 +14,7 @@ from sotto.store import Store
 
 class FakeClient:
     down = False
+    writer = ""
 
     def __init__(self):
         self.lengths = []
@@ -145,3 +146,136 @@ def test_long_sound_is_cut_without_losing_any():
     parts = audio.split(pcm)
     assert b"".join(parts) == pcm and len(parts) >= 3 and max(map(len, parts)) <= 61 * 32000
     assert audio.split(pcm[:32000]) == [pcm[:32000]]
+
+
+# --- the Markdown file, and written notes ---------------------------------------------------------------------
+def recording(tmp_path, client=None, **settings):
+    store = Store(":memory:")
+    c = Config(tmp_path / "c.json")
+    c.update({"sound": "off", **settings})
+    n = Notes(c, store, client or FakeClient(), tmp_path / "recordings")
+    note = store.new_note("lecture")
+    return store, n, note
+
+
+def say(n, note, i, words):
+    n._left[note] += 1
+    n._waiting += 1
+    n._save(note, i, i * 30.0, words, words, "x")
+
+
+def test_the_file_grows_and_keeps_what_the_user_types(qt, tmp_path):
+    store, n, note = recording(tmp_path)
+    path = tmp_path / "course" / "week 1.md"
+    assert n.save_to(note, str(path)) == str(path)
+    say(n, note, 0, "First part.")
+    body = path.read_text()
+    assert body.startswith("# Lecture, ") and body.endswith("## Transcript\n\n**0:00** First part.\n\n")
+    path.write_text(body.replace("## Transcript", "remember the river diagram\n\n## Transcript"))  # the user types above it, and below
+    path.write_text(path.read_text() + "my own line\n\n")
+    say(n, note, 1, "Second part.")
+    assert path.read_text().endswith("**0:00** First part.\n\nmy own line\n\n**0:30** Second part.\n\n")
+    assert n._own(note) == "remember the river diagram"
+    n._insert(note, "", "### Rivers\n\n- fast")
+    store.set_note(note, written="### Rivers\n\n- fast")
+    body = path.read_text()
+    assert body.index("remember the river") < body.index("## Notes") < body.index("### Rivers") < body.index("## Transcript") < body.index("my own line")
+    assert n._own(note) == "remember the river diagram", "our own notes don't count as the user's"
+    n._insert(note, "### Rivers\n\n- fast", "### Rivers\n\n- slow")
+    again = path.read_text()
+    assert again.count("## Notes") == 1 and "- slow" in again and "- fast" not in again and "remember the river" in again
+    n.shutdown()
+
+
+def test_the_file_catches_up_after_its_folder_was_away(qt, tmp_path):
+    store, n, note = recording(tmp_path)
+    told = []
+    n.failed.connect(told.append)
+    path = tmp_path / "drive" / "talk.md"
+    n.save_to(note, str(path))
+    say(n, note, 0, "One.")
+    path.unlink()
+    path.parent.rmdir()
+    path.parent.write_text("a file where the folder was")
+    say(n, note, 1, "Two.")
+    say(n, note, 2, "Three.")
+    assert len(told) == 1, "said once, not for every part"
+    path.parent.unlink()
+    say(n, note, 3, "Four.")
+    body = path.read_text()
+    assert [w in body for w in ("One.", "Two.", "Three.", "Four.")] == [True] * 4 and body.count("# Lecture") == 1
+    n.shutdown()
+
+
+def test_a_folder_gets_a_new_file_each_time_and_an_existing_file_is_kept(qt, tmp_path):
+    store, n, note = recording(tmp_path)
+    first, second = n.save_to(note, str(tmp_path)), n.save_to(note, str(tmp_path))
+    assert first != second and first.endswith(" Lecture.md") and second.endswith(" Lecture 2.md")
+    mine = tmp_path / "mine.md"
+    mine.write_text("# My course\n\nold things")
+    n.save_to(note, str(mine))
+    say(n, note, 0, "New.")
+    body = mine.read_text()
+    assert body.startswith("# My course\n\nold things\n\n# Lecture, ") and body.endswith("**0:00** New.\n\n")
+    n._insert(note, "", "- noted")
+    assert mine.read_text().startswith("# My course\n\nold things\n\n# Lecture, ") and "- noted" in mine.read_text()
+    n.shutdown()
+
+
+class Writing(FakeClient):
+    writer = "server"
+    busy = False
+
+    def __init__(self):
+        super().__init__()
+        self.asked = []
+
+    def ask(self, messages, limit):
+        if self.busy:
+            raise ServerError("The model for notes isn't available right now")
+        said = messages[1]["content"]
+        self.asked.append(said)
+        if "Task: list" in said:
+            return "TODO: Homework 4, due October 14"
+        if "Task: write" in said:
+            return f"### Topic {sum('Task: write' in a for a in self.asked)} (0:00)\n- a point"
+        return "TITLE: Rivers\nSUMMARY: All about rivers."
+
+
+def test_notes_are_written_while_it_runs_and_finished_at_the_end(qt, tmp_path):
+    client = Writing()
+    store, n, note = recording(tmp_path, client)
+    path = tmp_path / "a.md"
+    n.save_to(note, str(path))
+    n._recorder, n.current = object(), note
+    for i in range(3):
+        say(n, note, i, "word " * 800)
+    assert spin(qt, lambda: len(client.asked) == 2), "the first stretch is written during the recording"
+    assert store.note(note)["written"] == "" and n.writing == [note]
+    n._recorder = None
+    n._ended[note] = True
+    done = []
+    n.written.connect(done.append)
+    n._maybe_finished(note)
+    assert spin(qt, lambda: done == [note])
+    got = store.note(note)
+    assert got["title"] == "Rivers" and len(client.asked) == 5 and n.writing == []
+    assert got["written"].startswith("All about rivers.\n\n**To do**\n\n- [ ] Homework 4, due October 14\n\n### Topic 1") and "### Topic 2" in got["written"]
+    assert got["written"] in path.read_text()
+    assert "## Notes" in n.as_text(note, markdown=True)
+    n.shutdown()
+
+
+def test_a_busy_model_costs_nothing_but_the_notes(qt, tmp_path):
+    client = Writing()
+    client.busy = True
+    store, n, note = recording(tmp_path, client)
+    told = []
+    n.failed.connect(told.append)
+    n._ended[note] = True
+    say(n, note, 0, "word " * 50)
+    assert spin(qt, lambda: told) and store.note(note)["written"] == "" and store.parts(note) and n.writing == []
+    client.busy = False
+    n.write(note)
+    assert spin(qt, lambda: store.note(note)["written"])
+    n.shutdown()

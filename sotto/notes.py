@@ -6,15 +6,18 @@ neither a crash nor an unreachable server loses anything. Leftovers are transcri
 from __future__ import annotations
 
 import queue
+import re
 import shutil
 import threading
 import time
 import wave
+from collections import Counter
+from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
-from . import audio, sounds, text
+from . import audio, sounds, text, writer
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .store import Store, clock
@@ -31,12 +34,20 @@ class Take:
         self.recorder: audio.Recorder | None = None
 
 
+def stamp(started: float) -> str:
+    d = datetime.fromtimestamp(started)
+    return f"{d:%B} {d.day}, {d.year}, " + d.strftime("%I:%M %p").lstrip("0")
+
+
 class Notes(QObject):
     changed = Signal()       # started, stopped, paused, clock
     dataChanged = Signal()   # a recording or its text changed
     failed = Signal(str)
     bandsChanged = Signal()
     finished = Signal(int, str)  # a live recording is fully transcribed: its id and length
+    written = Signal(int)        # its notes are ready
+    _wrote = Signal(object, str, str, str)  # draft, title, notes, trouble
+    _writing_changed = Signal()
     _level = Signal(list)
     _part = Signal(int, int, float, str, str, str)
     _micError = Signal(str)
@@ -54,6 +65,7 @@ class Notes(QObject):
         self._paused = False
         self._waiting = 0   # pieces recorded but not transcribed yet
         self._trouble = ""  # why transcription is held up
+        self._unfiled: set[int] = set()  # recordings whose file couldn't be written just now
         self._personal = store.personal()
         self._jobs: queue.Queue = queue.Queue()
         self._closing = threading.Event()
@@ -65,7 +77,14 @@ class Notes(QObject):
         self._fileEnd.connect(self._file_done)
         self._level.connect(self._set_bands)
         self._bands = [0.0] * audio.BANDS
-        self._ending = 0  # a recording that has stopped but still has pieces to transcribe
+        self._left: Counter = Counter()  # pieces still to transcribe, for each recording
+        self._ended: dict[int, bool] = {}  # recordings that have stopped but still have pieces to transcribe, and whether they were live
+        self._drafts: dict[int, writer.Draft] = {}  # notes being written
+        self._asked: dict[int, int] = {}  # how many stretches of each were handed to the writer
+        self._pages: queue.Queue = queue.Queue()
+        self._wrote.connect(self._set_written)
+        self._writing_changed.connect(self.dataChanged)
+        threading.Thread(target=self._write_work, name="sotto-writer", daemon=True).start()
         threading.Thread(target=self._work, name="sotto-notes", daemon=True).start()
         self._recover()
 
@@ -86,7 +105,8 @@ class Notes(QObject):
         self.stop() if self._recorder else self.start()
 
     @Slot()
-    def start(self) -> None:
+    def start(self, to: str = "", kind: str = "") -> None:
+        """`to` is a Markdown file or a folder to write to while it runs, instead of the one in the settings."""
         if self._recorder:
             return
         try:
@@ -96,7 +116,9 @@ class Notes(QObject):
         except (OSError, RuntimeError):
             self.failed.emit("Can't open the microphone")
             return
-        self.current = self.store.new_note()
+        self.current = self.store.new_note(kind if kind in writer.KINDS else self.config["notes_kind"])
+        if to or self.config["notes_folder"]:
+            self.save_to(self.current, to or self.config["notes_folder"])
         self._take = take = Take(self.current)
         self._paused = False
         self._personal = self.store.personal()
@@ -116,7 +138,7 @@ class Notes(QObject):
         except RuntimeError as e:
             self.failed.emit(str(e))
             return 0
-        take = Take(self.store.new_note())
+        take = Take(self.store.new_note(self.config["notes_kind"]))
         self.store.set_note(take.note, title=Path(path).stem[:80])
         self._personal = self.store.personal()
         take.recorder = audio.Recorder(source, lambda pcm: self._segment(take, pcm), lambda _: None, lambda _: self._fileEnd.emit(take))
@@ -134,6 +156,8 @@ class Notes(QObject):
         if len(tail) > audio.RATE // 2:
             self._segment(take, tail)
         self.store.set_note(take.note, seconds=take.recorder.seconds)
+        self._ended[take.note] = False
+        self._maybe_finished(take.note)
         self.changed.emit()
         self.dataChanged.emit()
 
@@ -155,7 +179,8 @@ class Notes(QObject):
             self._segment(self._take, tail)
         self._awake.release()
         self.store.set_note(self.current, seconds=rec.seconds)
-        self._ending = self.current
+        self._ended[self.current] = True
+        self._maybe_finished(self.current)
         sounds.play("stop", self.config["sound"])
         self.changed.emit()
         self.dataChanged.emit()
@@ -188,6 +213,7 @@ class Notes(QObject):
     def _add(self, note: int, n: int, start: float, path: Path) -> None:
         with self._count:
             self._waiting += 1
+            self._left[note] += 1
         self._jobs.put((note, n, start, path))
 
     def _recover(self) -> None:
@@ -205,6 +231,7 @@ class Notes(QObject):
                 end = max(end, int(ms) / 1000 + (f.stat().st_size - 44) / (audio.RATE * 2))
                 if int(n) not in done:
                     self._add(int(d.name), int(n), int(ms) / 1000, f)
+                    self._ended[int(d.name)] = False
             known = self.store._all("SELECT seconds FROM notes WHERE id=?", int(d.name))[0]["seconds"]
             if end > known:
                 self.store.set_note(int(d.name), seconds=end)
@@ -234,9 +261,11 @@ class Notes(QObject):
     def _save(self, note: int, n: int, start: float, raw: str, out: str, path: str) -> None:
         with self._count:
             self._waiting -= 1
+            self._left[note] -= 1
         self._trouble = ""
         if path:
             self.store.add_part(note, n, start, raw, out)
+            self._append(note)
             if out and self.config["learn"]:
                 self.store.learn_use(out)
                 self._personal = self.store.personal()
@@ -248,14 +277,150 @@ class Notes(QObject):
                     pass
         self.changed.emit()
         self.dataChanged.emit()
-        self._maybe_finished()
+        if note in self._ended:
+            self._maybe_finished(note)
+        elif self.config["notes_write"] and self.client.writer:
+            self._feed(note)
 
-    def _maybe_finished(self) -> None:
-        if self._ending and not self._waiting and not self._recorder:
-            note, self._ending = self._ending, 0
-            info = next((n for n in self.store.notes() if n["id"] == note), None)
-            if info and info["parts"]:
+    def _maybe_finished(self, note: int) -> None:
+        if self._left[note] or note not in self._ended:
+            return
+        live, info = self._ended.pop(note), next((n for n in self.store.notes() if n["id"] == note), None)
+        if info and info["parts"]:
+            if live:
                 self.finished.emit(note, info["length"])
+            if self.config["notes_write"] and self.client.writer:
+                self._feed(note, last=True)
+
+    # --- the Markdown file ---------------------------------------------------------------------------------
+    def save_to(self, note: int, to: str) -> str:
+        """Write a recording to a Markdown file from here on, starting with what there is. Returns the file."""
+        info, path = self.store.note(note), Path(to).expanduser()
+        if to.endswith(("/", "\\")) or path.is_dir() or not path.suffix:
+            d = datetime.fromtimestamp(info["started"])
+            name = f"{d:%Y-%m-%d %H.%M} {writer.KINDS[info['kind']][0]}"
+            path = next(p for n in range(1, 1000) if not (p := path / (f"{name} {n}.md" if n > 1 else f"{name}.md")).exists())
+        self.store.set_note(note, file=str(path.absolute()), filed=-1)
+        self._append(note)
+        return str(path.absolute())
+
+    def _append(self, note: int) -> None:
+        """Add the newest text to the end of its file. What is already in there is never touched: someone may be typing in it."""
+        info = self.store.note(note)
+        if not info or not info["file"]:
+            return
+        path = Path(info["file"])
+        top = f"# {writer.KINDS[info['kind']][0]}, {stamp(info['started'])}"
+        try:
+            new = "" if path.exists() and info["filed"] >= 0 else f"{top}\n\n## Transcript\n\n"
+            if new:
+                info["filed"] = -1  # a new file, or the old one was moved away: write all of it
+                path.parent.mkdir(parents=True, exist_ok=True)
+                if path.exists() and (before := path.read_text(encoding="utf-8", errors="replace")):
+                    new = "" if top in before.splitlines() else "\n" * (2 - min(2, len(before) - len(before.rstrip("\n")))) + new
+            parts = [p for p in self.store.parts(note) if p["n"] > info["filed"]]
+            with open(path, "a", encoding="utf-8", newline="\n") as f:
+                f.write(new + "".join(f"**{p['at']}** {p['text']}\n\n" for p in parts))
+            self.store.set_note(note, filed=parts[-1]["n"] if parts else info["filed"])
+        except OSError as e:
+            if note not in self._unfiled:  # say it once; the next part tries again with everything that's missing
+                self.failed.emit(f"Can't write to {path.name}: {e.strerror}. The recording is safe in Sotto")
+            self._unfiled.add(note)
+        else:
+            self._unfiled.discard(note)
+
+    def _typed(self, info: dict) -> tuple[str, int, int]:
+        """What the user typed into the file above the transcript, and where that is: (text, from, to)."""
+        body = Path(info["file"]).read_text(encoding="utf-8")
+        top = re.search(rf"(?m)^# .*{re.escape(stamp(info['started']))}[ \t]*$", body)
+        end = body.find("\n## Transcript", top.end()) if top else -1
+        return (body[top.end():end].strip(), top.end(), end) if end >= 0 else ("", len(body), len(body))
+
+    def _own(self, note: int) -> str:
+        info = self.store.note(note)
+        try:
+            typed = self._typed(info)[0] if info and info["file"] else ""
+        except (OSError, UnicodeDecodeError):
+            return ""
+        return typed.replace(f"## Notes\n\n{info['written']}", "").strip() if info["written"] else typed
+
+    def _insert(self, note: int, old: str, new: str) -> None:
+        """Put the finished notes above the transcript, in place of an earlier version if that is still as we wrote it."""
+        info = self.store.note(note)
+        if not info["file"]:
+            return
+        self._append(note)
+        path = Path(info["file"])
+        try:
+            body, block = path.read_text(encoding="utf-8"), f"## Notes\n\n{new}\n"
+            if old and f"## Notes\n\n{old}\n" in body:
+                body = body.replace(f"## Notes\n\n{old}\n", block, 1)
+            else:
+                _, _, at = self._typed(info)
+                body = body[:at].rstrip("\n") + f"\n\n{block}" + (body[at:] or "\n")
+            tmp = path.with_name(f".{path.name}.sotto")
+            tmp.write_text(body, encoding="utf-8", newline="\n")
+            shutil.copymode(path, tmp)
+            tmp.replace(path)
+        except (OSError, UnicodeDecodeError) as e:
+            self.failed.emit(f"Couldn't add the notes to {path.name}. They're in Sotto. {getattr(e, 'strerror', '') or ''}".strip())
+
+    # --- writing notes -------------------------------------------------------------------------------------
+    canWrite = Property(bool, lambda s: bool(s.client.writer), notify=changed)
+    writing = Property(list, lambda s: list(s._asked), notify=_writing_changed)
+
+    @Slot(int)
+    def write(self, note: int) -> None:
+        """Write the notes of a finished recording, or write them again."""
+        if not self.client.writer:
+            self.failed.emit("Writing notes needs a larger model. Add one on the Models page")
+        elif note not in self._asked and not (self._recorder and note == self.current):
+            self._feed(note, last=True)
+
+    def _feed(self, note: int, last: bool = False) -> None:
+        """Hand every finished stretch to the writer. With `last`, the rest too."""
+        ready = writer.stretches(self.store.parts(note))
+        if not last:
+            ready = [s for s in ready if writer.full(s)]
+        if not last and len(ready) <= self._asked.get(note, 0) or not ready:
+            return
+        info = self.store.note(note)
+        draft = self._drafts.setdefault(note, writer.Draft(note, info["kind"], self.config["notes_style"]))
+        self._asked[note] = len(ready)
+        self._pages.put((draft, ready, self._own(note), last))
+        self._writing_changed.emit()
+
+    def _write_work(self) -> None:
+        while not self._closing.is_set():
+            draft, ready, own, last = self._pages.get()
+            if draft is None:
+                return
+            try:
+                for stretch in ready[draft.done:]:
+                    if draft.dropped or self._closing.is_set():
+                        break
+                    notes, tasks = draft.messages(stretch, own)
+                    draft.add(self.client.ask(notes, 2500), self.client.ask(tasks, 600))
+                else:
+                    if last and not draft.dropped:
+                        title, body = draft.finish(self.client.ask(draft.top_messages(), 400)) if draft.sections else ("", "")
+                        self._wrote.emit(draft, title, body, "" if body else "There was nothing to write notes about")
+            except ServerError as e:  # while it's still recording, the next stretch tries again
+                if last and not draft.dropped:
+                    self._wrote.emit(draft, "", "", str(e))
+
+    def _set_written(self, draft: writer.Draft, title: str, body: str, trouble: str) -> None:
+        note = draft.note
+        self._drafts.pop(note, None)
+        self._asked.pop(note, None)
+        info = self.store.note(note)
+        if trouble:
+            self.failed.emit(f"No notes this time. {trouble}")
+        elif info and not draft.dropped:
+            self.store.set_note(note, written=body, **({} if info["title"] or not title else {"title": title}))
+            self._insert(note, info["written"], body)
+            self.written.emit(note)
+        self._writing_changed.emit()
 
     # --- managing recordings -------------------------------------------------------------------------------
     @Slot(int)
@@ -265,6 +430,10 @@ class Notes(QObject):
         for take in [t for t in self._files if t.note == note]:
             self._files.remove(take)
             take.recorder.stop()
+        if note in self._drafts:
+            self._drafts.pop(note).dropped = True
+            self._asked.pop(note, None)
+        self._ended.pop(note, None)
         self.store.delete_note(note)
         self.forget_audio([note])
         self.dataChanged.emit()
@@ -279,8 +448,11 @@ class Notes(QObject):
         if not markdown or not info:
             return text.join(p["text"] for p in parts)
         body = "\n\n".join(f"**{p['at']}** {p['text']}" for p in parts)
+        if info["written"]:
+            body = f"## Notes\n\n{info['written']}\n\n## Transcript\n\n{body}"
         return f"# {info['name']}\n\n{info['when']}, {info['length']}\n\n{body}\n"
 
     def shutdown(self) -> None:
         self.stop()
         self._closing.set()
+        self._pages.put((None, [], "", False))

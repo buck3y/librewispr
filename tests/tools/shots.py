@@ -41,7 +41,22 @@ for i, (at, t) in enumerate([(0, "Okay, today is about sedimentary rock and how 
                              (96, "For the exam, know the difference between bedding and cross-bedding, and be able to say which way the current was going from a photo.")]):
     s.add_part(n, i, at, t, t)
 s.set_note(n, seconds=5423)
-m = s.new_note()
+s.set_note(n, written="""Fast water carries big grains and slow water drops small ones, so layers of rock record how a river behaved.
+
+**To do**
+
+- [ ] For the exam: tell bedding from cross-bedding, and name the current's direction from a photo.
+
+### Reading a river's history (0:00)
+
+- **Sedimentary rock** shows how fast the water was: big grains need **fast water**.
+- Coarse gravel on top of fine mud means that the river **sped up**.
+
+| Possible cause | How long it takes |
+|---|---|
+| A flood | Days |
+| The channel moving sideways | A few hundred years |""")
+m = s.new_note("talk")
 s.add_part(m, 0, 0, "x", "Notes for the shed. We need two more sheets of plywood and a better hinge for the side door.")
 s.set_note(m, seconds=212)
 s.db.execute("UPDATE notes SET started=started-90000 WHERE id=?", (n,))
