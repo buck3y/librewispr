@@ -231,6 +231,20 @@ def test_what_an_answer_can_come_from(kept, question, text, holds):
     assert m.find(question, s.personal(), now=NOW).query.holds(text, others) == holds
 
 
+def test_a_rare_name_counts_more_than_what_is_said_of_everything(kept):
+    s, m = kept
+    for i in range(60):
+        say(s, f"Nothing much today, number {i}", "2026-07-01 09:00")
+    for i in range(8):
+        say(s, f"The plan costs {i} dollars, that is the cost", f"2026-08-0{i + 1} 09:00")
+    say(s, "The new box at Hetzner costs seven euros", "2026-09-09 09:00")
+    say(s, "Hetzner has moved", "2026-09-10 09:00")
+    assert all("Hetzner" in x for x in found(m, s, "What does Hetzner cost?"))
+    say(s, "Lena is getting married in Lisbon", "2026-07-20 09:00")
+    say(s, "The wedding is in Porto now", "2026-09-20 09:00")
+    assert "The wedding is in Porto now" in found(m, s, "Where is Lena's wedding?")
+
+
 def test_little_words_alone_find_nothing(kept):
     s, m = kept
     say(s, "I'm going to get the bread")

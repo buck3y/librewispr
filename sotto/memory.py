@@ -512,7 +512,7 @@ class Memory:
         strong: dict[int, float] = {}  # how much of the question is in it
         weights = 0.0
         champions: list[int] = []  # the best one for each word by itself, the rarest word first
-        fits: set[int] = set()     # all that have one of the words that matter
+        fits: dict[int, set[int]] = {}  # which of the words that matter each one has
         ideas = q.ideas + [[(p, MORE), *((x, MORE) for x in self._like(p))] for p in q.more]
         sized = [(self._matches(phrases := " OR ".join(quoted(p) for p, _ in idea)), i, phrases, idea) for i, idea in enumerate(ideas)]
         for size, i, phrases, idea in sorted(sized):  # the rare ones first
@@ -531,7 +531,8 @@ class Memory:
                         got[id_] = max(got.get(id_, 0.0), min(-s * weight, 2 * worth))
             if asked and got and idea[0][1] > LITTLE:
                 champions.append(max(got, key=lambda i: (got[i], i)))
-                fits |= got.keys()
+                for id_ in got:
+                    fits.setdefault(id_, set()).add(i)
             for id_, s in got.items():
                 scores[id_] = scores.get(id_, 0.0) + s
                 strong[id_] = strong.get(id_, 0.0) + (worth if asked else worth / 2)
@@ -542,6 +543,12 @@ class Memory:
                 scores.clear()  # "what was yesterday's lecture about?" has nothing to look for but a time and a kind
         rows = self._rows(q, scores, now, champions, fits)
         out = []
+        # "What does Hetzner cost?" isn't about what else costs something. A passage without the name has to share something rarer: "Lena is getting married", "the wedding is in Porto".
+        # Only for names that are said seldom: what everything is about, people leave out.
+        rare = 0.5 * math.log(1 + total)
+        names = {i for i in q.names if q.worth.get(i, 0.0) > 1.4 * rare}
+        named = {id_ for id_, ideas_ in fits.items() if ideas_ & names}
+        named = named if any(fits[i] - q.names for i in named) else set()
         for r in rows:
             if r["ref"] in private and r["source"] != "history":
                 continue
@@ -552,6 +559,8 @@ class Memory:
                 s *= 2.5 if q.there else 1.5
             if r["kind"] in q.kinds:
                 s *= 1.4
+            if named and r["id"] not in named and all(q.worth.get(i, 0.0) < rare for i in fits.get(r["id"], ())):
+                s *= 0.2
             s *= 1 + 0.2 * math.exp((r["ts"] - now) / (120 * 86400))  # when two fit alike, the later one is more likely to hold
             out.append((s, r))
         out.sort(key=lambda x: -x[0])
@@ -560,13 +569,13 @@ class Memory:
             out = inside if inside and (q.span.near or inside[0][0] > 0.3 * out[0][0]) else out
         return self._pick(out, limit, champions, by_time=not scores)
 
-    def _rows(self, q: Query, scores: dict[int, float], now: float, champions: list[int], fits: set[int]) -> list[sqlite3.Row]:
+    def _rows(self, q: Query, scores: dict[int, float], now: float, champions: list[int], fits: dict[int, set[int]]) -> list[sqlite3.Row]:
         if scores:
             best = nlargest(300, scores, key=scores.__getitem__) + champions
             if q.span:  # those of that time must not be lost among the many
                 then = {i for (i,) in self.db.execute("SELECT id FROM moments WHERE ts>=? AND ts<?", (q.span.start, q.span.end))}
                 best += nlargest(100, then & scores.keys(), key=scores.__getitem__)
-                if q.span.near and not then & fits:  # what was said on a certain day may be meant even if none of the words fit
+                if q.span.near and not then & fits.keys():  # what was said on a certain day may be meant even if none of the words fit
                     best += sorted(then - scores.keys())[-200:]
             return self.db.execute("SELECT * FROM moments WHERE ts<=? AND id IN (SELECT value FROM json_each(?))", (now, json.dumps(best))).fetchall()
         if not (q.span or q.kinds or q.place):

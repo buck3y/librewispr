@@ -1,7 +1,7 @@
 # SET KIND [asked at] | question | patterns that must be in the answer, joined by && | patterns that mustn't | the days its sources are from
 # "-" as the answer: nobody ever said it, so the only right answer is "I can't find that". A line starting with + follows up on the one before.
 # "tune" may be looked at while building. "seen" was the first test, and has been looked at since. "final" was the second test, for the first version of the checks in recall.py.
-# "last" was written after those checks and run once with each model: the results in docs/memory.md come from it.
+# "last" and "end" were each written after the last change that came before them, and first run then: the results in docs/memory.md come from those runs.
 tune fact | How big do the buttons have to be? | 48 | | 2026-08-14
 tune fact | Which levels are there at Harbour Swim School? | (?i)seahorse && (?i)turtle && (?i)dolphin && (?i)shark | | 2026-08-05
 tune fact | How much money do we take in each month? | 2[,.]?400|two thousand four hundred | | 2026-12-08
@@ -237,3 +237,36 @@ last none | What is the code for the alarm in the office? | - | |
 last none | What did Tom say about the heating? | - | |
 last none | Where does Priya have her office? | - | |
 last none | What is the school in Austria called? | - | |
+
+end fact | How many directions did Daniel Okafor bring to the first meeting? | (?i)three|3 | | 2026-07-08
+end fact | How many pools does Harbour have? | (?i)two|2 | | 2026-08-05
+end fact | What does Harbour get for being our test school? | (?i)free|name on the wall | | 2026-08-05
+end fact | What was wrong with the Excel export? | (?i)column | | 2026-08-10
+end fact | What could the line on the front page be? | (?i)evenings back | | 2026-07-22
+end fact | How often may somebody try to sign in? | (?i)ten|10 | | 2026-10-01
+end fact | What did we change after the load test? | (?i)pool|twenty|20 | | 2026-10-15
+end fact | How do I want to begin my talk in Copenhagen? | (?i)changing room|teacher | | 2026-12-15
+end fact | What would I do differently next time? | (?i)june|schools|review | | 2026-12-15
+end lecture | How much of a coral's food comes from its algae? | (?i)90|ninety | | 2026-10-05
+end lecture | Where are most of the nerve cells of an octopus? | (?i)\barms?\b | | 2026-10-12
+end lecture | Below which depth is there no light at all? | (?i)thousand|1[,.]?000 | | 2026-11-02
+end lecture | Who threw sea stars back into the ocean? | Paine | | 2026-10-19
+end time 2026-08-06 09:00 | Who did I visit yesterday? | (?i)harbour|reyes | | 2026-08-05
+end place | How many monthly snapshots did I ask the homelab project to keep? | (?i)twelve|12 | | 2026-06-26
+end language | What did Mama send me in July? | (?i)package|parcel|paket|jam|marmalade|marmelade | | 2026-07-02
+end fact | What did we decide about dark mode? | (?i)time | | 2026-12-08
++ And who wanted it? | Okafor | |
+end none | How long does the flight to Copenhagen take? | - | |
+end none | What is the name of Jonas's wife? | - | |
+end none | What did Dr. Amsel say about Jonas? | - | |
+end none | How much does a swimming lesson at Harbour cost? | - | |
+end none | What did we decide about the cookie banner? | - | |
+end none | When do we move to a new office? | - | |
+end none | How many pages does The Soul of an Octopus have? | - | |
+end none | What did Marek pay for the hole in the tent? | - | |
+end none | Which phone do I have? | - | |
+end none | What did the landlord say about the price of the parking space? | - | |
+end none | Who won the prize at the conference? | - | |
+end none | What did Kaori Ishii say about penguins? | - | |
+end none | How tall is the lighthouse? | - | |
+end none | What is our password for Stripe? | - | |
