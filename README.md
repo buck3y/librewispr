@@ -99,7 +99,8 @@ Is it a video, a webinar or a call? Hold the dictation key and press N. Sotto ta
 sotto capture Zoom --to notes.md
 ```
 
-[Long recordings and notes](docs/recordings.md) shows you how.
+When the call is over, press **Start working on this**. Sotto hands the notes to the coding agent you already have open, and it tells you what it would start with. If a call should stay between you and the other person, mark it as private and
+no agent will ever get it. [Long recordings and notes](docs/recordings.md) shows you how.
 
 ### It learns your words
 
@@ -119,6 +120,11 @@ You do not talk to your boss the way you talk to your friends. Sotto writes full
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/style-dark.webp">
   <img src="docs/images/style-light.webp" width="100%" alt="The Style page, showing the same message as Formal, Casual and very casual for personal chat apps.">
 </picture>
+
+### It follows you to your other computers
+
+Talk to your laptop on the couch, and pick up right where you were at your desk. Your words, snippets and styles stay the same on every computer, and your history does too if you want it to. All of it goes through a small server that you run yourself, on an old
+computer or a Raspberry Pi. Think of it as a storage unit where only you have the key. The landlord can see that you rented one, but not what is inside. Here is [how sync works](docs/sync.md), and [how to set up your own server](docs/self-hosting.md) in about five minutes.
 
 ### It holds on to what you said
 
@@ -175,6 +181,7 @@ The speech model alone (Parakeet Unified) spelled 16 of the names right, and 42 
 | Coding agents | You answer them by voice from any window. They can search what you have said, and pick up a closed session | Can read your meetings |
 | Phones | None | **iPhone and Android** |
 | Meetings | The text and written notes, made on your computer. Both sides of a call, as "You" and "Call", but no names | **Both sides, with speaker names and a summary** |
+| Your other computers | Words, snippets, styles and history, through your own server, which cannot read any of it | Words and snippets |
 | Teams | Nothing for them | **Shared words, single sign-on, admin controls** |
 | Audio and video files | Turns them into text | Not supported |
 
@@ -194,6 +201,7 @@ I would rather tell you now than have you find out later:
 - **Wayland on every desktop.** Support is new. It is tested on GNOME, KDE Plasma 6 and Sway. If you use something else, please tell me how it goes. [How to set it up](docs/install.md#wayland)
 - **The names of the others in a call.** The transcript tells you apart from the rest, but it does not know who they are.
 - **Phones.** There are no apps for them yet.
+- **A second pair of eyes on sync.** It is new, and nobody outside of the project has checked the encryption yet. The whole design is [written down](docs/sync-protocol.md) so that anyone can.
 - **A long track record.** Every release is tested automatically on all three systems. However, not many people have used it every day on Windows and macOS. If something is off, please [let me know](https://github.com/buck3y/sotto/issues/new/choose).
 
 ## How do I build it myself?

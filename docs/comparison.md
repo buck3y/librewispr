@@ -28,7 +28,7 @@ side, so this page says nothing about which one hears you better. Sotto is an in
 | Meetings | A transcript with times, and [written notes](recordings.md#written-notes) with a summary and to-dos, made on your computer. Both sides of a call, as "You" and "Call". No names | [Both sides](https://wisprflow.ai/notetaker), [speaker names](https://docs.wisprflow.ai/articles/4091106439-the-live-transcript-in-notetaker-beta) and [a summary](https://docs.wisprflow.ai/articles/1422535682-flow-summaries-in-notetaker-beta) |
 | Audio and video files | Turned into text | [Not supported](https://docs.wisprflow.ai/articles/7689167034-can-i-upload-audio-files-to-wispr-flow-for-transcription) |
 | Coding agents | [They can ask you by voice, search your dictations and recordings, and pick up a closed session](agents.md) | [They can read your meetings, but not your dictations](https://docs.wisprflow.ai/articles/9551372685-connect-an-mcp-client-to-wispr-flow-remote-mcp-server) |
-| Several devices | Each computer keeps its own words and history | [Dictionary and snippets are shared between your devices](https://docs.wisprflow.ai/articles/5284722493-sync-flow-across-your-devices) |
+| Several devices | [Words, snippets, styles and, if you want, history](sync.md), through a server you run yourself. It can't read them. New, and not audited yet | [Dictionary and snippets are shared between your devices](https://docs.wisprflow.ai/articles/5284722493-sync-flow-across-your-devices) |
 | Teams | No | [Shared words, single sign-on and admin controls](https://wisprflow.ai/pricing) |
 
 Spotted something wrong or out of date? [Open an issue](https://github.com/buck3y/sotto/issues/new/choose) and we'll fix it.
