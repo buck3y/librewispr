@@ -44,10 +44,11 @@ chmod +x Sotto-*.AppImage && ./Sotto-*.AppImage                    # anything el
 
 ### Wayland
 
-Wayland support is new. It has been tested on Sway. On GNOME 48+ and KDE Plasma 6 it's experimental, so please [report](https://github.com/buck3y/sotto/issues) how it goes. If something doesn't work, choose the "Xorg" or "X11" session when you log in, if your
+Wayland support is new. It has been tested on GNOME and Sway. On KDE Plasma 6 it's experimental, so please [report](https://github.com/buck3y/sotto/issues) how it goes. If something doesn't work, choose the "Xorg" or "X11" session when you log in, if your
 system has one.
 
-- **GNOME and KDE:** the first time, your desktop opens a window to choose the shortcut keys, and asks whether Sotto may press the paste keys (it calls that remote control). A single key such as F9 works best.
+- **GNOME 48+ and KDE:** the first time, your desktop opens a window with the shortcut keys: change them if you like, and press **Add**. After your first dictation, press **Paste for me** on the pill, and your desktop asks once whether
+  Sotto may press the paste keys. It calls that remote control: turn on **Allow Remote Interaction**, then press **Share**. A single key such as F9 is the easiest to hold.
 - **Sway, Hyprland, niri and others:** install `wtype` and `wl-clipboard`, and add two key bindings. For Sway:
 
   ```

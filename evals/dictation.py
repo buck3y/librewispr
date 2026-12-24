@@ -72,7 +72,7 @@ elif do == "clean":
 else:
     source = (folder / "prompts.txt").read_text()
     parts = {n.targets[0].id: n.value for n in ast.parse(source).body if isinstance(n, ast.Assign)}
-    prompt = ast.literal_eval(parts["BASE"]) + ast.literal_eval(parts["LENIENT"])
+    base, lenient = ast.literal_eval(parts["BASE"]), ast.literal_eval(parts["LENIENT"])
     drafts, where = json.loads((out / f"{sys.argv[3]}.json").read_text()), out / f"{sys.argv[3]}-judged.json"
     http = httpx.Client(timeout=180, headers={"Authorization": f"Bearer {os.environ['SOTTO_KEY']}"})
 
@@ -83,7 +83,7 @@ else:
 
     def ask(r):
         d = drafts[r["clip"]]["text"]
-        said = prompt.replace("{spoken}", r["spoken_text"]).replace("{intended}", r["intended_text"]).replace("{draft}", d)
+        said = base.format(lenient=lenient, spoken=f"<spoken>\n{r['spoken_text']}\n</spoken>\n\n", intended=r["intended_text"], draft=d)
         body = {"model": os.environ["JUDGE_MODEL"], "temperature": 0, "max_tokens": 6000, "messages": [{"role": "user", "content": said}], "response_format": {
             "type": "json_schema", "json_schema": {"name": "fixed", "schema": {"type": "object", "properties": {"fixed": {"type": "string"}}, "required": ["fixed"]}}}}
         got = http.post(os.environ["SOTTO_LLM_URL"] + "/chat/completions", json=body)

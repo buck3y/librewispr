@@ -5,10 +5,13 @@ models=$(readlink -f "$1"); shift
 docker image inspect sotto-wayland > /dev/null 2>&1 || docker build -q -t sotto-wayland tests/tools/wayland
 py=$(dirname "$(dirname "$(dirname "$(readlink -f .venv/bin/python)")")")  # where uv keeps its Pythons
 shots=${SOTTO_SHOTS:-$(mktemp -d)}; mkdir -p "$shots"
+folders=(); for m in "$models"/*; do folders+=(-v "$(readlink -f "$m"):/models/$(basename "$m"):ro"); done  # they may be links to elsewhere
 bad=0
 for d in "${@:-sway}"; do
   echo "== $d"
-  docker run --rm --user "$(id -u):$(id -g)" -e LOG="$LOG" -v "$PWD:/src:ro" -v "$PWD:$PWD:ro" -v "$py:$py:ro" -v "$models:/models:ro" -v "$shots:/shots" \
-    --shm-size 512m sotto-wayland bash /src/tests/tools/wayland/$d.sh || bad=1
+  as=(--user "$(id -u):$(id -g)") start=()
+  [ "$d" = sway ] || { as=(); start=(bash /src/tests/tools/wayland/system.sh "$(id -u)" dbus-run-session --); }  # GNOME and KDE need a system message bus
+  docker run --rm --memory 3g --memory-swap 3g "${as[@]}" -e LOG="$LOG" -v "$PWD:/src:ro" -v "$PWD:$PWD:ro" -v "$py:$py:ro" "${folders[@]}" -v "$shots:/shots" \
+    --shm-size 512m sotto-wayland "${start[@]}" bash /src/tests/tools/wayland/$d.sh || bad=1
 done
 exit $bad
