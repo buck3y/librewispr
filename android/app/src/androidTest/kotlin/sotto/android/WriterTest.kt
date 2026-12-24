@@ -30,10 +30,10 @@ class WriterTest {
     @Before fun before() {
         Phone.setUp()
         app.prefs.writer = true
-        app.writer.warm(Question.instructions(Personal()))
-        assertTrue("it is loaded", app.writer.awake)
         Typist.patience = 20_000 // an emulator draws its screen with the same processor. How long it took is measured
         if (!app.writer.installed) app.models.download(Models.writer, { _, _ -> })
+        app.writer.warm(Question.instructions(Personal()))
+        assertTrue("it is loaded", app.writer.awake)
         Tape.insert()
     }
 
@@ -51,11 +51,12 @@ class WriterTest {
 
     /** "Um, can you send me the report by Friday? No wait, Thursday end of day." */
     @Test fun correctionsAreTakenIn() {
-        pad()
-        repeat(2) { round -> // the second time, the model is there already
+        for (theme in listOf("dark", "light")) {
+            shell("cmd uimode night " + if (theme == "dark") "yes" else "no")
+            pad()
             hold(Phone.speech.size / 32L)
-            until("the sentence arrives") { Regex("Thursday").findAll(textIn("note")).count() > round }
-            SystemClock.sleep(300)
+            until("the sentence arrives") { "Thursday" in textIn("note") }
+            Phone.picture("$theme-keyboard-finished")
             val entry = app.background.submit<Entry> { app.store.history().first() }.get()
             Phone.report("text" to entry.text, "heard" to entry.raw, "ms from release to text" to entry.waitedMs, "the engine" to app.writer.stats())
             assertTrue(entry.text, Regex("^Can you send me the report by Thursday,? end of day\\?$").matches(entry.text))
