@@ -30,6 +30,7 @@ class Client:
         self.config = config
         self.http = httpx.Client(timeout=httpx.Timeout(60, connect=3), limits=httpx.Limits(keepalive_expiry=120), follow_redirects=True)
         self.local = localstt.Recognizer()
+        self.ear = localstt.Recognizer()  # tells speakers apart, next to the speech model
         self.local_llm = locallm.LocalServer()
         self.local_big = locallm.LocalServer(idle=300)  # the notes model takes a lot of memory: let go of it soon
         self.llm_ready = False   # the clean-up model on a server can be used right now
@@ -234,6 +235,8 @@ class Client:
         body |= {"temperature": 0, "max_tokens": limit}
         if providers.is_local(url):  # turn "thinking" off, in the two dialects local servers understand
             body |= {"reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": False}}
+            # Presets for chatting often punish a model for using a word again. Here that made it swap words that were said for others.
+            body |= {"presence_penalty": 0, "frequency_penalty": 0, "repeat_penalty": 1.0}
         return body
 
     def polish(self, raw: str, category: str, style: str, words: list[str], before: str = "", hints=()) -> str | None:
@@ -411,6 +414,8 @@ class Client:
         if rules:
             fixed = text.spelled(text.drop_fillers(fixed, not before))
             fixed = fixed if own_way else text.figures(fixed, named)
+        elif not before:
+            fixed = text.drop_opener(fixed)  # before the model sees it: of "okay so remember" it often leaves the "okay"
         if self.polisher:
             if hints or self.config["style_notes"].get(category) or text.needs_llm(fixed, style):
                 done = self.polish(fixed, category, style, named, before, hints)

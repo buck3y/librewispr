@@ -28,6 +28,7 @@ GROUPS = {
         "learn": "pick up your words from what you say and correct",
         "paste_long": "type a long recording where it was started",
         "idle_pill": "show the pill when nobody is talking",
+        "paste_key": "Alt+Shift+Z, or Control+Command+V on a Mac, pastes the last dictation again",
         "mic_command": "a command that writes 16 kHz mono s16le sound, instead of a microphone",
     },
     "Turning speech into text": {
@@ -57,6 +58,7 @@ GROUPS = {
         "inbox": "a folder whose new recordings become text by themselves",
         "notes_kind": "lecture, meeting or talk",
         "notes_write": "write notes from them",
+        "notes_speakers": "tell the voices in them apart, if the model for it is there",
         "notes_clock": "show the time of day, not the time since they began",
         "notes_key": "with the dictation key: take notes of the window in front",
         "computer_sound": "hear what the computer plays as well",

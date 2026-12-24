@@ -6,6 +6,8 @@ from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QAccessible
 
 from sotto import system
+from sotto.audio import wav_bytes
+from sotto.client import ServerError
 
 UI = Path(system.__file__).parent / "ui"
 
@@ -323,7 +325,7 @@ def test_a_recording_is_handed_to_a_running_agent(window, monkeypatch):
     assert w.wait(lambda: sent, 3) and sent[0][0] == "importer" and "Bike shop.md" in sent[0][1]
     w.hub.setPrivate(note, True)
     w.wait()
-    assert w.find("Start working on this") is None and w.find("Private: no agent gets this")
+    assert w.find("Start working on this") is None and w.find("Private: Sotto gives this to no agent")
     assert w.notes.hand_over(note) == "" and w.complaints == []
 
 
@@ -358,3 +360,89 @@ def test_a_day_can_be_kept_from_agents_and_the_folder_is_in_the_settings(window)
     w.wait()
     w.find("Put back").click()
     assert w.wait(lambda: asked == [("history", True)], 2) and w.complaints == []
+
+
+def test_speakers_are_named_where_they_start_and_with_one_click(window):
+    w = window()
+    one, two = w.store.new_note("lecture"), w.store.new_note("meeting")
+    for i in range(3):
+        w.store.add_part(one, i, i * 20.0, "x", "All of this was said by one and the same person.", who="s1")
+    for i, (who, words) in enumerate((("s1", "Priya, could you send the budget by Thursday?"), ("s1", "And the plan for the new shop as well."), ("s2", "Yes, I will do that first thing in the morning."))):
+        w.store.add_part(two, i, i * 20.0, words, words, who=who)
+    w.store.suggest_names(two, {"s2": "Priya"})
+    w.page(1).win.setProperty("recording", one)
+    w.wait()
+    assert w.find("All of this was said by one and the same person.") and not any("Speaker" in str(c.property("text")) for c in w.items())
+    w.win.setProperty("recording", two)
+    w.wait()
+    shown = [c.property("text") for c in w.items() if c.metaObject().className().startswith("QQuickText") and c.property("text") in ("Speaker 1", "Speaker 2")]
+    assert shown == ["Speaker 1", "Speaker 2"], "once where each starts, not with every paragraph"
+    assert w.find("Is Speaker 2 Priya?")
+    next(c for c in w.items() if c.property("text") == "Yes").click()
+    w.wait()
+    assert w.store.speakers(two) == {"s1": "Speaker 1", "s2": "Priya"} and w.find("Priya") and not w.find("Speaker 2") and not w.find("Is Speaker 2 Priya?")
+    w.find("Speaker 1").click()
+    w.wait()
+    w.type("Ann")
+    w.notes.dataChanged.emit()  # another piece of text arrives meanwhile
+    w.type("a")
+    w.press(Qt.Key.Key_Return)
+    assert w.store.speakers(two) == {"s1": "Anna", "s2": "Priya"} and w.find("Anna") and not w.find("Anna and Priya")
+    w.store.set_note(two, written="All about the budget.\n\n### Budget (0:00)\n\n- Speaker 2 sends it")
+    w.notes.dataChanged.emit()
+    w.wait()
+    assert w.find("Anna and Priya") and any("Priya sends it" in str(c.property("text")) for c in w.items()) and not w.complaints
+
+
+def test_the_last_dictation_again(window, tmp_path, monkeypatch):
+    w, pasted = window(), []
+    monkeypatch.setattr(w.engine.desktop.__class__, "focused", lambda s: {"class": "notes"}, raising=False)
+    monkeypatch.setattr(w.engine, "_paste", lambda words, target: pasted.append(words))
+    w.store.add("the plywood is here", "The plywood is here.", "", 3, 500, True, True)
+    w.engine._on_key("last", 0)
+    assert pasted == ["The plywood is here."]
+
+    sound = tmp_path / "failed.wav"
+    sound.write_bytes(wav_bytes(bytes(32000)))
+    failed = w.store.add_failed("", 1, "The server didn't answer", str(sound))
+    monkeypatch.setattr(w.client, "transcribe", lambda pcm: "and the paint")
+    monkeypatch.setattr(w.client, "clean", lambda raw, *a, **k: ("And the paint.", False))
+    w.engine._on_key("last", 0)
+    assert w.wait(lambda: len(pasted) == 2, 3) and pasted[1] == "And the paint."
+    assert not sound.exists() and w.store.entry(failed)["text"] == "And the paint."
+
+    sound.write_bytes(wav_bytes(bytes(32000)))  # it fails once more: say so, and lose nothing
+    failed = w.store.add_failed("", 1, "The server didn't answer", str(sound))
+
+    def no(pcm):
+        raise ServerError("The server still doesn't answer")
+    monkeypatch.setattr(w.client, "transcribe", no)
+    w.engine._on_key("last", 0)
+    assert w.wait(lambda: w.engine.notice == "The server still doesn't answer", 3) and len(pasted) == 2 and sound.exists()
+
+
+def test_a_press_that_comes_twice_is_still_a_click():
+    """KDE's XWayland can report every press two times. The second one then went to what lies behind the button, and took the click with it."""
+    from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QUrl
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtQuick import QQuickView
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    v = QQuickView()
+    v.engine().addImportPath(str(UI))
+    v.setSource(QUrl.fromLocalFile(str(UI / "PillCard.qml")))
+    card, acted = v.rootObject(), []
+    assert card, [e.toString() for e in v.errors()]
+    card.acted.connect(lambda: acted.append(1))
+    for name, value in (("text", "Copied"), ("action", "Paste for me"), ("on", True)):
+        card.setProperty(name, value)
+    v.show()
+    for _ in range(30):
+        app.processEvents()
+        time.sleep(0.01)
+    button = next(c for c in card.childItems() if c.childItems() and any(t.property("text") == "Paste for me" for t in c.childItems()))
+    at = button.mapToScene(QPointF(button.width() / 2, button.height() / 2))
+    left, none = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
+    for kind, held in ((QEvent.Type.MouseButtonPress, left), (QEvent.Type.MouseButtonPress, left), (QEvent.Type.MouseButtonRelease, none), (QEvent.Type.MouseButtonRelease, none)):
+        QCoreApplication.sendEvent(v, QMouseEvent(kind, at, QPointF(v.mapToGlobal(QPoint(int(at.x()), int(at.y())))), left, held, Qt.KeyboardModifier.NoModifier))
+    assert acted == [1]

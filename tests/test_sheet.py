@@ -91,5 +91,7 @@ def test_terms_and_exam_only_if_they_were_said():
 
 def test_you_and_the_call():
     ask = writer.Draft(1, "meeting").messages([{"start": 0, "at": "0:00", "text": "I'll do it", "who": "You", "said": "You: I'll do it"}])[1][1]["content"]
-    assert "[0:00] You: I'll do it" in ask and "never guess who" in ask
+    assert "[0:00] You: I'll do it" in ask and '"You:" is the reader' in ask and "never guess" not in ask
+    call = writer.Draft(1, "meeting").messages([{"start": 0, "at": "0:00", "text": "Can you do it?", "who": "Call", "said": "Call: Can you do it?"}])[1][1]["content"]
+    assert "never guess which of them" in call and '"You:" is the reader' not in call
     assert "You:" not in writer.Draft(1, "meeting").messages([{"start": 0, "at": "0:00", "text": "I'll do it"}])[1][1]["content"]

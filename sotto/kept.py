@@ -11,7 +11,7 @@ from .config import DEFAULTS, Config
 
 KINDS = {  # kind -> its table, and what tells its rows apart. Styles are in the settings, not in a table
     "device": ("devices", "{}.id"), "word": ("dictionary", "{}.id"), "heard": ("confusions", "{0}.heard || char(10) || {0}.typed"), "ignored": ("ignored", "{}.word"),
-    "snippet": ("snippets", "{}.id"), "history": ("history", "{}.id"), "note": ("notes", "{}.id")}
+    "snippet": ("snippets", "{}.id"), "history": ("history", "{}.id"), "note": ("notes", "{}.id"), "speakers": ("speakers", "{}.id")}
 
 
 class Styles:
@@ -109,7 +109,19 @@ class Kept:
             parts = [list(p) for p in self.db.execute("SELECT n, start, raw, text, COALESCE((SELECT at FROM clocks c WHERE c.kind='part' AND c.note=p.note AND c.n=p.n), 0) FROM parts p WHERE note=? ORDER BY n", (d["id"],))]
             slides = [list(p) for p in self.db.execute("SELECT n, start, text, COALESCE((SELECT at FROM clocks c WHERE c.kind='slide' AND c.note=s.note AND c.n=s.n), 0) FROM slides s WHERE note=? AND text<>'' ORDER BY n", (d["id"],))]
             return {**{f: d[f] for f in ("started", "title", "seconds", "kind", "written", "private")}, "parts": parts, "slides": slides, "device": d["device"] or self.me} if parts else None
+        if kind == "speakers":
+            voices = sorted([int(n), who] for n, who in json.loads(d["voices"]).items())
+            if len({who for _, who in voices}) < 2 or self.unfinished(kind, local):
+                return None
+            return {"started": d["started"], "voices": voices, "names": json.loads(d["names"]), "device": d["device"] or self.me}
         return d
+
+    def unfinished(self, kind: str, local: str) -> bool:
+        """A recording that is still growing is sent when it's done, and so is who speaks in it."""
+        if kind == "speakers":
+            row = self._one("SELECT n.id FROM notes n JOIN speakers s ON s.started=n.started WHERE s.id=?", local)
+            return row is not None and row["id"] in self.busy()
+        return kind == "note" and int(local) in self.busy()
 
     def find(self, kind: str, data: dict) -> str | None:
         """A row here that is about the same thing."""
@@ -120,7 +132,7 @@ class Kept:
         else:
             q, *a = {"word": ("SELECT id FROM dictionary WHERE word=?", data.get("word")), "ignored": ("SELECT word AS id FROM ignored WHERE word=?", data.get("word")),
                      "snippet": ("SELECT id FROM snippets WHERE trigger=?", data.get("trigger")), "device": ("SELECT id FROM devices WHERE id=?", data.get("id")),
-                     "history": ("SELECT id FROM history WHERE ts=? AND raw=?", data.get("ts"), data.get("raw")), "note": ("SELECT id FROM notes WHERE started=?", data.get("started"))}[kind]
+                     "history": ("SELECT id FROM history WHERE ts=? AND raw=?", data.get("ts"), data.get("raw")), "note": ("SELECT id FROM notes WHERE started=?", data.get("started")), "speakers": ("SELECT id FROM speakers WHERE started=?", data.get("started"))}[kind]
             row = self._one(q, *a)
         return str(row["id"]) if row else None
 
@@ -157,6 +169,9 @@ class Kept:
         if kind == "history":
             return self._set("history", local, {"ts": float(d["ts"]), "raw": str(d["raw"]), "text": str(d["text"]), "app": str(d["app"]), "words": int(d["words"]), "speech_s": float(d["speech_s"]),
                                                 "latency_ms": int(d["latency_ms"]), "polished": int(d["polished"]), "folder": str(d["folder"]), "device": origin})
+        if kind == "speakers":
+            return self._set("speakers", local, {"started": float(d["started"]), "voices": json.dumps({str(int(n)): str(who) for n, who in d["voices"]}),
+                                                 "names": json.dumps({str(who): str(name)[:60] for who, name in d["names"].items()}, ensure_ascii=False), "device": origin})
         local = self._set("notes", local, {"started": float(d["started"]), "title": str(d["title"]), "seconds": float(d["seconds"]), "kind": str(d["kind"]), "written": str(d["written"]),
                                            "private": int(bool(d["private"])), "device": origin})
         self.db.execute("DELETE FROM parts WHERE note=?", (local,))

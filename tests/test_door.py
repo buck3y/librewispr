@@ -10,7 +10,7 @@ from PySide6.QtCore import QCoreApplication, QObject, Signal
 from PySide6.QtWidgets import QApplication
 from sotto_cli import conformance, wire
 
-from sotto import cards, door, mark, presence, route
+from sotto import audio, cards, door, mark, presence, route
 from sotto.client import Client
 from sotto.config import Config
 from sotto.notes import Notes
@@ -284,3 +284,33 @@ def test_the_folder(core, tmp_path, monkeypatch):
     ask(index=True)
     assert moving.REMAKE.exists()
     core.shelf.shutdown()
+
+
+def test_speakers_from_the_terminal(core):
+    note = core.store.new_note("meeting")
+    for i, words in enumerate(("Priya, could you send the budget by Thursday, please?", "Yes, I will do that first thing in the morning.")):
+        core.store.add_part(note, i, i * 10.0, words, words, who=f"s{i + 1}")
+    core.store.suggest_names(note, {"s2": "Priya"})
+    ask = lambda **q: core.ask(lambda: wire.ask({"do": "recordings", "id": note, **q}))
+    got = ask()
+    assert "Speaker 2: Yes" in got["text"] and got["maybe"] == {"Speaker 2": "Priya"}
+    assert "Priya now" in ask(speaker={"who": "speaker 2", "name": "Priya"})["text"] and "Priya: Yes" in ask()["text"] and ask()["maybe"] == {}
+    assert "There are Speaker 1, Priya" in ask(speaker={"who": "Tom", "name": "x"})["error"]
+
+
+def test_a_failed_one_is_pasted_after_all(core, tmp_path, monkeypatch):
+    sound = tmp_path / "7.wav"
+    sound.write_bytes(audio.wav_bytes(bytes(32000)))
+    failed = core.store.add_failed("app", 1.0, "no server", str(sound))
+    pasted, told = [], []
+    core.engine.paste_text, core.engine.tell = pasted.append, lambda *a: told.append(a[0])
+    monkeypatch.setattr(core.door, "_heard", lambda pcm, personal, snippets: {"text": "", "raw": ""})
+    core.door.try_and_paste(failed)
+    core.ask(lambda: time.sleep(0.3))
+    assert told == ["There was no speech in it"] and not pasted
+    sound.write_bytes(audio.wav_bytes(bytes(32000)))
+    failed = core.store.add_failed("app", 1.0, "no server", str(sound))
+    monkeypatch.setattr(core.door, "_heard", lambda pcm, personal, snippets: {"text": "Hello.", "raw": "hello"})
+    core.door.try_and_paste(failed)
+    core.ask(lambda: time.sleep(0.3))
+    assert pasted == ["Hello."] and core.store.entry(failed)["text"] == "Hello." and not sound.exists()

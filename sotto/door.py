@@ -350,7 +350,7 @@ class Door(QObject, Library):
         row = next((m for m in rows if m["id"] == name), None)
         if not row:
             return reply({"error": f"There is no model called {name}"})
-        kind = localstt if row["for"] == "speech" else locallm
+        kind = localstt if row["for"] in ("speech", "speakers") else locallm
         if "get" in q:
             stopped = threading.Event()
             reply.gone(stopped.set)
@@ -362,7 +362,9 @@ class Door(QObject, Library):
                 return {"text": f"{row['label']} is here"}
             return self._later(reply, fetch)
         if "remove" in q:
-            if kind is locallm:
+            if row["for"] == "speakers":
+                self.client.ear.stop()
+            elif kind is locallm:
                 (self.client.local_big if row["for"] == "notes" else self.client.local_llm).stop()
             kind.remove(name)
             self.core.models_changed()
@@ -370,7 +372,8 @@ class Door(QObject, Library):
         if not row["installed"]:
             return reply({"error": f"{row['label']} isn't on this computer yet. Get it first"})
         if row["for"] != "notes":
-            self.core.configure({"stt_source": "builtin", "stt_local": name, "setup_done": True} if row["for"] == "speech" else {"cleanup": True, "llm_source": "builtin", "llm_local": name})
+            self.core.configure({"stt_source": "builtin", "stt_local": name, "setup_done": True} if row["for"] == "speech" else {"notes_speakers": True} if row["for"] == "speakers"
+                                else {"cleanup": True, "llm_source": "builtin", "llm_local": name})
         reply({"text": f"{row['label']} is used from now on"})
 
     def do_microphone(self, q: dict, reply: Reply) -> None:

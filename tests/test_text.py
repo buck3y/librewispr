@@ -95,10 +95,11 @@ def test_openers_go_and_words_that_mean_something_stay():
     from sotto.text import drop_opener
     for said, typed in (("Okay, so can you send it?", "Can you send it?"), ("So I was thinking we wait.", "I was thinking we wait."), ("okay so we need chairs", "we need chairs"),
                         ("Alright, so the invoice is late.", "The invoice is late."), ("Okay, can you look at this?", "Can you look at this?"), ("Well, so what if we stop?", "What if we stop?"),
-                        ("Okay, open the file.", "Open the file."), ("Right, so the boiler is fixed.", "The boiler is fixed."), ("Right, okay, so we need chairs.", "We need chairs.")):
+                        ("Okay, open the file.", "Open the file."), ("Right, so the boiler is fixed.", "The boiler is fixed."), ("Right, okay, so we need chairs.", "We need chairs."),
+                        ("Okay, so remember to call the vet.", "Remember to call the vet."), ("Right, so quarterly numbers for Q3.", "Quarterly numbers for Q3."), ("So good news about the interview.", "Good news about the interview.")):
         assert drop_opener(said) == typed
     for kept in ("Okay, I'll do it.", "So that's why it failed.", "So much for that.", "Okay, let's go.", "Well done!", "Oh no, not again.", "Okay.", "So far so good.", "Some people left.", "Sofia can do it.",
-                 "Yeah, that works.", "So long, and thanks.", "Also the door squeaks.", "Right.", "Right, that one."):
+                 "Yeah, that works.", "So good to see you.", "Okay, so far so good.", "Okay, so?", "Right, so many people came.", "So quick, isn't it?", "So long, and thanks.", "Okay, so machen wir das.", "Okay, so geht das nicht.", "Ok, so ist es gut.", "Okay, so in etwa.", "Okay so was habe ich noch nie gesehen", "Also the door squeaks.", "Right.", "Right, that one."):
         assert drop_opener(kept) == kept
 
 
@@ -118,7 +119,8 @@ def test_numbers_that_nobody_said_are_noticed():
     assert invented("it's twelve oh five a month on birch street", "It's 12,050 a month on Birch Street.") == ["12,050"]
     assert invented("it's 1,200 a month", "It's 12,000 a month.") == ["12,000"]
     assert invented("the router is at 192.168.0.1", "The router is at 1.168.0.1.") == ["1.168.0.1"]
-    for said, typed in (("it returns four twenty nine when it's too much", "It returns 429 when it's too much."), ("let's meet at three pm", "Let's meet at 3:00 PM."), ("the call is at three thirty", "The call is at 3:30."),
+    assert invented("June seventeenth", "June 27th") == ["27"]
+    for said, typed in (("the seventeenth party we went to", "The 17th party we went to"), ("it returns four twenty nine when it's too much", "It returns 429 when it's too much."), ("let's meet at three pm", "Let's meet at 3:00 PM."), ("the call is at three thirty", "The call is at 3:30."),
                         ("half past three is fine", "3:30 is fine."), ("let's meet at ten past four", "Let's meet at 4:10."), ("point five of a mile", "0.5 of a mile"), ("it's ten to six", "It's 5:50."), ("room two o four's projector", "Room 204's projector"), ("the budget was $58, so we're over", "The budget was $58,000, so we're over."), ("get a dozen eggs", "Get 12 eggs."), ("call five five five oh one four two", "Call 555-0142."), ("we have forty two of them", "We have 42 of them."),
                         ("first the bug second the docs third ship it", "1. The bug\n2. The docs\n3. Ship it"), ("in twenty twenty six", "In 2026."), ("the build is two point one", "The build is 2.1."), ("wir treffen uns um halb vier", "Wir treffen uns um 15:30.")):
         assert invented(said, typed) == [], (said, typed)

@@ -36,7 +36,7 @@ _now: dict = {"keys": None, "desktop": None}  # the running watcher and desktop,
 
 
 class KeyWatcher:
-    REPLY = ""  # nothing can be kept from reaching other apps here, so cards have a button instead
+    REPLY = LAST = ""  # nothing can be kept from reaching other apps here, so cards have a button instead
 
     def __init__(self, hotkey: str, on_key: Callable[[str, float], None]):
         self.on_key = on_key
@@ -111,6 +111,9 @@ class KeyWatcher:
 
     def ignore_for(self, seconds: float) -> None:
         pass  # our own keyboard isn't among the ones being read
+
+    def set_last(self, on: bool) -> None:
+        pass  # `sotto paste`, on a key chosen in the desktop's own settings
 
     def capture_escape(self, on: bool) -> None:
         if self.reader:

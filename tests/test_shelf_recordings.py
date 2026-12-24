@@ -22,7 +22,7 @@ def record(desk, title="Weekly call", started=1766500000.25, parts=("Hello, ever
     """A finished recording, the way notes.py leaves it."""
     s = desk.store
     note = s.new_note(kind)
-    s.db.execute("UPDATE notes SET started=? WHERE id=?", (started, note))
+    s.set_note(note, started=started)
     for i, p in enumerate(parts):
         s.add_part(note, i, i * 12.5, f"uh {p}", p, started + i * 12.5, ("you", "call")[i % 2])
     for i in range(1, slides + 1):
@@ -38,7 +38,7 @@ def whole(desk):
     """Everything about the recordings that isn't a path or a number of ours."""
     out = []
     for n in desk.store._all("SELECT * FROM notes ORDER BY started"):
-        parts = [{k: v for k, v in p.items() if k not in ("note", "n")} for p in desk.store._all("SELECT * FROM parts WHERE note=? ORDER BY start, n", n["id"])]
+        parts = [{**{k: v for k, v in p.items() if k not in ("note", "n")}, "voice": desk.store._speakers(n["id"])["voices"].get(str(p["n"]))} for p in desk.store._all("SELECT * FROM parts WHERE note=? ORDER BY start, n", n["id"])]
         slides = [(s["start"], s["text"], os.path.basename(s["picture"])) for s in desk.store._all("SELECT * FROM slides WHERE note=? ORDER BY start", n["id"])]
         clocks = [(c["kind"], c["at"]) for c in desk.store._all("SELECT * FROM clocks WHERE note=? ORDER BY kind, at", n["id"])]
         out.append(({k: v for k, v in n.items() if k != "id"}, parts, slides, clocks))
@@ -76,11 +76,11 @@ def test_changes_by_hand(desk):
     desk.round()
     f = folder(desk)
     t = (f / "transcript.md").read_text()
-    t = t.replace("Hello, everyone.", "Hello, everybody.\n\nA thought of my own.").replace("title: Weekly call", "title: Monthly call\ntags: work").replace("**0:12 Call** Hi.\n", "**0:30** Somebody else.\n")
+    t = t.replace("Hello, everyone.", "Hello, everybody.\n\nA thought of my own.").replace("title: Weekly call", "title: Monthly call\ntags: work").replace("**0:12 Call** Hi.\n", "**0:30** Somebody else, who says rather more than that in here.\n")
     (f / "transcript.md").write_text(t)
     (f / "notes.md").write_text((f / "notes.md").read_text().replace("- Up", "- Down"))
     assert desk.look()
-    assert [(p["who"], p["text"]) for p in desk.store.parts(note)] == [("You", "Hello, everybody.\n\nA thought of my own."), ("", "Somebody else.")]
+    assert [(p["who"], p["text"]) for p in desk.store.parts(note)] == [("You", "Hello, everybody.\n\nA thought of my own."), ("", "Somebody else, who says rather more than that in here.")]
     info = desk.store.note(note)
     assert info["title"] == "Monthly call" and "- Down" in info["written"] and "![" not in info["written"]
     g = folder(desk)
@@ -270,3 +270,38 @@ def test_the_power_goes_while_a_recording_is_put_away(desk, monkeypatch):
 def test_times_and_names():
     assert tapes.titled("2026-12-23 A (b)") == "A (b)" and tapes.titled("2026-12-23 A (2)") == "A" and tapes.titled("Plain") == "Plain" and tapes.titled("2026-12-23") == ""
     assert tapes.keys(["a", "b", "a"]) == ["a", "b", "a #2"] and m.FEW == 3
+
+
+def test_who_said_what(desk, tmp_path):
+    note = record(desk, "Interview", parts=("How did it begin for you, back then?", "In a garage, as such things do, with two friends.", "And when did you leave it?", "Years later, when it had grown too large for us."), slides=0,
+                  written="Speaker 2 tells how it began.\n\n### The garage (0:10)\n\n- Speaker 2 had two friends")
+    desk.store._set_speakers(note, voices={"0": "s1", "1": "s2", "2": "s1", "3": "s2"})
+    desk.round()
+    t = lambda: (folder(desk) / "transcript.md").read_text()
+    assert "**0:12 Speaker 2** In a garage" in t() and "**0:00 Speaker 1** How" in t()
+    desk.store.name_speaker(note, "s2", "Priya")
+    desk.round()
+    assert "**0:12 Priya** In a garage" in t() and "- Priya had two friends" in (folder(desk) / "notes.md").read_text()
+    (folder(desk) / "transcript.md").write_text(t().replace("Speaker 1**", "Anna**"))  # by hand, everywhere: that's her name
+    desk.look()
+    assert desk.store.speakers(note) == {"s1": "Anna", "s2": "Priya"}
+    (folder(desk) / "transcript.md").write_text(t().replace("**0:25 Anna**", "**0:25 Priya**").replace("**0:37 Priya**", "**0:37 Tom**"))  # and in one place: it was somebody else
+    desk.look()
+    assert [p["who"] for p in desk.store.parts(note)] == ["Anna", "Priya", "Priya", "Tom"] and desk.store._speakers(note)["names"] == {"s1": "Anna", "s2": "Priya", "s3": "Tom"}
+    settled(desk)
+    other = Desk(tmp_path, name="b")
+    assert other.look() and whole(other) == whole(desk)
+    assert "Speaker 2" in other.store._all("SELECT written FROM notes")[0]["written"]  # so that another name still goes everywhere
+    other.store.name_speaker(1, "s2", "Priyanka")
+    other.round()
+    assert "- Priyanka had" in (folder(desk) / "notes.md").read_text()
+
+
+def test_names_that_somebody_writes_into_a_recording_of_one_voice(desk):
+    note = record(desk, parts=("I talk.", "And I answer."), slides=0)
+    desk.store._set_speakers(note, voices={})
+    desk.round()
+    f = folder(desk) / "transcript.md"
+    f.write_text(f.read_text().replace("**0:12**", "**0:12 Tom**"))
+    desk.look()
+    assert desk.look() and "**0:12 Tom** And I answer." in f.read_text() and desk.store._speakers(note)["names"] == {"s1": "Tom"}

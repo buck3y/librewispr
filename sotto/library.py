@@ -10,6 +10,7 @@ from pathlib import Path
 
 from . import bring, route
 from .learn import study
+from .store import label
 
 Reply = Callable[[dict], None]
 
@@ -41,7 +42,11 @@ class Library:
         rows = self.store.history(str(q.get("query", "")), max(1, min(1000, int(q.get("limit") or 20))))
         reply({"dictations": [{"id": h["id"], "when": f"{h['day']}, {h['time']}", "app": h["app"], "text": h["text"], "failed": h["failed"], "from": h["from"]} for h in rows if h["text"] or h["failed"]]})
 
-    def _retry(self, row: dict, reply: Reply) -> None:
+    def try_and_paste(self, id_: int) -> None:
+        """The keys for pasting the last dictation again, when that one had failed."""
+        self._retry(self.store.entry(id_), lambda answer: self._then.emit(lambda: self.engine.tell(answer["error"])) if "error" in answer else None, paste=True)
+
+    def _retry(self, row: dict, reply: Reply, paste: bool = False) -> None:
         """A dictation that failed earlier, from the sound that was kept."""
         if not row["audio"]:
             return reply({"error": "There's no sound of that one any more"})
@@ -54,13 +59,15 @@ class Library:
             except (OSError, EOFError, wave.Error):
                 return {"error": "The recording is gone"}
             got = self._heard(pcm, personal, [])
-            self._then.emit(lambda: self._retried(row, got))
+            self._then.emit(lambda: self._retried(row, got, paste))
             return {"text": got["text"] or "There was no speech in it"}
         self._later(reply, work)
 
-    def _retried(self, row: dict, got: dict) -> None:
+    def _retried(self, row: dict, got: dict, paste: bool) -> None:
         self.store.recovered(row["id"], got["raw"], got["text"]) if got["text"] else self.store.delete_history(row["id"])
         Path(row["audio"]).unlink(missing_ok=True)
+        if paste:
+            self.engine.paste_text(got["text"]) if got["text"] else self.engine.tell("There was no speech in it")
         self.core.changed()
 
     def do_list_recordings(self, q: dict, reply: Reply) -> None:
@@ -107,6 +114,13 @@ class Library:
         elif q.get("title") is not None:
             self.store.set_note(note, title=str(q["title"]).strip()[:200])
             said = "Renamed"
+        elif q.get("speaker"):  # {"who": "Speaker 2", "name": "Priya"}
+            who, name = str(q["speaker"]["who"]).strip(), str(q["speaker"]["name"]).strip()
+            voice = next((v for v, called in self.store.speakers(note).items() if who.lower() in (called.lower(), label(v).lower())), None)
+            if not voice:
+                return reply({"error": f"Nobody in it is called {who}" + (". There are " + ", ".join(self.store.speakers(note).values()) if self.store.speakers(note) else "")})
+            self.notes.nameSpeaker(note, voice, name)
+            said = f"{who} is {name} now, in the text and in the notes" if name else f"{label(voice)} has no name any more"
         elif q.get("delete"):
             self.notes.delete(note)
             said = "Deleted"
@@ -124,7 +138,8 @@ class Library:
         elif row["private"] and not q.get("person"):  # a sign, not a lock: whoever runs this without a terminal is most likely an agent
             return reply({"error": "That recording is private, so it's only shown to a person at a terminal"})
         else:
-            return reply({"text": self.notes.as_text(note, markdown=True)})
+            called = self.store.speakers(note)
+            return reply({"text": self.notes.as_text(note, markdown=True), "maybe": {called[v]: name for v, name in self.store.maybe(note).items() if v in called}})
         self.core.changed()
         reply({"text": said})
 

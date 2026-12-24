@@ -1,6 +1,7 @@
 """The settings as `sotto config` shows them. The window has pages of its own for these. What runs a command isn't here: that is only for the file itself."""
 from __future__ import annotations
 
+from importlib.util import find_spec
 from pathlib import Path
 
 from . import locallm, localstt, sounds, system
@@ -13,6 +14,7 @@ SETTINGS = {
     "mic": ("the microphone; empty is the one your system uses", None),
     "language": ("what you speak, such as en or de; empty works it out", None),
     "cleanup": ("tidy up: ums, false starts, commas", None),
+    "paste_key": ("Alt+Shift+Z pastes the last dictation again, on a Mac Control+Command+V", None),
     "press_enter": ("saying \"press enter\" at the end presses it", None),
     "project_names": ("in terminals, spell names the way the project does", None),
     "tool_names": ("in terminals, editors and AI chats, spell kubectl and the like right", None),
@@ -24,6 +26,7 @@ SETTINGS = {
     "notes_folder": ("write long recordings here as Markdown too", None),
     "inbox": ("a folder whose new recordings become text by themselves", None),
     "notes_write": ("write notes from long recordings", None),
+    "notes_speakers": ("tell apart who speaks in long recordings, with a model of its own", None),
     "notes_clock": ("show the time of day in recordings, not the time since they began", None),
     "stt_source": ("what hears you", {"builtin": "A model on this computer", "server": "The server at stt_url"}),
     "stt_url": ("a speech server, as in https://api.example.com/v1", None),
@@ -40,7 +43,7 @@ def shown(config: Config) -> list[dict]:
     out = []
     for key, (says, choices) in SETTINGS.items():
         value = config[key]
-        if key.endswith("_key") and value and not value.startswith("$"):
+        if key in ("stt_key", "llm_key") and value and not value.startswith("$"):
             value = "set"  # never the key itself
         if key == "mic":
             choices = {m["value"]: m["label"] for m in system.microphones()}
@@ -95,6 +98,9 @@ def _switch(value: object) -> bool | None:
 def models(config: Config) -> list[dict]:
     speech = [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "for": "speech", "installed": localstt.installed(k), "best": k == localstt.recommended(),
                "used": config["stt_source"] == "builtin" and config["stt_local"] == k} for k, m in localstt.MODELS.items() if k in localstt.available()]
+    if find_spec("onnxruntime"):
+        speech += [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "for": "speakers", "installed": localstt.installed(k), "best": False, "used": localstt.installed(k) and config["notes_speakers"]}
+                   for k, m in localstt.SPEAKERS.items()]
     if not locallm.available():
         return speech
     return speech + [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "for": kind, "installed": locallm.installed(k), "best": kind == "cleanup" and k == locallm.recommended(),

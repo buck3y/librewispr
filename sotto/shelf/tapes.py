@@ -31,10 +31,19 @@ from .words import Mistake
 TRANSCRIPT, NOTES, SIDE = "transcript.md", "notes.md", ".recording.json"
 KINDS = ("lecture", "meeting", "talk")
 FRONT = ("title", "started", "length", "kind", "private")
-WHO = {"you": "You", "call": "Call"}
 _STAMP = re.compile(r"\*\*(\d+:\d\d(?::\d\d)?)(?: ([^*\n]+))?\*\*(?: (.*))?$")
 _PICTURE = re.compile(r"(?m)^!\[Slide at [^\]]*\]\(slides/[^)]*\)\n*")
 _DAY = re.compile(r"\d{4}-\d\d-\d\d(?:$| )")
+
+
+def voice(label: str, others: dict[str, str]) -> str:
+    """Whose voice a name in the file stands for: one of `others` (voice -> name), or a new one."""
+    if not label:
+        return ""
+    if m := re.fullmatch(r"Speaker (\d+)", label):
+        return f"s{m[1]}"
+    known = {"You": "you", "Call": "call"} | {name: v for v, name in others.items()}
+    return known.get(label) or f"s{max([int(v[1:]) for v in others if v[1:].isdigit()], default=0) + 1}"
 
 
 def titled(folder: str) -> str:

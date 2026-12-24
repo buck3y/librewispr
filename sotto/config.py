@@ -37,6 +37,7 @@ DEFAULTS: dict = {
     "paste_token": "",  # Wayland: the desktop's record that it may let Sotto press the paste keys
     "mic": "",          # empty = system default
     "mic_command": "",  # advanced: a command that writes 16 kHz mono s16le PCM to stdout
+    "paste_key": True,  # Alt + Shift + Z, or Control + Command + V on a Mac, pastes the last dictation again
     "press_enter": False,  # "press enter" at the end of a dictation presses it
     "sound": "felt",  # felt | drop | wood | off
     "idle_pill": True,
@@ -54,6 +55,7 @@ DEFAULTS: dict = {
     "notes_kind": "lecture",  # lecture | meeting | talk
     "notes_write": True,   # write notes from a long recording, if there's a model that can
     "notes_clock": False,  # show the time of day in recordings, not the time since they began
+    "notes_speakers": True,  # tell the voices in them apart, if the model for it is there
     "notes_style": "",     # the user's own instructions for them
     "notes_key": "n",      # with the dictation key: take notes of the window in front
     # What to take in when a window is captured, for each kind, as chosen last. The window itself is never remembered.

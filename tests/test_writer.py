@@ -92,3 +92,33 @@ def test_no_long_dashes():
     d.add("### Launch (0:10)\n- March 10 \u2014 four days before the sale\n\n```\na \u2014 b\n```", "TODO: Sam: send the quote \u2014 by Wednesday")
     out = d.finish("TITLE: x\nSUMMARY: It moves to March 10 \u2014 four days before the sale.")[1]
     assert "March 10, four days" in out and "send the quote, by Wednesday" in out and "a \u2014 b" in out
+
+
+def test_speakers_are_owners_and_their_names_only_guesses():
+    d = writer.Draft(1, "meeting")
+    said = [{"at": "0:00", "start": 0, "text": "Can you send the logo, Dana?", "who": "Speaker 1", "said": "Speaker 1: Can you send the logo, Dana?"},
+            {"at": "0:05", "start": 5, "text": "Sure, and Tom Fischer will help me.", "who": "Speaker 2", "said": "Speaker 2: Sure, and Tom Fischer will help me."}]
+    notes, tasks, names = d.messages(said)
+    assert all("[0:00] Speaker 1: Can you" in m[1]["content"] and "Every paragraph begins with who says it" in m[1]["content"] for m in (notes, tasks, names))
+    assert "doesn't say who is speaking" not in notes[1]["content"] and "Start each TODO with the person" in tasks[1]["content"] and "Task: find out" in names[1]["content"]
+    assert '"You:" is the reader' not in tasks[1]["content"] and "apart by their voices" in tasks[1]["content"]
+    assert len(d.messages([{"at": "0:00", "text": "Just me."}])) == 2, "one voice: nothing about speakers"
+    text = " ".join(p["text"] for p in said)
+    d.add("### Logo (0:00)\n- Dana (Speaker 2) sends it", "TODO: Dana (Speaker 2): send the logo\nTODO: Speaker 1 (Dana): nothing\nTODO: Speaker 1 (Monday) calls", text)
+    assert d.todo == ["Dana: send the logo", "Dana: nothing", "Speaker 1 (Monday) calls"] and "- Dana sends it" in d.body()
+    d.heard.clear()
+    d.add_names("Speaker 1 = Robert\n- **Speaker 3**: Tom Fischer (he helps)\nSpeaker 2 = unknown\nNOTHING", text)
+    assert d.suggestions() == {"Speaker 3": "Tom Fischer"}, "nobody said Robert"
+    d.add_names("Speaker 2 = Dana", text)
+    assert d.suggestions() == {"Speaker 2": "Dana", "Speaker 3": "Tom Fischer"}
+    d.add_names("Speaker 1 = Dana", text)
+    assert d.suggestions() == {"Speaker 3": "Tom Fischer"}, "two people with one name: no guess"
+
+
+def test_two_people_with_the_same_task_keep_one_each():
+    d = writer.Draft(1, "meeting")
+    d.add("NOTHING", "TODO: Speaker 1: send the numbers by Friday\nTODO: Speaker 2: send the numbers by Friday\nTODO: Speaker 1: send the numbers by Friday")
+    assert d.todo == ["Speaker 1: send the numbers by Friday", "Speaker 2: send the numbers by Friday"]
+    d.decided, d.open = ["The launch is on March 10"], ["Who writes the texts?"]
+    d.merge("DECIDED: The launch is on March 10\nTODO: Speaker 2: send the numbers by Friday\nTODO: Dana: send the numbers by Friday\nOPEN: Who writes the texts?")
+    assert sorted(d.todo) == ["Speaker 1: send the numbers by Friday", "Speaker 2: send the numbers by Friday"], "nobody's is lost, and Dana was made up"

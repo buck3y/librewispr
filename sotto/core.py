@@ -164,6 +164,6 @@ class Core(QObject):
         if self.shelf:
             self.shelf.shutdown()
         self.engine.shutdown()
-        for model in (self.client.local, self.client.local_llm, self.client.local_big):
+        for model in (self.client.local, self.client.ear, self.client.local_llm, self.client.local_big):
             model.close()
         return code

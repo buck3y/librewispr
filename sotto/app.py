@@ -7,6 +7,7 @@ import threading
 import time
 import wave
 from datetime import datetime
+from importlib.util import find_spec
 from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QPoint, QRect, QRectF, QStandardPaths, QTimer, QUrl, Qt, Signal, Slot
@@ -29,7 +30,7 @@ from .outline import real
 from .rows import Rows
 from .shelf import moving
 from .shelf.keeper import Shelf
-from .store import Store
+from .store import Store, label
 from .system import LINUX, MAC, Login, command, desktop_entry, first_name, microphones, prefers_dark, prefers_still
 
 UI = Path(__file__).parent / "ui"
@@ -116,6 +117,8 @@ class Hub(QObject):
         self._retrying: set[int] = set()
         self._shelf: Shelf | None = None
         self._moved.connect(lambda text: (self.toast.emit(text), self.folderChanged.emit()))
+        self._wanted = 0  # the dictation in the history that is typed as soon as it is transcribed
+        engine.tryAgain.connect(self._try_and_paste)
         self.dataChanged.connect(self._show_history)
         self.dataChanged.connect(self.sessionsChanged)
         engine.delivered.connect(self.dataChanged)
@@ -226,19 +229,24 @@ class Hub(QObject):
                 self._retried.emit(id_, "", "", "The recording is gone")
         self._run(work)
 
+    def _try_and_paste(self, id_: int) -> None:
+        self._wanted = id_
+        self.retryEntry(id_)
+
     def _set_retried(self, id_: int, raw: str, out: str, error: str) -> None:
         self._retrying.discard(id_)
-        row = self.store.entry(id_)
+        row, wanted, self._wanted = self.store.entry(id_), self._wanted == id_, 0 if self._wanted == id_ else self._wanted
+        tell = self.engine.tell if wanted else self.toast.emit
         if error or not row:
             self.dataChanged.emit()
-            return self.toast.emit(error)
+            return tell(error or "It isn't in the history any more")
         Path(row["audio"]).unlink(missing_ok=True)
         if out:
             self.store.recovered(id_, raw, out)
-            self.copy(out)
+            self.engine.paste_text(out) if wanted else self.copy(out)
         else:
             self.store.delete_history(id_)
-            self.toast.emit("There was no speech in it")
+            tell("There was no speech in it")
         self.dataChanged.emit()
 
     @Slot(result=int)
@@ -367,7 +375,19 @@ class Hub(QObject):
     @Slot(int, result=list)
     def parts(self, note: int) -> list:
         shown = [{**s, "picture": QUrl.fromLocalFile(s["picture"]).toString()} for s in self.store.slides(note)]
-        return sorted([*shown, *({**p, "picture": ""} for p in self.store.parts(note))], key=lambda p: p["start"])
+        rows, before = sorted([*shown, *({**p, "picture": ""} for p in self.store.parts(note))], key=lambda p: p["start"]), ""
+        seen = set()
+        for p in rows:  # the name is shown where somebody starts talking, not again with every paragraph
+            who = p.get("voice", "")
+            p["speaks"], p["first"], before = p["who"] if who and who != before else "", who not in seen, who or before
+            seen.add(who)
+        return rows
+
+    @Slot(int, result=list)
+    def speakers(self, note: int) -> list:
+        """Who talks in it, with a name that may be theirs. Nobody, if it's all one voice."""
+        maybe = self.store.maybe(note)
+        return [{"voice": k, "name": v, "maybe": maybe.get(k, ""), "named": v != label(k)} for k, v in self.store.speakers(note).items()]
 
     @Slot(int, result=dict)
     def sheet(self, note: int) -> dict:
@@ -626,6 +646,9 @@ class Hub(QObject):
     notesModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "installed": locallm.installed(k)}
                                             for k, m in locallm.NOTES_MODELS.items()] if locallm.available() else [], notify=modelsChanged)
 
+    speakerModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "installed": localstt.installed(k)}
+                                              for k, m in localstt.SPEAKERS.items() if find_spec("onnxruntime")], notify=modelsChanged)
+
     @Slot()
     def checkServer(self) -> None:
         self._run(lambda: self._status.emit({**self.client.check(), "permission": permission_needed()}))
@@ -705,6 +728,8 @@ class Hub(QObject):
                 (self.client.local_llm if name in locallm.MODELS else self.client.local_big).stop()  # waits for it, if it's just starting
                 locallm.remove(name)
             else:
+                if name in localstt.SPEAKERS:
+                    self.client.ear.stop()
                 localstt.remove(name)
             self._finished.emit(name, "")
         self._run(work)
@@ -939,7 +964,7 @@ class App(core.Core):
         self.menu = QMenu()
         for label, fn in (("Open Sotto", self.show), ("Start or stop dictating", self.engine.toggle),
                           ("Start or stop a long recording", self.notes.toggle), ("Take notes of a window", lambda: QTimer.singleShot(250, self.capture.choose)),
-                          ("Paste my last dictation", lambda: QTimer.singleShot(300, self.engine.pasteLast)), ("Type it out, key by key", lambda: QTimer.singleShot(300, self.engine.typeLast)), (None, None), ("Quit", self.qt.quit)):
+                          ("Paste my last dictation" + (f"\t{self.engine.lastLabel}" if self.engine.lastLabel and self.config["paste_key"] else ""), lambda: QTimer.singleShot(300, self.engine.pasteLast)), ("Type it out, key by key", lambda: QTimer.singleShot(300, self.engine.typeLast)), (None, None), ("Quit", self.qt.quit)):
             if label is None:
                 self.menu.addSeparator()
             else:

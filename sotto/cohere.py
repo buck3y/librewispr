@@ -31,8 +31,8 @@ def _mel_filters() -> np.ndarray:
     return (np.maximum(0, np.minimum(up, down)) * (2 / (edges[2:] - edges[:-2]))[:, None]).astype(np.float32)
 
 
-def features(x: np.ndarray) -> np.ndarray:
-    """(128, frames), each band normalised over the clip."""
+def log_mel(x: np.ndarray) -> np.ndarray:
+    """(frames, 128), a frame every 10 ms."""
     x = np.concatenate([x[:1], x[1:] - 0.97 * x[:-1]])
     frames = max(2, len(x) // 160)
     x = np.pad(x, 256)
@@ -40,7 +40,12 @@ def features(x: np.ndarray) -> np.ndarray:
     window[56:456] = np.hanning(400)
     cut = np.lib.stride_tricks.sliding_window_view(x, 512)[::160][:frames] * window
     power = np.abs(np.fft.rfft(cut, axis=1)).astype(np.float32) ** 2
-    out = np.log(power @ _mel_filters().T + 2 ** -24)
+    return np.log(power @ _mel_filters().T + 2 ** -24)
+
+
+def features(x: np.ndarray) -> np.ndarray:
+    """(128, frames), each band normalised over the clip."""
+    out = log_mel(x)
     out = out - out.mean(axis=0)
     return (out / (np.sqrt((out ** 2).sum(axis=0) / (len(out) - 1)) + 1e-5)).T.astype(np.float32)
 

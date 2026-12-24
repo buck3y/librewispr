@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 from .. import sheet
-from ..store import Store, clock
+from ..store import Store, _named, clock, label
 from . import swap, tapes
 from .units import SKIP, Files, Unit, spares
 from .words import Mistake
@@ -29,12 +29,14 @@ TRIGGERS = [f"CREATE TRIGGER IF NOT EXISTS shelf_{name} AFTER {when} BEGIN {do} 
     # Its folder has to go. The number may be used again before that has happened.
     ("notes_delete", "DELETE ON notes", f"DELETE FROM shelf WHERE name='{ROOT}/' || OLD.id AND path='';"
                                         f"UPDATE OR REPLACE shelf SET name='gone/' || path, dirty=dirty+1 WHERE name='{ROOT}/' || OLD.id;"),
+    ("speakers_insert", "INSERT ON speakers", _dirty("(SELECT id FROM notes WHERE started=NEW.started)")),
+    ("speakers_update", "UPDATE OF voices, names ON speakers", _dirty("(SELECT id FROM notes WHERE started=NEW.started)")),
     ("parts_insert", "INSERT ON parts", _dirty("NEW.note")), ("parts_update", "UPDATE ON parts", _dirty("NEW.note")), ("parts_delete", "DELETE ON parts", _dirty("OLD.note")),
     ("slides_insert", "INSERT ON slides", _dirty("NEW.note")), ("slides_update", "UPDATE OF start, text ON slides", _dirty("NEW.note")), ("slides_delete", "DELETE ON slides", _dirty("OLD.note")))]
 
 
 class Recording(Unit):
-    """Its content: title, kind, private and notes, and "0:12 You" for what was said then."""
+    """Its content: title, kind, private and notes, "0:12" -> [who, text] for what was said then, and "0:15 Slide" -> its text."""
     kind, many = "paragraphs", True
 
     def __init__(self, home: Path, store: Store, note: int, path: str):
@@ -59,9 +61,10 @@ class Recording(Unit):
 
     def _entries(self) -> dict[str, tuple[str, int, dict]]:
         """Everything with a time, in order: key -> ("part" or "slide", its number, the row)"""
-        rows = [("part", p) for p in self.store._all("SELECT * FROM parts WHERE note=? AND text<>''", self.note)] + [("slide", s) for s in self.store._all("SELECT * FROM slides WHERE note=?", self.note)]
-        rows.sort(key=lambda r: (int(r[1]["start"]), r[0] == "part", r[1]["n"]))
-        marks = [f"{clock(r['start'])} {'Slide' if what == 'slide' else tapes.WHO.get(r['who'], r['who'])}".strip() for what, r in rows]
+        names = self.store._speakers(self.note)["names"]  # one that somebody has given shows, also where all of it is one voice
+        rows = [("part", {**p, "who": p["who"] or names.get(p["voice"], "")}) for p in self.store.parts(self.note)] + [("slide", s) for s in self.store._all("SELECT * FROM slides WHERE note=?", self.note)]
+        rows.sort(key=lambda r: (int(r[1]["start"]), r[0] == "part", r[1]["start"], r[1]["n"]))
+        marks = [f"{clock(r['start'])}{' Slide' if what == 'slide' else ''}" for what, r in rows]
         return {k: (what, r["n"], r) for k, (what, r) in zip(tapes.keys(marks), rows)}
 
     def parse(self, files: Files) -> dict:
@@ -83,7 +86,7 @@ class Recording(Unit):
             else:
                 out |= {"title": said["title"]} if said.get("title") else {}
                 out["kind"] = said["kind"] if said.get("kind") in tapes.KINDS else "lecture"
-                out |= {k: text for k, (_, _, text) in zip(tapes.keys([f"{at} {who}".strip() for at, who, _ in rest[1]]), rest[1])}
+                out |= {k: text if who == "Slide" else [who, text] for k, (_, who, text) in zip(tapes.keys([f"{at}{' Slide' if who == 'Slide' else ''}" for at, who, _ in rest[1]]), rest[1])}
         return out
 
     def mine(self) -> dict:
@@ -91,10 +94,11 @@ class Recording(Unit):
         if not info:
             return {}
         said = {"title": " ".join(info["title"].split()), "kind": info["kind"], "private": bool(info["private"]), "notes": tapes.plain(info["written"])}
-        return {k: v for k, v in said.items() if v} | {k: tapes.tidy(r["text"]) for k, (_, _, r) in self._entries().items()}
+        return {k: v for k, v in said.items() if v} | {k: tapes.tidy(r["text"]) if what == "slide" else [r["who"], tapes.tidy(r["text"])] for k, (what, _, r) in self._entries().items()}
 
     def take(self, changes: dict, clashes: dict) -> None:
         here = self._entries()
+        who: dict[int, str] = {}  # paragraphs that somebody has given to somebody else
         for key, value in changes.items():
             if key in ("title", "kind", "private", "notes"):
                 if key == "notes" and key in clashes and clashes[key]:  # written again here, and changed by hand: both
@@ -104,16 +108,41 @@ class Recording(Unit):
             elif key in here:
                 what, n, row = here[key]
                 if what == "part":
-                    self.store.set_part(self.note, n, value) if value else self.store.drop_part(self.note, n)
+                    self.store.set_part(self.note, n, value[1]) if value and value[1] else self.store.drop_part(self.note, n)
+                    if value and value[0] != row["who"]:
+                        who[n] = value[0]
                 elif value is None:
                     self.store.drop_slide(self.note, n)
                     Path(row["picture"]).unlink(missing_ok=True) if row["picture"] else None
                 else:
                     self.store.set_slide(self.note, n, row["start"], row["picture"], value)
-            elif value:  # a line with a time that somebody has written
-                at, _, who = key.partition(" #")[0].partition(" ")
+            elif value and not key.partition(" #")[0].endswith(" Slide"):  # a line with a time that somebody has written
                 n = max((r["n"] for r in self.store._all("SELECT n FROM parts WHERE note=?", self.note)), default=-1) + 1
-                self.store.add_part(self.note, n, tapes.seconds(at), value, value, who={v: k for k, v in tapes.WHO.items()}.get(who, who))
+                self.store.add_part(self.note, n, tapes.seconds(key.split(" ")[0]), value[1], value[1])
+                who[n] = value[0]
+        if who:
+            self._say_who(who, here)
+
+    def _voices(self) -> dict[str, str]:
+        """Everybody who speaks in it, and what they are called."""
+        s = self.store._speakers(self.note)
+        return {v: s["names"].get(v) or label(v) for v in s["voices"].values()}
+
+    def _say_who(self, who: dict[int, str], here: dict) -> None:
+        """A name that was changed everywhere is the name of that voice now. Changed in one place, that paragraph belongs to somebody else."""
+        others = self._voices()
+        for voice in others:
+            theirs = {r["n"] for what, _, r in here.values() if what == "part" and r["voice"] == voice}
+            now = {who.get(n) for n in theirs}
+            if len(now) == 1 and (new := now.pop()) and new not in others.values():
+                self.store.name_speaker(self.note, voice, new)
+                who = {n: v for n, v in who.items() if n not in theirs}
+        for n, name in who.items():
+            others = self._voices()
+            voice = tapes.voice(name, others)
+            self.store.set_voice(self.note, n, voice)
+            if voice and voice not in others and name != label(voice):
+                self.store.name_speaker(self.note, voice, name)
 
     # --- the files -------------------------------------------------------------------------------------------------
     def _name(self) -> str:
@@ -160,7 +189,7 @@ class Recording(Unit):
                     now.unlink(missing_ok=True)
         for f in sorted(work.glob("*.wav")):
             n, ms, *more = f.stem.split("-")
-            who = next((tapes.WHO[x] for x in more if x in tapes.WHO), "")
+            who = next((label(x) for x in more if x in ("you", "call") or x[:1] == "s" and x[1:].isdigit()), "")
             t = int(ms) // 1000
             _bring(f, self.folder / "sound" / f"{t // 3600:02}.{t // 60 % 60:02}.{t % 60:02}{f' {who}' if who else ''} {n}.wav")
             f.unlink()
@@ -171,10 +200,11 @@ class Recording(Unit):
                 pass
 
     def _side(self, info: dict) -> bytes:
-        parts = self.store._all("SELECT n, start, raw, who, COALESCE((SELECT at FROM clocks c WHERE c.kind='part' AND c.note=p.note AND c.n=p.n), 0) AS at FROM parts p WHERE note=? AND text<>'' ORDER BY n", self.note)
+        parts = self.store._all("SELECT n, start, raw, COALESCE((SELECT at FROM clocks c WHERE c.kind='part' AND c.note=p.note AND c.n=p.n), 0) AS at FROM parts p WHERE note=? AND text<>'' ORDER BY n", self.note)
         slides = self.store._all("SELECT n, start, picture, COALESCE((SELECT at FROM clocks c WHERE c.kind='slide' AND c.note=s.note AND c.n=s.n), 0) AS at FROM slides s WHERE note=? ORDER BY n", self.note)
-        data = {"started": info["started"], "seconds": info["seconds"], "device": info["device"], "file": info["file"], "filed": info["filed"],
-                "parts": [list(p.values()) for p in parts], "slides": [[s["n"], s["start"], Path(s["picture"]).name, s["at"]] for s in slides]}
+        written = self.store._all("SELECT title, written FROM notes WHERE id=?", self.note)[0]  # with "Speaker 2" in it, whatever they are called
+        data = {"started": info["started"], **written, "seconds": info["seconds"], "device": info["device"], "file": info["file"], "filed": info["filed"],
+                "speakers": self.store._speakers(self.note), "parts": [list(p.values()) for p in parts], "slides": [[s["n"], s["start"], Path(s["picture"]).name, s["at"]] for s in slides]}
         return (json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
 
     def write(self, want: dict, had: Files) -> Files:
@@ -182,7 +212,7 @@ class Recording(Unit):
         transcript, notes, side = self.paths()
         told = {"private": "true"} if want.get("private") else {}
         out: Files = {side: self._side(info), notes: None}
-        entries = [(clock(r["start"]), "Slide" if what == "slide" else tapes.WHO.get(r["who"], r["who"]), want[k], Path(r["picture"]).name if what == "slide" else "") for k, (what, _, r) in self._entries().items()]
+        entries = [(clock(r["start"]), "Slide", want[k], Path(r["picture"]).name) if what == "slide" else (clock(r["start"]), *want[k], "") for k, (what, _, r) in self._entries().items() if k in want]
         top = told | {"title": want.get("title", ""), "started": f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(info['started']))}", "length": clock(info["seconds"]), "kind": want["kind"]}
         out[transcript] = tapes.write_transcript(top, entries, had.get(transcript))
         if want.get("notes"):
@@ -235,28 +265,39 @@ def remove(folder: Path) -> None:
 
 def adopt(home: Path, store: Store, path: str) -> int:
     """A recording that came with the folder, from another computer or a backup. Returns its number here."""
-    folder = home / path
-    side = tapes.side(folder)
-    unit = Recording(home, store, 0, path)
-    said = unit.parse(unit.files())
-    before = sorted(side.get("parts", []), key=lambda p: (int(p[1]), p[0]))
-    exact = dict(zip(tapes.keys([f"{clock(p[1])} {tapes.WHO.get(p[3], p[3])}".strip() for p in before]), before))
-    shown = sorted(side.get("slides", []), key=lambda s: (int(s[1]), s[0]))
-    pictures = dict(zip(tapes.keys([f"{clock(s[1])} Slide" for s in shown]), shown))
-    parts, slides, used = [], [], [p[0] for p in before]
-    for key, text in said.items():
+    folder, unit = home / path, Recording(home, store, 0, path)
+    side, said = tapes.side(folder), unit.parse(unit.files())
+
+    def known(what: str, mark: str) -> dict[str, list]:
+        rows = sorted((r for r in side.get(what, []) if len(r) == 4), key=lambda r: (int(r[1]), r[1], r[0]))
+        return dict(zip(tapes.keys([f"{clock(r[1])}{mark}" for r in rows]), rows))
+    before, shown = known("parts", ""), known("slides", " Slide")
+    who = side.get("speakers") or {}
+    voices, names = dict(who.get("voices", {})), dict(who.get("names", {}))
+    parts, slides = [], []
+    for key, value in said.items():
         if key in ("title", "kind", "private", "notes"):
             continue
-        at, _, who = key.partition(" #")[0].partition(" ")
-        if who == "Slide":
-            n, start, name, when = pictures.get(key) or (max([s[0] for s in slides], default=0) + 1, tapes.seconds(at), f"{at.replace(':', '.')}.jpg", 0)
-            slides.append((n, start, str(folder / "slides" / name) if (folder / "slides" / name).exists() else "", text, when))
-        else:
-            n, start, raw, who, when = exact.get(key) or (max([*used, *(p[0] for p in parts), -1]) + 1, tapes.seconds(at), text, {v: k for k, v in tapes.WHO.items()}.get(who, who), 0)
-            parts.append((n, start, raw, text, who, when))
+        at = key.split(" ")[0]
+        if isinstance(value, str):
+            n, start, name, when = shown.get(key) or (max([s[0] for s in slides], default=0) + 1, tapes.seconds(at), f"{at.replace(':', '.')}.jpg", 0)
+            slides.append((n, start, str(folder / "slides" / name) if (folder / "slides" / name).exists() else "", value, when))
+            continue
+        n, start, raw, when = before.get(key) or (max([*(p[0] for p in before.values()), *(p[0] for p in parts), -1]) + 1, tapes.seconds(at), value[1], 0)
+        parts.append((n, start, raw, value[1], when))
+        if value[0] and str(n) not in voices:
+            others = {v: names.get(v) or label(v) for v in voices.values()}
+            voices[str(n)] = voice = tapes.voice(value[0], others)
+            if voice not in others and value[0] != label(voice):
+                names[voice] = value[0]
     title = said.get("title") or (tapes.titled(folder.name) if not side else "")
-    return store.bring_note({"started": tapes.started(folder), "seconds": float(side.get("seconds") or max([p[1] for p in parts], default=0)), "title": title, "kind": said.get("kind", "lecture"), "written": said.get("notes", ""),
-                             "private": int(said.get("private", False)), "device": str(side.get("device", "")), "file": str(side.get("file", "")), "filed": int(side.get("filed", -1))}, parts, slides)
+    as_shown = _named({"title": str(side.get("title", "")), "written": str(side.get("written", "")), "names": json.dumps(names)})
+    title = side["title"] if side and as_shown["title"] == title else title
+    notes = said.get("notes", "")
+    notes = side["written"] if side and tapes.plain(as_shown["written"]) == notes else notes
+    return store.bring_note({"started": tapes.started(folder), "seconds": float(side.get("seconds") or max([p[1] for p in parts], default=0)), "title": title, "kind": said.get("kind", "lecture"),
+                             "written": notes, "private": int(said.get("private", False)),
+                             "device": str(side.get("device", "")), "file": str(side.get("file", "")), "filed": int(side.get("filed", -1))}, parts, slides, {"voices": voices, "names": names, "maybe": dict(who.get("maybe", {}))})
 
 
 def there(home: Path) -> dict[str, Path]:

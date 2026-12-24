@@ -171,7 +171,7 @@ def show(*waiting, then=lambda c: None, key="Alt"):
         a.notes.changed.emit()
         c._cards, c._aside, c._ask, c._outgoing, c._open, a.engine.session = [], [], None, None, set(), None
         a.engine._set("idle")
-        a.engine.keys = SimpleNamespace(REPLY=key, label="", capture_escape=lambda on: None, set_hotkey=lambda k: None, ignore_for=lambda s: None, stop=lambda: None)
+        a.engine.keys = SimpleNamespace(REPLY=key, LAST="Alt + Shift + Z", label="", set_last=lambda on: None, capture_escape=lambda on: None, set_hotkey=lambda k: None, ignore_for=lambda s: None, stop=lambda: None)
         for name, news in zip(("api", "docs", "tests", "web"), waiting):
             c.news({"name": name, "pane": f"tmux:s:{name}", "session": name, "ask": "1", **news}, lambda got: None)
         c.view

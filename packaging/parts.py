@@ -26,7 +26,7 @@ def parts() -> tuple[list, list, list]:
     if find_spec("onnxruntime"):
         binaries += collect_dynamic_libs("onnxruntime")
         hidden += ["onnxruntime"]
-    hidden += ["sotto.cohere"] + (["sotto.desktop.macos", "sotto.playing.macos", "Quartz", "ApplicationServices", "AppKit", "ScreenCaptureKit"] if sys.platform == "darwin"
+    hidden += ["sotto.cohere", "sotto.speakers"] + (["sotto.desktop.macos", "sotto.playing.macos", "Quartz", "ApplicationServices", "AppKit", "ScreenCaptureKit"] if sys.platform == "darwin"
                                   else ["sotto.desktop.windows", "sotto.playing.windows"] if sys.platform == "win32" else ["sotto.desktop.x11", "sotto.desktop.wayland", "sotto.desktop.portal", "sotto.desktop.evdev", "sotto.desktop.xcb", "sotto.playing.linux"])
     return datas, binaries, hidden
 
