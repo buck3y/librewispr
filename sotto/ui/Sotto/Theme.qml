@@ -22,5 +22,6 @@ QtObject {
     readonly property string serif: "EB Garamond"
     property bool still: false      // this computer has been asked for less movement
     function ms(n) { return still ? 0 : n }  // how long a movement takes
+    function saidLine(size) { return ({ 14: 20, 15: 22, 16: 25 })[size] }  // the line height of people's own words
     readonly property int quick: ms(140)
 }

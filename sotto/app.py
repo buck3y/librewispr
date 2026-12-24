@@ -15,6 +15,7 @@ from PySide6.QtCore import Property, QObject, QRect, QRectF, QStandardPaths, QTi
 from PySide6.QtGui import QAction, QColor, QCursor, QDesktopServices, QFont, QFontDatabase, QGuiApplication, QIcon, QPainter, QPixmap, QTextBlockFormat, QTextCharFormat, QTextCursor, QTextDocument
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtQuick import QQuickTextDocument
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
@@ -130,6 +131,18 @@ class Hub(QObject):
     words = Property(list, lambda s: s.store.words(), notify=dataChanged)
     snippets = Property(list, lambda s: s.store.snippets(), notify=dataChanged)
     recordings = Property(list, lambda s: s.store.notes(), notify=dataChanged)
+
+    @Slot(QQuickTextDocument, int)
+    def spaceLines(self, document: QQuickTextDocument, line: int) -> None:
+        """Give text in the window its line height, in pixels."""
+        doc, form = document.textDocument(), QTextBlockFormat()
+        if doc.begin().blockFormat().lineHeight() != line or doc.lastBlock().blockFormat().lineHeight() != line:
+            form.setLineHeight(line, QTextBlockFormat.LineHeightTypes.FixedHeight.value)
+            cursor = QTextCursor(doc)
+            cursor.select(QTextCursor.SelectionType.Document)
+            doc.setUndoRedoEnabled(False)  # not something to undo
+            cursor.mergeBlockFormat(form)
+            doc.setUndoRedoEnabled(True)
 
     def _show_history(self) -> None:
         self._rows.show(self.store.history(self._query, self._shown))

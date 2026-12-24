@@ -101,10 +101,15 @@ Page {
                     Text { Layout.fillWidth: true; elide: Text.ElideRight; text: session.modelData.when + ", " + session.modelData.count + (session.modelData.count === 1 ? " dictation" : " dictations"); font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
                     Btn { text: "Copy for a new session"; implicitHeight: 32; onClicked: hub.copySession(session.modelData.id) }
                 }
-                Text { visible: !session.shown; Layout.fillWidth: true; elide: Text.ElideRight; text: session.modelData.preview; textFormat: Text.PlainText; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
+                SaidShort { visible: !session.shown; Layout.fillWidth: true; maximumLineCount: 1; text: session.modelData.preview }
                 Repeater {
                     model: session.shown ? session.modelData.said : []
-                    Text { required property var modelData; Layout.fillWidth: true; Layout.topMargin: 5; wrapMode: Text.Wrap; lineHeight: 1.3; textFormat: Text.PlainText; text: modelData.time + "   " + modelData.text; font.family: Theme.sans; font.pixelSize: 14; color: Theme.ink }
+                    RowLayout {
+                        required property var modelData
+                        Layout.topMargin: 5; spacing: 0
+                        Text { Layout.alignment: Qt.AlignTop; Layout.topMargin: 5; Layout.preferredWidth: 76; text: parent.modelData.time; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
+                        Said { Layout.fillWidth: true; text: parent.modelData.text }
+                    }
                 }
             }
         }
@@ -131,28 +136,27 @@ Page {
                 font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.faint
             }
             Rectangle {
-                Layout.fillWidth: true; implicitHeight: Math.max(46, entry.modelData.failed ? failed.implicitHeight + 14 : words.implicitHeight + 28); radius: 12
+                Layout.fillWidth: true; Layout.leftMargin: -14; Layout.rightMargin: -14; implicitHeight: Math.max(46, entry.modelData.failed ? failed.implicitHeight + 14 : words.implicitHeight + 24); radius: 12
                 color: over.hovered ? Theme.hover : "transparent"
                 HoverHandler { id: over }
-                Text { x: 14; y: 15; text: entry.modelData.time; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
-                TextEdit {
+                Text { x: 14; y: 17; text: entry.modelData.time; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
+                Said {
                     id: words
-                    x: 104; y: 13; width: parent.width - 104 - 148; wrapMode: TextEdit.Wrap; textFormat: TextEdit.PlainText
-                    readOnly: !entry.editing; selectByMouse: true; selectionColor: Theme.lavender; selectedTextColor: Theme.lavenderInk
+                    x: 90; y: 12; width: parent.width - 90 - 148; readOnly: !entry.editing
                     text: entry.showRaw ? entry.modelData.raw : entry.modelData.text
-                    font.family: Theme.sans; font.pixelSize: 15; font.italic: entry.showRaw; color: entry.showRaw ? Theme.soft : Theme.ink
+                    font.italic: entry.showRaw; color: entry.showRaw ? Theme.soft : Theme.ink
                     Keys.onReturnPressed: e => { if (e.modifiers & Qt.ShiftModifier) e.accepted = false; else entry.save() }
                     Rectangle { visible: entry.editing; z: -1; anchors { fill: parent; margins: -8 } radius: 9; color: Theme.raised; border.color: Theme.ink }
                 }
                 RowLayout {
                     id: failed
-                    visible: entry.modelData.failed !== ""; x: 104; y: 7; width: Math.min(implicitWidth, parent.width - x - 52); spacing: 14
+                    visible: entry.modelData.failed !== ""; x: 90; y: 7; width: Math.min(implicitWidth, parent.width - x - 52); spacing: 14
                     Text { text: entry.modelData.failed + ". Your " + Math.max(1, Math.round(entry.modelData.speech_s)) + " seconds are saved"; Layout.fillWidth: true; wrapMode: Text.Wrap; font.family: Theme.sans; font.pixelSize: 15; color: Theme.bad }
                     Btn { enabled: !hub.retrying.includes(entry.modelData.id); text: enabled ? "Try again" : "Trying"; implicitHeight: 32; onClicked: hub.retryEntry(entry.modelData.id) }
                 }
                 Row {
                     id: actions
-                    anchors { right: parent.right; rightMargin: 8; top: parent.top; topMargin: 7 } opacity: over.hovered || entry.editing || children.some(b => b.visualFocus) ? 1 : 0
+                    anchors { right: parent.right; rightMargin: 6; top: parent.top; topMargin: 7 } opacity: over.hovered || entry.editing || children.some(b => b.visualFocus) ? 1 : 0
                     Behavior on opacity { NumberAnimation { duration: Theme.ms(100) } }
                     IconBtn { visible: !entry.showRaw && !entry.modelData.failed; glyph: entry.editing ? "check" : "pen"; text: entry.editing ? "Save, and learn from it" : "Fix a word"; onClicked: entry.editing ? entry.save() : entry.edit() }
                     IconBtn { visible: !entry.editing && !entry.modelData.failed; glyph: "mic"; text: entry.showRaw ? "Show cleaned text" : "Show what was heard"; onClicked: entry.showRaw = !entry.showRaw }

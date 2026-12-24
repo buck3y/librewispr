@@ -133,3 +133,18 @@ def test_the_keyboard_brings_what_it_reaches_into_view(window):
             break
     top = at.mapToItem(page, QPointF(0, 0)).y()
     assert page.property("contentY") > 100 and 0 <= top <= page.height() - at.height()
+
+
+def test_spoken_words_have_their_line_height(window):
+    w = window()
+    w.store.add("x", "One.\nTwo " + "words " * 60 + ".", "", 3, 500, True, True)
+    w.hub.dataChanged.emit()
+    w.wait()
+    words = next(c for c in w.items() if str(c.property("text")).startswith("One."))
+    assert words.implicitHeight() % 22 == 0 and words.implicitHeight() >= 66
+    row = next(c for c in w.items() if c.property("showRaw") is not None)
+    row.edit()
+    w.type("!")
+    assert words.implicitHeight() % 22 == 0 and words.property("canUndo")
+    w.press(Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+    assert not words.property("text").endswith("!") and not words.property("canUndo")  # the line height isn't something to undo

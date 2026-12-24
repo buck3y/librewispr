@@ -35,16 +35,16 @@ Page {
         Rectangle {
             id: row
             required property var modelData
-            Layout.fillWidth: true; implicitHeight: col.implicitHeight + 26; radius: 12; color: over.hovered ? Theme.hover : "transparent"
+            Layout.fillWidth: true; Layout.leftMargin: -14; Layout.rightMargin: -14; implicitHeight: col.implicitHeight + 26; radius: 12; color: over.hovered ? Theme.hover : "transparent"
             HoverHandler { id: over }
             Column {
                 id: col
                 x: 14; y: 13; width: parent.width - 108; spacing: 3
                 Text { text: row.modelData.trigger; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink; width: parent.width; elide: Text.ElideRight }
-                Text { text: row.modelData.text; textFormat: Text.PlainText; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft; width: parent.width; wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight }
+                SaidShort { size: 14; text: row.modelData.text; width: parent.width; maximumLineCount: 3 }
             }
             Row {
-                anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter } opacity: over.hovered || children.some(b => b.visualFocus) ? 1 : 0
+                anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } opacity: over.hovered || children.some(b => b.visualFocus) ? 1 : 0
                 IconBtn { glyph: "type"; text: "Edit"; onClicked: { trigger.text = row.modelData.trigger; body.text = row.modelData.text; body.forceActiveFocus() } }
                 IconBtn { glyph: "trash"; text: "Delete"; onClicked: hub.deleteSnippet(row.modelData.id) }
             }
