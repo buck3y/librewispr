@@ -30,5 +30,5 @@ if(ANDROID)
 else()
     add_executable(writer writer.cpp host.cpp)
 endif()
-target_compile_options(writer PRIVATE -Wall -Wextra)
+target_compile_options(writer PRIVATE -Wall -Wextra -Wno-deprecated-declarations) # it is pinned to one version of llama.cpp
 target_link_libraries(writer PRIVATE llama ggml ggml-base ${CMAKE_DL_LIBS})

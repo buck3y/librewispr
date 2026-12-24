@@ -103,6 +103,20 @@ class StoreTest {
         assertEquals(0, store.bring("nothing usable is in this rather long sentence").words.size)
     }
 
+    @Test fun aNewVersionIsNoticed() {
+        fun release(tag: String, vararg files: String, more: String = "") =
+            """{"tag_name":"$tag","html_url":"https://github.com/x/y/releases/tag/$tag","assets":[${files.joinToString(",") { """{"name":"$it"}""" }}]$more}"""
+        val all = listOf(
+            release("v0.9.0", "Sotto-0.9.0-setup.exe"), release("v0.8.0", "sotto-android-0.10.0.apk", "x.dmg"), release("v0.7.0", "sotto-android-0.9.1.apk"),
+            release("v2.0.0", "sotto-android-2.0.0.apk", more = ""","prerelease":true"""),
+        ).joinToString(",", "[", "]")
+        assertEquals("0.10.0" to "https://github.com/x/y/releases/tag/v0.8.0", Updates.newest(all, "0.9.1")?.let { it.name to it.page })
+        assertNull(Updates.newest(all, "0.10"))
+        assertNull(Updates.newest("""{"message":"rate limit"}""", "0.1.0"))
+        assertNull(Updates.newest("[{}]", "0.1.0"))
+        assertFalse("off unless asked for", Prefs(context).updates)
+    }
+
     @Test fun oneCorrectionIsEnough() {
         store.add("ask cloud code", "Ask cloud code to fix it", 1.0, 1, keep = true)
         assertEquals(listOf("Claude Code"), store.fix(store.history().single().id, "Ask Claude Code to fix it", learn = true))

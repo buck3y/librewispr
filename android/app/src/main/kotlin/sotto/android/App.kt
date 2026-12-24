@@ -18,6 +18,7 @@ class App : Application() {
     val writer by lazy { Writer(this, models) }
     val dictation by lazy { Dictation(this) }
     val downloads by lazy { Downloads(this) }
+    val updates by lazy { Updates(this) }
 
     /** For the database and files, one thing at a time. */
     val background = Executors.newSingleThreadExecutor { Thread(it, "sotto-files") }

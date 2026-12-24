@@ -109,6 +109,7 @@ class KeyboardTest {
         until("the other keyboard is back") { current() == other }
         assertEquals(0, Tape.open.get())
 
+        Tape.insert((1..6).map { Phone.speech }.reduce(ByteArray::plus)) // they talk on
         pressIt()
         key("cancel").click()
         until("the other keyboard is back after a cross") { current() == other }

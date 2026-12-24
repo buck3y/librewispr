@@ -20,6 +20,7 @@ class Prefs(context: Context) {
                 when (value) {
                     is Boolean -> putBoolean(key, value)
                     is Int -> putInt(key, value)
+                    is Long -> putLong(key, value)
                     else -> putString(key, value.toString())
                 }
             }.apply()
@@ -44,4 +45,9 @@ class Prefs(context: Context) {
     /** system, light or dark */
     var theme by Kept("theme", "system")
     var setUp by Kept("set_up", false)
+    /** Look for a new version once a day. */
+    var updates by Kept("updates", false)
+    var lookedAt by Kept("looked_at", 0L)
+    var newer by Kept("newer", "")
+    var newerPage by Kept("newer_page", "")
 }

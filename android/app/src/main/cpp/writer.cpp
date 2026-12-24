@@ -149,14 +149,28 @@ bool Writer::write(const std::string & system, const std::string & more, const s
     stats.read = int(asked.size());
     stats.read_ms = ms_since(began);
 
+    // The same word may come back with a capital, or without the space before it.
+    auto bare = [&](int32_t token) {
+        char piece[128];
+        const int n = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
+        std::string word(piece, size_t(std::max(0, n)));
+        word.erase(0, word.find_first_not_of(' ') == std::string::npos ? 0 : word.find_first_not_of(' '));
+        for (char & c : word) if (c >= 'A' && c <= 'Z') c = char(c + 'a' - 'A');
+        return word;
+    };
+    std::vector<std::string> heard, wrote;
+    for (const int32_t t : said) heard.push_back(bare(t));
+
     const int words = llama_vocab_n_tokens(vocab);
     const auto writing = Clock::now();
     std::vector<int32_t> out;
     int next = likeliest(llama_get_logits_ith(context, -1), words);
     size_t place = 0; // in `said`: where the answer has got to
+    int guess = 4;    // a wrong guess costs time too, so guess further only while it goes well
     while (true) {
         if (llama_vocab_is_eog(vocab, next)) break;
         out.push_back(next);
+        wrote.push_back(bare(next));
         if (int(out.size()) >= most) return fail("too long");
 
         // Clean-up mostly repeats what was said, so guess that it goes on that way, and check all the guesses in one go.
@@ -164,14 +178,14 @@ bool Writer::write(const std::string & system, const std::string & more, const s
         if (ahead > 0) {
             size_t found = SIZE_MAX;
             for (int same = std::min<int>(3, int(out.size())); same > 0 && found == SIZE_MAX; same--) {
-                auto fits = [&](size_t i) { return i + 1 >= size_t(same) && std::equal(out.end() - same, out.end(), said.begin() + long(i) + 1 - same); };
+                auto fits = [&](size_t i) { return i + 1 >= size_t(same) && std::equal(wrote.end() - same, wrote.end(), heard.begin() + long(i) + 1 - same); };
                 for (size_t i = place; i < said.size() && found == SIZE_MAX; i++) if (fits(i)) found = i;
                 if (same > 1) for (size_t i = place; i-- > 0 && found == SIZE_MAX;) if (fits(i)) found = i;
             }
-            if (found != SIZE_MAX) {
-                place = found + 1;
-                for (size_t i = place; i < said.size() && int(step.size()) <= ahead; i++) step.push_back(said[i]);
-            }
+            if (found != SIZE_MAX) place = found + 1;
+            // Something new, such as a comma: after it, what was said probably goes on.
+            const int most_now = std::min(ahead, found != SIZE_MAX ? guess : place > 0 ? 2 : 0);
+            for (size_t i = place; i < said.size() && int(step.size()) <= most_now; i++) step.push_back(said[i]);
         }
         const int before = at;
         if (!decode(step, true)) return fail(stopping ? "stopped" : "too slow");
@@ -181,10 +195,12 @@ bool Writer::write(const std::string & system, const std::string & more, const s
         while (right + 1 < int(step.size()) && step[size_t(right) + 1] == next) {
             if (llama_vocab_is_eog(vocab, next)) break;
             out.push_back(next);
+            wrote.push_back(bare(next));
             right++;
             next = likeliest(llama_get_logits_ith(context, right), words);
         }
         place += size_t(right);
+        if (step.size() > 1) guess = right + 1 == int(step.size()) ? std::min(ahead, guess * 2) : std::max(2, right + 1);
         stats.guessed += right;
         at = before + 1 + right;
         if (right + 1 < int(step.size()) && !llama_memory_seq_rm(memory, 0, at, -1)) return fail("can't go back");

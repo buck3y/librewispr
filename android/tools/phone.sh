@@ -24,6 +24,7 @@ on shell rm -rf /data/local/tmp/sotto-pictures
 
 # Android's own keyboard crashes now and then when a test looks at it. Its message would cover everything that follows.
 on shell settings put global hide_error_dialogs 1
+on shell settings put secure show_ime_with_hard_keyboard 1 # an emulator has one
 # A clock and a battery that are the same in every picture.
 on shell settings put global sysui_demo_allowed 1
 demo() { on shell am broadcast -a com.android.systemui.demo -e command "$@" >/dev/null; }

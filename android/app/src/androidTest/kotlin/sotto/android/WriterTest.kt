@@ -76,12 +76,14 @@ class WriterTest {
 
     @Test fun itStopsWhenItsTimeIsUp() {
         val q = Question.about("so um " + "this is a rather long sentence that goes on and on without saying much at all and then it does it again ".repeat(8), Personal(), emptyList(), emptyList())
+        val short = Question.about("um hello there how are you no wait how is everybody", Personal(), emptyList(), emptyList())
+        val before = app.writer.write(short, 60_000)!!
         assertTrue(app.writer.write(q, 60_000)!!.isNotEmpty())
         val from = SystemClock.uptimeMillis()
         assertNull(app.writer.write(q, 400))
         val took = SystemClock.uptimeMillis() - from
         assertTrue("$took ms", took < 1500)
-        assertTrue("and it is still there for the next one", app.writer.write(Question.about("um hello there how are you", Personal(), emptyList(), emptyList()), 60_000)!!.contains("ello there"))
+        assertEquals("being stopped changes nothing for the next one", before, app.writer.write(short, 60_000))
     }
 
     /** The 30 cases of evals/cleanup.py. */

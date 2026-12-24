@@ -86,7 +86,7 @@ jobs:
           yes | $tools/sdkmanager emulator platform-tools "${{ matrix.image }}" > /dev/null
           echo no | $tools/avdmanager create avd -n phone -k "${{ matrix.image }}" -d pixel_6
           nohup $ANDROID_HOME/emulator/emulator -avd phone -port 5554 -memory 3072 -cores 4 \
-            -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect > emulator.log 2>&1 &
+            -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect -qemu -cpu host > emulator.log 2>&1 &
           timeout 400 bash -c 'until [ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done'
       - name: Set it up, dictate, look at every screen
         run: android/tools/phone.sh

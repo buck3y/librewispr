@@ -123,11 +123,11 @@ class ScreensTest {
     /** From another app: as text, and as a file. Nothing is added before the user says so. */
     @Test fun aSharedListOfWords() {
         fun share(fill: Intent.() -> Unit) = app.startActivity(Intent(Intent.ACTION_SEND).setClass(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).setType("text/csv").apply(fill))
-        share { putExtra(Intent.EXTRA_TEXT, "Mikkelsen\nomw -> on my way") }
+        share { putExtra(Intent.EXTRA_TEXT, "Mikkelsen\nbtw -> by the way") }
         seen("Found 1 word and 1 snippet")
         assertEquals(0, app.store.words().count { it.word == "Mikkelsen" })
         press("Add them")
-        until("they are there") { app.store.words().any { it.word == "Mikkelsen" } && app.store.snippets().any { it.trigger == "omw" } }
+        until("they are there") { app.store.words().any { it.word == "Mikkelsen" } && app.store.snippets().any { it.trigger == "btw" } }
         val file = File(app.cacheDir, "list.csv").apply { writeText("phrase,replacement\nzor blacks,Zorblax\n") }
         share { putExtra(Intent.EXTRA_STREAM, Uri.fromFile(file)) }
         seen("Found 1 word")

@@ -143,7 +143,11 @@ class Keyboard : InputMethodService(), Place, Panel.Keys {
         if (app.prefs.goBack) goBack()
     }
 
-    override fun goBack() = otherKeyboard()
+    override fun goBack() {
+        // What was typed is still on its way to the app, and is lost if the keyboard goes before it is there. The app answers in order.
+        currentInputConnection?.getTextBeforeCursor(1, 0)
+        otherKeyboard()
+    }
 
     override fun openApp() {
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

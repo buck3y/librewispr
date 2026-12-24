@@ -1,12 +1,15 @@
 package sotto.android.ui
 
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.clearText
@@ -26,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import sotto.android.BuildConfig
@@ -44,6 +48,12 @@ fun WordsPage(activity: MainActivity) = Page("Dictionary", "Your names and terms
     val words = stored(activity, null as List<Word>?) { app.store.words() }
     val word = rememberTextFieldState()
     val sounds = rememberTextFieldState()
+    var bringing by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(activity.shared) { if (activity.shared.isNotEmpty()) bringing = true }
+    if (bringing) {
+        Bring(activity, true) { bringing = it }
+        Spacer(Modifier.height(22.dp))
+    }
     val add = {
         val w = word.text.toString()
         val s = sounds.text.toString()
@@ -61,7 +71,6 @@ fun WordsPage(activity: MainActivity) = Page("Dictionary", "Your names and terms
         )
         Btn("Add word", Modifier.align(Alignment.End), primary = true, enabled = word.text.isNotBlank(), onClick = add)
     }
-    Bring(activity)
     if (words != null && words.isEmpty()) Note("Add your family's names, the places you go and the words of your trade: whatever a stranger would misspell.", Modifier.padding(top = 18.dp))
     for ((source, title) in listOf("you" to "Added by you", "fixed" to "Learned from your corrections", "used" to "Learned from how you talk")) {
         val some = words.orEmpty().filter { it.source == source }
@@ -74,21 +83,19 @@ fun WordsPage(activity: MainActivity) = Page("Dictionary", "Your names and terms
             IconBtn(Glyphs.TRASH, "Delete ${w.word}", look.faint) { app.background.execute { app.store.deleteWord(w) } }
         }
     }
+    if (!bringing) Bring(activity, false) { bringing = it }
 }
 
-/** Words and snippets from another app, and the user's own to take along. */
+/** Words and snippets from another app, and the user's own to take along. While it is [open], it is at the top of the page. */
 @Composable
-private fun Bring(activity: MainActivity) {
+private fun Bring(activity: MainActivity, open: Boolean, onOpen: (Boolean) -> Unit) {
     val app = activity.app
     val list = rememberTextFieldState()
-    var open by rememberSaveable { mutableStateOf(false) }
     var said by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(activity.shared) {
         if (activity.shared.isEmpty()) return@LaunchedEffect
         list.setTextAndPlaceCursorAtEnd(activity.shared)
         activity.shared = ""
-        said = ""
-        open = true
     }
     val choose = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let { file -> app.background.execute { activity.read(file) } } }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { to ->
@@ -99,12 +106,12 @@ private fun Bring(activity: MainActivity) {
     }
     val text = list.text.toString()
     val found by produceState("", text) { value = withContext(Dispatchers.Default) { sotto.core.bring(text).takeIf { it.any }?.toString().orEmpty() } }
-    Card(Modifier.padding(top = 22.dp)) {
+    Card(Modifier.padding(top = if (open) 0.dp else 26.dp)) {
         Text("Bring your words from another app", size = 16, weight = FontWeight.SemiBold)
         Note("Paste a list, choose a CSV, or share a file to ${activity.appName}, in any layout. Words go here, and longer replacements become snippets. Yours can leave the same way.")
         if (said.isNotEmpty()) Note(said, color = look.good)
         if (!open) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Btn("Bring a list") { said = ""; open = true }
+            Btn("Bring a list") { onOpen(true) }
             Btn("Save mine") { save.launch("${activity.appName.lowercase()}-words.csv") }
         } else {
             Field(list, "Priya\nKubernetes\nbtw -> by the way", minLines = 4, maxLines = 8, options = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false))
@@ -112,12 +119,10 @@ private fun Bring(activity: MainActivity) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Btn("Add them", primary = true, enabled = found.isNotEmpty()) {
                     app.background.execute { app.store.bring(text) }
-                    said = "Added $found"
-                    list.clearText()
-                    open = false
+                    onOpen(false)
                 }
                 Btn("Choose a file") { choose.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream")) }
-                Btn("Cancel") { list.clearText(); open = false }
+                Btn("Cancel") { onOpen(false) }
             }
         }
     }
@@ -198,13 +203,20 @@ fun SettingsPage(activity: MainActivity, onLicences: () -> Unit) = Page("Setting
 
     Heading("Privacy")
     Note(
-        "Your voice becomes text on this phone. There is no account, and nothing is measured or reported. $name uses the internet only to download a speech model when you ask for one. " +
+        "Your voice becomes text on this phone. There is no account, and nothing is measured or reported. $name uses the internet only to download a model when you ask for one, and to look for a new version if you turn that on. " +
             "The microphone is on only while you dictate, and never in password fields. Your history is left out of Android's backups.",
         size = 15,
     )
 
     Heading("About")
+    if (prefs.updates && prefs.newer.isNotEmpty() && prefs.newer != BuildConfig.VERSION_NAME) SettingRow("$name ${prefs.newer} is out", "You have ${BuildConfig.VERSION_NAME}.") {
+        Btn("Get it", primary = true) { activity.startActivity(Intent(Intent.ACTION_VIEW, prefs.newerPage.toUri())) }
+    }
     SettingRow("$name ${BuildConfig.VERSION_NAME}", "Free software, under the GNU General Public License, version 3 or later.") { Btn("Licences", onClick = onLicences) }
+    ToggleRow("Tell me about new versions", "Asks GitHub once a day, when you open this app. Off, $name never looks.", prefs.updates) {
+        prefs.updates = it
+        app.updates.look()
+    }
     SettingRow("Set-up", "Go through the first steps again.", last = true) { Btn("Start") { prefs.setUp = false } }
 
     if (sure) Sheet({ sure = false }) {
@@ -238,7 +250,7 @@ fun LicencesPage(onBack: () -> Unit) = Page("Licences", "What this app is made o
 }
 
 private val LICENCES = listOf(
-    Triple("This app", "GPL-3.0-or-later. Source: github.com/buck3y/sotto", "licences/GPL-3.0.txt"),
+    Triple("This app", "GPL-3.0-or-later. Source: github.com/${BuildConfig.REPOSITORY}", "licences/GPL-3.0.txt"),
     Triple("sherpa-onnx", "The k2-fsa project. Apache-2.0. Runs the speech models.", "licences/Apache-2.0.txt"),
     Triple("llama.cpp", "Georgi Gerganov and contributors. MIT. Runs the clean-up model.", "licences/MIT-llama.cpp.txt"),
     Triple("ONNX Runtime", "Microsoft. MIT. Part of sherpa-onnx.", "licences/MIT-onnxruntime.txt"),

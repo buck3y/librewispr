@@ -159,13 +159,18 @@ class Dictation(private val app: App) {
     /** One dictation, turned into text while it is still being spoken. */
     private inner class Session(val model: Model, val field: Field, val live: File?) {
         val pcm = ArrayList<ByteArray>() // main thread
-        var releasedAt = 0L
+        @Volatile var releasedAt = 0L
         var remark = "" // shown after the text arrives
         var keptAs = 0L // the history entry that holds the sound after a failure
         @Volatile var abandoned = false
         /** Nobody is waiting yet while they are still talking. */
         @Volatile private var ending = false
-        private val draft by lazy { Draft(typist.finisher { if (ending) Typist.PATIENCE_MS else 2 * Typist.PATIENCE_MS }) } // the worker's
+        private val draft by lazy { // the worker's
+            Draft(typist.finisher {
+                if (!ending) 2 * Typist.PATIENCE_MS
+                else (releasedAt + Typist.PATIENCE_MS + 500 - SystemClock.uptimeMillis()).coerceAtLeast(Typist.PATIENCE_MS / 2) // the speech model has had a part of it
+            })
+        }
         private var error: String? = null
 
         val seconds get() = seconds(pcm.sumOf { it.size })

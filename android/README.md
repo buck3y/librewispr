@@ -14,7 +14,7 @@ This is a first version. It has been tested on emulators with Android 9, 15 and 
 | Needs | Android 9 or later, and a 64-bit phone |
 | Size | 30 MB (the debug build is 84 MB), plus the speech model you choose (108 to 663 MB) |
 | Memory while in use | About 300 MB with the small model, and up to 1.2 GB with the large ones. Given back after five minutes without use |
-| Uses the internet | Only to download a speech model, when you tap Download |
+| Uses the internet | To download a model, when you tap Download. And to look for a new version once a day, if you turn that on |
 
 ## Try it
 
@@ -113,14 +113,16 @@ A release needs a key that only the owner holds:
 2. Keep the file and its password somewhere safe, with a copy, and never in this repository. If you lose it, nobody can update the app under the same ID again.
 3. Build with `./gradlew :app:assembleRelease`, then `zipalign -p 4` and `apksigner sign --ks sotto-release.jks` the result.
 
+Name the file `sotto-android-0.2.0.apk`, with the version from `gradle.properties`, and attach it to a release on GitHub. The app looks for that name when somebody has turned on
+"Tell me about new versions". It can be the same release as the desktop app's.
+
 For Google Play you also need a developer account, a page about privacy, and Google's form about data. F-Droid builds and signs apps itself, but it wants sherpa-onnx
 built from source too, instead of the ready-made library used here.
 
 ## What's missing
 
 - **A test on a real phone.** The microphone with a real voice, speed, battery, heat, Bluetooth headsets and other makers' versions of Android are all untested.
-- The clean-up model of the desktop app, which applies corrections ("Friday, no wait, Thursday") and formats lists. Only basic clean-up is here.
-- Snippets, styles for each app, editing by voice, long recordings and learning from notes.
+- Styles for each app, editing by voice, long recordings and learning from notes.
 - Keys for letters. It is meant to sit next to your usual keyboard, and the key at the bottom left takes you back to that one.
 - Languages other than English for the app's own words.
-- Signed releases, and updates. It doesn't tell you when there is a new version.
+- Signed releases.

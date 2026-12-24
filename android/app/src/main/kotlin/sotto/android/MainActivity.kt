@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         look()
+        app.updates.look()
     }
 
     override fun onNewIntent(intent: Intent) {
