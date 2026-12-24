@@ -26,7 +26,7 @@ NAMES = {"attn_norm": "input_layernorm", "post_attention_norm": "post_attention_
          "ssm_norm": "linear_attn.norm", "ssm_out": "linear_attn.out_proj"}
 
 
-def weights(path: str, kind: torch.dtype) -> dict[str, torch.Tensor]:
+def weights(path: str, precision: torch.dtype) -> dict[str, torch.Tensor]:
     """The tensors of a Qwen 3.5 GGUF under the names and in the shapes transformers expects: conversion/qwen.py of llama.cpp, backwards."""
     from gguf import GGUFReader
     from gguf.quants import dequantize
@@ -35,7 +35,7 @@ def weights(path: str, kind: torch.dtype) -> dict[str, torch.Tensor]:
         x = torch.from_numpy(dequantize(t.data, t.tensor_type).copy()).float()
         x = x.reshape([int(n) for n in reversed(t.shape)])
         if x.numel() > 1_000_000:  # the big ones at once, or all of them would be in memory in full precision
-            x = x.to(kind)
+            x = x.to(precision)
         if not t.name.startswith("blk."):
             name = {"token_embd.weight": "model.embed_tokens.weight", "output_norm.weight": "model.norm.weight", "output.weight": "lm_head.weight"}[t.name]
             out[name] = x - 1 if "norm" in t.name else x

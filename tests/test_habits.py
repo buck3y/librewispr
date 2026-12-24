@@ -55,3 +55,8 @@ def test_half_a_short_form_is_worse_than_none():
 def test_nothing_that_was_said_may_disappear():
     some = [ex("I kind of like it.", "I like it."), ex("It's kind of slow.", "It's slow."), ex("Um, take five.", "Take five."), ex("Um, take seven.", "Take seven."), ex("We need five more.", "We need more."), ex("Just five more.", "Just more.")]
     assert [x.said for x in learn(some)] == ["um"]
+
+
+def test_it_reads_well_in_the_list():
+    assert Habit("blood pressure <1> over <2>", "BP <1>/<2>", ()).shown() == ("blood pressure 12 over 34", "BP 12/34")
+    assert Habit("the <1>nd of", "<1>", ()).shown() == ("the 22nd of", "22") and Habit("um", "", ()).shown() == ("um", "(nothing)")

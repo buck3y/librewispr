@@ -39,7 +39,8 @@ class Habit:
 
     def shown(self) -> tuple[str, str]:
         """For people, with some numbers filled in: "number 12" and "#12" """
-        return tuple(re.sub(r"<(\d)>", lambda m: str(12 + 22 * (int(m[1]) - 1)), t) or "(nothing)" for t in (self.said, self.typed))
+        first = next((n for end, n in (("st", 21), ("nd", 22), ("rd", 23)) if f"<1>{end}" in self.said), 12)
+        return tuple(re.sub(r"<(\d)>", lambda m: str(first + 22 * (int(m[1]) - 1)), t) or "(nothing)" for t in (self.said, self.typed))
 
 
 @dataclass
