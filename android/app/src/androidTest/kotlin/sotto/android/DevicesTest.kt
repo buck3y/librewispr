@@ -72,7 +72,12 @@ class DevicesTest {
     @After fun after() {
         if (app.devices.state.on || app.devices.state.stage != Devices.Stage.NONE) Phone.onMain { app.devices.stop() }
         Microphone.open = ::Microphone
-        shell("cmd uimode night no")
+        dark(false)
+    }
+
+    private fun dark(on: Boolean) {
+        if (Build.VERSION.SDK_INT >= 29) shell("cmd uimode night ${if (on) "yes" else "no"}") else app.prefs.theme = if (on) "dark" else "light"
+        SystemClock.sleep(500)
     }
 
     private fun openDevices() {
@@ -90,10 +95,12 @@ class DevicesTest {
     /** As a person does it: paste the link, compare the numbers, and say yes twice. */
     private fun join(typed: Boolean = false) {
         val shows = asObject(laptop("connect", *(if (typed) arrayOf("typed" to "1") else emptyArray())))
+        shown("Join my other devices")
         if (device.findObject(By.text("Type it instead")) != null) press("Type it instead")
+        fun fields() = device.findObjects(By.clazz("android.widget.EditText"))
+        until("there is a field for the link, the code and the name") { fields().size == 3 }
         fun fill(n: Int, text: String) {
-            device.wait(Until.hasObject(By.clazz("android.widget.EditText")), 5000)
-            device.findObjects(By.clazz("android.widget.EditText")).sortedBy { it.visibleBounds.top }[n].text = text
+            fields().sortedBy { it.visibleBounds.top }[n].text = text
         }
         fill(0, if (typed) shows.text("address") else shows.text("link"))
         if (typed) fill(1, shows.text("code").lowercase())
@@ -105,7 +112,7 @@ class DevicesTest {
             (device.wait(Until.findObject(By.res(Pattern.compile(".*permission_allow_button"))), 10_000) ?: error("Android doesn't ask")).click()
         }
         val here = shown("\\d{3} \\d{3}").text
-        assertEquals("both show the same number", asObject(laptop("state")).text("number"), here)
+        until("both show the same number") { asObject(laptop("state")).text("number") == here }
         assertEquals("nobody is in yet", listOf("Laptop"), laptopKnows())
     }
 
@@ -198,7 +205,7 @@ class DevicesTest {
         for (word in listOf("Zanzibar", "Friday", "Priyanka", "Changed on", app.devices.ownName)) assertFalse(word, word in held)
 
         // --- recordings to read, and pictures in the dark
-        shell("cmd uimode night yes")
+        dark(true)
         noticed()
         shown("Recordings").click()
         laptop("switch", "group" to "recordings", "on" to "1")
@@ -213,7 +220,7 @@ class DevicesTest {
         press("Home")
         shown("Good (morning|afternoon|evening)")
         picture("dark-home-both")
-        shell("cmd uimode night no")
+        dark(false)
         press("Recordings")
         shown("Budget for the workshop").click()
         shown("What it costs.*")

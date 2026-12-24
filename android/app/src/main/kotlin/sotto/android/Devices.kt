@@ -142,6 +142,9 @@ class Devices(private val app: App) {
     /** What came from the others goes from this phone. */
     fun stop() = ask {
         notices = emptyList()
+        meeting?.no()
+        meeting = null
+        if (sync?.on == false) return@ask
         try {
             sync().leave()
         } catch (e: Trouble) {

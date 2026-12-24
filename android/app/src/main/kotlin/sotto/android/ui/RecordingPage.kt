@@ -150,7 +150,7 @@ internal fun blocks(written: String): List<Block> {
         if (same.isNotEmpty()) out += Block(kind, same.joinToString("\n"))
         same.clear()
     }
-    for (line in written.lines()) {
+    for (line in written.replace(Regex("<br */?>", RegexOption.IGNORE_CASE), " ").lines()) { // models put these into tables
         val t = line.trim()
         if (t.startsWith("```")) {
             end(if (code) Block.Kind.CODE else Block.Kind.TABLE)

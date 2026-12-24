@@ -325,7 +325,8 @@ def test_deleted_here_and_changed_there(two):
     assert same(laptop, phone) and set(phone.words()) == {"Ghostty"} and phone.snippets() == {"sig": "All the best"}
 
 
-def test_counts_add_up_and_can_wait(two):
+@pytest.mark.parametrize("phone_first", [True, False])
+def test_counts_add_up_and_can_wait(two, phone_first):
     laptop, phone = two
     laptop.store.add_word("Kubernetes")
     settle(laptop, phone)
@@ -338,7 +339,7 @@ def test_counts_add_up_and_can_wait(two):
     phone.round()
     assert marks(phone) == before, "only counts changed: that can wait"
     phone("sql", sql="DELETE FROM sync_meta WHERE key='counts_at'")
-    settle(phone, laptop, phone)
+    settle(*((phone, laptop, phone) if phone_first else (laptop, phone, laptop)))
     assert [w["uses"] for w in phone("words")] == [4] == [w["uses"] for w in laptop.store.words()]
 
 
@@ -610,6 +611,32 @@ def test_a_server_that_holds_back_a_removal(two, server, make):
     settle(laptop, phone)
     settle(laptop, phone)
     assert same(laptop, phone) and laptop.snippets() == {"address": "New Street 2"} and phone("page")["epoch"] == 2
+
+
+def test_a_removed_device_and_the_server_together(two, server, make):
+    """The thief has the old key, and the server does what the thief wants: an invented snippet, and somebody's word deleted."""
+    import sqlite3
+    laptop, phone = two
+    thief = make("Thief")
+    join(laptop, thief)
+    laptop.store.add_word("Qwen", "quen")
+    settle(laptop, phone, thief)
+    key, account = laptop.sync.keys[1], laptop.sync.account
+    phone("remove", device=thief("id"))
+    settle(phone, laptop)
+    before = everything(phone)
+    db = sqlite3.connect(server.folder / "sync.db", timeout=15)
+    fake, seen = bytes(range(16)), {thief("id")[:8]: 9}
+    known, version = db.execute("SELECT id, version FROM items WHERE epoch=1 ORDER BY seq DESC LIMIT 1").fetchone()
+    a = db.execute("SELECT seq FROM accounts").fetchone()[0]
+    db.execute("INSERT INTO items VALUES(?,?,?,?,?,?)", (account, fake, 1, 1, a + 1, sealed.seal(key, account, fake, 1, 1, {"kind": "snippet", "data": {"trigger": "my bank", "text": "the thief's bank"}, "seen": seen})))
+    db.execute("UPDATE items SET version=?, seq=?, envelope=? WHERE id=?", (version + 1, a + 2, sealed.seal(key, account, known, version + 1, 1, {"kind": "word", "gone": True, "seen": seen}), known))
+    db.execute("UPDATE accounts SET seq=?", (a + 2,))
+    db.commit()
+    db.close()
+    phone.notices()
+    phone.round()
+    assert everything(phone) == before and any("not from your devices" in n for n in phone.notices())
 
 
 def test_only_the_phone_was_awake(two, server, tmp_path, make):
