@@ -33,7 +33,8 @@ What you said is kept in your history, like any dictation.
 
 "Okay", "sure" and "go ahead" decide nothing. "No" refuses, and so does anything longer, such as "use yarn instead": the agent is told what you said. The card shows the exact command, not the agent's description of it, and
 characters that can't be seen are written out. There's no "always allow". The list of harmless commands is short on purpose, and it's in [`sotto/consent.py`](../sotto/consent.py).
-A test or a build runs whatever the project's own scripts say, so say yes only to projects you trust.
+It knows whole commands, not just their first word: `make test` is on it, `make test deploy` isn't. A test or a build runs whatever the project's own scripts say, and may fetch the packages the project lists, so say yes only
+in projects you trust.
 
 ## Say who
 

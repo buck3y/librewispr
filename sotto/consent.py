@@ -6,26 +6,31 @@ from __future__ import annotations
 
 import re
 
-_FILE = re.compile(r"(?:\./)?\w[\w.,+@%-]*(?:(?:/|::?)\w[\w.,+@%-]*)*/?|\.|\./\.\.\.", re.A)  # inside this folder, nothing hidden, no quotes or variables
+# Inside this folder, nothing hidden, no quotes or variables. A _PATH can't be a mere word, for tools that would take a word as something else to do.
+_FILE = r"(?:\.|(?:\./)?\w[\w.,+@%-]*(?:/\w[\w.,+@%-]*)*/?)"
+_PATH = rf"(?=\S*(?:/|\.\w*[a-z])){_FILE}"
+_SCRIPT = r"(?:(?:npm|pnpm|yarn|bun) run|pnpm|yarn)"  # runs one of the project's own scripts, with whatever comes after it
+_TARGETS = r"(?:test|build|check|lint)"
 _PRIVATE = re.compile(r"secret|credential|passw|token|private|\.pem|\.key|id_rsa|id_ed", re.I)
-_HARMLESS = [(re.compile(rf"(?:{what})(?= |$)"), re.compile(options)) for what, options in (
-    (r"ls|cat|head|tail|wc|grep|rg|pwd|du|stat|cd|git (?:status|diff|log|show|blame|ls-files)", r"-\w+|--(?:stat|oneline|cached|staged|name-only|name-status|short)"),
-    (r"(?:npm|pnpm|yarn|bun) (?:run )?(?:test(?::\w+)?|build|lint|check|typecheck)|cargo (?:test|build|check|clippy)|go (?:test|build|vet)|make (?:test|build|check|lint)|tsc"
-     r"|(?:uv run |poetry run |python3? -m )?(?:pytest|mypy|ruff check)", r"-v+|-q|-x|-s|-k|--|--lf|--release|--noEmit"))]
+
+# Each line is a whole command. Before adding to one, ask what a word or an option after it could start: for make it's another target, for npm it goes to a script.
+_HARMLESS = re.compile("|".join((
+    rf"ls(?: (?:-[lahtrR1sSdF]+|{_FILE}))*", rf"cd {_FILE}", "pwd", rf"cat(?: (?:-n|{_FILE}))+", rf"(?:head|tail)(?: (?:-\d{{1,4}}|-n ?\d{{1,5}}|{_FILE}))*", rf"wc(?: (?:-[lwcm]+|{_FILE}))*",
+    rf"(?:grep|rg)(?: (?:-[rnilwcvhoEF]+|-[ABC] ?\d{{1,3}}|{_FILE}))+", rf"du(?: (?:-[sh]+|{_FILE}))*", rf"stat(?: {_FILE})+",
+    rf"git status(?: (?:-s|-b|-sb|--short|{_FILE}))*", rf"git diff(?: (?:-p|-w|-b|--stat|--cached|--staged|--name-only|--name-status|{_FILE}))*",
+    rf"git log(?: (?:-p|-\d{{1,3}}|-n ?\d{{1,3}}|--oneline|--stat|{_FILE}))*", rf"git show(?: (?:-p|-s|-w|--stat|--name-only|{_FILE}))*", rf"git (?:blame|ls-files)(?: (?:-w|{_FILE}))*",
+    rf"(?:(?:npm|bun) test|{_SCRIPT} test(?::(?:unit|integration|e2e|ci|coverage|watch))?)(?: --)?(?: {_PATH})*", rf"{_SCRIPT} (?:build|lint|check|typecheck)",
+    rf"make(?: {_TARGETS})+", r"cargo (?:build|check|clippy)(?: (?:--release|-q|-v+))*", r"cargo test(?: (?:--release|-q|-v+|\w+(?:::\w+)*))*",
+    rf"go (?:test|build|vet)(?: (?:-v|-race|-short|-run \w+|\.|\./\.\.\.|(?=\./){_FILE}(?:/\.\.\.)?))*", r"tsc(?: --noEmit)?",
+    rf"(?:(?:uv|poetry) run |python3? -m )?(?:pytest(?: (?:-[vqxs]+|--lf|-k \w+|{_FILE}(?:::\w+)*))*|(?:mypy|ruff check)(?: {_FILE})*)",
+)), re.A)
 
 
 def harmless(does: str, words: str) -> bool:
     """May a clear spoken yes allow this?"""
     if does != "run" or _PRIVATE.search(words):
         return False
-    return all(_plain(part) for part in re.split(r" && | \| ", re.sub(r" 2>&1(?= |$)", "", words)))
-
-
-def _plain(command: str) -> bool:
-    for start, option in _HARMLESS:
-        if m := start.match(command):
-            return all(_FILE.fullmatch(w) or option.fullmatch(w) for w in command[m.end():].split(" ") if w)
-    return False
+    return all(_HARMLESS.fullmatch(part) for part in re.split(r" && | \| ", re.sub(r" 2>&1(?= |$)", "", words)))
 
 
 _YES = {"yes", "yes please", "yes go ahead", "yes do it", "yes do that", "yes you can", "yes you may", "yes allow it", "yes that's fine"}
