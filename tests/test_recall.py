@@ -115,6 +115,9 @@ def test_without_a_model_or_when_it_fails(life, monkeypatch):
     r, _ = model(ServerError("The model didn't answer"))
     a = r.ask("Who has the spare key?", now=NOW)
     assert not a.found and a.trouble and "Halloran" in a.sources[0].text and "The model didn't answer. This fits best:" in recall.as_text(a)
+    r, _ = model(ValueError())
+    a = r.ask("Who has the spare key?", now=NOW)
+    assert a.trouble == "Something went wrong: ValueError" and a.sources
     r, asked = model()
     a = r.ask("Who has the spare key?", now=NOW, write=False)
     assert "Halloran" in a.sources[0].text and not asked.asked and recall.as_text(a).startswith("This fits best:")

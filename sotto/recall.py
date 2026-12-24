@@ -305,6 +305,8 @@ class Recall:
                 self._write(a, before if leans else None, found, personal, now, kinds)
         except ServerError as e:
             a.trouble = str(e)
+        except Exception as e:  # nobody should wait for an answer that never comes
+            a.trouble = f"Something went wrong: {type(e).__name__}"
         a.ms = round((time.monotonic() - begun) * 1000)
         self.last = a
         return a

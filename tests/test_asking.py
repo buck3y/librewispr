@@ -134,7 +134,7 @@ def card(w):
 def test_a_question_out_loud(life, monkeypatch):
     w, spoken = life, []
     monkeypatch.setattr(asking.aloud, "say", spoken.append)
-    w.client.ask = Model(citing("You settled on twelve dollars a month", "Then twelve"), "QUESTION: Who agreed to twelve dollars?\nWORDS: agreed", "NOT FOUND")
+    w.client.ask = Model(citing("You settled on twelve dollars a month", "Then twelve"), "QUESTION: Who agreed to twelve dollars?\nWORDS: agreed", "NOT FOUND", "NOT FOUND")
     qml, window, complaints = card(w)
     w.engine.keys.ask_label = "Right Ctrl + ?"
     heard = w.asking.listen()
