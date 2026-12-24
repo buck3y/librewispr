@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).parents[1]
-sys.path.insert(0, str(HERE))
+sys.path[:0] = [str(HERE), str(HERE.parent)]
 what, folder, *rest = sys.argv[1:]
 for v in ("CONFIG", "DATA", "CACHE"):
     os.environ[f"XDG_{v}_HOME"] = folder
