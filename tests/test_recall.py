@@ -113,6 +113,14 @@ def test_what_isnt_in_the_passages_is_not_an_answer(life, written):
     assert not r.ask("What did we decide about pricing?", now=NOW).found
 
 
+def test_an_answer_from_a_passage_without_the_question_in_it(life):
+    s, model, _ = life
+    record(s, "Octopus", "lecture", "2026-10-12 18:00", (0, "The octopus is colour blind, said the lecturer"))
+    say(s, "The dolphins class is full", "2026-08-05 09:00")
+    r, asked = model(citing("The lecturer said that dolphins are colour blind", "The octopus"), "WORDS: whale", "NOT FOUND")
+    assert not r.ask("What did the professor say about dolphins?", now=NOW).found and not asked.checked
+
+
 def test_an_answer_that_is_only_near_the_question(life):
     s, model, _ = life
     r, asked = model("Mrs. Halloran is on the second floor [1].", "WORDS: neighbour", "NOT FOUND", holds="NO")

@@ -222,7 +222,7 @@ def plain(text: str) -> str:
 
 COMMON = {  # words that say nothing about what a question is about, and give its language away
     "en": "the a an and or but of to in on at for from with by about as is are was were be been am do does did have has had i you he she it we they me my your his her our their us them this that these those what which who whom whose when where why how "
-          "can could would should will shall may might not no so if than then there here just also any some again ever now s t re ll ve d m",
+          "can could would should will shall may might not no so if than then there here just also any some again ever now until each every over out off up down s t re ll ve d m",
     "de": "der die das den dem des ein eine einer einen einem und oder aber von zu im in am an auf fur mit bei aus nach uber als ist sind war waren sein bin hat haben hatte hatten ich du er sie es wir ihr mich mir dich dir uns euch mein meine meinen unser "
           "was welche welcher welches wer wen wem wann wo warum wie kann konnte sollte soll wird werden nicht kein keine so wenn dann da hier auch noch gesagt sagte gesprochen denn mal eigentlich",
     "nl": "de het een en of maar van te in op aan voor met bij uit naar over als is zijn was waren ben heb heeft hebben had ik jij je hij zij ze wij we mij mijn jouw ons onze dit dat deze die wat welke wie wanneer waar waarom hoe kan kon zou moet zal niet geen dan er hier ook nog gezegd zei",
@@ -238,7 +238,7 @@ COMMON = {  # words that say nothing about what a question is about, and give it
 }
 COMMON = {lang: frozenset(plain(words).split()) for lang, words in COMMON.items()}
 # Mostly about the asking, but now and then about the matter: "the talk in Copenhagen". They count, a little.
-FAINT = frozenset("say said says tell told talk talked mention mentioned discuss discussed think thing things much many still let lets get got go going want wanted need needed give giving take happen happened gesagt gesprochen parle dit dijo hablamos detto parlato".split())
+FAINT = frozenset("say said says tell told talk talked mention mentioned discuss discussed think thing things much many still let lets get got go going want wanted need needed give giving take happen happened use used using long big fast often gesagt gesprochen parle dit dijo hablamos detto parlato".split())
 _SMALL_SIGNS = set("的了是在我你他她它们們这那個个有和就不也都很到说說要去会會着看好自己什么甚麼怎哪谁誰吗嗎呢吧啊几幾")
 _KANA = re.compile(r"^[\u3040-\u309f]+$")
 _KOREAN_SMALL = {"무엇", "뭐라", "라고", "했지", "했나", "언제", "어디", "누가", "우리", "하고", "에서", "으로", "하는", "말했", "에게", "대해", "했어"}
@@ -275,6 +275,16 @@ class Query:
     place: str = ""
     there: bool = False  # the question says that it was said there, rather than only naming it
     lang: str = ""
+    worth: dict[int, float] = field(default_factory=dict)  # how much each idea says: the rarer, the more
+
+    def share(self, text: str) -> float:
+        """How much of the question is in a text, from 0 to 1. An answer from a passage that has next to nothing of it is made up."""
+        words = plain(text)
+        if self.lang and (lang := language(words)) and lang != self.lang:
+            return 1.0  # who can tell
+        text = f" {words} "
+        have = sum(self.worth.get(i, 0.0) for i, idea in enumerate(self.ideas) if any(f" {p} " in text for p, _ in idea))
+        return have / (sum(self.worth.values()) or 1.0) + 0.3 * sum(f" {p} " in text for p in self.more) if self.worth else 1.0
 
 
 @dataclass
@@ -472,12 +482,14 @@ class Memory:
         strong: dict[int, float] = {}  # how much of the question is in it
         weights = 0.0
         champions: list[int] = []  # the best one for each word by itself, the rarest word first
-        ideas = [(idea, True) for idea in q.ideas] + [([(p, MORE), *((x, MORE) for x in self._like(p))], False) for p in q.more]
-        sized = [(" OR ".join(quoted(p) for p, _ in idea), idea, asked) for idea, asked in ideas]
-        for size, phrases, idea, asked in sorted((self._matches(phrases), phrases, idea, asked) for phrases, idea, asked in sized):  # the rare ones first
+        ideas = q.ideas + [[(p, MORE), *((x, MORE) for x in self._like(p))] for p in q.more]
+        sized = [(self._matches(phrases := " OR ".join(quoted(p) for p, _ in idea)), i, phrases, idea) for i, idea in enumerate(ideas)]
+        for size, i, phrases, idea in sorted(sized):  # the rare ones first
+            worth, asked = math.log(1 + total / max(size, 0.5)) * max(w for _, w in idea), i < len(q.ideas)
+            if asked and idea[0][1] > LITTLE and idea[0][0] not in _SAME[0]:  # "decided" is how one asks. People say "let's go with twelve"
+                q.worth[i] = worth
             if not size:
                 continue
-            worth = math.log(1 + total / size) * max(w for _, w in idea)
             weights += worth if asked else 0
             got: dict[int, float] = {}
             if size > MANY:  # so common that how often it's in there says nothing. If there's something rarer to go by, it only adds to that

@@ -18,6 +18,7 @@ from .memory import COMMON, FAINT, Found, Memory, Moment, language, plain
 from .when import fold
 
 PASSAGES = 10
+SHARE = 0.3        # of the question, that the passages behind an answer have to have. In our tests, right answers had more and made-up ones less
 LONG = 130         # words of one passage. Ten of them take a laptop a few seconds to read
 FOLLOW_S = 600     # for this long, a question can lean on the one before
 NOT_FOUND = "I can't find that."
@@ -375,6 +376,9 @@ class Recall:
         kept = [] if re.match(r"\W*not found\b", written, re.I) else check(written, passages, a.question)
         if name := plain(found.query.place):  # asked about one project, it likes to answer from another
             kept = [(words, cited) for words, cited in kept if any(near[n][0].place == found.query.place or f" {name} " in f" {plain(near[n][1])} " for n in cited)]
+        cited = {n for _, ns in kept for n in ns}
+        if kept and found.query.share(" ".join(f"{near[n][1]} {near[n][0].about} {near[n][0].place}" for n in cited)) < SHARE:
+            return False
         if not kept or not self._holds(a.question, kept, passages):
             return False
         exact = [(words, [_where(words, near[n][0], near[n][2]) for n in cited]) for words, cited in kept]
