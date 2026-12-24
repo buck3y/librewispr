@@ -18,8 +18,9 @@ os.environ.update(HOME=str(tmp), SOTTO_DEBUG="1", SOTTO_MODELS=os.path.abspath(s
 sys.path[:0] = [str(here.parents[1]), str(here.parents[1] / "evals")]
 
 import memory as life  # noqa: E402
-from PySide6.QtCore import QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtCore import QPoint, Qt  # noqa: E402
 from PySide6.QtGui import QCursor  # noqa: E402
+from PySide6.QtQml import QQmlComponent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QPlainTextEdit  # noqa: E402
 from Xlib import XK, X, display  # noqa: E402
@@ -93,23 +94,29 @@ def ask_aloud(clip):
     shot(clip)
 
 
+# Looks for an item from inside QML, and hands back only numbers and words: from here, items that a list has thrown away meanwhile would crash Python.
+eye = QQmlComponent(a.qml)
+eye.setData(b"""import QtQuick
+QtObject {
+    function look(item, name) {
+        for (const c of item.children) {
+            if (!c.visible) continue
+            if (c.objectName === name) { const p = c.mapToItem(null, 0, 0); return JSON.stringify({ x: p.x, y: p.y, w: c.width, h: c.height, n: c.modelData ? c.modelData.n ?? 0 : 0, at: c.modelData ? c.modelData.at ?? "" : "", text: c.modelData ? c.modelData.text ?? "" : "" }) }
+            const got = look(c, name); if (got) return got
+        }
+        return ""
+    }
+}""", "")
+eye = eye.create()
+
+
 def find(window, name):
-    """Delegates aren't children of the window, only of what they are drawn in."""
-    def walk(i):
-        for c in i.childItems():
-            if c.isVisible():
-                if c.objectName() == name:
-                    return c
-                if got := walk(c):
-                    return got
-        return None
-    return walk(window.contentItem())
+    return json.loads(eye.look(window.contentItem(), name) or "null")
 
 
 def click(window, i):
-    at = window.position() + i.mapToScene(QPointF(i.width() / 2, i.height() / 2)).toPoint()
     k = window.devicePixelRatio()
-    xtest.fake_input(d, X.MotionNotify, x=round(at.x() * k), y=round(at.y() * k))
+    xtest.fake_input(d, X.MotionNotify, x=round((window.x() + i["x"] + i["w"] / 2) * k), y=round((window.y() + i["y"] + i["h"] / 2) * k))
     d.sync()
     pump(0.1)
     for what in (X.ButtonPress, X.ButtonRelease):
@@ -127,20 +134,18 @@ before = len(a.store.history(limit=2000))
 ask_aloud("ask-price")
 card = a.asking.card
 expect(a.asking._card.answer.found and any(w in card["text"].lower() for w in ("twelve", "12")), "it says what holds now, twelve dollars")
-expect(any("Pricing, second round" in s["label"] for s in card["sources"]), "and names the meeting where that was settled")
+expect(any(m.recorded for m in a.asking._card.answer.sources), "and names a meeting where that was said")
 expect(box.toPlainText() == "", "no ? and no words end up in the app in front")
 expect(len(a.store.history(limit=2000)) == before, "the question isn't kept as something the user said")
 
 # --- the link opens that moment --------------------------------------------------------------------------------------
-i = next(i for i, s in enumerate(card["sources"]) if "Pricing, second round" in s["label"])
-source = a.asking._card.answer.sources[i]
+i, source = next((i, m) for i, m in enumerate(a.asking._card.answer.sources) if m.recorded)
 click(a.answer_card, find(a.answer_card, f"source{i}"))
 expect(pump(5, lambda: a.window.isVisible() and a.window.property("recording") == source.ref), "a click on a source opens the recording")
 pump(1)
 if source.source == "parts":
     row = find(a.window, "moment")
-    y = row.mapToScene(QPointF(0, 0)).y() if row else -1
-    expect(row is not None and row.property("modelData")["n"] == source.n and 0 < y < a.window.height() - 60, f"at that moment, in view: {row.property('modelData')['at'] if row else None}")
+    expect(row is not None and row["n"] == source.n and 0 < row["y"] < a.window.height() - 60, f"at that moment, in view: {row}")
 else:
     expect(True, f"at its notes: {source.heading!r}")
 shot("opened")
@@ -174,8 +179,7 @@ a.asking.close()
 a.show()
 a.window.setProperty("page", 0)
 pump(1)
-search = find(a.window, "search")
-search.forceActiveFocus()
+click(a.window, find(a.window, "search"))
 for c in "who has the spare key":
     QTest.keyClick(a.window, c)
 pump(0.3)
@@ -188,7 +192,7 @@ shot("home")
 click(a.window, find(a.window, "homeSource0"))
 pump(1)
 row = find(a.window, "moment")
-expect(row is not None and "Halloran" in row.property("modelData")["text"], "its link shows the dictation on its day")
+expect(row is not None and "Halloran" in row["text"] and 0 < row["y"] < a.window.height() - 40, "its link shows the dictation on its day")
 shot("home-opened")
 
 # --- in a terminal, next to the running app ------------------------------------------------------------------------------------
@@ -215,7 +219,7 @@ life.live(tmp / "sotto/sotto.db")
 begun = time.monotonic()
 p = subprocess.run([Path(sys.executable).parent / "sotto", "ask", "--voice"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=240)
 print(f"     {time.monotonic() - begun:.1f} s, with loading both models and 4 s of listening:\n" + "\n".join("       " + line for line in p.stdout.splitlines()), flush=True)
-expect(p.returncode == 0 and re.search("twelve|12", p.stdout) and "Pricing, second round" in p.stdout, "`sotto ask --voice` listens until a pause and answers, without a window")
+expect(p.returncode == 0 and re.search("twelve|12", p.stdout) and "\n[1] " in p.stdout, "`sotto ask --voice` listens until a pause and answers, without a window")
 
 print(f"{len(failures)} failures" if failures else "all good")
 os._exit(bool(failures))

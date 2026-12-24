@@ -65,6 +65,20 @@ def test_a_recording_with_its_notes_and_slides(kept):
     assert not m.find("kelp", now=NOW).moments
 
 
+def test_writing_an_entry_again_is_never_refused(kept):
+    """Whatever a statement says about conflicts must not reach the list of what is new."""
+    s, m = kept
+    n = record(s, "Kelp", "lecture", "2026-09-21 18:00", (0, "Welcome"))
+    for how in ("INSERT OR REPLACE INTO slides(note, n, start, picture, text) VALUES(?,1,0,'', ?)", "INSERT INTO slides(note, n, start, picture, text) VALUES(?,1,0,'', ?) ON CONFLICT(note, n) DO UPDATE SET text=excluded.text",
+                "INSERT OR ABORT INTO slides(note, n, start, picture, text) SELECT ?, 2 + COUNT(*), 0, '', ? FROM slides"):
+        for words in ("Fast water", "Fast water, slow water"):
+            with s.db:
+                s.db.execute(how, (n, words))
+    with s.db:
+        s.db.execute("UPDATE OR ABORT slides SET text='Slow rivers' WHERE n=1")
+    assert found(m, s, "slow rivers")[0] == "Slow rivers"
+
+
 def test_deleted_words_are_gone_from_the_files(tmp_path):
     path = tmp_path / "sotto.db"
     s, m = Store(path), Memory(path)

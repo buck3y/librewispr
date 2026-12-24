@@ -31,19 +31,20 @@ CREATE TABLE IF NOT EXISTS moments(id INTEGER PRIMARY KEY, source TEXT NOT NULL,
 CREATE INDEX IF NOT EXISTS moments_ts ON moments(ts);
 {_SAID};
 CREATE TABLE IF NOT EXISTS unread(source TEXT NOT NULL, ref INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(source, ref, n));  -- new or changed since the index last looked
+-- The triggers don't say OR IGNORE: the statement that fires one has its own rule for conflicts, and that would win.
 CREATE TABLE IF NOT EXISTS memory(made TEXT NOT NULL);  -- how the index was made. Something else is asked for: make it again
 {_SAID_GONE};
-CREATE TRIGGER IF NOT EXISTS history_new AFTER INSERT ON history BEGIN INSERT OR IGNORE INTO unread VALUES('history', new.id, 0); END;
-CREATE TRIGGER IF NOT EXISTS history_changed AFTER UPDATE OF ts, text, app, folder ON history BEGIN INSERT OR IGNORE INTO unread VALUES('history', new.id, 0); END;
+CREATE TRIGGER IF NOT EXISTS history_new AFTER INSERT ON history BEGIN INSERT INTO unread SELECT 'history', new.id, 0 WHERE NOT EXISTS (SELECT 1 FROM unread WHERE source='history' AND ref=new.id AND n=0); END;
+CREATE TRIGGER IF NOT EXISTS history_changed AFTER UPDATE OF ts, text, app, folder ON history BEGIN INSERT INTO unread SELECT 'history', new.id, 0 WHERE NOT EXISTS (SELECT 1 FROM unread WHERE source='history' AND ref=new.id AND n=0); END;
 CREATE TRIGGER IF NOT EXISTS history_gone AFTER DELETE ON history BEGIN
   DELETE FROM moments WHERE source='history' AND ref=old.id; DELETE FROM unread WHERE source='history' AND ref=old.id; END;
-CREATE TRIGGER IF NOT EXISTS parts_new AFTER INSERT ON parts BEGIN INSERT OR IGNORE INTO unread VALUES('parts', new.note, new.n); END;
-CREATE TRIGGER IF NOT EXISTS parts_changed AFTER UPDATE ON parts BEGIN INSERT OR IGNORE INTO unread VALUES('parts', new.note, new.n); END;
+CREATE TRIGGER IF NOT EXISTS parts_new AFTER INSERT ON parts BEGIN INSERT INTO unread SELECT 'parts', new.note, new.n WHERE NOT EXISTS (SELECT 1 FROM unread WHERE source='parts' AND ref=new.note AND n=new.n); END;
+CREATE TRIGGER IF NOT EXISTS parts_changed AFTER UPDATE ON parts BEGIN INSERT INTO unread SELECT 'parts', new.note, new.n WHERE NOT EXISTS (SELECT 1 FROM unread WHERE source='parts' AND ref=new.note AND n=new.n); END;
 CREATE TRIGGER IF NOT EXISTS parts_gone AFTER DELETE ON parts BEGIN DELETE FROM moments WHERE source='parts' AND ref=old.note AND n=old.n; END;
-CREATE TRIGGER IF NOT EXISTS slides_new AFTER INSERT ON slides BEGIN INSERT OR IGNORE INTO unread VALUES('slides', new.note, new.n); END;
-CREATE TRIGGER IF NOT EXISTS slides_changed AFTER UPDATE ON slides BEGIN INSERT OR IGNORE INTO unread VALUES('slides', new.note, new.n); END;
+CREATE TRIGGER IF NOT EXISTS slides_new AFTER INSERT ON slides BEGIN INSERT INTO unread SELECT 'slides', new.note, new.n WHERE NOT EXISTS (SELECT 1 FROM unread WHERE source='slides' AND ref=new.note AND n=new.n); END;
+CREATE TRIGGER IF NOT EXISTS slides_changed AFTER UPDATE ON slides BEGIN INSERT INTO unread SELECT 'slides', new.note, new.n WHERE NOT EXISTS (SELECT 1 FROM unread WHERE source='slides' AND ref=new.note AND n=new.n); END;
 CREATE TRIGGER IF NOT EXISTS slides_gone AFTER DELETE ON slides BEGIN DELETE FROM moments WHERE source='slides' AND ref=old.note AND n=old.n; END;
-CREATE TRIGGER IF NOT EXISTS notes_changed AFTER UPDATE OF started, title, kind, written ON notes BEGIN INSERT OR IGNORE INTO unread VALUES('notes', new.id, 0); END;
+CREATE TRIGGER IF NOT EXISTS notes_changed AFTER UPDATE OF started, title, kind, written ON notes BEGIN INSERT INTO unread SELECT 'notes', new.id, 0 WHERE NOT EXISTS (SELECT 1 FROM unread WHERE source='notes' AND ref=new.id AND n=0); END;
 CREATE TRIGGER IF NOT EXISTS notes_gone AFTER DELETE ON notes BEGIN
   DELETE FROM moments WHERE source IN ('parts', 'slides', 'notes') AND ref=old.id; DELETE FROM unread WHERE source IN ('parts', 'slides', 'notes') AND ref=old.id; END;
 """
