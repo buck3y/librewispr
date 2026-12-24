@@ -393,6 +393,20 @@ def test_what_is_deleted_while_the_model_reads_is_not_in_its_answer(life):
     assert not a.found and "twelve" not in recall.as_text(a) and not any(m.recorded for m in a.sources)
 
 
+def test_the_command_run_by_a_program_leaves_private_recordings_out(tmp_path, monkeypatch, capsys):
+    """An agent can run `sotto ask` like anybody else. It has no terminal, and a person has one."""
+    monkeypatch.setattr(ask, "DATA_DIR", tmp_path)
+    monkeypatch.setattr("sotto.store.DATA_DIR", tmp_path)
+    requests = []
+    monkeypatch.setattr(agent, "ask", lambda q, *a, **k: requests.append(q) or (_ for _ in ()).throw(agent.NotRunning()))
+    s = Store(tmp_path / "sotto.db")
+    s.set_note(record(s, "Doctor", "meeting", "2026-09-14 18:00", (0, "The thyroid needs another test")), private=1)
+    for terminal in (False, True):
+        monkeypatch.setattr(sys.stdout, "isatty", lambda t=terminal: t, raising=False)
+        ask.run(["--passages", "What about the thyroid?"])
+        assert ("needs another test" in capsys.readouterr().out) is terminal and requests[-1]["program"] is not terminal
+
+
 def test_the_tool_for_agents():
     tools = {t["name"]: t for t in agent.handle({"id": 1, "method": "tools/list"})["result"]["tools"]}
     assert tools["ask_memory"]["inputSchema"]["required"] == ["question"]

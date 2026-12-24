@@ -36,7 +36,7 @@ It needs no window, and Sotto doesn't have to be running. In a conversation, the
 
 ## For your agents
 
-An agent that's [connected to Sotto](connect.md) gets the tool `ask_memory`. Before it asks you which database you wanted, it can find out that you said so in August. It gets the answer and the few passages behind it, with their dates. Recordings that you've marked as private stay out of it.
+An agent that's [connected to Sotto](connect.md) gets the tool `ask_memory`. Before it asks you which database you wanted, it can find out that you said so in August. It gets the answer and the few passages behind it, with their dates. Recordings that you've marked as private stay out of it, and also out of `sotto ask` when a program runs it and not you in a terminal.
 
 ## Good questions
 

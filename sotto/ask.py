@@ -32,6 +32,8 @@ USAGE = """usage: sotto ask [QUESTION] [--voice | --card] [--passages] [--json]
   --card                ask out loud, with the answer on a card in the app. For a key binding of your desktop
   --passages            only what was said, without a model writing an answer
   --json                for programs: the answer, and its sources with date, file and place
+
+Run by a program, without a terminal, it leaves out recordings that are marked as private.
 """
 
 
@@ -58,7 +60,8 @@ class Terminal:
         from .store import Store
         self.config, self.store = Config(), Store(folder and folder / "sotto.db")
         self.memory = Memory((folder or DATA_DIR) / "sotto.db", lambda: recall.kinds(self.config))
-        self.recall = Recall(Client(self.config), self.memory)
+        self.program = not (sys.stdin and sys.stdin.isatty() or sys.stdout and sys.stdout.isatty())  # such as an agent. A person has a terminal
+        self.recall = Recall(Client(self.config), self.memory, for_agent=self.program)
         self.personal: Personal = self.store.personal()
         self.color = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
         self.width = min(100, shutil.get_terminal_size().columns)
@@ -66,7 +69,7 @@ class Terminal:
     # --- questions ---------------------------------------------------------------------------------------------
     def ask(self, question: str, write: bool = True) -> dict:
         try:
-            got = agent.ask({"do": "recall", "question": question, "write": write, "who": f"terminal {os.getppid()}"}, 300)
+            got = agent.ask({"do": "recall", "question": question, "write": write, "program": self.program, "who": f"terminal {os.getppid()}"}, 300)
             if "error" not in got or got["error"] != "Sotto doesn't know that request":  # an older one is running
                 return got
         except (agent.NotRunning, TimeoutError):

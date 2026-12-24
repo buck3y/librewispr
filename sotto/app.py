@@ -1266,12 +1266,13 @@ class App:
 
     def _recall(self, q: dict, reply) -> None:
         """`sotto ask` and agents. They get the answer and the passages it comes from, nothing else."""
-        question, who = str(q["question"]).strip()[:500], f"{q['do']} {q.get('who', '')}"
+        for_agent = q["do"] == "ask_memory" or bool(q.get("program"))
+        question, who = str(q["question"]).strip()[:500], f"{q['do']} {for_agent} {q.get('who', '')}"
         if not question:
             return reply({"error": "Ask something"})
         if who not in self._askers and len(self._askers) > 20:
             self._askers.pop(next(iter(self._askers)))
-        asker, personal = self._askers.setdefault(who, recall.Recall(self.client, self.memory, for_agent=q["do"] == "ask_memory")), self.store.personal()
+        asker, personal = self._askers.setdefault(who, recall.Recall(self.client, self.memory, for_agent)), self.store.personal()
 
         def work() -> None:
             with self.asking.one:
