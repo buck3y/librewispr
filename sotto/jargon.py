@@ -9,6 +9,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import NamedTuple
 
+from .learn import common
+
 _BEFORE, _AFTER = r"(?<![\w/\\@~$#=.\-])", r"(?![\w/\\@=])(?![.:\-]\w)"  # paths, addresses, flags and packages are exact already
 _COMMAND = re.compile(r"\b(?:install|import|pip3?|npm|pnpm|yarn|npx|uv|uvx|brew|apt|cargo|from|docker|git|sudo|run|exec|add|remove)\s+(?:-\S+\s+)*$", re.I)
 REACH = 9  # words to either side
@@ -17,6 +19,7 @@ REACH = 9  # words to either side
 class Rule(NamedTuple):
     word: str
     near: frozenset = frozenset()  # empty: always
+    said: tuple = ()  # the words it may be heard as, or all of them joined
     whole: bool = False  # only when it was heard as one word: "read me" may just be "read me"
 
 
@@ -37,8 +40,11 @@ def _rules() -> tuple[re.Pattern, dict[str, list[Rule]]]:
     def add(heard: str, rule: Rule) -> None:
         key = re.sub(r"[ \-]", "", heard.lower())
         shapes[_tokens(heard)] = None
-        if rule not in known.setdefault(key, []):
-            known[key].append(rule)
+        words = tuple(re.split(r"[ \-]", heard.lower()))
+        letters = tuple(re.sub(r"\b(\w) (?=\w\b)", r"\1", " ".join(words)).split())  # "s q lite" is also "sq lite", but "is t o" isn't "is to"
+        for form in dict.fromkeys((words, letters)):
+            if form == words or not any(len(w) < 4 and w in common() for w in form if w not in words):
+                known.setdefault(key, []).append(rule._replace(said=form))
     for line in (Path(__file__).parent / "data/tools-en.txt").read_text(encoding="utf-8").splitlines():
         if not line.strip() or line.startswith("#"):
             continue
@@ -69,7 +75,8 @@ def fix(said: str, mine=()) -> str:
             continue
         around: set[str] | None = None
         for rule in known.get(key, []):
-            if rule.whole and re.search(r"[ \-]", heard):
+            words = tuple(re.split(r"[ \-]", heard.lower()))
+            if len(words) > 1 and (rule.whole or words != rule.said):
                 continue
             if rule.near:
                 if around is None:
