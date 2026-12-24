@@ -1,7 +1,6 @@
 """Spoken code names: right when meant, silent otherwise."""
 import subprocess
 import sys
-import time
 
 import pytest
 

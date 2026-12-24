@@ -24,7 +24,7 @@ dependencies = [
 
 [project.scripts]
 sotto-desktop = "sotto.__main__:main"
-sotto-engine = "sotto.headless:main"
+sotto-engine = "sotto.alone:main"
 
 [tool.uv.sources]
 sotto-cli = { path = "../sotto-cli" }  # the folder next door, until it has a public repository. CONTRIBUTING.md says what to change then

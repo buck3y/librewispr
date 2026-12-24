@@ -93,25 +93,27 @@ def run(args: list[str], window: bool = True) -> int:
 
     def headless():
         """The engine starts, answers over its socket, and has loaded nothing that draws."""
+        import threading
+        import time
+
         from sotto_cli import wire
 
         from . import __version__
-        import threading
+        os.environ["TMPDIR"] = tmp  # a door of its own, so that this can't reach the Sotto that somebody is using
         got = {}
 
         def ask():
-            import time
             for _ in range(100):
                 try:
+                    wire.connect(1, here=True).close()
                     got.update(wire.hello())
-                    break
+                    return wire.tell("quit", here=True)
                 except wire.NotRunning:
                     time.sleep(0.1)
-            wire.tell("quit")
         threading.Thread(target=ask, daemon=True).start()
         from .headless import run as engine
         code = engine(stay=True)
-        assert code == 0 and got["version"] == __version__ and not got["window"], got
+        assert code == 0 and got.get("version") == __version__ and not got["window"], got
         drawn = [m for m in ("PySide6.QtWidgets", "PySide6.QtQml", "PySide6.QtQuick") if m in sys.modules]
         assert not drawn, drawn
         return f"answers, {len(got['can'])} requests, version {__version__}"

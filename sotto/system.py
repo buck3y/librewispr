@@ -226,17 +226,3 @@ class Login:
             self.file.write_bytes(plistlib.dumps({"Label": f"io.github.buck3y.{self.name}", "RunAtLoad": True, "ProgramArguments": self.start}))
         else:
             self.file.write_text(desktop_entry(self.start, "sotto"))
-
-
-def memory_gb() -> float:
-    """How much memory this computer has."""
-    try:
-        if WINDOWS:
-            import ctypes
-            status = (ctypes.c_ulonglong * 8)()
-            ctypes.cast(status, ctypes.POINTER(ctypes.c_ulong))[0] = ctypes.sizeof(status)  # MEMORYSTATUSEX, whose second field is the total
-            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
-            return status[1] / 2**30
-        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
-    except (OSError, ValueError, AttributeError):
-        return 0.0
