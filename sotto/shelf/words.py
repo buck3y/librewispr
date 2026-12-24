@@ -80,6 +80,8 @@ def _line(w: Word) -> str:
 
 def render(want: list[Word], now: bytes | None) -> bytes:
     """The file with these words in it. Remarks, order, and lines that say the same already stay as they are."""
+    if now is not None and {w.word: (w.sounds, w.source) for w in parse(now)} == {w.word: (w.sounds, w.source) for w in want}:
+        return now
     left = {w.word: w for w in want}
     old = lines(now) if now is not None else START.rstrip("\n").split("\n")
     nl = "\r\n" if now and b"\r\n" in now else "\n"

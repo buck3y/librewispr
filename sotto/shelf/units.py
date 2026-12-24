@@ -53,6 +53,10 @@ class Unit:
     def paths(self) -> list[Path]:
         return [self.home / self.name]
 
+    def place(self) -> bool:
+        """Before writing. True if the files have moved."""
+        return False
+
     def files(self) -> Files:
         return {p: swap.read(p) for p in self.paths()}
 

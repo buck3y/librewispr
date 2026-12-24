@@ -234,9 +234,9 @@ class Store:
                 assert k in ("title", "seconds", "kind", "written", "file", "filed", "private")
                 self.db.execute(f"UPDATE notes SET {k}=? WHERE id=?", (v, note))
 
-    def notes(self) -> list[dict]:
+    def notes(self, only: int = 0) -> list[dict]:
         rows = self._all("SELECT n.*, (SELECT text FROM parts WHERE note=n.id AND text<>'' ORDER BY n LIMIT 1) AS preview,"
-                         " (SELECT COUNT(*) FROM parts WHERE note=n.id AND text<>'') AS parts FROM notes n ORDER BY started DESC")
+                         " (SELECT COUNT(*) FROM parts WHERE note=n.id AND text<>'') AS parts FROM notes n WHERE ? IN (0, n.id) ORDER BY started DESC", only)
         today, names = date.today(), self._device_names()
         for r in rows:
             d = datetime.fromtimestamp(r["started"])
@@ -263,6 +263,24 @@ class Store:
     def set_part(self, note: int, n: int, text: str) -> None:
         with self.db:
             self.db.execute("UPDATE parts SET text=? WHERE note=? AND n=?", (text, note, n))
+
+    def drop_part(self, note: int, n: int) -> None:
+        with self.db:
+            self.db.execute("DELETE FROM parts WHERE note=? AND n=?", (note, n))
+            self.db.execute("DELETE FROM clocks WHERE kind='part' AND note=? AND n=?", (note, n))
+
+    def set_picture(self, note: int, n: int, picture: str) -> None:
+        with self.db:
+            self.db.execute("UPDATE slides SET picture=? WHERE note=? AND n=?", (picture, note, n))
+
+    def bring_note(self, info: dict, parts: list[tuple], slides: list[tuple]) -> int:
+        """A whole recording at once. parts: (n, start, raw, text, who, clock), slides: (n, start, picture, text, clock)"""
+        with self.db:
+            note = self.db.execute(f"INSERT INTO notes({','.join(info)}) VALUES({','.join('?' * len(info))})", list(info.values())).lastrowid
+            self.db.executemany("INSERT INTO parts(note, n, start, raw, text, who) VALUES(?,?,?,?,?,?)", [(note, *p[:5]) for p in parts])
+            self.db.executemany("INSERT INTO slides(note, n, start, picture, text) VALUES(?,?,?,?,?)", [(note, *s[:4]) for s in slides])
+            self.db.executemany("INSERT INTO clocks VALUES(?,?,?,?)", [(kind, note, row[0], row[-1]) for kind, rows in (("part", parts), ("slide", slides)) for row in rows if row[-1]])
+        return note
 
     def set_slide(self, note: int, n: int, start: float, picture: str, text: str = "") -> None:
         with self.db:

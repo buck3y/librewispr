@@ -21,7 +21,7 @@ AGAIN_S, AT_MOST_S = 30, 900  # when something is in the way
 class _Worker(QObject):
     def __init__(self, shelf: Shelf):
         super().__init__()
-        self.shelf, self.mirror, self._wait, self._files = shelf, Mirror(shelf.home, shelf.store.path, shelf.config, shelf._configure, shelf._came.emit), 0, True
+        self.shelf, self.mirror, self._wait, self._files = shelf, Mirror(shelf.home, shelf.store.path, shelf.config, shelf._configure, shelf._came.emit, shelf.busy), 0, True
         self.watcher = QFileSystemWatcher(self)
         self.watcher.fileChanged.connect(self.seen)
         self.watcher.directoryChanged.connect(self.seen)
@@ -43,6 +43,8 @@ class _Worker(QObject):
     def work(self) -> None:
         files, self._files = self._files, False
         fine = self.mirror.round(look=files)
+        if self.mirror.waiting:
+            QTimer.singleShot(3000, self.seen)
         self._wait = 0 if fine else min(AT_MOST_S, max(AGAIN_S, self._wait * 2))
         self.later.start(self._wait * 1000 or LOOK_MS)
         want = {str(p) for p in self.mirror.watched()}
@@ -77,8 +79,9 @@ class Shelf(QObject):
     _came = Signal(str)
     _put = Signal(object, object)
 
-    def __init__(self, config: Config, store: Store, hub):
+    def __init__(self, config: Config, store: Store, hub, busy=set):
         super().__init__()
+        self.busy = busy
         self.config, self.store, self.hub, self.home = config, store, hub, places.home()
         self.state: dict = {"trouble": {}, "notices": [], "left": 0}
         self._said: set[str] = set()

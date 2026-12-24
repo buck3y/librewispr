@@ -141,6 +141,8 @@ def _put(text: list[str], key: str, value: object) -> list[str]:
 def render(want: dict[str, object], now: bytes | None) -> bytes:
     now = now if now is not None else fresh()
     said = parse(now)
+    if all(said.get(k) == v for k, v in want.items()):
+        return now
     nl = "\r\n" if b"\r\n" in now else "\n"
     text = lines(now)
     for key, value in want.items():

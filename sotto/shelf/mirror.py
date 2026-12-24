@@ -20,18 +20,19 @@ from pathlib import Path
 from sotto_cli.places import short
 
 from ..store import Store
-from . import swap
+from . import recordings, swap, tapes
+from .recordings import Recording
 from .units import CONFLICT, Learned, Settings, Snippets, Unit, Words
 from .words import Mistake
 
 SCHEMA = """
--- dirty: how many changes in the index aren't in the file yet. look: what the file looked like from outside when both were the same. base: what they agreed on
-CREATE TABLE IF NOT EXISTS shelf(name TEXT PRIMARY KEY, dirty INTEGER NOT NULL DEFAULT 1, look TEXT NOT NULL DEFAULT '', base TEXT NOT NULL DEFAULT '{}');
+-- dirty: how many changes in the index aren't in the file yet. look: what the file looked like from outside when both were the same. base: what they agreed on. path: where a recording is
+CREATE TABLE IF NOT EXISTS shelf(name TEXT PRIMARY KEY, dirty INTEGER NOT NULL DEFAULT 1, look TEXT NOT NULL DEFAULT '', base TEXT NOT NULL DEFAULT '{}', path TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS shelf_dirty ON shelf(dirty) WHERE dirty;
 CREATE TABLE IF NOT EXISTS shelf_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 MARKER = "folder.json"   # in .kept: this folder is really here
-MANY = 20                # when more than this has vanished at once, and more than what's left, it's taken for an accident
+MANY, FEW = 20, 3        # when more things, or more recordings, have vanished at once than this, and more than what's left, it's taken for an accident
 FRESH_S = 2              # a file that was changed this recently may change again without looking any different
 QUIET_S = 300
 
@@ -69,8 +70,9 @@ def compare(base: dict[str, str], mine: dict, theirs: dict) -> tuple[dict, dict,
 class Mirror:
     """Used from one thread, which has its own connection to the index. news(kinds): these were changed by hand."""
 
-    def __init__(self, home: Path, db: Path | str, config, put: Callable[[dict], None], news: Callable[[str], None] = lambda kind: None):
-        self.home, self.news = home, news
+    def __init__(self, home: Path, db: Path | str, config, put: Callable[[dict], None], news: Callable[[str], None] = lambda kind: None, busy: Callable[[], set[int]] = set):
+        """busy: the recordings that aren't finished"""
+        self.home, self.news, self.busy = home, news, busy
         self.store = Store(db)
         self.db = self.store.db
         self.db.executescript(SCHEMA)
@@ -78,9 +80,9 @@ class Mirror:
         self.units: list[Unit] = [Settings(home, self.store, config, put), Words(home, self.store), Snippets(home, self.store), Learned(home, self.store, me)]
         with self.db:
             self.db.executemany("INSERT OR IGNORE INTO shelf(name) VALUES(?)", [(u.name,) for u in self.units])
-            for u in self.units:
-                for t in u.triggers:
-                    self.db.execute(t)
+            for t in [t for u in self.units for t in u.triggers] + recordings.TRIGGERS:
+                self.db.execute(t)
+            self.db.execute("INSERT INTO shelf(name) SELECT 'recordings/' || id FROM notes WHERE 'recordings/' || id NOT IN (SELECT name FROM shelf)")
         if self._meta("settings") != config.id:  # they were lost, or are new here: the file knows better
             with self.db:
                 self.db.execute("UPDATE shelf SET base='{}', look='', dirty=dirty+1 WHERE name=?", (Settings.name,))
@@ -88,6 +90,7 @@ class Mirror:
         self._settings = ""
         self.trouble: dict[str, str] = {}
         self.notices: list[str] = []
+        self.waiting = False  # something is on its way here: look again in a moment, and don't write a second one of it
         self._quiet_at = 0.0
 
     # --- the folder itself -------------------------------------------------------------------------------------
@@ -99,8 +102,8 @@ class Mirror:
         with self.db:
             self.db.execute("INSERT OR REPLACE INTO shelf_meta VALUES(?,?)", (key, value))
 
-    def there(self) -> None:
-        """Is it the folder we know? A new one gets everything we have, and gives everything it has."""
+    def there(self) -> bool:
+        """Is it the folder we know? A new one (True) gets everything we have, and gives everything it has."""
         kept = self.home / ".kept"
         said = swap.read(kept / MARKER)
         if said is None:
@@ -118,10 +121,13 @@ class Mirror:
             id_ = str(json.loads(said)["id"])
         except (ValueError, KeyError, TypeError):
             id_ = swap.mark(said)
-        if id_ != self._meta("folder"):
-            with self.db:
-                self.db.execute("UPDATE shelf SET base='{}', look='', dirty=dirty+1")
-            self._set("folder", id_)
+        if id_ == self._meta("folder"):
+            return False
+        with self.db:
+            self.db.execute("DELETE FROM shelf WHERE name LIKE 'gone/%'")
+            self.db.execute("UPDATE shelf SET base='{}', look='', path='', dirty=dirty+1")
+        self._set("folder", id_)
+        return True
 
     def again(self) -> None:
         """The folder is gone for good: make it again from what the index has."""
@@ -129,7 +135,12 @@ class Mirror:
 
     def decide(self, name: str, keep: bool) -> None:
         """After something vanished: put it back, or let it go."""
-        if keep:
+        if keep and name == recordings.ROOT:
+            here = recordings.there(self.home)
+            with self.db:
+                self.db.executemany("UPDATE shelf SET path='', base='{}', dirty=dirty+1 WHERE name=?",
+                                    [(r["name"],) for r in self.db.execute("SELECT name, path FROM shelf WHERE name LIKE 'recordings/%'").fetchall() if r["path"] not in here])
+        elif keep:
             with self.db:
                 self.db.execute("UPDATE shelf SET base='{}', dirty=dirty+1 WHERE name=?", (name,))
         else:
@@ -150,6 +161,8 @@ class Mirror:
             if not row["dirty"] and look and look == row["look"]:
                 return
             had = unit.files()
+            if not (self.home / ".kept" / MARKER).exists():  # it went away just now
+                raise Away
             theirs, mine, base = unit.parse(had), unit.mine(), json.loads(row["base"]) if not unit.quiet else {}
             gone = sum(k not in theirs and k in mine for k in base)
             if unit.many and gone > MANY and gone > len(theirs):
@@ -160,15 +173,19 @@ class Mirror:
             if changes:
                 unit.take(changes, clashes)
                 self.news(unit.kind)
+                look = ""
                 base = {k: b for k, b in base.items() if k not in changes} | {k: digest(v) for k, v in changes.items() if v is not None}
                 with self.db:
                     self.db.execute("UPDATE shelf SET base=? WHERE name=?", (json.dumps(base), unit.name))
                 continue  # see what that has made of it
-            if want != theirs or None in had.values():
-                new = {p: data for p, data in unit.write(want, had).items() if data != had.get(p)}
-                if not all([self._swap(p, data, had.get(p)) for p, data in new.items()]):
-                    continue  # somebody has saved one of them just now
-                look = "" if new else look  # see _look: next time
+            if unit.place():
+                with self.db:
+                    self.db.execute("UPDATE shelf SET path=? WHERE name=?", (unit.path, unit.name))
+                continue
+            new = {p: data for p, data in unit.write(want, had).items() if data != had.get(p)}
+            if not all([self._swap(p, data, had.get(p)) for p, data in new.items()]):
+                continue  # somebody has saved one of them just now
+            look = "" if new else look  # see _look: next time
             with self.db:
                 self.db.execute("UPDATE shelf SET dirty=CASE dirty WHEN ? THEN 0 ELSE dirty END, look=?, base=? WHERE name=?",
                                 (row["dirty"], look, json.dumps({k: digest(v) for k, v in want.items()}), unit.name))
@@ -187,12 +204,16 @@ class Mirror:
     def round(self, look: bool = False, last: bool = False) -> bool:
         """Settle what has changed. look: in the files as well, not only here. last: Sotto is closing, so don't put anything off. True if nothing is left to do."""
         try:
-            self.there()
+            look = self.there() or look
             if (now := digest(self.units[0].mine())) != self._settings:  # they aren't in the database, so nothing points at them
                 self._settings = now
                 self._point(self.units[0].name)
             with swap.alone(self.home / ".kept"):
-                now = [u for u in self._all() if look or self._dirty(u)]
+                self.trouble.pop(recordings.ROOT, None)
+                if look:
+                    self._recordings()
+                self._remove()
+                now = [u for u in self.units if look or self._dirty(u)] + self._each(look)
                 if not last and time.monotonic() - self._quiet_at < QUIET_S and self._quiet_at:
                     now = [u for u in now if not u.quiet]
                 elif any(u.quiet for u in now):
@@ -224,8 +245,58 @@ class Mirror:
             if said:
                 self.notices.append(f"{short(path.with_name(CONFLICT.sub("", path.name)))} was changed on two computers. {said.replace(path.name, short(to))}")
 
-    def _all(self) -> list[Unit]:
-        return self.units
+    # --- recordings -----------------------------------------------------------------------------------------------------
+    def _each(self, look: bool) -> list[Unit]:
+        """Those that are finished, and have changed, or with `look` all of them."""
+        rows, busy = self.db.execute("SELECT name, path FROM shelf WHERE name LIKE 'recordings/%' AND (dirty OR ?)", (look,)).fetchall(), self.busy()
+        return [Recording(self.home, self.store, n, r["path"]) for r in rows if (n := int(r["name"].split("/")[1])) not in busy and ((self.home / r["path"]).is_dir() if r["path"] else not self.waiting)]
+
+    def _remove(self) -> None:
+        """Folders of recordings that were deleted in Sotto."""
+        for r in self.db.execute("SELECT name, path FROM shelf WHERE name LIKE 'gone/%'").fetchall():
+            recordings.remove(self.home / r["path"])
+            with self.db:
+                self.db.execute("DELETE FROM shelf WHERE name=?", (r["name"],))
+
+    def _recordings(self) -> None:
+        """Which folders are new, have another name, or are gone?"""
+        rows = {r["name"]: r["path"] for r in self.db.execute("SELECT name, path FROM shelf WHERE name LIKE 'recordings/%'")}
+        gone = {r["path"] for r in self.db.execute("SELECT path FROM shelf WHERE name LIKE 'gone/%'")}
+        here, self.waiting = recordings.there(self.home), False
+        began = {f"recordings/{n['id']}": n["started"] for n in self.store._all("SELECT id, started FROM notes")}
+        for path in [p for p in here if p not in gone and p not in rows.values()]:
+            folder = here[path]
+            if not (at := tapes.started(folder)):
+                continue
+            if not recordings.steady(folder):
+                self.waiting = True
+                continue
+            name = next((n for n, began_at in began.items() if n in rows and abs(began_at - at) < 1), None)
+            if name and rows[name] in here:
+                continue  # a copy of one that is still there
+            if not name:
+                try:
+                    name = f"recordings/{recordings.adopt(self.home, self.store, path)}"
+                except Mistake as e:
+                    self.trouble[path] = f"{short(e.path or folder)}, {e}"
+                    continue
+                self.news(Recording.kind)
+            elif rows[name] and tapes.titled(folder.name) != tapes.titled(rows[name].split("/", 1)[1]):  # somebody gave it another name
+                self.store.set_note(int(name.split("/")[1]), title=tapes.titled(folder.name))
+                self.news(Recording.kind)
+            with self.db:
+                self.db.execute("UPDATE shelf SET base=CASE path WHEN '' THEN '{}' ELSE base END, path=?, look='' WHERE name=?", (path, name))
+            rows[name] = path
+        lost = [n for n, path in rows.items() if path and path not in here]
+        if len(lost) > FEW and len(lost) > len(here) and not self._meta(f"let go {recordings.ROOT}"):
+            self.trouble[recordings.ROOT] = f"{short(self.home / recordings.ROOT)}: {len(lost)} of your recordings are suddenly missing from it, so nothing has been deleted"
+            return
+        self._set(f"let go {recordings.ROOT}", "") if lost else None
+        for name in lost:
+            with self.db:
+                self.db.execute("DELETE FROM shelf WHERE name=?", (name,))
+            self.store.delete_note(int(name.split("/")[1]))
+            self.news(Recording.kind)
 
     def _point(self, name: str) -> None:
         with self.db:
@@ -253,8 +324,10 @@ class Mirror:
 
     def watched(self) -> list[Path]:
         """What to keep an eye on: the folders, for what comes and goes, and the files, for editors that write into them."""
-        out = [self.home, self.home / "styles", self.home / "snippets"]
+        out = [self.home, *(self.home / d for d in ("styles", "snippets", recordings.ROOT))]
         for u in self.units:
             if not u.quiet:
                 out += u.paths()
+        for path in recordings.there(self.home).values():
+            out += [path, path / tapes.TRANSCRIPT, path / tapes.NOTES]
         return [p for p in out if p.exists()]

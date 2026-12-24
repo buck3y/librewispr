@@ -89,7 +89,7 @@ class Core(QObject):
         self.devices = Devices(self.config, self.store, self.notes, hub)
         self.capture = Capture(self.notes, self.engine, shows=self.has_window)
         if self._moved:
-            self.shelf = Shelf(self.config, self.store, hub)
+            self.shelf = Shelf(self.config, self.store, hub, self.notes.unfinished)
             self.shelf.trouble.connect(lambda text: self.engine.tell("Your Sotto folder needs you", text))
             self._beat.timeout.connect(self.shelf.beat)
             self.dataChanged.connect(self.shelf.nudge)
