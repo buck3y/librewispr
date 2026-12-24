@@ -229,7 +229,8 @@ class Notes(QObject):
         take.bytes += len(pcm)
         d = self.folder / str(note)
         d.mkdir(parents=True, exist_ok=True, mode=0o700)
-        path = d / f"{n:05}-{int(start * 1000)}.wav"
+        said = "" if take in self._files else f"-{int((time.time() - len(pcm) / (audio.RATE * 2)) * 1000)}"  # the time of day it began
+        path = d / f"{n:05}-{int(start * 1000)}{said}.wav"
         tmp = path.with_suffix(".tmp")
         tmp.write_bytes(audio.wav_bytes(pcm))
         tmp.replace(path)
@@ -250,7 +251,7 @@ class Notes(QObject):
             done = {r["n"] for r in self.store._all("SELECT n FROM parts WHERE note=?", int(d.name))}
             end = 0.0
             for f in sorted(d.glob("*.wav")):
-                n, _, ms = f.stem.partition("-")
+                n, ms = (f.stem.split("-") + [""])[:2]
                 if not (n.isdigit() and ms.isdigit()):
                     continue
                 end = max(end, int(ms) / 1000 + (f.stat().st_size - 44) / (audio.RATE * 2))
@@ -296,7 +297,8 @@ class Notes(QObject):
             self._left[note] -= 1
         self._trouble = ""
         if path:
-            self.store.add_part(note, n, start, raw, out)
+            said = Path(path).stem.split("-")[2:]
+            self.store.add_part(note, n, start, raw, out, int(said[0]) / 1000 if said else 0)
             self._append(note)
             if out and self.config["learn"]:
                 self.store.learn_use(out)

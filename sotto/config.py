@@ -50,6 +50,7 @@ DEFAULTS: dict = {
     "notes_folder": "",    # long recordings are also written here as Markdown, while they run; empty = only in Sotto
     "notes_kind": "lecture",  # lecture | meeting | talk
     "notes_write": True,   # write notes from a long recording, if there's a model that can
+    "notes_clock": False,  # show the time of day in recordings, not the time since they began
     "notes_style": "",     # the user's own instructions for them
     "theme": "system",  # system | light | dark
     "name": "",

@@ -496,6 +496,9 @@ class Hub(QObject):
             self.lookAtTheme()
         if "idle_pill" in values:
             self.engine.unhide()
+        if "notes_clock" in values:
+            self.store.by_the_clock = self.config["notes_clock"]
+            self.dataChanged.emit()
         if "keep_days" in values:
             self.prune()
 
@@ -715,6 +718,7 @@ class App:
         if self.config["stt_local"] not in localstt.available() or not (self.config["setup_done"] or localstt.installed(self.config["stt_local"])):
             self.config.data["stt_local"] = localstt.recommended()
         self.store = Store()
+        self.store.by_the_clock = self.config["notes_clock"]
         self.client = Client(self.config)
         self.engine = Engine(self.config, self.store, self.client)
         self.notes = Notes(self.config, self.store, self.client)

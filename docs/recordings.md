@@ -12,6 +12,7 @@ You can turn this off in Settings. On Wayland, Sotto can't tell which window is 
 
 - **It keeps up as you go.** Speech is cut at natural pauses and turned into text a few seconds later, with the time next to each
   paragraph. There is no length limit.
+- **Real times, if you want them.** Turn on **Options > Show the time of day** and it says 2:05 PM instead of 0:47, pauses included. Useful for logs, incidents and minutes.
 - **It's hard to lose.** Each piece of audio is saved to disk before it is transcribed. If Sotto or the computer
   stops, or your speech server goes away, the rest is transcribed next time.
 - **You can keep working.** Close the window, or dictate into other apps while it runs.
