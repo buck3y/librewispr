@@ -22,7 +22,7 @@ def run(core) -> list[dict]:
     elif not recorder:
         check("The microphone", False, "there is no program to record with", "sudo apt install pulseaudio-utils")
     else:
-        check("The microphone", bool(found) or not LINUX, f"{next((m['label'] for m in found if m['value'] == chosen), 'the one your system uses')}" if found else "none was found",
+        check("The microphone", bool(found), f"{next((m['label'] for m in found if m['value'] == chosen), 'the one your system uses')}" if found else "none was found",
               "Is it plugged in? And does another program hear it?")
     state = core.client.check()
     check("Hearing you", state["ok"], state["message"] or (core.config["stt_local"] if core.config["stt_source"] == "builtin" else core.config["stt_url"]), "sotto models")
