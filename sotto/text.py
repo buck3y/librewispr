@@ -190,7 +190,7 @@ def split_enter(raw: str) -> tuple[str, bool]:
 
 # --- rules that need no model ---------------------------------------------------------------------
 
-_FILLER = re.compile(r"(?:(?<=^)|(?<=[\s,.?!]))(?:u+m+|u+h+|(?-i:[Ee]r)|e+r+m+|h+m+|mhm)\b(?!-)[,.]?\s*", re.I)  # not the ER, and not uh-oh
+_FILLER = re.compile(r"(?:(?<=^)|(?<=[\s,.?!]))(?:u+m+|u+h+|(?-i:[Ee]r)|e+r+m+|h+m+|mhm)\b(?!-)[,.\u2026]*\s*", re.I)  # not the ER, and not uh-oh
 # Only little words that nobody says twice on purpose: "I gave her her book" is right, and so is "if we don't end war, war will end us".
 _REPEAT = re.compile(r"\b(the|a|an|i|to|of|and|we|they|she|my|your|our|if|but|or|i'm|it's|we're|with|from|could|would|should|because)(?:\s+\1\b)+(?!-)", re.I)
 
@@ -304,6 +304,8 @@ def quick_clean(raw: str) -> str:
     if not is_english(raw):  # "um" is a word in Portuguese and German, and French says "nous nous"
         return raw.strip()
     t = _FILLER.sub("", raw)
+    if not re.search(r"\w", t):  # nothing but "hmm?"
+        return ""
     t = _REPEAT.sub(lambda m: m[1], t)
     t = re.sub(r"\s+([,.?!])(?!\w)", r"\1", re.sub(r"[ \t]+", " ", t)).strip(" ,")  # but "the .env file"
     return t[:1].upper() + t[1:]

@@ -221,3 +221,7 @@ def test_talking_about_signs_is_not_a_file_name(said):
 def test_file_names_with_a_dot_in_front():
     for said, typed in (("Never commit dot env to git.", "Never commit .env to git."), ("Check your dot env file.", "Check your .env file."), ("add a verified underscore at column", "add a verified_at column"), ("call the function read underscore selection", "call the function read_selection")):
         assert text.spelled(said) == typed
+
+
+def test_ums_take_their_dots_with_them():
+    assert text.quick_clean("Um... can we join you?") == "Can we join you?" and text.quick_clean("Uh..., where is it?") == "Where is it?" and text.quick_clean("Hmm?") == ""

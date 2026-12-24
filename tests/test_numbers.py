@@ -65,6 +65,7 @@ from sotto.numbers import write
     ("three million four hundred and ten thousand dollars", "$3,410,000"),
     ("It cost one million dollars and twenty five cents.", "It cost $1 million and 25 cents."),
     ("From two thousand five to two thousand twelve", "From 2005 to 2012"),
+    ("in one thousand nine hundred and eleven", "in 1911"),
     ("He was born in nineteen hundred and eight.", "He was born in 1908."),
     ("meet me at six p.m. and bring it", "meet me at 6 PM and bring it"),
     ("a ten dollar gift card", "a $10 gift card"),
