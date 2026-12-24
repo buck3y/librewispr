@@ -18,7 +18,7 @@ os.environ.update(HOME=str(tmp), SOTTO_DEBUG="1", SOTTO_MODELS=os.path.abspath(s
 sys.path[:0] = [str(here.parents[1]), str(here.parents[1] / "evals")]
 
 import memory as life  # noqa: E402
-from PySide6.QtCore import QPoint, Qt  # noqa: E402
+from PySide6.QtCore import Q_ARG, Q_RETURN_ARG, QMetaObject, QPoint, Qt  # noqa: E402
 from PySide6.QtGui import QCursor  # noqa: E402
 from PySide6.QtQml import QQmlComponent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
@@ -95,8 +95,8 @@ def ask_aloud(clip):
 
 
 # Looks for an item from inside QML, and hands back only numbers and words: from here, items that a list has thrown away meanwhile would crash Python.
-eye = QQmlComponent(a.qml)
-eye.setData(b"""import QtQuick
+lens = QQmlComponent(a.qml)
+lens.setData(b"""import QtQuick
 QtObject {
     function look(item, name) {
         for (const c of item.children) {
@@ -107,11 +107,12 @@ QtObject {
         return ""
     }
 }""", "")
-eye = eye.create()
+eye = lens.create()
+eye.setParent(a.qt)  # or QML throws it away
 
 
 def find(window, name):
-    return json.loads(eye.look(window.contentItem(), name) or "null")
+    return json.loads(QMetaObject.invokeMethod(eye, "look", Q_RETURN_ARG("QVariant"), Q_ARG("QVariant", window.contentItem()), Q_ARG("QVariant", name)) or "null")
 
 
 def click(window, i):
