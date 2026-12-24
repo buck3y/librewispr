@@ -38,7 +38,7 @@ def errors(pairs: list[tuple[str, str]]) -> dict:
 
 
 def make_list(a) -> None:
-    down, out = Path(a.a), Path(a.b)
+    down, out = Path(a.a).resolve(), Path(a.b)
     out.mkdir(parents=True, exist_ok=True)
     people: dict[str, list] = {}
     for d in sorted((down / "arctic").glob("cmu_us_*_arctic")):  # CMU ARCTIC: free for any use
