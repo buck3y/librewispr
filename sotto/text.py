@@ -227,9 +227,13 @@ _OPENER = re.compile(r"^(?:(?:ok(?:ay)?|alright|all right|right|well|oh|yeah|um+
                      r"|^(?:ok(?:ay)?|alright|all right)[,.] (?=(?:can|could|would|please|make|write|add|remove|change|open|run|create|fix|for)\b)", re.I)
 
 
+# Both words together are never more than a run-up: "Right, so quarterly numbers for Q3". A single "okay" or "right" can be an answer.
+_RUN_UP = re.compile(r"^(?:ok(?:ay)?|alright|all right|right|well),? (?:ok(?:ay)?,? )?so,? " + _SO_MEANS + r"(?=\w)|^so,? (?=(?:good news|bad news|(?:a )?quick (?:update|note|question|heads))\b)", re.I)
+
+
 def drop_opener(t: str) -> str:
     """"Okay, so can you…" -> "Can you…". Only at the very start, and only before words that can begin the sentence by themselves."""
-    m = _OPENER.match(t)
+    m = _OPENER.match(t) or _RUN_UP.match(t)
     if not m:
         return t
     rest = t[m.end():]
@@ -433,7 +437,7 @@ def invented(raw: str, clean: str) -> list[str]:
     typed = numbers.write(raw)
     if not is_english(raw) or _ROUGHLY.search(typed):  # "half past three", "a dozen": there's too much to work out
         return []
-    said = numbers.said(typed)
+    said, days = numbers.said(typed), numbers.days(raw)
     row = "".join(said)
     out = []
     to_the_hour = re.search(r"\b(?:five|ten|twenty|twenty five) to (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b", raw, re.I)
@@ -441,7 +445,7 @@ def invented(raw: str, clean: str) -> list[str]:
         if to_the_hour and ":" in n:  # "ten to six" is 5:50
             continue
         d = re.sub(r"\D", "", n.removesuffix(":00"))
-        if len(d) > 1 and d not in row and not (d.endswith("000") and d[:-3] in said):  # "a budget of 58", after two sums in thousands, may well be 58,000
+        if len(d) > 1 and d not in row and d not in days and not (d.endswith("000") and d[:-3] in said):  # "a budget of 58", after two sums in thousands, may well be 58,000
             out.append(n.rstrip(".,:"))
     return out
 

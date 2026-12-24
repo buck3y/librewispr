@@ -26,6 +26,10 @@ _PRICED = set("pay paid pays price priced cost costs buy bought sell sold bid bi
 # Words that can follow a finished number. Anything else may belong to it: "the twenty third party", "in twenty thirty minutes".
 _LITTLE = set("of at and or to through for is was will would we i he she they it you in on with the from by as if because but so than then when that which who are were has had should can could may might must before after until "
               "not no please thanks instead right okay sorry wait".split())
+# After a day with its month, more is safe: "June seventeenth due to delays". Not "June third quarter" or "June tenth anniversary".
+_AFTER_DAY = frozenset(("weekend morning afternoon evening night deadline due this these those just like about what there their its his her my your our how why where also now into here while since between during without against near via per except "
+                        "does did do don't doesn't didn't can't won't isn't wasn't i'm i'll i've i'd we're we'll we've it's it'll that's there's he's she's they're they'll you're you'll let let's make makes need needs work works sounds looks seems means gives "
+                        "falls came comes went goes going starting beginning ending sharp latest actually maybe probably hopefully ideally unless whether although though either already even still only too everyone everybody someone somebody nobody all").split())
 _DOLLAR_THINGS = set("store stores tree general menu bill bills sign signs amount value figure figures".split())
 _TOKEN = re.compile(r"[A-Za-z]+(?:['’][a-z]+)?|\d[\d,]*(?:\.\d+)?|[^\sA-Za-z\d]+|\s+")
 
@@ -131,9 +135,9 @@ def _minutes(pieces) -> str:
 
 def _ordinal(w: _Words, i: int) -> tuple[str, int] | None:
     """A day: "May twenty second", "the fifteenth". Not "twenty third parties", "the tenth floor" or "you may first want"."""
-    day = frozenset(("weekend", "morning", "afternoon", "evening", "night", "deadline"))
     month = w.near[i] and w.get(i - 1, False) in _MONTHS and (w.at[i - 1][0][0].isupper() or w.get(i - 1, False) not in ("may", "march"))
     a, b = w.get(i, False), w.get(i + 1)
+    day = _AFTER_DAY if month else frozenset(("weekend", "morning", "afternoon", "evening", "night", "deadline"))
     if a in _TENS and b in _FIRST and _FIRST[b] < 10 and (month or w.prev(i) == "the") and w.free(i + 2, day):
         return _suffix(_TENS[a] + _FIRST[b]), i + 2
     if a in _FIRST and (month and not (a == "first" and b in ("of", "and")) or w.prev(i) == "the" and _FIRST[a] >= 10) and w.free(i + 1, day):  # "in May first of all"
@@ -321,6 +325,15 @@ def said(text: str) -> list[str]:
         out.append(_join(pieces) if pieces else re.sub(r"\D", "", w.low[i]))
         i = max(j, i + 1)
     return [d for d in out if d]
+
+
+def days(text: str) -> set[str]:
+    """Every "seventeenth" and "twenty first" in a text as digits, whatever it may mean there."""
+    w, out = _Words(text), set()
+    for i in range(len(w)):
+        if n := _FIRST.get(w.get(i, False)):
+            out |= {str(n), str(_TENS.get(w.prev(i), 0) + n)}
+    return out
 
 
 def write(text: str, keep=()) -> str:
