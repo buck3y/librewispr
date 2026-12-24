@@ -522,6 +522,7 @@ class Hub(QObject):
     @Slot(int, bool)
     def setPrivate(self, note: int, on: bool) -> None:
         self.store.set_note(note, private=int(on))
+        self.notes.take_back()
         self.dataChanged.emit()
 
     @Slot()
@@ -1160,6 +1161,8 @@ class App:
                     was = notes.active
                     notes.stop()
                     return reply({"text": "Stopped"} if was else {"error": "Nothing is being recorded"})
+                if notes.active and to and self.store.note(notes.current)["private"]:
+                    return reply({"error": "This recording is private, so it isn't written to a file. You can export it in Sotto"})
                 if notes.active and (to or q.get("slides")):
                     to and notes.save_to(notes.current, to)
                 elif notes.active:

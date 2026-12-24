@@ -102,6 +102,7 @@ class Devices(QObject):
         """Things came in from another device."""
         self.store._personal = None
         self.notes.forget_audio(recordings)
+        self.notes.take_back()
         self.hub.dataChanged.emit()
 
     def then(self, do) -> None:

@@ -391,6 +391,17 @@ class Screen:
         return self.now
 
 
+def test_a_private_recording_is_not_typed_anywhere_by_itself(qt, tmp_path):
+    """The window it was started in may be an agent's."""
+    n = make(tmp_path, FakeClient(), Store(":memory:"))
+    note, there = n.store.new_note(), {"window": 7}
+    n._said_to[note] = there
+    assert n.belongs_in(note, there)
+    n.store.set_note(note, private=1)
+    assert not n.belongs_in(note, there)
+    n.shutdown()
+
+
 def test_slides_are_kept_once_and_grow(qt, tmp_path, monkeypatch):
     from PySide6.QtGui import QImage
 

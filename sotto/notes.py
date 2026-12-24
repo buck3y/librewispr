@@ -870,7 +870,7 @@ class Notes(QObject):
         """Should its text be typed into the window in front? Only if it was started there, and is something said to it rather than a lecture."""
         to, info = self._said_to.get(note, {}), self.store.note(note)
         return bool(self.config["paste_long"] and front and to.get("window") and to["window"] == front.get("window")
-                    and info and info["seconds"] <= 1800 and not info["file"] and not self.store.slides(note))
+                    and info and not info["private"] and info["seconds"] <= 1800 and not info["file"] and not self.store.slides(note))
 
     # --- managing recordings -------------------------------------------------------------------------------
     @Slot(int)
@@ -917,11 +917,17 @@ class Notes(QObject):
             shutil.rmtree(self.folder / str(int(n)), ignore_errors=True)
 
     def hand_over(self, note: int) -> str:
-        """The recording as a file for an agent. Returns what to tell the agent, or "" if there is nothing to give, or it's private."""
+        """The recording as a file for an agent, see take_back. Returns what to tell the agent, or "" if there is nothing to give, or it's private."""
         info = next((n for n in self.store.notes() if n["id"] == note), None)
         if not info or info["private"] or not info["parts"]:
             return ""
         return handoff.message(handoff.write(self.folder / str(note), info, self.as_text(note, markdown=True)), info)
+
+    def take_back(self) -> None:
+        """Recordings that are private now: the files that agents got of them go."""
+        for r in self.store._all("SELECT id FROM notes WHERE private"):
+            for f in (self.folder / str(r["id"])).glob("*.md"):
+                f.unlink(missing_ok=True)
 
     def as_text(self, note: int, markdown: bool = False, folder: str = "") -> str:
         info = next((n for n in self.store.notes() if n["id"] == note), None)

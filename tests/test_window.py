@@ -373,6 +373,43 @@ def test_the_windows_have_no_internet(window, tmp_path):
         assert w.wait(r.isFinished, 3) and r.error() == QNetworkReply.NetworkError[error], url
 
 
+def test_no_program_gets_a_private_recording(window, tmp_path):
+    """Everything that can be asked for through the socket. And what was handed over before is taken back."""
+    import itertools
+    import json
+    from pathlib import Path
+    from types import SimpleNamespace as Some
+
+    from sotto import app
+    w = window()
+    s, answers = w.store, []
+    me = Some(hub=w.hub, store=s, notes=w.notes, engine=w.engine, devices=w.devices, _asking={}, _serial=itertools.count(1))
+    w.hub.answered.connect(lambda key, answer: answers.append(answer))
+
+    def ask(**q):
+        answers.clear()
+        app.App._request(me, Some(disconnected=Some(connect=lambda do: None)), json.dumps(q))
+        assert w.wait(lambda: answers, 3)
+        return answers[0]
+    n = s.new_note("meeting")
+    s.add_part(n, 0, 0, "", "SECRET words")
+    s.set_note(n, title="SECRET", written="SECRET notes", seconds=60)
+    everything = [dict(do="list_recordings"), dict(do="read_recording", id=n), dict(do="handoff"), dict(do="search_dictations", query="SECRET"), dict(do="recap", folder="/"), dict(do="sync")]
+    assert ["SECRET" in ask(**q) for q in everything] == [True, True, True, False, False, False]
+    copy = next(Path(tmp_path / "recordings" / str(n)).glob("*.md"))
+    w.hub.setPrivate(n, True)
+    assert not any("SECRET" in ask(**q) for q in everything) and not copy.exists()
+    w.hub.setPrivate(n, False)
+    ask(do="handoff")
+    s.set_note(n, private=1)  # on another device
+    w.devices._show(["note"], [])
+    assert not copy.exists()
+    # and while it's running
+    w.notes.current, w.notes._recorder = n, Some(seconds=5, stop=lambda: b"")
+    assert "private" in ask(do="record", to=str(tmp_path / "agent.md")) and not (tmp_path / "agent.md").exists()
+    w.notes._recorder = None
+
+
 def test_a_recording_is_handed_to_a_running_agent(window, monkeypatch):
     from sotto import app
     sent = []
