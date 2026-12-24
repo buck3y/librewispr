@@ -27,11 +27,12 @@ Page {
     ColumnLayout {
         visible: page.open !== null; Layout.fillWidth: true; spacing: 0
         Btn { text: "All recordings"; onClicked: page.show(0) }
-        TextInput {
+        TextEdit {
             id: name
-            Layout.fillWidth: true; Layout.topMargin: 18; text: page.open ? page.open.name : ""; font.family: Theme.serif; font.pixelSize: 36; color: Theme.ink; clip: true
-            autoScroll: activeFocus; selectByMouse: true; selectionColor: Theme.lavender; selectedTextColor: Theme.lavenderInk; Accessible.name: "Title"
-            onEditingFinished: if (page.open && text !== page.open.name) hub.renameRecording(page.open.id, text)
+            Layout.fillWidth: true; Layout.topMargin: 18; text: page.open ? page.open.name : ""; font.family: Theme.serif; font.pixelSize: 40; color: Theme.ink; wrapMode: TextEdit.Wrap; textFormat: TextEdit.PlainText
+            Keys.onReturnPressed: page.forceActiveFocus()
+            selectByMouse: true; selectionColor: Theme.lavender; selectedTextColor: Theme.lavenderInk; Accessible.name: "Title"
+            onActiveFocusChanged: if (!activeFocus && page.open && text !== page.open.name) hub.renameRecording(page.open.id, text)
             HoverHandler { cursorShape: Qt.IBeamCursor }
         }
         GridLayout {
@@ -85,19 +86,17 @@ Page {
 
     // --- the list
     Rectangle {
-        visible: page.open === null; Layout.fillWidth: true; Layout.bottomMargin: 24; implicitHeight: 112; radius: 20; color: Theme.green
+        visible: page.open === null; Layout.fillWidth: true; Layout.bottomMargin: 24; implicitHeight: Math.max(112, panel.implicitHeight + 40); radius: 20; color: Theme.green
         RowLayout {
-            anchors { fill: parent; leftMargin: 30; rightMargin: 26 } spacing: 14
-            Rectangle {
-                visible: notes.active; width: 12; height: 12; radius: 6; color: "#FF7A5C"
-                SequentialAnimation on opacity { running: notes.active && !notes.paused && !Theme.still; loops: Animation.Infinite; NumberAnimation { to: 0.3; duration: 800 } NumberAnimation { to: 1; duration: 800 } }
-            }
+            id: panel
+            anchors { left: parent.left; right: parent.right; margins: 32; verticalCenter: parent.verticalCenter } spacing: 18
+            Bars { visible: notes.active; count: 9; maxHeight: 40; bands: notes.bands; live: !notes.paused; color: "#E6CFFB" }
             ColumnLayout {
                 spacing: 4
-                Text { text: notes.active ? (notes.paused ? "Paused at " : "") + notes.elapsed : "Start a long recording"; font.family: Theme.serif; font.pixelSize: 31; color: "#FDFCF0" }
+                Text { text: notes.active ? (notes.paused ? "Paused at " : "") + notes.elapsed : "Start a long recording"; font.family: Theme.serif; font.pixelSize: 34; color: "#FDFCF0" }
                 Text {
-                    Layout.fillWidth: true; elide: Text.ElideRight; font.family: Theme.sans; font.pixelSize: 14; color: "#C9DDD6"
-                    text: notes.trouble ? notes.trouble + ". Your audio is safe and will be transcribed when it's back" : notes.active ? "You can close this window and keep working" : "Or press " + engine.hotkeyLabel + " + Space anywhere. Same again to stop"
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.35; font.family: Theme.sans; font.pixelSize: 15; color: "#C9DDD6"
+                    text: notes.trouble ? notes.trouble + ". Your audio is safe, and becomes text when it's back." : notes.active ? "You can close this window and keep working." : "Or press " + engine.hotkeyLabel + " + Space. Press it again to stop."
                 }
             }
             Btn { visible: notes.active; text: notes.paused ? "Resume" : "Pause"; onClicked: notes.pause() }
@@ -162,7 +161,7 @@ Page {
                     Text { text: notes.active && notes.currentId === row.modelData.id ? "Recording" : row.modelData.length; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
                 }
                 Text { text: row.modelData.when; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
-                Text { visible: text !== ""; text: row.modelData.preview; Layout.fillWidth: true; elide: Text.ElideRight; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
+                SaidShort { visible: text !== ""; size: 14; text: row.modelData.preview; Layout.fillWidth: true; maximumLineCount: 1 }
             }
         }
     }

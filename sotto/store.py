@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import time
 from collections import Counter
@@ -42,6 +43,17 @@ def day_name(day: date, today: date) -> str:
 def clock(seconds: float) -> str:
     s = int(seconds)
     return f"{s // 3600}:{s // 60 % 60:02}:{s % 60:02}" if s >= 3600 else f"{s // 60}:{s % 60:02}"
+
+
+def opening(text: str) -> tuple[str, str]:
+    """A name for something nobody has named: its first sentence, or its first seven words and "…". And the text after that."""
+    words = [m.end() for m in re.finditer(r"\S+", text)]
+    for n, end in enumerate(words[:7], 1):
+        if n > 1 and re.search(r"[.!?\u3002\uff01\uff1f][\"')\u201d]*$", text[:end]):
+            return text[:end].strip().rstrip(".\u3002"), text[end:].strip()
+    if len(words) <= 7:
+        return text.strip(), ""
+    return text[:words[6]].strip().rstrip(",;:") + "\u2026", text[words[6]:].strip()
 
 
 SESSION_GAP_S = 90 * 60
@@ -189,8 +201,11 @@ class Store:
             d = datetime.fromtimestamp(r["started"])
             r["when"] = f"{day_name(d.date(), today)}, " + d.strftime("%I:%M %p").lstrip("0")
             r["length"] = clock(r["seconds"])
-            r["preview"] = (r["preview"] or "")[:200]
-            r["name"] = r["title"] or " ".join(r["preview"].split()[:7]).rstrip(".,;:?!") or "Recording"
+            topic = re.search(r"^#+ (.+?)(?: \([\d:]+\))?$", r["written"], re.M)  # the notes' first heading, without its time
+            begins = (r["preview"] or "")[:400]
+            name, rest = opening(begins)
+            r["name"] = r["title"] or topic and topic[1] or name or "Recording"
+            r["preview"] = (rest if r["name"] == name else begins)[:200]
         return rows
 
     def parts(self, note: int) -> list[dict]:

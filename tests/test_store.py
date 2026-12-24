@@ -81,3 +81,21 @@ def test_the_sounds_are_soft():
             hz = np.fft.rfftfreq(len(x), 1 / 48000)
             assert (power * hz).sum() / power.sum() < 520, "low pitched"
             assert np.abs(x).max() < 0.1 and abs(x[0]) < 1e-3 and abs(x[-1]) < 1e-3 and len(x) < 0.45 * 48000, "quiet, short, no clicks"
+
+
+def test_a_recording_is_named_after_what_it_is_about():
+    from sotto.store import opening
+    assert opening("Notes for the shed. We need two more sheets of plywood.") == ("Notes for the shed", "We need two more sheets of plywood.")
+    assert opening("Okay, today is about sedimentary rock and how you can read it.") == ("Okay, today is about sedimentary rock and\u2026", "how you can read it.")
+    assert opening("Okay. So what is a river? It's water.") == ("Okay. So what is a river?", "It's water.")  # one word is no name
+    assert opening("Call the plumber") == ("Call the plumber", "") and opening("") == ("", "")
+    s = Store(":memory:")
+    said = "Okay, today is about sedimentary rock and how you can read a river's history from it."
+    n = s.new_note()
+    s.add_part(n, 0, 0, said, said)
+    first = s.notes()[0]
+    assert first["name"] == "Okay, today is about sedimentary rock and\u2026" and first["preview"].startswith("how you can read")
+    s.set_note(n, written="Fast water carries big grains.\n\n### Reading a river's history (0:00)\n\n- Big grains need fast water.")
+    assert s.notes()[0]["name"] == "Reading a river's history" and s.notes()[0]["preview"] == said
+    s.set_note(n, title="Geology 3")
+    assert s.notes()[0]["name"] == "Geology 3" and s.notes()[0]["preview"] == said
