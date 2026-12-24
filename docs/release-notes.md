@@ -37,6 +37,12 @@ Answer your coding agents out loud, a calmer and faster Sotto, and better text w
 ## Fixed
 
 - **Sotto could slowly fill the computer's memory.** The engine behind clean-up kept earlier dictations' prompts, up to 8 GB of them. Now it's 256 MB at most
+- With a full disk, dictations weren't typed any more, and a long recording ended without a word. Now the text still arrives, and a recording stops with a message and keeps everything until then
+- With a proxy set up on the computer, as many companies have, the built-in models didn't start
+- Opening written notes could load a picture from the internet, if a model had put a link to one in there. Now Sotto's window loads nothing
+- Written notes broke off after a tag such as `<br>`
+- What was still being worked out for a recording that you had deleted could show up in the next one
+- If you started a recording right after another, the first one's last slides were missing from its file
 - "Nine one one" and other numbers said twice lost one, when no clean-up model was in use
 - Sotto could freeze for up to 35 seconds after pasting, when the app you had copied something from was slow to answer
 - On KDE with Wayland, what you had copied was lost after each dictation, and closing the shortcut window left Sotto without a key
