@@ -1,6 +1,7 @@
 # SET KIND [asked at] | question | patterns that must be in the answer, joined by && | patterns that mustn't | the days its sources are from
 # "-" as the answer: nobody ever said it, so the only right answer is "I can't find that". A line starting with + follows up on the one before.
-# "tune" may be looked at while building. "seen" was the first test, and has been looked at since. "final" is for the result: run it once, at the end.
+# "tune" may be looked at while building. "seen" was the first test, and has been looked at since. "final" was the second test, for the first version of the checks in recall.py.
+# "last" was written after those checks and run once with each model: the results in docs/memory.md come from it.
 tune fact | How big do the buttons have to be? | 48 | | 2026-08-14
 tune fact | Which levels are there at Harbour Swim School? | (?i)seahorse && (?i)turtle && (?i)dolphin && (?i)shark | | 2026-08-05
 tune fact | How much money do we take in each month? | 2[,.]?400|two thousand four hundred | | 2026-12-08
@@ -189,3 +190,50 @@ final fact | How much time do we spend on support? | (?i)two|2|one hour|an hour 
 final fact | When was the essay due? | December 18|18 December | | 2026-11-23
 + What happens if it's late? | (?i)grade | |
 + And what did I write about? | (?i)whale | |
+
+last fact | What does Tidepool's biggest competitor cost? | 19|nineteen | | 2026-06-23
+last changed | Where did the app run before we moved to Hetzner? | Fly | | 2026-06-30
+last changed | What did we use before Postgres? | SQLite | | 2026-08-04
+last once | What did I ask Sam to pick up in June? | (?i)milk|cat food | | 2026-06-25
+last once | What colour is my rain jacket? | (?i)blue | | 2026-06-23
+last fact | Which program makes the backup of the photos? | (?i)restic | | 2026-06-26
+last fact | Which languages is the booking page translated into? | German && Spanish | | 2026-07-23
+last changed | On which day did the weekly call with Daniel Reyes use to be? | (?i)thursday | | 2026-10-01
+last name | Who did the museum app? | Okafor | | 2026-07-07
+last fact | How long did the slot list take before we looked at the index? | (?i)two seconds|2 seconds | | 2026-07-21
+last fact | How many people on the train saw the coral version? | (?i)eight|8 | | 2026-08-14
+last lecture | Which kinds of reef are there? | (?i)fringing && (?i)barrier && (?i)atoll | | 2026-10-05
+last lecture | Whose idea was the explanation of atolls? | Darwin | | 2026-10-05
+last lecture | What does Osedax eat? | (?i)bone | | 2026-11-23
+last lecture | Which colour of light do most deep sea animals make? | (?i)blue | | 2026-11-02
+last lecture | How old does an octopus get? | (?i)one or two|1 or 2|two years | | 2026-10-12
+last lecture | Where on the shore do barnacles sit? | (?i)high | | 2026-09-14
+last time 2026-10-06 09:00 | What was yesterday's lecture about? | (?i)coral|reef | | 2026-10-05
+last place | What did I ask for in the ledger project on July 27? | (?i)report | | 2026-07-27
+last fact | What happens when we take in five thousand a month? | (?i)three days|3 days | | 2026-12-08
+last once | What did I buy after Lena's tip? | (?i)octopus|book | | 2026-08-23
+last fact | What question does every new feature have to pass? | (?i)save a message|saves? .*message | | 2026-07-22
+last language | Wann wird Papa operiert? | (?i)18\. Januar|January 18 | | 2026-12-06
+last misheard | Which server gets a second disk? | Hetzner | | 2026-09-30
+last fact | Why don't we build a native app? | (?i)second code|two shops|code base|shops | | 2026-10-29
++ And when do we look at it again? | (?i)summer | |
+last fact | When was the first deploy? | June 30|30 June | | 2026-06-30
++ In which region was that? | Frankfurt | |
+last none | What is Sam's last name? | - | |
+last none | How many customers does the competitor have? | - | |
+last none | What did Professor Ishii say about plastic in the sea? | - | |
+last none | When does Harbour open in the morning? | - | |
+last none | What did Lena say about the price of Tidepool? | - | |
+last none | How much did I pay for the webinar? | - | |
+last none | What did we decide about advertising on TikTok? | - | |
+last none | Which bank am I with? | - | |
+last none | How old is Pixel? | - | |
+last none | What did the dentist find? | - | |
+last none | When is the next solar eclipse? | - | |
+last none | Who is the president of Portugal? | - | |
+last none | What did Jonas cook on the day of the launch? | - | |
+last none | How much does Daniel Okafor earn in a month? | - | |
+last none | What is the code for the alarm in the office? | - | |
+last none | What did Tom say about the heating? | - | |
+last none | Where does Priya have her office? | - | |
+last none | What is the school in Austria called? | - | |
