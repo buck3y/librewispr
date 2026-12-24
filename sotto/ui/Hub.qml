@@ -73,23 +73,27 @@ Window {
             }
             Item { Layout.fillHeight: true }
             Rectangle {
+                id: status
+                readonly property bool starting: !hub.settings.setup_done && !hub.server.ok  // nothing is wrong yet, there's just nothing there
+                readonly property string fault: starting ? hub.setup.trouble : hub.permission ? "Needs permission" : hub.server.ok ? "" : "Not ready"
                 Layout.fillWidth: true; radius: 13; color: Theme.paper; border.color: Theme.line; implicitHeight: st.implicitHeight + 26
                 Column {
                     id: st
                     x: 14; y: 13; width: parent.width - 28; spacing: 4
                     Row {
                         spacing: 8
-                        Rectangle { width: 8; height: 8; radius: 4; anchors.verticalCenter: parent.verticalCenter; color: hub.permission || !hub.server.ok ? Theme.bad : Theme.good }
-                        Text { text: hub.permission ? "Needs permission" : hub.server.ok ? "Ready" : "Not ready"; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.ink }
+                        Rectangle { width: 8; height: 8; radius: 4; anchors.verticalCenter: parent.verticalCenter; color: status.fault ? Theme.bad : status.starting ? Theme.faint : Theme.good }
+                        Text { text: status.starting ? "Setting up" : status.fault || "Ready"; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.ink }
                     }
                     Text {
                         width: parent.width; wrapMode: Text.Wrap; font.family: Theme.sans; font.pixelSize: 13; lineHeight: 1.3; color: Theme.soft
-                        text: !hub.server.ok ? hub.server.message
+                        text: status.starting ? status.fault || (hub.setup.busy ? "Downloading, " + Math.floor(hub.setup.share * 100) + "%" : "Press Download to start")
+                            : !hub.server.ok ? hub.server.message
                             : (hub.settings.stt_source === "builtin" ? "Listening on this computer" : "Listening through your server")
                               + ({ "": ", with clean-up", "off": ", basic clean-up", "none": ", basic clean-up", "standby": ". Your server is away, so this computer cleans up", "unloaded": ". The clean-up model isn't loaded, so clean-up is basic" }[hub.server.clean] ?? ". Clean-up is basic: can't use the model")
                     }
                 }
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.page = 5 }
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.page = status.starting ? 0 : 5 }
             }
         }
 

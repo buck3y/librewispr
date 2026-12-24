@@ -513,6 +513,22 @@ class Hub(QObject):
         self._next = [m for m, there in ((speech, localstt.installed(speech)), (cleaner, locallm.installed(cleaner) or not locallm.available())) if not there]
         self._download_next()
 
+    def _setup(self) -> dict:
+        """The first run's downloads as one: GB still to come, how far it is, and what went wrong."""
+        parts = [(self.config["stt_local"], localstt)] + ([(locallm.recommended(), locallm)] if locallm.available() else [])
+        size = {name: kind.MODELS[name]["mb"] for name, kind in parts}
+        job = {name: self._jobs.get(name, {}) for name in size}
+        there = {name: 1.0 if kind.installed(name) else job[name].get("progress", 0.0) for name, kind in parts}
+        return {"gb": sum(size[name] for name, kind in parts if not kind.installed(name)) / 1000, "share": sum(size[n] * there[n] for n in size) / sum(size.values()),
+                "busy": any(j and not j["error"] for j in job.values()), "trouble": next((j["error"] for j in job.values() if j and j["error"]), "")}
+
+    setup = Property(dict, _setup, notify=modelsChanged)
+
+    @Slot()
+    def stopSetUp(self) -> None:
+        for name in (self.config["stt_local"], locallm.recommended()):
+            self.cancelDownload(name)
+
     def _download_next(self) -> None:
         if self._next:
             self.downloadModel(self._next.pop(0))

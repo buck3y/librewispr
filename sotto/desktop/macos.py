@@ -26,7 +26,7 @@ _MODS = Q.kCGEventFlagMaskCommand | Q.kCGEventFlagMaskControl | Q.kCGEventFlagMa
 
 
 def permission() -> str:
-    return "" if AX.AXIsProcessTrusted() else "Sotto needs Accessibility access to notice your dictation key and to type for you."
+    return "" if AX.AXIsProcessTrusted() else "Let Sotto notice your dictation key and type into your other apps. macOS calls it Accessibility."
 
 
 def ask_permission() -> None:

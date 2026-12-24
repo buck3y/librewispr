@@ -47,3 +47,28 @@ def test_a_failed_or_stopped_download_doesnt_start_the_next(tmp_path, monkeypatc
         hub.cancelDownload(m)
     hub._set_finished(hub.asked[-1], "")
     assert len(hub.asked) == 2
+
+
+def test_the_first_run_says_what_to_do_next(window, monkeypatch, tmp_path):
+    monkeypatch.setenv("SOTTO_MODELS", str(tmp_path / "none"))
+    monkeypatch.setattr(locallm, "available", lambda: True)
+    w = window(setup_done=False, stt_source="builtin", stt_local="ribbon", cleanup=True)
+    w.hub._set_status({"ok": False, "llm": False, "message": "The speech model isn't downloaded yet", "clean": "none", "permission": "Let Sotto type into your other apps."})
+    w.wait()
+    box = next(c for c in w.items() if c.property("placeholderText"))
+    assert w.find("Setting up") and w.find("Press Download to start") and not w.find("Not ready") and not w.find("Needs permission")
+    assert box.property("placeholderText") == "Press Download first. Then your words will land here."
+    assert not w.find("Let Sotto type into your other apps.")  # one thing at a time
+    w.engine.rehearsed.emit(True)
+    assert box.property("placeholderText") == "I can hear you. Now press Download above."
+
+    speech, cleaner = localstt.MODELS["ribbon"]["mb"], locallm.MODELS[locallm.recommended()]["mb"]
+    w.hub._set_progress("ribbon", 0.5, "Downloading")
+    w.wait()
+    assert w.find(f"Downloading, {int(speech * 50 / (speech + cleaner))}%") and w.find("Let Sotto type into your other apps.")
+    assert box.property("placeholderText") == "I can hear you. Your words will land here after the download."
+    w.hub._jobs = {"ribbon": {"progress": 0, "stage": "", "error": "Not enough disk space"}}
+    w.hub.modelsChanged.emit()
+    w.wait()
+    assert len([c for c in w.items() if c.property("text") == "Not enough disk space"]) == 2  # on the page, and at the side
+    assert w.complaints == []

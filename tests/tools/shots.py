@@ -123,7 +123,7 @@ for name, st in {"idle": pill("idle"), "starting": pill("recording", live=False)
                  "quiet": pill("recording", quiet=True, bands=(0, 0, 0, 0, 0, 0, 0)),
                  "cancelled": pill("notice", notice="Cancelled", action="Undo"), "error": pill("notice", notice="Didn't catch that"),
                  "failed": pill("notice", notice="Can't reach the speech server", action="Try again", detail="What you said is in your history."),
-                 "copied": pill("notice", notice="No text box in focus. Copied instead", detail="So I looked at the table saw and the blade was completely dull. I ordered a new one, it should be here Friday."),
+                 "copied": pill("notice", notice="Copied. Click a text box, then press Ctrl+V", detail="So I looked at the table saw and the blade was completely dull. I ordered a new one, it should be here Friday."),
                  "menu": lambda: (a.engine._set("idle"), menu.open("")), "microphones": lambda: menu.open("mics")}.items():
     steps += [st, lambda: None, lambda n=name: a.pill.grabWindow().save(str(out / f"pill-{n}.png"))]
 

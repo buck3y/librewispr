@@ -12,14 +12,9 @@ Page {
 
     readonly property bool ready: hub.server.ok
     readonly property bool front: Window.active
-    readonly property var speech: hub.localModels.find(m => m.id === hub.settings.stt_local) ?? hub.localModels[0]
-    readonly property var cleaner: hub.cleanupModels.find(m => m.best) ?? null
-    readonly property var parts: [speech, cleaner].filter(m => m)
-    readonly property bool busy: parts.some(m => hub.jobs[m.id] && !hub.jobs[m.id].error)
-    readonly property string trouble: parts.map(m => hub.jobs[m.id] ? hub.jobs[m.id].error : "").find(e => e) ?? ""
-    readonly property var missing: parts.filter(m => !m.installed)
-    function weigh(list) { return list.reduce((n, m) => n + m.mb, 0) }
-    readonly property real share: (weigh(parts) - missing.reduce((n, m) => n + m.mb * (1 - (hub.jobs[m.id] ? hub.jobs[m.id].progress : 0)), 0)) / weigh(parts)
+    readonly property var download: hub.setup
+    readonly property bool busy: download.busy
+    readonly property real share: download.share
     property real since: 0        // when the download began, and how far along it was then
     property real before: 0
     onBusyChanged: { since = busy ? Date.now() : 0; before = share }
@@ -45,7 +40,7 @@ Page {
     }
 
     Rectangle {
-        visible: hub.permission !== ""; Layout.fillWidth: true; Layout.bottomMargin: 14; implicitHeight: ask.implicitHeight + 32; radius: 16; color: Theme.lavender
+        visible: hub.permission !== "" && (page.busy || page.ready); Layout.fillWidth: true; Layout.bottomMargin: 14; implicitHeight: ask.implicitHeight + 32; radius: 16; color: Theme.lavender
         RowLayout {
             id: ask
             anchors { left: parent.left; right: parent.right; margins: 20; verticalCenter: parent.verticalCenter } spacing: 16
@@ -55,25 +50,25 @@ Page {
     }
 
     Card {
-        visible: !page.ready || page.busy || page.trouble !== "" || hub.server.clean === "none" && page.missing.length > 0; Layout.bottomMargin: 14
+        visible: !page.ready || page.busy || page.download.trouble !== "" || hub.server.clean === "none" && page.download.gb > 0; Layout.bottomMargin: 14
         RowLayout {
             spacing: 14
             ColumnLayout {
                 spacing: 3
                 Text {
                     font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink
-                    text: !page.busy ? (page.ready ? "One more download, " : "One download first, ") + (page.weigh(page.missing) / 1000).toFixed(1) + " GB"
+                    text: !page.busy ? (page.ready ? "One more download, " : "One download first, ") + page.download.gb.toFixed(1) + " GB"
                         : page.ready ? "Ready to try. The part that tidies up is still coming" : "Downloading"
                 }
                 Text {
-                    Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.35; font.family: Theme.sans; font.pixelSize: 14; color: page.trouble ? Theme.bad : Theme.soft
-                    text: page.trouble || (page.busy ? Math.floor(page.share * 100) + "%" + page.toGo : page.ready ? "It takes out the ums and applies your corrections, on this computer."
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.35; font.family: Theme.sans; font.pixelSize: 14; color: page.download.trouble ? Theme.bad : Theme.soft
+                    text: page.download.trouble || (page.busy ? Math.floor(page.share * 100) + "%" + page.toGo : page.ready ? "It takes out the ums and applies your corrections, on this computer."
                         : "It runs on this computer, so nothing you say leaves it.")
                 }
             }
             Btn {
-                primary: !page.busy; text: page.busy ? "Stop" : page.trouble ? "Try again" : "Download"
-                onClicked: { if (page.busy) page.parts.forEach(m => hub.cancelDownload(m.id)); else hub.setUp(); box.forceActiveFocus() }
+                primary: !page.busy; text: page.busy ? "Stop" : page.download.trouble ? "Try again" : "Download"
+                onClicked: { if (page.busy) hub.stopSetUp(); else hub.setUp(); box.forceActiveFocus() }
             }
         }
         Progress { visible: page.busy; value: page.share; Layout.fillWidth: true }
@@ -119,9 +114,9 @@ Page {
                     font.family: Theme.sans; font.pixelSize: 17; color: Theme.ink; placeholderTextColor: Theme.soft
                     selectionColor: Theme.lavender; selectedTextColor: Theme.lavenderInk; Accessible.name: "A place to try it"
                     placeholderText: page.ready ? (hub.server.llm ? "Say: \"Um, let's meet on Tuesday, no wait, Wednesday at three.\"" : "Say: \"Um, this is me talking instead of typing.\"")
-                        : page.heard ? "I can hear you. Your words will land here after the download."
+                        : page.heard ? (page.busy ? "I can hear you. Your words will land here after the download." : "I can hear you. Now press Download above.")
                         : page.deaf ? "I couldn't hear anything. Is this the right microphone?"
-                        : page.busy ? "Try the key while you wait." : "Your words will land here."
+                        : page.busy ? "Try the key while you wait." : "Press Download first. Then your words will land here."
                 }
             }
             Text {
@@ -143,6 +138,6 @@ Page {
     RowLayout {
         visible: page.ready; spacing: 14
         Btn { primary: page.result !== null; text: page.result ? "Start using Sotto" : "Skip the practice"; onClicked: hub.set("setup_done", true) }
-        Text { visible: page.result !== null; Layout.fillWidth: true; wrapMode: Text.Wrap; text: "That's all of it. It works the same in every app."; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
+        Text { visible: page.result !== null; Layout.fillWidth: true; wrapMode: Text.Wrap; text: "That's it. It works the same in every app."; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
     }
 }

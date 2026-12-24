@@ -17,7 +17,7 @@ from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, Desktop, KeyWatcher
 from .learn import Personal
 from .store import Store
-from .system import LINUX, WINDOWS
+from .system import LINUX, MAC, WINDOWS
 
 TAP_S = 0.28          # shorter than this is a tap, not a hold
 SHORTCUT_S = 1.0      # another key this soon means a shortcut; later it's a slip, and what was said must not be lost
@@ -26,6 +26,7 @@ DOUBLE_TAP_MS = 380   # wait this long for the second tap
 SURE_MS = 140         # held this long, it's no tap: play the sound and let Escape cancel
 TAIL_MS = 130         # people let go during their last syllable
 MAX_MINUTES = 20
+PASTE = "Cmd+V" if MAC else "Ctrl+V"
 CLIPBOARD_S = 2       # how long an app may take to hand over what was copied in it
 BLOCK_WORDS = 30      # long dictations are cleaned up in blocks while the speaker is still talking
 
@@ -258,7 +259,7 @@ class Engine(QObject):
         log("state", state, notice)
         self._clear.stop()
         if state == "notice":
-            self._clear.start(8000 if action else 2200 + 45 * len(notice + detail[:120]))  # long enough to read
+            self._clear.start(8000 if action or detail else 2200 + 45 * len(notice))  # long enough to read
         if state != "idle":
             self.raisePill.emit()
         self.changed.emit()
@@ -579,8 +580,7 @@ class Engine(QObject):
             self.store.learn_use(out)
         self.delivered.emit()
         if target is None:
-            QGuiApplication.clipboard().setText(out)
-            return show("notice", "No text box in focus. Copied instead", "", out.strip())
+            return self._leave(out)
         if self.desktop.clicked():
             self._caret = None
         # Straight after our own text, a space is needed. Where the app can't be known (Wayland), only trust that for a moment.
@@ -634,8 +634,7 @@ class Engine(QObject):
         if not last:
             self.tell("There's nothing to paste yet")
         elif target is None:
-            QGuiApplication.clipboard().setText(last)
-            self.tell("No text box in focus. Copied instead", last.strip())
+            self._leave(last)
         else:
             self._paste(last.strip(), target)
 
@@ -730,9 +729,8 @@ class Engine(QObject):
                 QTimer.singleShot(15, lambda: self._paste(out, target, waited + 15))
                 return
             self._pasting, self._ours, self._saved = False, None, None
-            QGuiApplication.clipboard().setText(all_ := out + "".join(self._parts))
+            self._leave(out + "".join(self._parts), f"A key was held down. Copied, so press {PASTE}")
             self._parts = []
-            self.tell("A key was held down. Copied instead", all_.strip())
             return self._flush()
         self._keep_clipboard(lambda: self._put(out, target))
 
@@ -759,7 +757,7 @@ class Engine(QObject):
         if self.desktop.paste({**target, "text": mine.text()}) is False:  # not allowed to press keys: leave it ready to paste by hand
             self._pasting, self._ours, self._saved, self._parts = False, None, None, []
             QGuiApplication.clipboard().setText(self._last_text or mine.text())
-            self.tell("Copied. Press Ctrl+V to paste it")
+            self.tell(f"Copied. Press {PASTE} to paste it")
             return self._flush()
         log("paste: keys sent")
         now = time.monotonic()
@@ -798,6 +796,11 @@ class Engine(QObject):
                 QTimer.singleShot(60, step)
         QTimer.singleShot(60, step)
 
+    def _leave(self, words: str, why: str = f"Copied. Click a text box, then press {PASTE}") -> None:
+        """The words can't be typed now: leave them on the clipboard, and show that they aren't lost."""
+        QGuiApplication.clipboard().setText(words)
+        self.tell(why, words.strip())
+
     @Slot(str)
     def tell(self, message: str, detail: str = "") -> None:
         """Show a short message above the pill."""
@@ -815,8 +818,7 @@ class Engine(QObject):
             return QTimer.singleShot(50, lambda: self.paste_text(words))
         target = self.desktop.focused()
         if target is None:
-            QGuiApplication.clipboard().setText(words)
-            self.tell("No text box in focus. Copied instead", words.strip())
+            self._leave(words)
         elif words:
             self._last_text = words
             self._paste(words, target)
