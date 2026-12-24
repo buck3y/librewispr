@@ -28,7 +28,7 @@ dependencies = [
 sotto = "sotto.__main__:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "waitress>=3"]
+dev = ["pytest>=8", "pytest-xdist>=3.6", "waitress>=3"]
 build = ["pyinstaller>=6.10", "pillow>=10"]
 
 [build-system]

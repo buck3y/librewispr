@@ -119,7 +119,7 @@ def test_numbers_that_nobody_said_are_noticed():
     assert invented("it's 1,200 a month", "It's 12,000 a month.") == ["12,000"]
     assert invented("the router is at 192.168.0.1", "The router is at 1.168.0.1.") == ["1.168.0.1"]
     for said, typed in (("it returns four twenty nine when it's too much", "It returns 429 when it's too much."), ("let's meet at three pm", "Let's meet at 3:00 PM."), ("the call is at three thirty", "The call is at 3:30."),
-                        ("half past three is fine", "3:30 is fine."), ("get a dozen eggs", "Get 12 eggs."), ("call five five five oh one four two", "Call 555-0142."), ("we have forty two of them", "We have 42 of them."),
+                        ("half past three is fine", "3:30 is fine."), ("room two o four's projector", "Room 204's projector"), ("the budget was $58, so we're over", "The budget was $58,000, so we're over."), ("get a dozen eggs", "Get 12 eggs."), ("call five five five oh one four two", "Call 555-0142."), ("we have forty two of them", "We have 42 of them."),
                         ("first the bug second the docs third ship it", "1. The bug\n2. The docs\n3. Ship it"), ("in twenty twenty six", "In 2026."), ("the build is two point one", "The build is 2.1."), ("wir treffen uns um halb vier", "Wir treffen uns um 15:30.")):
         assert invented(said, typed) == [], (said, typed)
 
@@ -178,3 +178,14 @@ def test_only_what_was_dropped_is_crossed_out(clean, heard):
 def test_nothing_is_crossed_out_when_little_is_left():
     assert crossed("can we um no wait forget all that just say yes", "Yes") is None
     assert crossed("", "") is None
+
+
+def test_a_second_answer_may_only_add_what_was_missing():
+    from sotto.text import completes, corrects, lost
+    first = "I'm returning the router and the cords."
+    assert completes(first, "I'm returning the modem, the router and the cords.", ["modem"])
+    for wrong in ("I'm returning the modem and the router.", "Okay, I'm returning the modem, the router and the cords.", first, "", "You said modem. Would you prefer it with the modem?",
+                  "I am going to return the modem, the router and the cords."):
+        assert not completes(first, wrong, ["modem"]), wrong
+    assert corrects("It's 12,050 a month.", "It's 1,205 a month.") and not corrects("It's 12,050 a month.", "It's twelve oh five a month.") and not corrects("It's 12,050.", "Sorry, it's 1,205.")
+    assert lost("add a verified underscore at column on march eighth", "Add a verified_at column on March 8th.") == [], "signs and figures aren't missing"

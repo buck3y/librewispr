@@ -96,8 +96,9 @@ def test_keeping_audio_does_not_transcribe_it_twice(qt, tmp_path):
     n = make(tmp_path, client, store, keep_audio=True)
     n.start()
     assert spin(qt, lambda: len(store.parts(n.current)) >= 3)
-    n.shutdown()
+    n.stop()
     assert spin(qt, lambda: n.waiting == 0)
+    n.shutdown()
     kept = len(list((tmp_path / "recordings").rglob("*.wav")))
     again = make(tmp_path, client, store, keep_audio=True)
     assert kept >= 3 and again.waiting == 0
@@ -371,4 +372,21 @@ def test_slides_are_kept_once_and_grow(qt, tmp_path, monkeypatch):
     assert body.count("![Slide]") == 2 and body.count("> - fast") == 1 and body.count("> - slow") == 1 and "> # Rocks" in body
     assert [s["text"] for s in store.slides(note)] == ["# Rivers\n\n- fast\n- slow", "# Rocks"], "a picture without a slide isn't kept"
     assert len(list((tmp_path / "week 3 slides").iterdir())) == 2 and "Slide:" in n.as_text(note, markdown=True)
+    n.shutdown()
+
+
+def test_recordings_can_show_the_time_of_day(qt, tmp_path):
+    import re
+    store, n, note = recording(tmp_path)
+    take = notes_module.Take(note)
+    n._segment(take, bytes(32000 * 65))  # the 65 seconds before now
+    n._segment(take, bytes(32000 * 2))
+    assert spin(qt, lambda: n.waiting == 0 and len(store.parts(note)) == 2)
+    assert [p["at"] for p in store.parts(note)] == ["0:00", "1:05"]
+    store.by_the_clock = True
+    assert store.parts(note)[0]["at"] in (time.strftime("%I:%M %p", time.localtime(time.time() - s)).lstrip("0") for s in (65, 66, 67))
+    assert re.search(r"[AP]M", n.as_text(note, markdown=True).split("\n\n", 2)[2])
+    file = store.new_note()
+    store.add_part(file, 0, 41, "x", "From a file.")
+    assert store.parts(file)[0]["at"] == "0:41", "nobody knows when a file was said"
     n.shutdown()

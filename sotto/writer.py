@@ -66,7 +66,7 @@ _LINE = re.compile(r"^\s*(?:[-*+]\s+)?(?:\[.?\]\s*)?(\*\*)?(todo|to-do|decided|d
 _HEAD = re.compile(r"^#{1,6}\s+(.+?)\s*#*$")
 _DAYS = r"(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day"
 _DATES = r"(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}"
-_TIME = re.compile(r"\s*[(\[](?:\d+:)?\d{1,2}:\d{2}[)\]]\s*$")
+_TIME = re.compile(r"\s*[(\[](?:\d+:)?\d{1,2}:\d{2}(?: [AP]M)?[)\]]\s*$")
 
 
 def stretches(parts: list[dict]) -> list[list[dict]]:

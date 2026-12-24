@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS parts(note INTEGER NOT NULL REFERENCES notes(id) ON D
   raw TEXT NOT NULL, text TEXT NOT NULL, PRIMARY KEY(note, n));
 CREATE TABLE IF NOT EXISTS slides(note INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, n INTEGER NOT NULL, start REAL NOT NULL,
   picture TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', PRIMARY KEY(note, n));
+CREATE TABLE IF NOT EXISTS inbox(path TEXT PRIMARY KEY, size INTEGER NOT NULL);  -- files in the watched folder that need nothing more
 -- Totals survive deleting history, and work when history is switched off.
 CREATE TABLE IF NOT EXISTS daily(day TEXT PRIMARY KEY, words INTEGER NOT NULL, speech_s REAL NOT NULL, count INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, name TEXT NOT NULL);  -- the names of synced devices, see sync.py
@@ -50,6 +51,10 @@ def clock(seconds: float) -> str:
 def folder_name(folder: str) -> str:
     """The last part of a path, which may be from a computer with another system."""
     return re.split(r"[\\/]", folder.rstrip("\\/"))[-1]
+
+
+def time_of_day(at: float) -> str:
+    return time.strftime("%I:%M %p", time.localtime(at)).lstrip("0")
 
 
 def opening(text: str) -> tuple[str, str]:
@@ -77,6 +82,10 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.executescript(SCHEMA)
+        self.by_the_clock = False  # recordings show the time of day instead of the time since they began
+        for table in ("parts", "slides"):
+            if "clock" not in {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}:
+                self.db.execute(f"ALTER TABLE {table} ADD COLUMN clock REAL NOT NULL DEFAULT 0")  # the time of day it was said at; 0 for files
         have = {r["name"] for r in self.db.execute("PRAGMA table_info(dictionary)")}
         for col, kind in (("source", "TEXT NOT NULL DEFAULT 'you'"), ("uses", "INTEGER NOT NULL DEFAULT 0"), ("near", "TEXT NOT NULL DEFAULT '{}'")):
             if col not in have:
@@ -201,10 +210,17 @@ class Store:
     def note(self, note: int) -> dict | None:
         return next(iter(self._all("SELECT * FROM notes WHERE id=?", note)), None)
 
-    def add_part(self, note: int, n: int, start: float, raw: str, text: str) -> None:
+    def add_part(self, note: int, n: int, start: float, raw: str, text: str, clock: float = 0) -> None:
         with self.db:
             if self.db.execute("SELECT 1 FROM notes WHERE id=?", (note,)).fetchone():  # it may have been deleted meanwhile
-                self.db.execute("INSERT OR REPLACE INTO parts VALUES(?,?,?,?,?)", (note, n, start, raw, text))
+                self.db.execute("INSERT OR REPLACE INTO parts(note, n, start, raw, text, clock) VALUES(?,?,?,?,?,?)", (note, n, start, raw, text, clock))
+
+    def was_seen(self, path: str, size: int) -> bool:
+        return bool(self.db.execute("SELECT 1 FROM inbox WHERE path=? AND size=?", (path, size)).fetchone())
+
+    def mark_seen(self, path: str, size: int) -> None:
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO inbox VALUES(?,?)", (path, size))
 
     def set_note(self, note: int, **values) -> None:
         with self.db:
@@ -228,22 +244,24 @@ class Store:
         return rows
 
     def parts(self, note: int) -> list[dict]:
-        rows = self._all("SELECT n, start, text FROM parts WHERE note=? AND text<>'' ORDER BY n", note)
-        for r in rows:
-            r["at"] = clock(r["start"])
-        return rows
+        return [self._timed(r) for r in self._all("SELECT n, start, clock, text FROM parts WHERE note=? AND text<>'' ORDER BY n", note)]
+
+    def _timed(self, r: dict) -> dict:
+        at = r.pop("clock")
+        return {**r, "at": time_of_day(at) if at and self.by_the_clock else clock(r["start"])}
 
     def set_slide(self, note: int, n: int, start: float, picture: str, text: str = "") -> None:
         with self.db:
             if self.has_note(note):
-                self.db.execute("INSERT OR REPLACE INTO slides VALUES(?,?,?,?,?)", (note, n, start, picture, text))
+                self.db.execute("INSERT INTO slides(note, n, start, picture, text, clock) VALUES(?,?,?,?,?,?) ON CONFLICT(note, n) DO UPDATE SET start=excluded.start, picture=excluded.picture, text=excluded.text",
+                                (note, n, start, picture, text, time.time()))
 
     def drop_slide(self, note: int, n: int) -> None:
         with self.db:
             self.db.execute("DELETE FROM slides WHERE note=? AND n=?", (note, n))
 
     def slides(self, note: int) -> list[dict]:
-        return [{**r, "at": clock(r["start"])} for r in self._all("SELECT n, start, picture, text FROM slides WHERE note=? ORDER BY start", note)]
+        return [self._timed(r) for r in self._all("SELECT n, start, clock, picture, text FROM slides WHERE note=? ORDER BY start", note)]
 
     def has_note(self, note: int) -> bool:
         return bool(self.db.execute("SELECT 1 FROM notes WHERE id=?", (note,)).fetchone())

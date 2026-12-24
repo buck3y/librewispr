@@ -4,6 +4,8 @@ This gets a small server running that keeps Sotto [the same on all your devices]
 
 The server stores sealed envelopes that it can't open. It uses very little: 25 MB of memory with ten thousand dictations on it. It's new, and it hasn't been independently audited yet.
 
+It only carries text between your devices. To let one strong computer turn speech into text for the others, see [Use this computer's models from elsewhere](serve.md).
+
 ## Which way suits you?
 
 | You have | Go to |

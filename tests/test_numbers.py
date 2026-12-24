@@ -56,7 +56,7 @@ def test_numbers_are_written_as_people_type_them(said, typed):
 
 
 @pytest.mark.parametrize("said", [
-    "one of them said no", "I need one or two more", "three callers, no wait, four callers", "it's two on two", "testing one two three", "the one am I looking for",
+    "It starts in January. Second, we hire.", "one of them said no", "I need one or two more", "three callers, no wait, four callers", "it's two on two", "testing one two three", "the one am I looking for",
     "in ten fifteen minutes", "give me two three days", "second, we should go", "a twenty second clip", "you may first want to look", "at this point five people left", "the third floor",
     "number one fan", "version", "oh I see", "a hundred of them", "at one point we had", "nine to five", "Can you open it at 9?", "It's 3.5 stars", "on the one hand", "v2.1.3 and 10.0.0.1", "",
 ])

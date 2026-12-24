@@ -200,6 +200,23 @@ class RemoteKeys:
         self._portal, self._session = p, session
         return True
 
+    def type_out(self, words: str, stopped=lambda: False) -> bool:
+        """A key for every character."""
+        if not self._session and not self.open():
+            return False
+        try:
+            for ch in words:
+                if stopped():
+                    break
+                sym = {"\n": 0xFF0D, "\t": 0xFF09}.get(ch, ord(ch) if ord(ch) < 256 else 0x1000000 | ord(ch))
+                for state in (1, 0):
+                    self._portal.call(REMOTE, "NotifyKeyboardKeysym", "oa{sv}iu", (self._session, {}, sym, state), timeout=2)
+                    time.sleep(_GAP_S)
+            return True
+        except (PortalError, OSError):
+            self._portal, self._session = None, ""
+            return False
+
     def press(self, keys: list[str]) -> bool:
         if not self._session and not self.open():
             return False
