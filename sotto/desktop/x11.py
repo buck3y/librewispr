@@ -235,8 +235,63 @@ def read_clipboard(found: dict[str, bytes], until: float) -> bool:
         d.close()
 
 
+def type_out(words: str, stopped=lambda: False) -> bool:
+    """Press a key for every character, for windows that refuse a paste: remote desktops and the consoles of virtual machines.
+
+    Such a window passes on which key was pressed, so the real one is used wherever the keyboard has it. For anything else a key that has
+    no meaning gets one for a moment. Takes about a second for 60 characters, on a connection of its own."""
+    d = display.Display()
+    spare = 0
+    try:
+        first = d.display.info.min_keycode
+        table = d.get_keyboard_mapping(first, d.display.info.max_keycode - first + 1)
+        width = len(table[0])
+        where: dict[int, tuple[int, int]] = {}
+        for level in (0, 1, 4, 5):  # plain, Shift, AltGr, both: how a core mapping lists the first layout
+            for i, syms in enumerate(table):
+                if level < width and syms[level]:
+                    where.setdefault(syms[level], (first + i, level))
+        shift, alt = d.keysym_to_keycode(XK.XK_Shift_L), d.keysym_to_keycode(XK.string_to_keysym("ISO_Level3_Shift"))
+        spare = next((first + i for i, syms in reversed(list(enumerate(table))) if not any(syms)), 0)
+        caps = d.screen().root.query_pointer().mask & X.LockMask
+
+        def press(code: int, *held: int) -> None:
+            for c, kind in [*((h, X.KeyPress) for h in held), (code, X.KeyPress), (code, X.KeyRelease), *((h, X.KeyRelease) for h in reversed(held))]:
+                xtest.fake_input(d, kind, c)
+            d.sync()
+            time.sleep(0.014)
+        for ch in words.replace("\r\n", "\n"):
+            if stopped():
+                break
+            sym = {"\n": XK.XK_Return, "\t": XK.XK_Tab}.get(ch, ord(ch) if ord(ch) < 256 else 0x1000000 | ord(ch))
+            code, level = where.get(sym, (0, 0))
+            if code and (level < 4 or alt):
+                shifted = bool(level % 4) != bool(caps and ch.isalpha())
+                press(code, *([alt] if level >= 4 else []), *([shift] if shifted else []))
+            elif spare:
+                d.change_keyboard_mapping(spare, [[sym] * width])
+                d.sync()
+                time.sleep(0.05)  # apps have to hear about it first
+                press(spare)
+                time.sleep(0.05)
+            else:
+                return False
+        return True
+    except error.XError:
+        return False
+    finally:
+        if spare:
+            d.change_keyboard_mapping(spare, [[0] * width])
+            d.sync()
+        d.close()
+
+
 class Desktop:
     """Focus queries and synthetic paste. Use from one thread."""
+
+    @staticmethod
+    def type_out(words: str, stopped=lambda: False) -> bool:
+        return type_out(words, stopped)
 
     def __init__(self):
         self.d = display.Display()

@@ -367,17 +367,45 @@ _EMPTY = set("about actually again alright also basically been could does doing 
              "sort stuff that their them then there these they thing things think this those very want well were what when where which will with would yeah your".split())
 
 
+_SIGNS = set("underscore slash backslash dash hyphen dot point comma period colon semicolon quote quotes unquote bracket brackets parenthesis parentheses brace braces equals plus minus star asterisk "
+             "tilde hash hashtag percent dollar dollars euro euros cent cents ampersand caret pipe space tab line paragraph bullet newline capital capitals caps lowercase uppercase letter exclamation question mark stop "
+             "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth zero double triple half quarter noon midnight number".split()) | set(numbers._FIRST) | set(numbers._TENS) | set(numbers._ONES)
+
+
 def lost(raw: str, clean: str) -> list[str]:
-    """Words with a meaning that were said and are gone, although the speaker didn't change their mind around there."""
+    """Words with a meaning that were said and are gone, although the speaker didn't change their mind around there. Not those that became a sign or a figure."""
     said, typed = _norm(raw), _norm(clean)
     kept, joined = {w[:5] for w in typed}, "".join(typed)
     turns = {i for m in _CHANGED_MIND.finditer(raw) for i in [len(_norm(raw[:m.start()]))]}
     out = []
     for i, w in enumerate(said):
-        if len(w) < 4 or not w.isalpha() or w in _EMPTY or _NUM.match(w) or w[:5] in kept or w in joined or any(t - 12 <= i <= t + 4 for t in turns):
+        if len(w) < 4 or not w.isalpha() or w in _EMPTY or w in _SIGNS or _NUM.match(w) or w[:5] in kept or w in joined or any(t - 12 <= i <= t + 4 for t in turns):
             continue
         out.append(w)
     return out
+
+
+_GLUE = set("a an the and or but to of in on at for with from by as is are was were it its he she we they i you my our your his her their this that also then".split())
+
+
+def completes(first: str, second: str, missing: list[str]) -> bool:
+    """Is the second answer the first one plus what was missing, and nothing else? Asked again, models like to change other things as well, or to explain themselves."""
+    a, b = _norm(first), _norm(second)
+    missing = set(missing)
+    back = 0
+    for op, i1, i2, j1, j2 in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if op == "equal":
+            continue
+        if any(w not in _GLUE for w in a[i1:i2]) or any(w not in _GLUE and w not in missing for w in b[j1:j2]):
+            return False
+        back += len(missing & set(b[j1:j2]))
+    return back > 0
+
+
+def corrects(first: str, second: str) -> bool:
+    """Is the second answer the first one with other figures, and nothing else?"""
+    a, b = (re.sub(r"\S*\d\S*", "#", t).split() for t in (first, second))
+    return a == b
 
 
 _ROUGHLY = re.compile(r"\b(half|quarter|dozen|noon|midnight|hundred|thousand|grand|k|million|billion|double|triple|twice|\w+(?:ties|teens)|percent)\b", re.I)
@@ -388,11 +416,12 @@ def invented(raw: str, clean: str) -> list[str]:
     typed = numbers.write(raw)
     if not _english(raw) or _ROUGHLY.search(typed):  # "half past three", "a dozen": there's too much to work out
         return []
-    row = "".join(numbers.said(typed))
+    said = numbers.said(typed)
+    row = "".join(said)
     out = []
     for n in re.findall(r"\d[\d,.:]*", clean):
         d = re.sub(r"\D", "", n.removesuffix(":00"))
-        if len(d) > 1 and d not in row:
+        if len(d) > 1 and d not in row and d.rstrip("0") not in said:  # "a budget of 58", after two sums in thousands, may well be 58,000
             out.append(n.rstrip(".,:"))
     return out
 

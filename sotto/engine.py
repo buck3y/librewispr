@@ -194,6 +194,7 @@ class Engine(QObject):
     unready = Signal()  # someone dictated without a model
     _key = Signal(str, float)
     _done = Signal(object, dict)
+    _typed = Signal(bool)  # the last dictation was typed out, key by key
     _level = Signal(object, list)
     _micError = Signal(object, str)
     _allowed = Signal()  # the desktop lets us press the paste keys from now on
@@ -217,7 +218,9 @@ class Engine(QObject):
         self._saved: QMimeData | None = None
         self._copied: Copied | None = None
         self._ours: ClipboardText | None = None
-        self._pasting = self._enter_after = False
+        self._pasting = self._enter_after = self._typing = False
+        self._stop_typing = threading.Event()
+        self._typed.connect(self._on_typed)
         self._last_text = ""
         self._menu = False  # the pill's menu is open
         self._rehearsing = False
@@ -372,6 +375,8 @@ class Engine(QObject):
             if active and not self._free and not self._tap.isActive() and at - self._pressed_at < 0.6:
                 self._editing = self.session.editing = True
                 self.changed.emit()
+        elif what == "escape" and self._typing:
+            self._stop_typing.set()
         elif what == "escape":
             if active and self.session.reply and self.cards and not self.recorder.vad.spoke:
                 self.cards.later()  # nothing was said yet, so this is about the card
@@ -675,6 +680,36 @@ class Engine(QObject):
             self._leave(last)
         else:
             self._paste(last.strip(), target)
+
+    @Slot()
+    def typeLast(self) -> None:
+        """The last dictation again, but as if somebody typed it: some windows take no paste. Escape stops it."""
+        if self._pasting:
+            return QTimer.singleShot(50, self.typeLast)
+        if self._typing or self.recorder:
+            return None
+        last = self._last_text or next((h["text"] for h in self.store.history(limit=20) if h["text"]), "")
+        if not last:
+            return self.tell("There's nothing to type yet")
+        if self.desktop.focused() is None:
+            return self.tell("Click where the text should go first")
+        self._typing, stop = True, self._stop_typing
+        stop.clear()
+        words = last.strip()
+        self.keys.ignore_for(len(words) * 0.05 + 2)  # ours, not the user's
+        self.keys.capture_escape(True)
+        self._set("processing")
+
+        def work():
+            time.sleep(0.25)  # whatever was clicked or pressed to get here
+            self._typed.emit(self.desktop.type_out(words, stop.is_set))
+        return threading.Thread(target=work, daemon=True).start()
+
+    def _on_typed(self, ok: bool) -> None:
+        self._typing = False
+        self.keys.ignore_for(0.2)
+        self.keys.capture_escape(False)
+        self._set("idle") if ok else self._set("notice", "This window takes no typing either")
 
     def _drop_failed(self, session: Session) -> None:
         if session.kept and (row := self.store.entry(session.kept)):

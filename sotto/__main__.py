@@ -1,6 +1,6 @@
 import sys
 
-COMMANDS = ("toggle", "press", "release", "record", "paste", "cancel", "show", "quit")
+COMMANDS = ("toggle", "press", "release", "record", "paste", "type", "cancel", "show", "quit")
 USAGE = """usage: sotto [command]
 
   run [--hidden]   start the app (default; opens the window if it is already running)
@@ -10,6 +10,7 @@ USAGE = """usage: sotto [command]
   record --to F    start one and write it to a Markdown file or a folder as you talk; also --lecture, --meeting, --memo, --stop,
                    and --slides "Zoom" to keep the slides shown in that window
   paste            type the last dictation again
+  type             the same key by key, for windows that take no paste, such as remote desktops
   cancel           throw away the current dictation
   listen           speak, press Enter, and print the text: claude "$(sotto listen)"
   recap [N]        print what you said in this project's last session: claude "$(sotto recap)"
