@@ -93,6 +93,11 @@ def read_link(link: str) -> dict:
     return {"do": u.path, **q, "server": check_address(q["server"])}
 
 
+def room_code(typed: str) -> str:
+    """As the server made it, however somebody typed it."""
+    return typed.upper().replace("-", "").replace(" ", "").replace("O", "0").replace("I", "1").replace("L", "1")
+
+
 class Server:
     """The network side. Whatever comes back is checked: nothing here trusts the server to behave."""
 
@@ -830,8 +835,7 @@ class ComeIn(Meeting):
     """The side of the new device."""
 
     def __init__(self, sync: Sync, address: str, room: str, name: str, key: str = ""):
-        room = room.upper().replace("-", "").replace(" ", "").replace("O", "0").replace("I", "1").replace("L", "1")
-        super().__init__(Server(check_address(address)), room, unb64(key, 32) if key else b"")
+        super().__init__(Server(check_address(address)), room_code(room), unb64(key, 32) if key else b"")
         self.sync, self.name, self.me = sync, name, sealed.new_keys()
         self._say("commit", sealed.commitment(self.public))
 
