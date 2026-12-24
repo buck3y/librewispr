@@ -8,19 +8,19 @@ Page {
     property int tab: 0
     readonly property var kinds: [
         { key: "chat", name: "Personal chat", apps: "Discord, Telegram, Signal, WhatsApp",
-          samples: ["Hey, are you free for lunch tomorrow? Let's do 12 if that works for you.", "Hey, are you free for lunch tomorrow? Let's do 12 if that works for you", "hey are you free for lunch tomorrow? let's do 12 if that works for you"] },
+          samples: ["I'm running about ten minutes late, sorry. Could you order me a coffee if you get there first?", "I'm running about ten minutes late, sorry. Could you order me a coffee if you get there first?", "running about ten minutes late, sorry. could you order me a coffee if you get there first?"] },
         { key: "work", name: "Work chat", apps: "Slack, Teams, Linear",
-          samples: ["Hi, if you're free, let's chat about the great results.", "Hi, if you're free let's chat about the great results", "hi if you're free let's chat about the great results"] },
+          samples: ["The export is fixed and live. Please check it with your own file, and tell me if any columns are missing.", "The export is fixed and live. Check it with your own file and tell me if any columns are missing", "the export is fixed and live, check it with your own file and tell me if any columns are missing"] },
         { key: "email", name: "Email", apps: "Gmail, Outlook, Thunderbird",
-          samples: ["Hi Alex,\n\nIt was great talking with you today. Looking forward to our next chat.", "Hi Alex,\n\nIt was great talking with you today, looking forward to our next chat.", "hi alex\n\ngreat talking with you today, looking forward to our next chat"] },
+          samples: ["Dear Priya,\n\nThank you for the samples. We would like to order the blue ones. I will confirm the number on Monday.", "Hi Priya,\n\nThanks for the samples. We'd like to order the blue ones, I'll confirm the number on Monday.", "hi priya\n\nthanks for the samples, we'd like the blue ones. i'll confirm the number on monday"] },
         { key: "prompts", name: "Terminal and AI", apps: "Terminals, code editors, Claude, ChatGPT",
-          samples: ["Refactor config.py so the parser is separate from the loader. Then run the tests.", "Refactor config.py so the parser is separate from the loader, then run the tests", "refactor config.py so the parser is separate from the loader then run the tests"] },
+          samples: ["The import fails when a row is empty. Add a test for that first, then fix it in reader.py.", "The import fails when a row is empty. Add a test for that first, then fix it in reader.py", "the import fails when a row is empty, add a test for that first then fix it in reader.py"] },
         { key: "other", name: "Everything else", apps: "Documents, notes and any other app",
-          samples: ["So far, I'm enjoying the new workout routine. I'm excited for tomorrow's session.", "So far I'm enjoying the new workout routine. Excited for tomorrow's session", "so far i'm enjoying the new workout routine, excited for tomorrow's session"] }
+          samples: ["The tomatoes did better this year. I think it was the extra compost, and moving them away from the wall.", "The tomatoes did better this year. I think it was the extra compost and moving them away from the wall", "the tomatoes did better this year, i think it was the extra compost and moving them away from the wall"] }
     ]
     readonly property var kind: kinds[tab]
     title: "Style"
-    subtitle: "You don't talk to friends the way you write email. Pick how your words should look in each kind of app."
+    subtitle: "Choose how your words are written in each kind of app."
     Flow {
         Layout.fillWidth: true; spacing: 6
         Repeater {

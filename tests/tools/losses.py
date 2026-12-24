@@ -28,7 +28,7 @@ failures = []
 
 
 def start(mic):
-    (tmp / "sotto/config.json").write_text(json.dumps({"setup_done": True, "sounds": False, "cleanup": False, "stt_source": "builtin", "stt_local": "parakeet-small", "mic_command": mic}))
+    (tmp / "sotto/config.json").write_text(json.dumps({"setup_done": True, "sound": "off", "cleanup": False, "stt_source": "builtin", "stt_local": "parakeet-small", "mic_command": mic}))
     p = subprocess.Popen([Path(sys.executable).parent / "sotto", "run", "--hidden"], env=env, stderr=open(tmp / "log", "a"))
     time.sleep(2.5)
     return p

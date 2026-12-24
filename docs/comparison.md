@@ -1,0 +1,34 @@
+# Sotto and Wispr Flow
+
+Checked on **23 December 2026**. The facts about Flow come from Wispr's own pages, linked below, and may have changed since. We haven't tested the two side by
+side, so this page says nothing about which one hears you better. Sotto is an independent project. It isn't affiliated with Wispr or endorsed by it.
+
+## Which one should I use?
+
+**Choose Flow** if you want dictation on your phone, meeting notes with names and summaries, or words shared across a team. Sotto has none of those.
+
+**Choose Sotto** if you want your voice to stay on your own computer, to dictate without internet, to pay nothing, or to be able to read and change the code.
+
+## Side by side
+
+| | Sotto | Wispr Flow |
+| --- | --- | --- |
+| Price | Free, all of it | Free with a [weekly word limit](https://docs.wisprflow.ai/articles/4760791189-free-tier-weekly-word-cap-and-bonus-words-remove-desktop-trial-experiment). Pro is [$15 a month, or $12 a month paid yearly](https://wisprflow.ai/pricing) |
+| Where speech is processed | On your computer. Or on your own server or an API, if you choose | [In the cloud](https://docs.wisprflow.ai/articles/4048537120-what-to-expect-from-flow-accuracy-and-known-limitations) |
+| Without internet | Works, once the models are downloaded | [Saves the recording, so you can retry when you're back online](https://docs.wisprflow.ai/articles/4048537120-what-to-expect-from-flow-accuracy-and-known-limitations) |
+| Account | None | [Needed to set it up](https://docs.wisprflow.ai/articles/6059562140-install-wispr-flow-on-linux) |
+| Source code | [Open](https://github.com/buck3y/sotto), GPL-3.0-or-later | [Closed](https://wisprflow.ai/terms-of-service) |
+| Windows | 10 and 11 | [10 and 11](https://docs.wisprflow.ai/articles/1036674442-supported-devices-and-system-requirements) |
+| macOS | 14 or later | [12 or later](https://docs.wisprflow.ai/articles/1036674442-supported-devices-and-system-requirements) |
+| Linux | X11, and Wayland (new: tested on Sway, experimental on GNOME and KDE), as a .deb or AppImage | [X11 and Wayland, as an AppImage](https://docs.wisprflow.ai/articles/6059562140-install-wispr-flow-on-linux) |
+| Phones and tablets | No | [iPhone, iPad and Android](https://docs.wisprflow.ai/articles/1036674442-supported-devices-and-system-requirements) |
+| Learns your words | From corrections in its history, from how you talk, and from a folder of notes if you allow it | [From the spelling fixes you make in the text box](https://wisprflow.ai/data-controls) |
+| Style for each kind of app | Yes, and your own instructions with a general language model | [Yes, from a set of styles](https://docs.wisprflow.ai/articles/2368263928-how-to-setup-flow-styles) |
+| Editing by voice | Yes, with a general language model | [Yes, on Mac and Windows with a paid plan or trial](https://docs.wisprflow.ai/articles/4816967992-how-to-use-command-mode) |
+| Meetings | A transcript with times. Both sides of a call on Linux only. No names or summary | [Both sides](https://wisprflow.ai/notetaker), [speaker names](https://docs.wisprflow.ai/articles/4091106439-the-live-transcript-in-notetaker-beta) and [a summary](https://docs.wisprflow.ai/articles/1422535682-flow-summaries-in-notetaker-beta) |
+| Audio and video files | Turned into text | [Not supported](https://docs.wisprflow.ai/articles/7689167034-can-i-upload-audio-files-to-wispr-flow-for-transcription) |
+| Coding agents | [They can ask you by voice, search your dictations and recordings, and pick up a closed session](agents.md) | [They can read your meetings, but not your dictations](https://docs.wisprflow.ai/articles/9551372685-connect-an-mcp-client-to-wispr-flow-remote-mcp-server) |
+| Several devices | Each computer keeps its own words and history | [Dictionary and snippets are shared between your devices](https://docs.wisprflow.ai/articles/5284722493-sync-flow-across-your-devices) |
+| Teams | No | [Shared words, single sign-on and admin controls](https://wisprflow.ai/pricing) |
+
+Spotted something wrong or out of date? [Open an issue](https://github.com/buck3y/sotto/issues/new/choose) and we'll fix it.

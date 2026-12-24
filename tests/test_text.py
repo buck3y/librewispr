@@ -66,3 +66,24 @@ def test_edits_keep_what_surrounds_the_selection():
     assert text.tidy_edit('"Short version"', "A long version") == "Short version"
     assert text.tidy_edit("Hello there", "") == "Hello there"
     assert text.tidy_edit("```js\nx\n```", "```js\ny\n```") == "```js\nx\n```"
+
+
+def test_long_texts_are_split_for_terminals_without_losing_anything():
+    long = "One sentence with a few words in it. " * 60 + "\n1. First\n2. Second\n3. Third\n4. Fourth"
+    parts = text.in_parts(long)
+    assert "".join(parts) == long and len(parts) > 3
+    assert all(len(p) <= 700 and p.count("\n") <= 2 for p in parts)
+    assert text.in_parts("Short.") == ["Short."] and text.in_parts("") == []
+
+
+def test_other_languages_keep_their_words():
+    for said in ("Eu tenho um carro", "Wir treffen uns um acht, er kommt auch", "Nous nous voyons demain", "Je vous vous dis", "J'ai um rendez-vous \u00e0 midi"):
+        assert text.quick_clean(said) == said
+    assert text.quick_clean("um so I uh think the the plan works") == "So I think the plan works"
+
+
+def test_long_transcripts_are_cleaned_in_parts():
+    long = " ".join(f"This is sentence number {i} of a long talk." for i in range(120))
+    parts = text.blocks(long)
+    assert " ".join(parts) == long and len(parts) > 3 and all(len(p.split()) <= 260 for p in parts)
+    assert " ".join(text.blocks("word " * 900)).split() == ["word"] * 900

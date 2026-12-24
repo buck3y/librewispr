@@ -33,12 +33,14 @@ DEFAULTS: dict = {
     # {wav} is the recording; the transcript is read from stdout.
     "offline_command": "",
     "hotkey": "Alt_R" if MAC else "Control_R",  # MacBooks have no right Ctrl
+    "paste_token": "",  # Wayland: the desktop's record that it may let Sotto press the paste keys
     "mic": "",          # empty = system default
     "mic_command": "",  # advanced: a command that writes 16 kHz mono s16le PCM to stdout
     "press_enter": False,  # "press enter" at the end of a dictation presses it
-    "sounds": True,
+    "sound": "felt",  # felt | drop | wood | off
     "idle_pill": True,
     "history": True,
+    "project_names": True,  # in terminals: spell file and function names the way the open project does
     "learn": True,         # pick up the user's words from their dictations and corrections
     "keep_days": 0,        # delete history and recordings after this many days; 0 = keep forever
     "computer_sound": False,  # long recordings also hear what the computer plays (Linux)
@@ -57,6 +59,8 @@ def migrate(stored: dict) -> dict:
         url, key = stored.pop("server_url"), stored.pop("api_key", "")
         stored = {"stt_source": "server", "stt_url": url, "stt_key": key, "llm_url": url, "llm_key": key,
                   "stt_model": "stt", "setup_done": True, **stored}
+    if stored.pop("sounds", True) is False:
+        stored.setdefault("sound", "off")
     if stored.get("llm_url"):  # up to 0.3 there was no built-in clean-up
         stored.setdefault("llm_source", "server")
     if stored.pop("appearance", "") == "dark":  # up to 0.3, "light" was only ever the default

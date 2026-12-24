@@ -1,4 +1,6 @@
-"""Two soft chimes, synthesised once into the cache folder."""
+"""Quiet sounds for starting and stopping, made to be heard hundreds of times a day: low, soft at the start, and gone quickly.
+
+They are synthesised once into the cache folder."""
 from __future__ import annotations
 
 import wave
@@ -8,30 +10,57 @@ import numpy as np
 from .config import CACHE_DIR
 from .system import play as _play
 
-_NOTES = {"start": (587.3, 880.0), "stop": (880.0, 587.3)}
-_RATE = 48000
+CHOICES = {"felt": "Felt piano", "drop": "Water drop", "wood": "Wood", "off": "None"}
+_RATE, _VERSION = 48000, 2
 
 
-def _render(name: str, path) -> None:
-    out = np.zeros(int(_RATE * 0.26))
-    for i, f in enumerate(_NOTES[name]):
-        t = np.arange(int(_RATE * 0.19)) / _RATE
-        tone = (np.sin(2 * np.pi * f * t) + 0.18 * np.sin(4 * np.pi * f * t)) * np.exp(-t * 26) * np.minimum(1, t / 0.006)
-        at = int(i * 0.065 * _RATE)
-        out[at:at + len(tone)] += tone
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with wave.open(str(path), "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(_RATE)
-        w.writeframes((out * 0.13 * 32767).astype("<i2").tobytes())
+def _note(hz, seconds: float, fade: float, attack: float = 0.016, warmth: float = 0.07) -> np.ndarray:
+    """One rounded tone. hz may be a number, or an array for a tone that glides."""
+    t = np.arange(int(_RATE * seconds)) / _RATE
+    phase = 2 * np.pi * np.cumsum(np.broadcast_to(hz, t.shape)) / _RATE
+    rise = 0.5 - 0.5 * np.cos(np.pi * np.minimum(1, t / attack))  # no click
+    end = np.minimum(1, (seconds - t) / 0.03)
+    return (np.sin(phase) + warmth * np.sin(2 * phase)) * rise * np.exp(-t / fade) * end
 
 
-def play(name: str) -> None:
-    path = CACHE_DIR / f"{name}.wav"
+def _mix(*parts: tuple[float, float, np.ndarray]) -> np.ndarray:
+    """[(starts at, loudness, tone)]"""
+    out = np.zeros(max(int(at * _RATE) + len(x) for at, _, x in parts))
+    for at, loud, x in parts:
+        i = int(at * _RATE)
+        out[i:i + len(x)] += loud * x
+    return out
+
+
+def _glide(a: float, b: float, seconds: float, within: float = 0.07) -> np.ndarray:
+    t = np.arange(int(_RATE * seconds)) / _RATE
+    return b + (a - b) * np.exp(-t / within * 3)
+
+
+def render(style: str, name: str) -> np.ndarray:
+    start = name == "start"
+    if style == "drop":
+        x = _note(_glide(310, 430, 0.26) if start else _glide(400, 290, 0.24), 0.26 if start else 0.24, 0.06, 0.010, 0.03)
+    elif style == "wood":
+        body = 233 if start else 196
+        x = _mix((0, 1, _note(body, 0.14, 0.028, 0.004, 0.12)), (0, 0.18, _note(body * 2.7, 0.08, 0.012, 0.003, 0)))
+    else:  # an open fifth that settles, then its lower note alone
+        x = _mix((0, 1, _note(294, 0.34, 0.085)), (0.05, 0.62, _note(440, 0.32, 0.075))) if start else _mix((0, 0.85, _note(294, 0.32, 0.08)))
+    return x / np.abs(x).max() * (0.085 if start else 0.065)
+
+
+def play(name: str, style: str = "felt") -> None:
+    if style not in CHOICES or style == "off":
+        return
+    path = CACHE_DIR / f"{style}-{name}-{_VERSION}.wav"
     try:
         if not path.exists():
-            _render(name, path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with wave.open(str(path), "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(_RATE)
+                w.writeframes((render(style, name) * 32767).astype("<i2").tobytes())
         _play(path)
     except OSError:
         pass
