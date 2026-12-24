@@ -620,6 +620,47 @@ def test_cut_pieces_keep_their_speakers_over_a_restart(qt, tmp_path, monkeypatch
     again.shutdown()
 
 
+@pytest.mark.parametrize("who", ["-call", ""])
+@pytest.mark.parametrize("files", [0, 1, 2, 3])
+def test_killed_while_a_piece_was_being_cut(qt, tmp_path, monkeypatch, who, files):
+    """After so many of the files had been written. All of the sound is still there, and none of it twice."""
+    import queue
+
+    import numpy as np
+
+    from sotto import audio
+    rng, put, written = np.random.default_rng(1), Notes._put, []
+    pcm = np.concatenate([x for _ in range(4) for x in (rng.normal(0, 5000, 32000), np.zeros(32000))]).astype("<i2").tobytes()
+    client, n = conversation(tmp_path, monkeypatch)
+    if who:  # a call without the model for speakers: cut at its pauses, and the first stretch has the same name as the whole
+        monkeypatch.setattr(notes_module.localstt, "installed", lambda name: False)
+    note = n.store.new_note()
+    whole = tmp_path / "recordings" / str(note) / f"00000000-0-1700000000000{who}.wav"
+    whole.parent.mkdir(parents=True)
+    put(whole, pcm)
+
+    def killed(path, pcm):
+        if len(written) == files:
+            raise KeyboardInterrupt
+        written.append(path)
+        return put(path, pcm)
+    monkeypatch.setattr(Notes, "_put", staticmethod(killed))
+    n._pieces = queue.Queue()  # the thread that does this waits for the other one
+    n._pieces.put((note, 0, 0.0, whole, True))
+    try:
+        n._closing.is_set = lambda: len(written) == 99 or n._pieces.empty() and bool(written)
+        n._cut_work()
+    except KeyboardInterrupt:
+        pass
+    monkeypatch.setattr(Notes, "_put", staticmethod(put))
+    client.lengths.clear()
+    client, again = conversation(tmp_path, monkeypatch)
+    again.store.db.execute("INSERT INTO notes(id, started) VALUES(?, 1700000000)", (note,))
+    again._recover()
+    assert spin(qt, lambda: again.waiting == 0) and sum(client.lengths) == len(pcm)
+    again.shutdown()
+
+
 def test_pieces_left_by_an_earlier_sotto_are_not_cut(qt, tmp_path, monkeypatch):
     """It numbered them 0, 1, 2: cut in two, each would take the next one's place."""
     from sotto import audio

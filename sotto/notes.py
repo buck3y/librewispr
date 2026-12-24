@@ -60,6 +60,11 @@ def _who(path: Path | str) -> str:
     return end[1] if end else ""
 
 
+def _until(path: Path) -> float:
+    """When in the recording a piece ends."""
+    return int(path.stem.split("-")[1]) / 1000 + (path.stat().st_size - 44) / (audio.RATE * 2)
+
+
 def _clock(path: Path | str) -> int:
     """The time of day a piece began, in ms. 0 for files."""
     return next((int(x) for x in Path(path).stem.split("-")[2:3] if x.isdigit()), 0)
@@ -387,10 +392,10 @@ class Notes(QObject):
                         with wave.open(str(path)) as f:
                             pcm = f.readframes(f.getnframes())
                         turns, said, jobs = voices.split(pcm, who), _clock(path), []
-                        for k, (a, b, one) in enumerate(turns):
+                        for k, (a, b, one) in reversed([*enumerate(turns)]):  # the first one last: it can have the name of the whole, which has to be there until the others are
                             ms = a * 1000 // (audio.RATE * 2)
                             name = "-".join(map(str, [f"{n + k:08}", int(start * 1000) + ms, *([said + ms] if said else []), one]))
-                            jobs.append((note, n + k, start + ms / 1000, self._put(path.with_name(f"{name}.wav"), pcm[a:b])))
+                            jobs.insert(0, (note, n + k, start + ms / 1000, self._put(path.with_name(f"{name}.wav"), pcm[a:b])))
                         if path not in (j[3] for j in jobs):
                             path.unlink()
             except (OSError, EOFError, wave.Error, localstt.SpeechError) as e:  # deleted meanwhile, or it can't be done here: then without speakers
@@ -417,16 +422,17 @@ class Notes(QObject):
             done = {r["n"] for r in self.store._all("SELECT n FROM parts WHERE note=?", int(d.name))}
             if done or any(_who(f).startswith("s") for f in d.glob("*.wav")):  # what the voices before sounded like is forgotten, so the rest stays without names
                 self._voices[int(d.name)] = None
-            for n in {f.name.split("-")[0] for f in d.glob("*.wav")}:
-                if len(same := sorted(d.glob(f"{n}-*.wav"), key=lambda f: f.stat().st_size)) > 1:  # it stopped while cutting this one: start over with the whole
-                    for f in d.glob(f"{n[:-3]}???-*.wav"):
-                        f == same[-1] or f.unlink()
+            for n in {f.name[:5] for f in d.glob("?????000-*.wav")}:
+                whole, *cut = sorted(d.glob(f"{n}???-*.wav"), key=lambda f: (f.name[5:8] != "000", -f.stat().st_size))
+                if cut and _until(whole) > min(int(f.stem.split("-")[1]) for f in cut) / 1000 + 0.1:  # it stopped while cutting this one: start over with the whole
+                    for f in cut:
+                        f.unlink()
             end = 0.0
             for f in sorted(d.glob("*.wav")):
                 n, ms = (f.stem.split("-") + [""])[:2]
                 if not (n.isdigit() and ms.isdigit()):
                     continue
-                end = max(end, int(ms) / 1000 + (f.stat().st_size - 44) / (audio.RATE * 2))
+                end = max(end, _until(f))
                 if int(n) not in done:
                     # An earlier Sotto numbered its pieces one by one, with five digits. So the numbers that cutting one would need belong to others.
                     self._add(int(d.name), int(n), int(ms) / 1000, f, whole=_who(f) in ("", "call") and len(n) == 8)
