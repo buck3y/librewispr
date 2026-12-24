@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app's name, everywhere it is shown. The other half of its identity is in gradle.properties. -->
+    <string name="app_name" translatable="false">Sotto</string>
+</resources>

@@ -1,0 +1,86 @@
+package sotto.android
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.inputmethod.InputMethodManager
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalConfiguration
+import sotto.android.ui.Look
+import sotto.android.ui.Screens
+import sotto.android.ui.Themed
+
+class MainActivity : ComponentActivity() {
+    /** What the phone still has to allow. Looked at again whenever the app comes to the front. */
+    class Ready(val microphone: Boolean, val enabled: Boolean, val chosen: Boolean)
+
+    var ready by mutableStateOf(Ready(microphone = false, enabled = false, chosen = false))
+        private set
+
+    /** The user said no often enough that Android stopped asking. */
+    private var refused = false
+    private val ask = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        refused = !ok && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
+        look()
+    }
+    private val askToNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        look()
+        setContent {
+            val colours = Palette.of(app.prefs.theme, LocalConfiguration.current)
+            val look = remember(colours) { Look(colours, assets) }
+            SideEffect {
+                val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { colours.dark }
+                enableEdgeToEdge(bars, bars)
+                window.decorView.setBackgroundColor(colours.paper)
+            }
+            Themed(look) { Screens(this) }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        look()
+    }
+
+    fun look() {
+        val imm = getSystemService(InputMethodManager::class.java)
+        val now = Ready(
+            microphone = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
+            enabled = imm.enabledInputMethodList.any { it.packageName == packageName },
+            chosen = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD).orEmpty().startsWith("$packageName/"),
+        )
+        if (now.microphone != ready.microphone || now.enabled != ready.enabled || now.chosen != ready.chosen) ready = now
+    }
+
+    fun allowMicrophone() {
+        if (refused) startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        else ask.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    fun enableKeyboard() = startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+
+    fun chooseKeyboard() = getSystemService(InputMethodManager::class.java).showInputMethodPicker()
+
+    /** A large download goes on in the background, and its progress is shown in a notification if that's allowed. */
+    fun download(m: sotto.core.Model) {
+        if (m.big && Build.VERSION.SDK_INT >= 33) askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+        app.downloads.start(m)
+    }
+}

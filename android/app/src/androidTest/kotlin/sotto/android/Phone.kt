@@ -1,0 +1,145 @@
+package sotto.android
+
+import android.content.ComponentName
+import android.content.Intent
+import android.graphics.Point
+import android.os.SystemClock
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.StaleObjectException
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import sotto.core.CHUNK
+import sotto.core.Models
+import sotto.core.pcmOf
+import sotto.core.testData
+import java.util.concurrent.atomic.AtomicInteger
+
+/** The phone and what is on its screen, for the tests. */
+object Phone {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val app = instrumentation.targetContext.applicationContext as App
+    val device: UiDevice = UiDevice.getInstance(instrumentation)
+    val speech = pcmOf(testData("speech.wav"))!!
+    val small = Models["parakeet-small"]!!
+    val keyboard = "${app.packageName}/sotto.android.Keyboard"
+
+    fun shell(command: String): String = device.executeShellCommand(command).trim()
+
+    fun <T> onMain(job: () -> T): T {
+        var out: Result<T>? = null
+        instrumentation.runOnMainSync { out = runCatching(job) }
+        return out!!.getOrThrow()
+    }
+
+    fun until(what: String, seconds: Int = 15, check: () -> Boolean) {
+        val end = SystemClock.uptimeMillis() + seconds * 1000
+        while (!check()) {
+            assertTrue("Waited $seconds s in vain: $what", SystemClock.uptimeMillis() < end)
+            SystemClock.sleep(20)
+        }
+    }
+
+    /** Everything a person does in the set-up, without the screens. */
+    fun setUp() {
+        device.wakeUp()
+        shell("wm dismiss-keyguard")
+        shell("pm grant ${app.packageName} android.permission.RECORD_AUDIO")
+        shell("ime enable $keyboard")
+        shell("ime set $keyboard")
+        if (!app.models.installed(small)) app.models.download(small, { _, _ -> })
+        app.prefs.setUp = true
+        app.prefs.model = small.id
+        app.prefs.history = true
+        app.prefs.goBack = false
+        app.store.forget()
+    }
+
+    fun openPad() {
+        val pad = ComponentName(instrumentation.context.packageName, "sotto.android.PadActivity")
+        app.startActivity(Intent().setComponent(pad).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        assertNotNull(device.wait(Until.findObject(By.desc("note")), 10_000))
+    }
+
+    fun field(name: String): UiObject2 = device.wait(Until.findObject(By.desc(name)), 5000) ?: error("no field $name")
+    fun textIn(name: String) = field(name).text.orEmpty()
+
+    /** Puts the cursor in a field, which brings up the keyboard. */
+    fun tap(name: String) {
+        for (attempt in 1..3) {
+            try {
+                field(name).click()
+                break
+            } catch (e: StaleObjectException) { // the screen was still being drawn
+                if (attempt == 3) throw e
+            }
+        }
+        key("talk")
+    }
+
+    fun findKey(name: String): UiObject2? = device.findObject(By.res(app.packageName, "panel_$name"))
+    fun key(name: String): UiObject2 = device.wait(Until.findObject(By.res(app.packageName, "panel_$name")), 8000) ?: error("no key $name")
+
+    /** Holds the talk button for so long. Returns when it was let go. */
+    fun hold(ms: Long): Long {
+        val at: Point = key("talk").visibleCenter
+        val down = SystemClock.uptimeMillis()
+        val send = { action: Int ->
+            val e = android.view.MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, at.x.toFloat(), at.y.toFloat(), 0)
+            e.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+            assertTrue(instrumentation.uiAutomation.injectInputEvent(e, true))
+            e.recycle()
+        }
+        send(android.view.MotionEvent.ACTION_DOWN)
+        SystemClock.sleep(ms)
+        send(android.view.MotionEvent.ACTION_UP)
+        return SystemClock.uptimeMillis()
+    }
+}
+
+/** Recorded sound in place of the microphone, as fast as it would be spoken or faster. Then silence, until it is stopped. */
+class Tape(private val pcm: ByteArray, private val speed: Int = 1) : AudioSource {
+    private var at = 0
+    private var next = SystemClock.uptimeMillis()
+    @Volatile private var stopped = false
+
+    override fun read(): ByteArray? {
+        next += 20
+        if (at < pcm.size) {
+            if (at / CHUNK % speed != 0) next -= 20
+        }
+        SystemClock.sleep(maxOf(0, next - SystemClock.uptimeMillis()))
+        if (stopped) return null
+        val chunk = ByteArray(CHUNK)
+        if (at < pcm.size) pcm.copyInto(chunk, 0, at, minOf(at + CHUNK, pcm.size))
+        at += CHUNK
+        return chunk
+    }
+
+    val played get() = at >= pcm.size
+    override fun stop() {
+        stopped = true
+    }
+
+    override fun close() {
+        open.decrementAndGet()
+    }
+
+    companion object {
+        /** How many are running now, and how many there have been. */
+        val open = AtomicInteger()
+        val opened = AtomicInteger()
+        @Volatile var last: Tape? = null
+
+        fun insert(pcm: ByteArray = Phone.speech, speed: Int = 1) {
+            Microphone.open = {
+                open.incrementAndGet()
+                opened.incrementAndGet()
+                Tape(pcm, speed).also { last = it }
+            }
+        }
+    }
+}

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The tests' own app: another package, another process, with text fields of every kind to dictate into. -->
+    <application>
+        <activity
+            android:name="sotto.android.PadActivity"
+            android:exported="true"
+            android:label="Pad"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
+    </application>
+</manifest>

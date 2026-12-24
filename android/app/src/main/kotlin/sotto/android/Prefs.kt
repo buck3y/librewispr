@@ -1,0 +1,43 @@
+package sotto.android
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlin.reflect.KProperty
+
+/** Settings. Screens that read one are redrawn when it changes. */
+class Prefs(context: Context) {
+    private val file = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    private inner class Kept<T : Any>(private val key: String, default: T) {
+        @Suppress("UNCHECKED_CAST")
+        private var now by mutableStateOf(file.all[key] as? T ?: default)
+        operator fun getValue(of: Any?, property: KProperty<*>): T = now
+        operator fun setValue(of: Any?, property: KProperty<*>, value: T) {
+            now = value
+            file.edit().apply {
+                when (value) {
+                    is Boolean -> putBoolean(key, value)
+                    is Int -> putInt(key, value)
+                    else -> putString(key, value.toString())
+                }
+            }.apply()
+        }
+    }
+
+    var model by Kept("model", "")
+    var history by Kept("history", true)
+    /** Delete history after this many days. 0: keep it. */
+    var keepDays by Kept("keep_days", 0)
+    /** Drop "um" and repeated words. */
+    var tidy by Kept("tidy", true)
+    /** Pick up words from dictations. */
+    var learn by Kept("learn", true)
+    var vibrate by Kept("vibrate", true)
+    /** Return to the other keyboard once the text is in. */
+    var goBack by Kept("go_back", false)
+    /** system, light or dark */
+    var theme by Kept("theme", "system")
+    var setUp by Kept("set_up", false)
+}

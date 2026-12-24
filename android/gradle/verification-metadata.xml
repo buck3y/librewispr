@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<verification-metadata xmlns="https://schema.gradle.org/dependency-verification">
+   <configuration>
+      <verify-metadata>false</verify-metadata>
+      <verify-signatures>false</verify-signatures>
+      <trusted-artifacts>
+         <!-- Google's and Maven Central's packages never change once published. A file on a GitHub release can. -->
+         <trust group="^(?!k2-fsa$).*$" regex="true"/>
+      </trusted-artifacts>
+   </configuration>
+   <components>
+      <component group="k2-fsa" name="sherpa-onnx-static-link-onnxruntime" version="2.0.4">
+         <artifact name="sherpa-onnx-static-link-onnxruntime-2.0.4.aar">
+            <sha256 value="0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087" origin="GitHub release asset digest"/>
+         </artifact>
+      </component>
+   </components>
+</verification-metadata>

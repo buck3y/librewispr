@@ -1,0 +1,48 @@
+package sotto.android
+
+import android.app.ActivityManager
+import android.app.Application
+import android.content.Context
+import sotto.core.ModelStore
+import sotto.core.Models
+import java.io.File
+import java.util.Locale
+import java.util.concurrent.Executors
+
+/** What the keyboard and the app's own screens share. */
+class App : Application() {
+    val prefs by lazy { Prefs(this) }
+    val store by lazy { Store(this, File(noBackupFilesDir, "sound")) }
+    val models by lazy { ModelStore(File(noBackupFilesDir, "models")) }
+    val recognizer by lazy { Recognizer(this, models) }
+    val dictation by lazy { Dictation(this) }
+    val downloads by lazy { Downloads(this) }
+
+    /** For the database and files, one thing at a time. */
+    val background = Executors.newSingleThreadExecutor { Thread(it, "sotto-files") }
+
+    override fun onCreate() {
+        super.onCreate()
+        if (getProcessName() != packageName) return // the speech process needs none of this
+        background.execute {
+            store.recover("${getString(R.string.app_name)} stopped while you were talking", keep = prefs.history)
+            store.prune(prefs.keepDays)
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_BACKGROUND && getProcessName() == packageName) recognizer.rest()
+    }
+
+    val recommended by lazy {
+        val memory = ActivityManager.MemoryInfo().also { getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
+        Models.recommended(Locale.getDefault().language, memory.totalMem, Runtime.getRuntime().availableProcessors())
+    }
+
+    /** The model to listen with, or null when there is none yet. */
+    fun model() = Models[prefs.model]?.takeIf(models::installed) ?: Models.all.firstOrNull(models::installed)
+}
+
+val Context.app get() = applicationContext as App
+val Context.appName get() = getString(R.string.app_name)

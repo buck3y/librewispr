@@ -1,0 +1,981 @@
+clean	Um so I uh I think the the plan, um, works	So I think the plan, works
+fix	Um so I uh I think the the plan, um, works	Um so I uh I think the the plan, um, works	
+unusual	Um so I uh I think the the plan, um, works	
+clean	I know that that is very very good	I know that that is very very good
+fix	I know that that is very very good	I know that that is very very good	
+unusual	I know that that is very very good	
+clean	Summer umbrellas hum	Summer umbrellas hum
+fix	Summer umbrellas hum	Summer umbrellas hum	
+unusual	Summer umbrellas hum	
+clean	uh	
+fix	uh	uh	
+unusual	uh	
+clean	um, uh, hmm	
+fix	um, uh, hmm	um, uh, hmm	
+unusual	um, uh, hmm	
+clean	Er, well, erm, no no no, that is what I I I meant	Well, no no no, that is what I meant
+fix	Er, well, erm, no no no, that is what I I I meant	Er, well, erm, no no no, that is what I I I meant	
+unusual	Er, well, erm, no no no, that is what I I I meant	
+clean	so so so we we went to the the the shop. Uh, and then, um, we left	So so so we went to the shop. and then, we left
+fix	so so so we we went to the the the shop. Uh, and then, um, we left	so so so we we went to the the the shop. Uh, and then, um, we left	
+unusual	so so so we we went to the the the shop. Uh, and then, um, we left	
+clean	The number is 5 5 5 1 1 2 and and that is it	The number is 5 5 5 1 1 2 and that is it
+fix	The number is 5 5 5 1 1 2 and and that is it	The number is 5 5 5 1 1 2 and and that is it	
+unusual	The number is 5 5 5 1 1 2 and and that is it	
+clean	Is it is it done , or not ?  I have   no idea	Is it is it done, or not? I have no idea
+fix	Is it is it done , or not ?  I have   no idea	Is it is it done , or not ?  I have   no idea	
+unusual	Is it is it done , or not ?  I have   no idea	
+clean	Mhm. Yeah yeah, that's that's fine	Yeah yeah, that's that's fine
+fix	Mhm. Yeah yeah, that's that's fine	Mhm. Yeah yeah, that's that's fine	
+unusual	Mhm. Yeah yeah, that's that's fine	Mhm
+clean	Eu tenho um carro	Eu tenho um carro
+fix	Eu tenho um carro	Eu tenho um carro	
+unusual	Eu tenho um carro	tenho|carro
+clean	Wir treffen uns um acht, er kommt auch	Wir treffen uns um acht, er kommt auch
+fix	Wir treffen uns um acht, er kommt auch	Wir treffen uns um acht, er kommt auch	
+unusual	Wir treffen uns um acht, er kommt auch	
+clean	Nous nous voyons demain	Nous nous voyons demain
+fix	Nous nous voyons demain	Nous nous voyons demain	
+unusual	Nous nous voyons demain	voyons|demain
+clean	Je vous vous dis	Je vous vous dis
+fix	Je vous vous dis	Je vous vous dis	
+unusual	Je vous vous dis	
+clean	J'ai um rendez-vous à midi	J'ai um rendez-vous à midi
+fix	J'ai um rendez-vous à midi	J'ai um rendez-vous à midi	
+unusual	J'ai um rendez-vous à midi	rendez-vous
+clean	Él dijo que no no quería	Él dijo que no no quería
+fix	Él dijo que no no quería	Él dijo que no no quería	que no=Qwen=0.81|quería=Qwen=0.50
+unusual	Él dijo que no no quería	dijo|quería
+clean	Hum, je ne sais pas	Hum, je ne sais pas
+fix	Hum, je ne sais pas	Hum, je ne sais pas	
+unusual	Hum, je ne sais pas	
+clean	um tak	Tak
+fix	um tak	um tak	
+unusual	um tak	
+clean	okay	Okay
+fix	okay	okay	
+unusual	okay	
+clean	Sounds good	Sounds good
+fix	Sounds good	Sounds good	
+unusual	Sounds good	
+clean	It’s a test, um, of the the quotes	It’s a test, um, of the the quotes
+fix	It’s a test, um, of the the quotes	It’s a test, um, of the the quotes	
+unusual	It’s a test, um, of the the quotes	
+clean	restart Lama swap on the rig and open Ghosty	Restart Lama swap on the rig and open Ghosty
+fix	restart Lama swap on the rig and open Ghosty	restart Lama swap on the rig and open Ghostty	
+unusual	restart Lama swap on the rig and open Ghosty	Ghosty
+clean	ask why Quen is slow, and check the cloudflare tunnel for jelly fin	Ask why Quen is slow, and check the cloudflare tunnel for jelly fin
+fix	ask why Quen is slow, and check the cloudflare tunnel for jelly fin	ask why Qwen is slow, and check the Cloudflare tunnel for Jellyfin	
+unusual	ask why Quen is slow, and check the cloudflare tunnel for jelly fin	Quen|cloudflare
+clean	the Cooper Netties cluster is down, tell Anushka hello	The Cooper Netties cluster is down, tell Anushka hello
+fix	the Cooper Netties cluster is down, tell Anushka hello	the Kubernetes cluster is down, tell Anoushka hello	
+unusual	the Cooper Netties cluster is down, tell Anushka hello	Netties|Anushka
+clean	is tail scale up, and Quen's logs	Is tail scale up, and Quen's logs
+fix	is tail scale up, and Quen's logs	is tail scale up, and Qwen's logs	tail scale=Tailscale=0.44
+unusual	is tail scale up, and Quen's logs	
+clean	There's no silver bullet for this	There's no silver bullet for this
+fix	There's no silver bullet for this	There's no silver bullet for this	silver bullet=SilverBullet=0.82
+unusual	There's no silver bullet for this	
+clean	The clouds were flaring over the lot	The clouds were flaring over the lot
+fix	The clouds were flaring over the lot	The clouds were flaring over the lot	
+unusual	The clouds were flaring over the lot	flaring
+clean	I sent the code to the cloud	I sent the code to the cloud
+fix	I sent the code to the cloud	I sent the code to the cloud	
+unusual	I sent the code to the cloud	
+clean	Can you swap the llama photo	Can you swap the llama photo
+fix	Can you swap the llama photo	Can you swap the llama photo	
+unusual	Can you swap the llama photo	llama
+clean	When I went to the queen's house	When I went to the queen's house
+fix	When I went to the queen's house	When I went to the queen's house	
+unusual	When I went to the queen's house	
+clean	A ghost of a chance	A ghost of a chance
+fix	A ghost of a chance	A ghost of a chance	ghost=Ghostty=0.34
+unusual	A ghost of a chance	
+clean	Open ~/.config/ghostty/config	Open ~/.config/ghostty/config
+fix	Open ~/.config/ghostty/config	Open ~/.config/ghostty/config	
+unusual	Open ~/.config/ghostty/config	config|ghostty|config
+clean	Go to https://jellyfin.org/docs or mail quen@example.com	Go to https://jellyfin.org/docs or mail quen@example.com
+fix	Go to https://jellyfin.org/docs or mail quen@example.com	Go to https://jellyfin.org/docs or mail quen@example.com	
+unusual	Go to https://jellyfin.org/docs or mail quen@example.com	quen
+clean	Run qwen_serve --qwen, see github.com/ghostty and C:\\qwen\\x	Run qwen_serve --qwen, see github.com/ghostty and C:\\qwen\\x
+fix	Run qwen_serve --qwen, see github.com/ghostty and C:\\qwen\\x	Run qwen_serve --qwen, see github.com/ghostty and C:\\qwen\\x	
+unusual	Run qwen_serve --qwen, see github.com/ghostty and C:\\qwen\\x	qwen|qwen|ghostty|qwen
+clean	open tilde slash dot config slash ghostty slash config in ghostty	open tilde slash dot config slash ghostty slash config in ghostty
+fix	open tilde slash dot config slash ghostty slash config in ghostty	open tilde slash dot config slash ghostty slash config in Ghostty	
+unusual	open tilde slash dot config slash ghostty slash config in ghostty	
+clean	I like ghostty. And qwen, too	I like ghostty. And qwen, too
+fix	I like ghostty. And qwen, too	I like Ghostty. And Qwen, too	
+unusual	I like ghostty. And qwen, too	ghostty|qwen
+clean	put it in silver bullet later	Put it in silver bullet later
+fix	put it in silver bullet later	put it in silver bullet later	silver bullet=SilverBullet=0.82
+unusual	put it in silver bullet later	
+clean	ask cloud code to refactor the terminal	Ask cloud code to refactor the terminal
+fix	ask cloud code to refactor the terminal	ask Claude Code to refactor the terminal	
+unusual	ask cloud code to refactor the terminal	refactor
+clean	our cloud code runs in Frankfurt	Our cloud code runs in Frankfurt
+fix	our cloud code runs in Frankfurt	our cloud code runs in Frankfurt	cloud code=Claude Code=0.60
+unusual	our cloud code runs in Frankfurt	
+clean	the Club flare and CLOUDFLARE tunnel	The Club flare and CLOUDFLARE tunnel
+fix	the Club flare and CLOUDFLARE tunnel	the Cloudflare and Cloudflare tunnel	
+unusual	the Club flare and CLOUDFLARE tunnel	CLOUDFLARE
+clean	the gooey is broken	The gooey is broken
+fix	the gooey is broken	the GUI is broken	
+unusual	the gooey is broken	gooey
+clean	a Lama swap meet	A Lama swap meet
+fix	a Lama swap meet	a Lama swap meet	Lama swap meet=llama-swap=0.57
+unusual	a Lama swap meet	
+clean	chevron is late, and Siobhán's early, and Shivaun too	chevron is late, and Siobhán's early, and Shivaun too
+fix	chevron is late, and Siobhán's early, and Shivaun too	chevron is late, and Siobhán's early, and Shivaun too	
+unusual	chevron is late, and Siobhán's early, and Shivaun too	Shivaun
+clean	Parakeets are birds, and a parakeet is a model	Parakeets are birds, and a parakeet is a model
+fix	Parakeets are birds, and a parakeet is a model	Parakeet are birds, and a Parakeet is a model	
+unusual	Parakeets are birds, and a parakeet is a model	Parakeets|parakeet
+clean	Kubernetes' logs and kubernetes’s pods	Kubernetes' logs and kubernetes’s pods
+fix	Kubernetes' logs and kubernetes’s pods	Kubernetes' logs and Kubernetes's pods	
+unusual	Kubernetes' logs and kubernetes’s pods	Kubernetes
+clean	tailscale? remained remained dress system jackson? version version wife sing solution solution reasonable color spent slowly	tailscale? remained remained dress system jackson? version version wife sing solution solution reasonable color spent slowly
+fix	tailscale? remained remained dress system jackson? version version wife sing solution solution reasonable color spent slowly	Tailscale? remained remained dress system jackson? version version wife sing solution solution reasonable color spent slowly	
+unusual	tailscale? remained remained dress system jackson? version version wife sing solution solution reasonable color spent slowly	tailscale
+clean	hotel? uses relief relief christmas teachers teachers, interior interior cream budget anushka. goals moon moon field customers	hotel? uses relief relief christmas teachers teachers, interior interior cream budget anushka. goals moon moon field customers
+fix	hotel? uses relief relief christmas teachers teachers, interior interior cream budget anushka. goals moon moon field customers	hotel? uses relief relief christmas teachers teachers, interior interior cream budget Anoushka. goals moon moon field customers	
+unusual	hotel? uses relief relief christmas teachers teachers, interior interior cream budget anushka. goals moon moon field customers	anushka
+clean	cloudflare cloudflare do be resources motion print idea cover? the silver silver include picked scale agency shopping shopping	Cloudflare do be resources motion print idea cover? the silver include picked scale agency shopping
+fix	cloudflare cloudflare do be resources motion print idea cover? the silver silver include picked scale agency shopping shopping	Cloudflare Cloudflare do be resources motion print idea cover? the silver silver include picked scale agency shopping shopping	
+unusual	cloudflare cloudflare do be resources motion print idea cover? the silver silver include picked scale agency shopping shopping	cloudflare|cloudflare
+clean	motor? tight wonderful streets looked access year painting anushka aren't bell transportation transportation the tail um um cutting opportunities numerous?	Motor? tight wonderful streets looked access year painting anushka aren't bell transportation the tail cutting opportunities numerous?
+fix	motor? tight wonderful streets looked access year painting anushka aren't bell transportation transportation the tail um um cutting opportunities numerous?	motor? tight wonderful streets looked access year painting Anoushka aren't bell transportation transportation the tail um um cutting opportunities numerous?	
+unusual	motor? tight wonderful streets looked access year painting anushka aren't bell transportation transportation the tail um um cutting opportunities numerous?	anushka
+clean	wants jelly jelly vehicles ghostty serving 7	wants jelly jelly vehicles ghostty serving 7
+fix	wants jelly jelly vehicles ghostty serving 7	wants jelly jelly vehicles Ghostty serving 7	
+unusual	wants jelly jelly vehicles ghostty serving 7	ghostty
+clean	concerned record faster faster climate? science smile smile largest regions code erm I grand grand roads lets instead tailscale internet otherwise vs vs	Concerned record faster climate? science smile largest regions code I grand roads lets instead tailscale internet otherwise vs
+fix	concerned record faster faster climate? science smile smile largest regions code erm I grand grand roads lets instead tailscale internet otherwise vs vs	concerned record faster faster climate? science smile smile largest regions code erm I grand grand roads lets instead Tailscale internet otherwise vs vs	
+unusual	concerned record faster faster climate? science smile smile largest regions code erm I grand grand roads lets instead tailscale internet otherwise vs vs	tailscale
+clean	you'd doesn't wanted wanted Jellyfin democrats planet looking lama Quen behind positive? north wear roll its. taylor treat	You'd doesn't wanted Jellyfin democrats planet looking lama Quen behind positive? north wear roll its. taylor treat
+fix	you'd doesn't wanted wanted Jellyfin democrats planet looking lama Quen behind positive? north wear roll its. taylor treat	you'd doesn't wanted wanted Jellyfin democrats planet looking lama Qwen behind positive? north wear roll its. taylor treat	
+unusual	you'd doesn't wanted wanted Jellyfin democrats planet looking lama Quen behind positive? north wear roll its. taylor treat	Jellyfin|Quen
+clean	finance hardly rising ghostty? pressure? Um, regions slightly slightly journey, blue blue homes body, basis basis typically kinds tie	finance hardly rising ghostty? pressure? Um, regions slightly slightly journey, blue blue homes body, basis basis typically kinds tie
+fix	finance hardly rising ghostty? pressure? Um, regions slightly slightly journey, blue blue homes body, basis basis typically kinds tie	finance hardly rising Ghostty? pressure? Um, regions slightly slightly journey, blue blue homes body, basis basis typically kinds tie	
+unusual	finance hardly rising ghostty? pressure? Um, regions slightly slightly journey, blue blue homes body, basis basis typically kinds tie	ghostty
+clean	give prove hoping Ghosty Zorblax does funds quit far carbon country sleep starts starts found you'll spain. writers writers thats yourself post, supreme european	Give prove hoping Ghosty Zorblax does funds quit far carbon country sleep starts found you'll spain. writers thats yourself post, supreme european
+fix	give prove hoping Ghosty Zorblax does funds quit far carbon country sleep starts starts found you'll spain. writers writers thats yourself post, supreme european	give prove hoping Ghostty Zorblax does funds quit far carbon country sleep starts starts found you'll spain. writers writers thats yourself post, supreme european	
+unusual	give prove hoping Ghosty Zorblax does funds quit far carbon country sleep starts starts found you'll spain. writers writers thats yourself post, supreme european	Ghosty|Zorblax
+clean	points hang Mikkelsen tailscale tailscale, senate	points hang Mikkelsen tailscale tailscale, senate
+fix	points hang Mikkelsen tailscale tailscale, senate	points hang Mikkelsen Tailscale Tailscale, senate	
+unusual	points hang Mikkelsen tailscale tailscale, senate	Mikkelsen|tailscale|tailscale
+clean	phone, qwen named, parakeet parakeet team? june mom too gooey recommended fear hot object films?	phone, qwen named, parakeet parakeet team? june mom too gooey recommended fear hot object films?
+fix	phone, qwen named, parakeet parakeet team? june mom too gooey recommended fear hot object films?	phone, Qwen named, Parakeet Parakeet team? june mom too GUI recommended fear hot object films?	
+unusual	phone, qwen named, parakeet parakeet team? june mom too gooey recommended fear hot object films?	qwen|parakeet|parakeet|gooey
+clean	brothers reality attention skin into keeps suit honor	brothers reality attention skin into keeps suit honor
+fix	brothers reality attention skin into keeps suit honor	brothers reality attention skin into keeps suit honor	
+unusual	brothers reality attention skin into keeps suit honor	
+clean	spent activities world parakeet? scale. sing arm arm e trump	spent activities world parakeet? scale. sing arm arm e trump
+fix	spent activities world parakeet? scale. sing arm arm e trump	spent activities world Parakeet? scale. sing arm arm e trump	
+unusual	spent activities world parakeet? scale. sing arm arm e trump	parakeet
+clean	blind, remained a a here's note, fighting fighting bullet investment, receive native native football finished h laughing papers. discovered car lying? structure	Blind, remained a here's note, fighting bullet investment, receive native football finished h laughing papers. discovered car lying? structure
+fix	blind, remained a a here's note, fighting fighting bullet investment, receive native native football finished h laughing papers. discovered car lying? structure	blind, remained a a here's note, fighting fighting bullet investment, receive native native football finished h laughing papers. discovered car lying? structure	
+unusual	blind, remained a a here's note, fighting fighting bullet investment, receive native native football finished h laughing papers. discovered car lying? structure	
+clean	asking asking gooey learning massive established handle	asking asking gooey learning massive established handle
+fix	asking asking gooey learning massive established handle	asking asking GUI learning massive established handle	
+unusual	asking asking gooey learning massive established handle	gooey
+clean	such led quick lock wealth once once sport skills me uh scale vote excuse excuse inc book	such led quick lock wealth once once sport skills me uh scale vote excuse excuse inc book
+fix	such led quick lock wealth once once sport skills me uh scale vote excuse excuse inc book	such led quick lock wealth once once sport skills me uh scale vote excuse excuse inc book	
+unusual	such led quick lock wealth once once sport skills me uh scale vote excuse excuse inc book	
+clean	word loves brain g personal hard ten, qwen qwen yours, second shit female he'd cities, recommended records following	word loves brain g personal hard ten, qwen qwen yours, second shit female he'd cities, recommended records following
+fix	word loves brain g personal hard ten, qwen qwen yours, second shit female he'd cities, recommended records following	word loves brain g personal hard ten, Qwen Qwen yours, second shit female he'd cities, recommended records following	
+unusual	word loves brain g personal hard ten, qwen qwen yours, second shit female he'd cities, recommended records following	qwen|qwen
+clean	bet occurred jobs number eastern eastern bullet but single member. http http minimum movie, vote communities thanks Jellyfin empty hospital hospital fell attention attention	Bet occurred jobs number eastern bullet but single member. http minimum movie, vote communities thanks Jellyfin empty hospital fell attention
+fix	bet occurred jobs number eastern eastern bullet but single member. http http minimum movie, vote communities thanks Jellyfin empty hospital hospital fell attention attention	bet occurred jobs number eastern eastern bullet but single member. http http minimum movie, vote communities thanks Jellyfin empty hospital hospital fell attention attention	
+unusual	bet occurred jobs number eastern eastern bullet but single member. http http minimum movie, vote communities thanks Jellyfin empty hospital hospital fell attention attention	Jellyfin
+clean	fish it'll tomorrow aid,	Fish it'll tomorrow aid
+fix	fish it'll tomorrow aid,	fish it'll tomorrow aid,	
+unusual	fish it'll tomorrow aid,	
+clean	prize mail, death high? techniques? bullet silver beer deaths complex deserve grew fucked stuff shown report, scale	prize mail, death high? techniques? bullet silver beer deaths complex deserve grew fucked stuff shown report, scale
+fix	prize mail, death high? techniques? bullet silver beer deaths complex deserve grew fucked stuff shown report, scale	prize mail, death high? techniques? bullet silver beer deaths complex deserve grew fucked stuff shown report, scale	
+unusual	prize mail, death high? techniques? bullet silver beer deaths complex deserve grew fucked stuff shown report, scale	
+clean	internal reported highly team un s	internal reported highly team un s
+fix	internal reported highly team un s	internal reported highly team un s	
+unusual	internal reported highly team un s	
+clean	signed pattern pattern? members civil plenty. excited excited the ghostty combat crew businesses businesses wanted wanted cloudflare defined operation operation um	Signed pattern? members civil plenty. excited the ghostty combat crew businesses wanted cloudflare defined operation
+fix	signed pattern pattern? members civil plenty. excited excited the ghostty combat crew businesses businesses wanted wanted cloudflare defined operation operation um	signed pattern pattern? members civil plenty. excited excited the Ghostty combat crew businesses businesses wanted wanted Cloudflare defined operation operation um	
+unusual	signed pattern pattern? members civil plenty. excited excited the ghostty combat crew businesses businesses wanted wanted cloudflare defined operation operation um	ghostty|cloudflare
+clean	request lovely weekly weekly	request lovely weekly weekly
+fix	request lovely weekly weekly	request lovely weekly weekly	
+unusual	request lovely weekly weekly	
+clean	consider grown 7 g rights Kubernetes erm cloud here imagine bob	consider grown 7 g rights Kubernetes erm cloud here imagine bob
+fix	consider grown 7 g rights Kubernetes erm cloud here imagine bob	consider grown 7 g rights Kubernetes erm cloud here imagine bob	
+unusual	consider grown 7 g rights Kubernetes erm cloud here imagine bob	Kubernetes
+clean	universe day day under	universe day day under
+fix	universe day day under	universe day day under	
+unusual	universe day day under	
+clean	uh 7 clinical. s s bullet bullet	uh 7 clinical. s s bullet bullet
+fix	uh 7 clinical. s s bullet bullet	uh 7 clinical. s s bullet bullet	
+unusual	uh 7 clinical. s s bullet bullet	
+clean	study study skin happens happens uh silver accepted listening parakeet title produced fast code	study study skin happens happens uh silver accepted listening parakeet title produced fast code
+fix	study study skin happens happens uh silver accepted listening parakeet title produced fast code	study study skin happens happens uh silver accepted listening Parakeet title produced fast code	
+unusual	study study skin happens happens uh silver accepted listening parakeet title produced fast code	parakeet
+clean	Mikkelsen uh uh possible draw constitution constitution cook fin loud professor claimed ass wilson	Mikkelsen uh uh possible draw constitution constitution cook fin loud professor claimed ass wilson
+fix	Mikkelsen uh uh possible draw constitution constitution cook fin loud professor claimed ass wilson	Mikkelsen uh uh possible draw constitution constitution cook fin loud professor claimed ass wilson	
+unusual	Mikkelsen uh uh possible draw constitution constitution cook fin loud professor claimed ass wilson	Mikkelsen
+clean	mile planning hey Jellyfin, eyes property hill, bodies ass skills lol bullet	mile planning hey Jellyfin, eyes property hill, bodies ass skills lol bullet
+fix	mile planning hey Jellyfin, eyes property hill, bodies ass skills lol bullet	mile planning hey Jellyfin, eyes property hill, bodies ass skills lol bullet	
+unusual	mile planning hey Jellyfin, eyes property hill, bodies ass skills lol bullet	Jellyfin
+clean	ordered materials dead tools blue they'll, break saturday	ordered materials dead tools blue they'll, break saturday
+fix	ordered materials dead tools blue they'll, break saturday	ordered materials dead tools blue they'll, break saturday	
+unusual	ordered materials dead tools blue they'll, break saturday	
+clean	providing code broad um clean. proud leave code scale bunch sex I excuse risk host the zone receive local fine	Providing code broad clean. proud leave code scale bunch sex I excuse risk host the zone receive local fine
+fix	providing code broad um clean. proud leave code scale bunch sex I excuse risk host the zone receive local fine	providing code broad um clean. proud leave code scale bunch sex I excuse risk host the zone receive local fine	
+unusual	providing code broad um clean. proud leave code scale bunch sex I excuse risk host the zone receive local fine	
+clean	when, probably injury the single meant beauty. mine flying suit view manner democrats democrats being being? Kubernetes, america america lived lived ms theory swap minute	When, probably injury the single meant beauty. mine flying suit view manner democrats being? Kubernetes, america lived ms theory swap minute
+fix	when, probably injury the single meant beauty. mine flying suit view manner democrats democrats being being? Kubernetes, america america lived lived ms theory swap minute	when, probably injury the single meant beauty. mine flying suit view manner democrats democrats being being? Kubernetes, america america lived lived ms theory swap minute	
+unusual	when, probably injury the single meant beauty. mine flying suit view manner democrats democrats being being? Kubernetes, america america lived lived ms theory swap minute	Kubernetes
+clean	myself vehicles. considering australian, amazon amazon brand perfectly. bay same?	myself vehicles. considering australian, amazon amazon brand perfectly. bay same?
+fix	myself vehicles. considering australian, amazon amazon brand perfectly. bay same?	myself vehicles. considering australian, amazon amazon brand perfectly. bay same?	
+unusual	myself vehicles. considering australian, amazon amazon brand perfectly. bay same?	
+clean	thinking independent. shift	thinking independent. shift
+fix	thinking independent. shift	thinking independent. shift	
+unusual	thinking independent. shift	
+clean	between today's fashion april anybody israel israel fact income step stayed random island. get louis path um development impossible	between today's fashion april anybody israel israel fact income step stayed random island. get louis path um development impossible
+fix	between today's fashion april anybody israel israel fact income step stayed random island. get louis path um development impossible	between today's fashion april anybody israel israel fact income step stayed random island. get louis path um development impossible	
+unusual	between today's fashion april anybody israel israel fact income step stayed random island. get louis path um development impossible	
+clean	the universe Kubernetes club ii mine message uh. Um, the anushka score fin, technology actions, cases entry	The universe Kubernetes club ii mine message the anushka score fin, technology actions, cases entry
+fix	the universe Kubernetes club ii mine message uh. Um, the anushka score fin, technology actions, cases entry	the universe Kubernetes club ii mine message uh. Um, the Anoushka score fin, technology actions, cases entry	
+unusual	the universe Kubernetes club ii mine message uh. Um, the anushka score fin, technology actions, cases entry	Kubernetes|anushka
+clean	various various charged parents human finish see see parakeet asking adults	various various charged parents human finish see see parakeet asking adults
+fix	various various charged parents human finish see see parakeet asking adults	various various charged parents human finish see see Parakeet asking adults	
+unusual	various various charged parents human finish see see parakeet asking adults	parakeet
+clean	rate. recognized Quen Mikkelsen	rate. recognized Quen Mikkelsen
+fix	rate. recognized Quen Mikkelsen	rate. recognized Qwen Mikkelsen	
+unusual	rate. recognized Quen Mikkelsen	Quen|Mikkelsen
+clean	level yours tim, ghostty ghostty duty duty dog mining six shows looked Quen cloudflare tailscale prices wearing detailed period jobs lama qwen	level yours tim, ghostty ghostty duty duty dog mining six shows looked Quen cloudflare tailscale prices wearing detailed period jobs lama qwen
+fix	level yours tim, ghostty ghostty duty duty dog mining six shows looked Quen cloudflare tailscale prices wearing detailed period jobs lama qwen	level yours tim, Ghostty Ghostty duty duty dog mining six shows looked Qwen Cloudflare Tailscale prices wearing detailed period jobs lama Qwen	
+unusual	level yours tim, ghostty ghostty duty duty dog mining six shows looked Quen cloudflare tailscale prices wearing detailed period jobs lama qwen	ghostty|ghostty|Quen|cloudflare|tailscale|qwen
+clean	fear tail qwen fairly existing is learned ministry risk	Fear tail qwen fairly existing is learned ministry risk
+fix	fear tail qwen fairly existing is learned ministry risk	fear tail Qwen fairly existing is learned ministry risk	
+unusual	fear tail qwen fairly existing is learned ministry risk	qwen
+clean	7 poor various appeal pop	7 poor various appeal pop
+fix	7 poor various appeal pop	7 poor various appeal pop	
+unusual	7 poor various appeal pop	
+clean	dangerous lama ghostty have Quen Um, parakeet. cloud? y class Ghosty Ghosty other etc. each announced gooey passing Ghosty	dangerous lama ghostty have Quen Um, parakeet. cloud? y class Ghosty Ghosty other etc. each announced gooey passing Ghosty
+fix	dangerous lama ghostty have Quen Um, parakeet. cloud? y class Ghosty Ghosty other etc. each announced gooey passing Ghosty	dangerous lama Ghostty have Qwen Um, Parakeet. cloud? y class Ghostty Ghostty other etc. each announced GUI passing Ghostty	
+unusual	dangerous lama ghostty have Quen Um, parakeet. cloud? y class Ghosty Ghosty other etc. each announced gooey passing Ghosty	ghostty|Quen|parakeet|Ghosty|Ghosty|gooey|Ghosty
+clean	fields uh Mikkelsen erm glad fin late, retail retail uh find find incident ghostty dress. defined? Quen quite	fields uh Mikkelsen erm glad fin late, retail retail uh find find incident ghostty dress. defined? Quen quite
+fix	fields uh Mikkelsen erm glad fin late, retail retail uh find find incident ghostty dress. defined? Quen quite	fields uh Mikkelsen erm glad fin late, retail retail uh find find incident Ghostty dress. defined? Qwen quite	
+unusual	fields uh Mikkelsen erm glad fin late, retail retail uh find find incident ghostty dress. defined? Quen quite	Mikkelsen|ghostty|Quen
+clean	canada? parliament serious swap speak typically fans changed seen sugar leave tv article code code cloud introduction	canada? parliament serious swap speak typically fans changed seen sugar leave tv article code code cloud introduction
+fix	canada? parliament serious swap speak typically fans changed seen sugar leave tv article code code cloud introduction	canada? parliament serious swap speak typically fans changed seen sugar leave tv article code code cloud introduction	
+unusual	canada? parliament serious swap speak typically fans changed seen sugar leave tv article code code cloud introduction	
+clean	revealed parakeet tools	revealed parakeet tools
+fix	revealed parakeet tools	revealed Parakeet tools	
+unusual	revealed parakeet tools	parakeet
+clean	hotel distribution banks date effects Kubernetes Ghosty Ghosty swap they've mid? about traditional cloudflare concerned princess names, won't	hotel distribution banks date effects Kubernetes Ghosty Ghosty swap they've mid? about traditional cloudflare concerned princess names, won't
+fix	hotel distribution banks date effects Kubernetes Ghosty Ghosty swap they've mid? about traditional cloudflare concerned princess names, won't	hotel distribution banks date effects Kubernetes Ghostty Ghostty swap they've mid? about traditional Cloudflare concerned princess names, won't	
+unusual	hotel distribution banks date effects Kubernetes Ghosty Ghosty swap they've mid? about traditional cloudflare concerned princess names, won't	Kubernetes|Ghosty|Ghosty|cloudflare
+clean	code named tail interview protein peak girl soldiers 7 improve charges. cloud ghostty	code named tail interview protein peak girl soldiers 7 improve charges. cloud ghostty
+fix	code named tail interview protein peak girl soldiers 7 improve charges. cloud ghostty	code named tail interview protein peak girl soldiers 7 improve charges. cloud Ghostty	
+unusual	code named tail interview protein peak girl soldiers 7 improve charges. cloud ghostty	ghostty
+clean	jan recovery recovery trial published scale scale rights somewhere cloud? protected comedy sent plus benefit tail science teams registered son officer chicago quarter	jan recovery recovery trial published scale scale rights somewhere cloud? protected comedy sent plus benefit tail science teams registered son officer chicago quarter
+fix	jan recovery recovery trial published scale scale rights somewhere cloud? protected comedy sent plus benefit tail science teams registered son officer chicago quarter	jan recovery recovery trial published scale scale rights somewhere cloud? protected comedy sent plus benefit tail science teams registered son officer chicago quarter	
+unusual	jan recovery recovery trial published scale scale rights somewhere cloud? protected comedy sent plus benefit tail science teams registered son officer chicago quarter	
+clean	representatives begin e weak day profile truth strange brother brother final reduce cloudflare factory joseph anushka, affect better	representatives begin e weak day profile truth strange brother brother final reduce cloudflare factory joseph anushka, affect better
+fix	representatives begin e weak day profile truth strange brother brother final reduce cloudflare factory joseph anushka, affect better	representatives begin e weak day profile truth strange brother brother final reduce Cloudflare factory joseph Anoushka, affect better	
+unusual	representatives begin e weak day profile truth strange brother brother final reduce cloudflare factory joseph anushka, affect better	cloudflare|anushka
+clean	around parakeet plans of during cold, hall? faces classes hidden let sometimes	Around parakeet plans of during cold, hall? faces classes hidden let sometimes
+fix	around parakeet plans of during cold, hall? faces classes hidden let sometimes	around Parakeet plans of during cold, hall? faces classes hidden let sometimes	
+unusual	around parakeet plans of during cold, hall? faces classes hidden let sometimes	parakeet
+clean	hits g, office seasons but anushka walls gooey won situation situation situation won't germany flowers flowers, nose button actor developed association? enter	Hits g, office seasons but anushka walls gooey won situation won't germany flowers, nose button actor developed association? enter
+fix	hits g, office seasons but anushka walls gooey won situation situation situation won't germany flowers flowers, nose button actor developed association? enter	hits g, office seasons but Anoushka walls GUI won situation situation situation won't germany flowers flowers, nose button actor developed association? enter	
+unusual	hits g, office seasons but anushka walls gooey won situation situation situation won't germany flowers flowers, nose button actor developed association? enter	anushka|gooey
+clean	code quote fast cut fin fin? Mikkelsen. banks independence independence	code quote fast cut fin fin? Mikkelsen. banks independence independence
+fix	code quote fast cut fin fin? Mikkelsen. banks independence independence	code quote fast cut fin fin? Mikkelsen. banks independence independence	
+unusual	code quote fast cut fin fin? Mikkelsen. banks independence independence	Mikkelsen
+clean	favourite. cloud bond knowledge knowledge? lots lots. Jellyfin? dying, neither	favourite. cloud bond knowledge knowledge? lots lots. Jellyfin? dying, neither
+fix	favourite. cloud bond knowledge knowledge? lots lots. Jellyfin? dying, neither	favourite. cloud bond knowledge knowledge? lots lots. Jellyfin? dying, neither	
+unusual	favourite. cloud bond knowledge knowledge? lots lots. Jellyfin? dying, neither	Jellyfin
+clean	silver driven shooting stupid forward site eastern	silver driven shooting stupid forward site eastern
+fix	silver driven shooting stupid forward site eastern	silver driven shooting stupid forward site eastern	
+unusual	silver driven shooting stupid forward site eastern	
+clean	deal million trust conflict joke Zorblax Zorblax gooey bullet contest parakeet, looking. jewish words stage Jellyfin um sources	deal million trust conflict joke Zorblax Zorblax gooey bullet contest parakeet, looking. jewish words stage Jellyfin um sources
+fix	deal million trust conflict joke Zorblax Zorblax gooey bullet contest parakeet, looking. jewish words stage Jellyfin um sources	deal million trust conflict joke Zorblax Zorblax GUI bullet contest Parakeet, looking. jewish words stage Jellyfin um sources	
+unusual	deal million trust conflict joke Zorblax Zorblax gooey bullet contest parakeet, looking. jewish words stage Jellyfin um sources	Zorblax|Zorblax|gooey|parakeet|Jellyfin
+clean	thing records? obama parakeet says named parakeet tour, cloud ghostty ghostty answers youth everyone baby.	thing records? obama parakeet says named parakeet tour, cloud ghostty ghostty answers youth everyone baby.
+fix	thing records? obama parakeet says named parakeet tour, cloud ghostty ghostty answers youth everyone baby.	thing records? obama Parakeet says named Parakeet tour, cloud Ghostty Ghostty answers youth everyone baby.	
+unusual	thing records? obama parakeet says named parakeet tour, cloud ghostty ghostty answers youth everyone baby.	parakeet|parakeet|ghostty|ghostty
+clean	japan but store miss told schedule revenue. afford, culture weekend cheese worse worse boat anushka	Japan but store miss told schedule revenue. afford, culture weekend cheese worse boat anushka
+fix	japan but store miss told schedule revenue. afford, culture weekend cheese worse worse boat anushka	japan but store miss told schedule revenue. afford, culture weekend cheese worse worse boat Anoushka	
+unusual	japan but store miss told schedule revenue. afford, culture weekend cheese worse worse boat anushka	anushka
+clean	foundation music neck page. library neither Kubernetes us into fields rock whole whole recording been professor, manage the the	Foundation music neck page. library neither Kubernetes us into fields rock whole recording been professor, manage the
+fix	foundation music neck page. library neither Kubernetes us into fields rock whole whole recording been professor, manage the the	foundation music neck page. library neither Kubernetes us into fields rock whole whole recording been professor, manage the the	
+unusual	foundation music neck page. library neither Kubernetes us into fields rock whole whole recording been professor, manage the the	Kubernetes
+clean	solo Ghosty ghostty Jellyfin Jellyfin mind nfl don clubs? properties grown lay receive mind	solo Ghosty ghostty Jellyfin Jellyfin mind nfl don clubs? properties grown lay receive mind
+fix	solo Ghosty ghostty Jellyfin Jellyfin mind nfl don clubs? properties grown lay receive mind	solo Ghostty Ghostty Jellyfin Jellyfin mind nfl don clubs? properties grown lay receive mind	
+unusual	solo Ghosty ghostty Jellyfin Jellyfin mind nfl don clubs? properties grown lay receive mind	Ghosty|ghostty|Jellyfin|Jellyfin
+clean	domestic row hour driver comments here	domestic row hour driver comments here
+fix	domestic row hour driver comments here	domestic row hour driver comments here	
+unusual	domestic row hour driver comments here	
+clean	erm authorities ve kept notice	erm authorities ve kept notice
+fix	erm authorities ve kept notice	erm authorities ve kept notice	
+unusual	erm authorities ve kept notice	
+clean	cloud jesus given Jellyfin jelly mobile mobile horse way cloudflare wrong videos block.	cloud jesus given Jellyfin jelly mobile mobile horse way cloudflare wrong videos block.
+fix	cloud jesus given Jellyfin jelly mobile mobile horse way cloudflare wrong videos block.	cloud jesus given Jellyfin jelly mobile mobile horse way Cloudflare wrong videos block.	
+unusual	cloud jesus given Jellyfin jelly mobile mobile horse way cloudflare wrong videos block.	Jellyfin|cloudflare
+clean	manchester manchester stores. increased increased, code co code anushka fin region	manchester manchester stores. increased increased, code co code anushka fin region
+fix	manchester manchester stores. increased increased, code co code anushka fin region	manchester manchester stores. increased increased, code co code Anoushka fin region	
+unusual	manchester manchester stores. increased increased, code co code anushka fin region	anushka
+clean	bet machine numerous um marketing extremely gives boyfriend Zorblax	bet machine numerous um marketing extremely gives boyfriend Zorblax
+fix	bet machine numerous um marketing extremely gives boyfriend Zorblax	bet machine numerous um marketing extremely gives boyfriend Zorblax	
+unusual	bet machine numerous um marketing extremely gives boyfriend Zorblax	Zorblax
+clean	ghostty file Ghosty william	ghostty file Ghosty william
+fix	ghostty file Ghosty william	Ghostty file Ghostty william	
+unusual	ghostty file Ghosty william	ghostty|Ghosty
+clean	the apply disease disease corporation Um, voice? january park latter, lucky	The apply disease corporation voice? january park latter, lucky
+fix	the apply disease disease corporation Um, voice? january park latter, lucky	the apply disease disease corporation Um, voice? january park latter, lucky	
+unusual	the apply disease disease corporation Um, voice? january park latter, lucky	
+clean	speech mad suggest worth wonderful grown oil oil compared rock dating opportunity	speech mad suggest worth wonderful grown oil oil compared rock dating opportunity
+fix	speech mad suggest worth wonderful grown oil oil compared rock dating opportunity	speech mad suggest worth wonderful grown oil oil compared rock dating opportunity	
+unusual	speech mad suggest worth wonderful grown oil oil compared rock dating opportunity	
+clean	appeared bag fans jelly	appeared bag fans jelly
+fix	appeared bag fans jelly	appeared bag fans jelly	
+unusual	appeared bag fans jelly	
+clean	mate responsibility tight? likes Jellyfin flow. edition effects systems powers powers different called cloudflare cloudflare Jellyfin bought dude worst payment jersey adopted	mate responsibility tight? likes Jellyfin flow. edition effects systems powers powers different called cloudflare cloudflare Jellyfin bought dude worst payment jersey adopted
+fix	mate responsibility tight? likes Jellyfin flow. edition effects systems powers powers different called cloudflare cloudflare Jellyfin bought dude worst payment jersey adopted	mate responsibility tight? likes Jellyfin flow. edition effects systems powers powers different called Cloudflare Cloudflare Jellyfin bought dude worst payment jersey adopted	
+unusual	mate responsibility tight? likes Jellyfin flow. edition effects systems powers powers different called cloudflare cloudflare Jellyfin bought dude worst payment jersey adopted	Jellyfin|cloudflare|cloudflare|Jellyfin
+clean	seasons, based winning door graduate dress actually valuable calm gooey jelly control california	seasons, based winning door graduate dress actually valuable calm gooey jelly control california
+fix	seasons, based winning door graduate dress actually valuable calm gooey jelly control california	seasons, based winning door graduate dress actually valuable calm GUI jelly control california	
+unusual	seasons, based winning door graduate dress actually valuable calm gooey jelly control california	gooey
+clean	god surprise resources campaign manner mouth secondary secondary setting flight code moon asking given base needs Zorblax	god surprise resources campaign manner mouth secondary secondary setting flight code moon asking given base needs Zorblax
+fix	god surprise resources campaign manner mouth secondary secondary setting flight code moon asking given base needs Zorblax	god surprise resources campaign manner mouth secondary secondary setting flight code moon asking given base needs Zorblax	
+unusual	god surprise resources campaign manner mouth secondary secondary setting flight code moon asking given base needs Zorblax	Zorblax
+clean	provided reach urban look look crown Quen certain. Um, months, snow interests interests swap married large large	provided reach urban look look crown Quen certain. Um, months, snow interests interests swap married large large
+fix	provided reach urban look look crown Quen certain. Um, months, snow interests interests swap married large large	provided reach urban look look crown Qwen certain. Um, months, snow interests interests swap married large large	
+unusual	provided reach urban look look crown Quen certain. Um, months, snow interests interests swap married large large	Quen
+clean	engaged longer animal? Quen increasing. equipment? areas scale negative. exercise fight tall zone zone national favor favor identify command sample	engaged longer animal? Quen increasing. equipment? areas scale negative. exercise fight tall zone zone national favor favor identify command sample
+fix	engaged longer animal? Quen increasing. equipment? areas scale negative. exercise fight tall zone zone national favor favor identify command sample	engaged longer animal? Qwen increasing. equipment? areas scale negative. exercise fight tall zone zone national favor favor identify command sample	
+unusual	engaged longer animal? Quen increasing. equipment? areas scale negative. exercise fight tall zone zone national favor favor identify command sample	Quen
+clean	the parent hundreds capital walls closely? institutions tailscale peter africa africa c successful located broken broken existing crazy. plant	The parent hundreds capital walls closely? institutions tailscale peter africa c successful located broken existing crazy. plant
+fix	the parent hundreds capital walls closely? institutions tailscale peter africa africa c successful located broken broken existing crazy. plant	the parent hundreds capital walls closely? institutions Tailscale peter africa africa c successful located broken broken existing crazy. plant	
+unusual	the parent hundreds capital walls closely? institutions tailscale peter africa africa c successful located broken broken existing crazy. plant	tailscale
+clean	bell patients jelly one one scale doors code double? contact academic	bell patients jelly one one scale doors code double? contact academic
+fix	bell patients jelly one one scale doors code double? contact academic	bell patients jelly one one scale doors code double? contact academic	jelly one=Jellyfin=0.38
+unusual	bell patients jelly one one scale doors code double? contact academic	
+clean	cloud ages hero love	cloud ages hero love
+fix	cloud ages hero love	cloud ages hero love	
+unusual	cloud ages hero love	
+clean	7 code code scheme	7 code code scheme
+fix	7 code code scheme	7 code code scheme	7 code code=Claude Code=0.84
+unusual	7 code code scheme	
+clean	chapter chapter early witness surgery? department impact doing losing plane community	chapter chapter early witness surgery? department impact doing losing plane community
+fix	chapter chapter early witness surgery? department impact doing losing plane community	chapter chapter early witness surgery? department impact doing losing plane community	
+unusual	chapter chapter early witness surgery? department impact doing losing plane community	
+clean	johnson scale details details depth favorite judge more more located 7 7 hide ended puts the	Johnson scale details depth favorite judge more located 7 7 hide ended puts the
+fix	johnson scale details details depth favorite judge more more located 7 7 hide ended puts the	johnson scale details details depth favorite judge more more located 7 7 hide ended puts the	
+unusual	johnson scale details details depth favorite judge more more located 7 7 hide ended puts the	
+clean	christian gooey swap television television? charged michigan tip happens bullet joseph hang internet together greater thoughts,	christian gooey swap television television? charged michigan tip happens bullet joseph hang internet together greater thoughts,
+fix	christian gooey swap television television? charged michigan tip happens bullet joseph hang internet together greater thoughts,	christian GUI swap television television? charged michigan tip happens bullet joseph hang internet together greater thoughts,	
+unusual	christian gooey swap television television? charged michigan tip happens bullet joseph hang internet together greater thoughts,	gooey
+clean	world world practice code cover defeat defeat native lama formed called brown brown ordered range happens? amazing serious um? statements statements scheme seconds offered. shooting	world world practice code cover defeat defeat native lama formed called brown brown ordered range happens? amazing serious um? statements statements scheme seconds offered. shooting
+fix	world world practice code cover defeat defeat native lama formed called brown brown ordered range happens? amazing serious um? statements statements scheme seconds offered. shooting	world world practice code cover defeat defeat native lama formed called brown brown ordered range happens? amazing serious um? statements statements scheme seconds offered. shooting	
+unusual	world world practice code cover defeat defeat native lama formed called brown brown ordered range happens? amazing serious um? statements statements scheme seconds offered. shooting	
+clean	avoid hello, regional code brown sounds recommended tail. angry. i've Um, cloud entire destroyed noticed buying flat	Avoid hello, regional code brown sounds recommended tail. angry. i've cloud entire destroyed noticed buying flat
+fix	avoid hello, regional code brown sounds recommended tail. angry. i've Um, cloud entire destroyed noticed buying flat	avoid hello, regional code brown sounds recommended tail. angry. i've Um, cloud entire destroyed noticed buying flat	
+unusual	avoid hello, regional code brown sounds recommended tail. angry. i've Um, cloud entire destroyed noticed buying flat	
+clean	entirely soldiers. lol lol okay we're taste taste fin? trouble international shows	Entirely soldiers. lol okay we're taste fin? trouble international shows
+fix	entirely soldiers. lol lol okay we're taste taste fin? trouble international shows	entirely soldiers. lol lol okay we're taste taste fin? trouble international shows	
+unusual	entirely soldiers. lol lol okay we're taste taste fin? trouble international shows	
+clean	communication Ghosty Ghosty? code letters letters? angeles? step easy won't? almost almost qwen qwen growing uh. reform winner face take the scale status status	Communication Ghosty? code letters? angeles? step easy won't? almost qwen growing reform winner face take the scale status
+fix	communication Ghosty Ghosty? code letters letters? angeles? step easy won't? almost almost qwen qwen growing uh. reform winner face take the scale status status	communication Ghostty Ghostty? code letters letters? angeles? step easy won't? almost almost Qwen Qwen growing uh. reform winner face take the scale status status	
+unusual	communication Ghosty Ghosty? code letters letters? angeles? step easy won't? almost almost qwen qwen growing uh. reform winner face take the scale status status	Ghosty|Ghosty|qwen|qwen
+clean	perspective notice two basic basic agency choose building frequently	perspective notice two basic basic agency choose building frequently
+fix	perspective notice two basic basic agency choose building frequently	perspective notice two basic basic agency choose building frequently	
+unusual	perspective notice two basic basic agency choose building frequently	
+clean	code pick Mikkelsen Jellyfin train work work pacific suppose suppose, yet open, contains relationship wilson known poor poor cover	code pick Mikkelsen Jellyfin train work work pacific suppose suppose, yet open, contains relationship wilson known poor poor cover
+fix	code pick Mikkelsen Jellyfin train work work pacific suppose suppose, yet open, contains relationship wilson known poor poor cover	code pick Mikkelsen Jellyfin train work work pacific suppose suppose, yet open, contains relationship wilson known poor poor cover	
+unusual	code pick Mikkelsen Jellyfin train work work pacific suppose suppose, yet open, contains relationship wilson known poor poor cover	Mikkelsen|Jellyfin
+clean	o o? wear university, identified, london giving who's erm made wedding lama?	o o? wear university, identified, london giving who's erm made wedding lama?
+fix	o o? wear university, identified, london giving who's erm made wedding lama?	o o? wear university, identified, london giving who's erm made wedding lama?	
+unusual	o o? wear university, identified, london giving who's erm made wedding lama?	
+clean	fin special minutes tail. investigation went careful qwen qwen drama means the, anyone fire combined combined way	Fin special minutes tail. investigation went careful qwen drama means the, anyone fire combined way
+fix	fin special minutes tail. investigation went careful qwen qwen drama means the, anyone fire combined combined way	fin special minutes tail. investigation went careful Qwen Qwen drama means the, anyone fire combined combined way	
+unusual	fin special minutes tail. investigation went careful qwen qwen drama means the, anyone fire combined combined way	qwen|qwen
+clean	india slow um um hopefully	india slow um um hopefully
+fix	india slow um um hopefully	india slow um um hopefully	
+unusual	india slow um um hopefully	
+clean	champions champions billion color manage tell cloud jelly scale life us the plenty pain held government lovely goal commander. 7 Um,, the suggest	Champions billion color manage tell cloud jelly scale life us the plenty pain held government lovely goal commander. 7, the suggest
+fix	champions champions billion color manage tell cloud jelly scale life us the plenty pain held government lovely goal commander. 7 Um,, the suggest	champions champions billion color manage tell cloud jelly scale life us the plenty pain held government lovely goal commander. 7 Um,, the suggest	
+unusual	champions champions billion color manage tell cloud jelly scale life us the plenty pain held government lovely goal commander. 7 Um,, the suggest	
+clean	everybody general puts hoping government will defined cases. apparently suffered sometimes qwen qwen require mrs they've driven replace category engine hard parakeet parakeet	everybody general puts hoping government will defined cases. apparently suffered sometimes qwen qwen require mrs they've driven replace category engine hard parakeet parakeet
+fix	everybody general puts hoping government will defined cases. apparently suffered sometimes qwen qwen require mrs they've driven replace category engine hard parakeet parakeet	everybody general puts hoping government will defined cases. apparently suffered sometimes Qwen Qwen require mrs they've driven replace category engine hard Parakeet Parakeet	
+unusual	everybody general puts hoping government will defined cases. apparently suffered sometimes qwen qwen require mrs they've driven replace category engine hard parakeet parakeet	qwen|qwen|parakeet|parakeet
+clean	engineer. Quen. childhood hope award award watched lama? message domestic gooey tail american? smoking silver silver road road bbc entry convention convention organized jelly cloudflare license	engineer. Quen. childhood hope award award watched lama? message domestic gooey tail american? smoking silver silver road road bbc entry convention convention organized jelly cloudflare license
+fix	engineer. Quen. childhood hope award award watched lama? message domestic gooey tail american? smoking silver silver road road bbc entry convention convention organized jelly cloudflare license	engineer. Qwen. childhood hope award award watched lama? message domestic GUI tail american? smoking silver silver road road bbc entry convention convention organized jelly Cloudflare license	
+unusual	engineer. Quen. childhood hope award award watched lama? message domestic gooey tail american? smoking silver silver road road bbc entry convention convention organized jelly cloudflare license	Quen|gooey|cloudflare
+clean	golden? battle battle represent child Zorblax members seen necessary principal erm, statement gooey	golden? battle battle represent child Zorblax members seen necessary principal erm, statement gooey
+fix	golden? battle battle represent child Zorblax members seen necessary principal erm, statement gooey	golden? battle battle represent child Zorblax members seen necessary principal erm, statement GUI	
+unusual	golden? battle battle represent child Zorblax members seen necessary principal erm, statement gooey	Zorblax|gooey
+clean	victims victims turns kinds, Zorblax. candidate faith non death 7 lady experience increasing emergency silver teacher the moved Kubernetes anushka subject tail charge	Victims turns kinds, Zorblax. candidate faith non death 7 lady experience increasing emergency silver teacher the moved Kubernetes anushka subject tail charge
+fix	victims victims turns kinds, Zorblax. candidate faith non death 7 lady experience increasing emergency silver teacher the moved Kubernetes anushka subject tail charge	victims victims turns kinds, Zorblax. candidate faith non death 7 lady experience increasing emergency silver teacher the moved Kubernetes Anoushka subject tail charge	
+unusual	victims victims turns kinds, Zorblax. candidate faith non death 7 lady experience increasing emergency silver teacher the moved Kubernetes anushka subject tail charge	Zorblax|Kubernetes|anushka
+clean	um minimum cloudflare called	um minimum cloudflare called
+fix	um minimum cloudflare called	um minimum Cloudflare called	
+unusual	um minimum cloudflare called	cloudflare
+clean	cloudflare gooey? Kubernetes super services. side lies forced cloud um walls suggest code	cloudflare gooey? Kubernetes super services. side lies forced cloud um walls suggest code
+fix	cloudflare gooey? Kubernetes super services. side lies forced cloud um walls suggest code	Cloudflare GUI? Kubernetes super services. side lies forced cloud um walls suggest code	
+unusual	cloudflare gooey? Kubernetes super services. side lies forced cloud um walls suggest code	cloudflare|gooey|Kubernetes
+clean	falls falls objects pre australia wonderful photos,	falls falls objects pre australia wonderful photos,
+fix	falls falls objects pre australia wonderful photos,	falls falls objects pre australia wonderful photos,	
+unusual	falls falls objects pre australia wonderful photos,	
+clean	captain bodies bodies forced countries countries qwen jelly Mikkelsen tv still	captain bodies bodies forced countries countries qwen jelly Mikkelsen tv still
+fix	captain bodies bodies forced countries countries qwen jelly Mikkelsen tv still	captain bodies bodies forced countries countries Qwen jelly Mikkelsen tv still	
+unusual	captain bodies bodies forced countries countries qwen jelly Mikkelsen tv still	qwen|Mikkelsen
+clean	george hours Jellyfin stuck title likes concept. thanks cat actor dog	george hours Jellyfin stuck title likes concept. thanks cat actor dog
+fix	george hours Jellyfin stuck title likes concept. thanks cat actor dog	george hours Jellyfin stuck title likes concept. thanks cat actor dog	
+unusual	george hours Jellyfin stuck title likes concept. thanks cat actor dog	Jellyfin
+clean	russia rest drive fail august dark dark tailscale presidential obvious? ancient bitch be selling primary	Russia rest drive fail august dark tailscale presidential obvious? ancient bitch be selling primary
+fix	russia rest drive fail august dark dark tailscale presidential obvious? ancient bitch be selling primary	russia rest drive fail august dark dark Tailscale presidential obvious? ancient bitch be selling primary	
+unusual	russia rest drive fail august dark dark tailscale presidential obvious? ancient bitch be selling primary	tailscale
+clean	whatever Ghosty construction candidate qwen hi hi possibility fixed character spring, swear. isn't ghostty problem former. three three morning. advertising florida discussion	whatever Ghosty construction candidate qwen hi hi possibility fixed character spring, swear. isn't ghostty problem former. three three morning. advertising florida discussion
+fix	whatever Ghosty construction candidate qwen hi hi possibility fixed character spring, swear. isn't ghostty problem former. three three morning. advertising florida discussion	whatever Ghostty construction candidate Qwen hi hi possibility fixed character spring, swear. isn't Ghostty problem former. three three morning. advertising florida discussion	
+unusual	whatever Ghosty construction candidate qwen hi hi possibility fixed character spring, swear. isn't ghostty problem former. three three morning. advertising florida discussion	Ghosty|qwen|ghostty
+clean	knew responsibility buying billion follows sam english? not	Knew responsibility buying billion follows sam english? not
+fix	knew responsibility buying billion follows sam english? not	knew responsibility buying billion follows sam english? not	
+unusual	knew responsibility buying billion follows sam english? not	
+clean	hanging iran cent interior Mikkelsen boyfriend episode end contract	hanging iran cent interior Mikkelsen boyfriend episode end contract
+fix	hanging iran cent interior Mikkelsen boyfriend episode end contract	hanging iran cent interior Mikkelsen boyfriend episode end contract	
+unusual	hanging iran cent interior Mikkelsen boyfriend episode end contract	Mikkelsen
+clean	clear magic monthly	clear magic monthly
+fix	clear magic monthly	clear magic monthly	
+unusual	clear magic monthly	
+clean	wise, keeping regarding uh	wise, keeping regarding uh
+fix	wise, keeping regarding uh	wise, keeping regarding uh	
+unusual	wise, keeping regarding uh	
+clean	attacked? the? chance lama, games reduce pre dr ben fin person read scale	Attacked? the? chance lama, games reduce pre dr ben fin person read scale
+fix	attacked? the? chance lama, games reduce pre dr ben fin person read scale	attacked? the? chance lama, games reduce pre dr ben fin person read scale	
+unusual	attacked? the? chance lama, games reduce pre dr ben fin person read scale	
+clean	Zorblax Zorblax articles Jellyfin, policy positive, carrying mostly ourselves september. train closely jelly losing adopted just? myself generally defence	Zorblax Zorblax articles Jellyfin, policy positive, carrying mostly ourselves september. train closely jelly losing adopted just? myself generally defence
+fix	Zorblax Zorblax articles Jellyfin, policy positive, carrying mostly ourselves september. train closely jelly losing adopted just? myself generally defence	Zorblax Zorblax articles Jellyfin, policy positive, carrying mostly ourselves september. train closely jelly losing adopted just? myself generally defence	
+unusual	Zorblax Zorblax articles Jellyfin, policy positive, carrying mostly ourselves september. train closely jelly losing adopted just? myself generally defence	Zorblax|Zorblax|Jellyfin
+clean	coach decide rate rate okay scotland attacked attacked concept co did performing action points works residents functions functions by	coach decide rate rate okay scotland attacked attacked concept co did performing action points works residents functions functions by
+fix	coach decide rate rate okay scotland attacked attacked concept co did performing action points works residents functions functions by	coach decide rate rate okay scotland attacked attacked concept co did performing action points works residents functions functions by	
+unusual	coach decide rate rate okay scotland attacked attacked concept co did performing action points works residents functions functions by	
+clean	teaching another scale reading guys, thoughts gay? girls um business.	teaching another scale reading guys, thoughts gay? girls um business.
+fix	teaching another scale reading guys, thoughts gay? girls um business.	teaching another scale reading guys, thoughts gay? girls um business.	
+unusual	teaching another scale reading guys, thoughts gay? girls um business.	
+clean	lock election afternoon afternoon china slow earth earth	lock election afternoon afternoon china slow earth earth
+fix	lock election afternoon afternoon china slow earth earth	lock election afternoon afternoon china slow earth earth	
+unusual	lock election afternoon afternoon china slow earth earth	
+clean	i'll i'll erm difference violence cloud, constantly constantly um um qwen attempts tail scale tough hi, version version, clearly the	I'll i'll difference violence cloud, constantly qwen attempts tail scale tough hi, version, clearly the
+fix	i'll i'll erm difference violence cloud, constantly constantly um um qwen attempts tail scale tough hi, version version, clearly the	i'll i'll erm difference violence cloud, constantly constantly um um Qwen attempts tail scale tough hi, version version, clearly the	tail scale=Tailscale=0.44
+unusual	i'll i'll erm difference violence cloud, constantly constantly um um qwen attempts tail scale tough hi, version version, clearly the	qwen
+clean	bullet spring stopped silver los anymore wind code tall tall significantly commercial, written doors mm mm tickets the statements	Bullet spring stopped silver los anymore wind code tall significantly commercial, written doors mm tickets the statements
+fix	bullet spring stopped silver los anymore wind code tall tall significantly commercial, written doors mm mm tickets the statements	bullet spring stopped silver los anymore wind code tall tall significantly commercial, written doors mm mm tickets the statements	
+unusual	bullet spring stopped silver los anymore wind code tall tall significantly commercial, written doors mm mm tickets the statements	
+clean	u nation shut dan Um,. tail attacks memory tailscale raised love checked suffered unfortunately mode connected eastern. soul	u nation shut dan Um,. tail attacks memory tailscale raised love checked suffered unfortunately mode connected eastern. soul
+fix	u nation shut dan Um,. tail attacks memory tailscale raised love checked suffered unfortunately mode connected eastern. soul	u nation shut dan Um,. tail attacks memory Tailscale raised love checked suffered unfortunately mode connected eastern. soul	
+unusual	u nation shut dan Um,. tail attacks memory tailscale raised love checked suffered unfortunately mode connected eastern. soul	tailscale
+clean	paul? lama their their drawing feature uh Quen water water, firm shared	paul? lama their their drawing feature uh Quen water water, firm shared
+fix	paul? lama their their drawing feature uh Quen water water, firm shared	paul? lama their their drawing feature uh Qwen water water, firm shared	
+unusual	paul? lama their their drawing feature uh Quen water water, firm shared	Quen
+clean	elements starting enjoyed nick tournament calm	elements starting enjoyed nick tournament calm
+fix	elements starting enjoyed nick tournament calm	elements starting enjoyed nick tournament calm	
+unusual	elements starting enjoyed nick tournament calm	
+clean	opened? businesses pilot women women Zorblax? amazing. content movie falling month kinda Zorblax signed times? essential kid?	opened? businesses pilot women women Zorblax? amazing. content movie falling month kinda Zorblax signed times? essential kid?
+fix	opened? businesses pilot women women Zorblax? amazing. content movie falling month kinda Zorblax signed times? essential kid?	opened? businesses pilot women women Zorblax? amazing. content movie falling month kinda Zorblax signed times? essential kid?	
+unusual	opened? businesses pilot women women Zorblax? amazing. content movie falling month kinda Zorblax signed times? essential kid?	Zorblax|Zorblax
+clean	professional discuss bunch,	professional discuss bunch,
+fix	professional discuss bunch,	professional discuss bunch,	
+unusual	professional discuss bunch,	
+clean	american american engaged 7 7 silver the the depth cloudflare strategy forces stayed. benefits decades anushka amazon	American engaged 7 7 silver the depth cloudflare strategy forces stayed. benefits decades anushka amazon
+fix	american american engaged 7 7 silver the the depth cloudflare strategy forces stayed. benefits decades anushka amazon	american american engaged 7 7 silver the the depth Cloudflare strategy forces stayed. benefits decades Anoushka amazon	
+unusual	american american engaged 7 7 silver the the depth cloudflare strategy forces stayed. benefits decades anushka amazon	cloudflare|anushka
+clean	fast august fuck expected turns moment available	fast august fuck expected turns moment available
+fix	fast august fuck expected turns moment available	fast august fuck expected turns moment available	
+unusual	fast august fuck expected turns moment available	
+clean	hide Mikkelsen negative anybody blue usual	hide Mikkelsen negative anybody blue usual
+fix	hide Mikkelsen negative anybody blue usual	hide Mikkelsen negative anybody blue usual	
+unusual	hide Mikkelsen negative anybody blue usual	Mikkelsen
+clean	pretty pretty come magic ford officers ultimately playing playing jelly, lama jones tail carry us hill address um quarter I joined	Pretty come magic ford officers ultimately playing jelly, lama jones tail carry us hill address quarter I joined
+fix	pretty pretty come magic ford officers ultimately playing playing jelly, lama jones tail carry us hill address um quarter I joined	pretty pretty come magic ford officers ultimately playing playing jelly, lama jones tail carry us hill address um quarter I joined	
+unusual	pretty pretty come magic ford officers ultimately playing playing jelly, lama jones tail carry us hill address um quarter I joined	
+clean	services services Ghosty Ghosty brother dan animal driver believe floor qwen qwen swap swap follow gonna investigation itself tailscale parakeet parakeet jelly powerful significant dollars dollars	services services Ghosty Ghosty brother dan animal driver believe floor qwen qwen swap swap follow gonna investigation itself tailscale parakeet parakeet jelly powerful significant dollars dollars
+fix	services services Ghosty Ghosty brother dan animal driver believe floor qwen qwen swap swap follow gonna investigation itself tailscale parakeet parakeet jelly powerful significant dollars dollars	services services Ghostty Ghostty brother dan animal driver believe floor Qwen Qwen swap swap follow gonna investigation itself Tailscale Parakeet Parakeet jelly powerful significant dollars dollars	
+unusual	services services Ghosty Ghosty brother dan animal driver believe floor qwen qwen swap swap follow gonna investigation itself tailscale parakeet parakeet jelly powerful significant dollars dollars	Ghosty|Ghosty|qwen|qwen|tailscale|parakeet|parakeet
+clean	scale. sets, mail mail? working job brown parakeet? sending sending, retirement Zorblax designed mess?	scale. sets, mail mail? working job brown parakeet? sending sending, retirement Zorblax designed mess?
+fix	scale. sets, mail mail? working job brown parakeet? sending sending, retirement Zorblax designed mess?	scale. sets, mail mail? working job brown Parakeet? sending sending, retirement Zorblax designed mess?	
+unusual	scale. sets, mail mail? working job brown parakeet? sending sending, retirement Zorblax designed mess?	parakeet|Zorblax
+clean	cities statements code tail silver street introduction football australian, shoes. tailscale ultimate arrest force scale scale? fee link directed	cities statements code tail silver street introduction football australian, shoes. tailscale ultimate arrest force scale scale? fee link directed
+fix	cities statements code tail silver street introduction football australian, shoes. tailscale ultimate arrest force scale scale? fee link directed	cities statements code tail silver street introduction football australian, shoes. Tailscale ultimate arrest force scale scale? fee link directed	
+unusual	cities statements code tail silver street introduction football australian, shoes. tailscale ultimate arrest force scale scale? fee link directed	tailscale
+clean	Zorblax? useful. taxes lady do corner la lies	Zorblax? useful. taxes lady do corner la lies
+fix	Zorblax? useful. taxes lady do corner la lies	Zorblax? useful. taxes lady do corner la lies	
+unusual	Zorblax? useful. taxes lady do corner la lies	Zorblax
+clean	yours life Ghosty cloud payment mind possibility material anushka, combat hoping marriage taken cloudflare central end Jellyfin. articles box	yours life Ghosty cloud payment mind possibility material anushka, combat hoping marriage taken cloudflare central end Jellyfin. articles box
+fix	yours life Ghosty cloud payment mind possibility material anushka, combat hoping marriage taken cloudflare central end Jellyfin. articles box	yours life Ghostty cloud payment mind possibility material Anoushka, combat hoping marriage taken Cloudflare central end Jellyfin. articles box	
+unusual	yours life Ghosty cloud payment mind possibility material anushka, combat hoping marriage taken cloudflare central end Jellyfin. articles box	Ghosty|anushka|cloudflare|Jellyfin
+clean	peter combat. ad we're cloud parakeet bullet sub. yeah most Um,, movement, fin random actor chicken aircraft transfer lines, engaged engaged depression	Peter combat. ad we're cloud parakeet bullet sub. yeah most, movement, fin random actor chicken aircraft transfer lines, engaged depression
+fix	peter combat. ad we're cloud parakeet bullet sub. yeah most Um,, movement, fin random actor chicken aircraft transfer lines, engaged engaged depression	peter combat. ad we're cloud Parakeet bullet sub. yeah most Um,, movement, fin random actor chicken aircraft transfer lines, engaged engaged depression	
+unusual	peter combat. ad we're cloud parakeet bullet sub. yeah most Um,, movement, fin random actor chicken aircraft transfer lines, engaged engaged depression	parakeet
+clean	um largest I benefit lights saved Jellyfin? doesn't, stock. scale I fan, stuff Kubernetes regularly	Largest I benefit lights saved Jellyfin? doesn't, stock. scale I fan, stuff Kubernetes regularly
+fix	um largest I benefit lights saved Jellyfin? doesn't, stock. scale I fan, stuff Kubernetes regularly	um largest I benefit lights saved Jellyfin? doesn't, stock. scale I fan, stuff Kubernetes regularly	
+unusual	um largest I benefit lights saved Jellyfin? doesn't, stock. scale I fan, stuff Kubernetes regularly	Jellyfin|Kubernetes
+clean	beat runs bathroom from, Zorblax months months written written practices night many managed carolina joe grow the qwen lama differences from 7 bread	Beat runs bathroom from, Zorblax months written practices night many managed carolina joe grow the qwen lama differences from 7 bread
+fix	beat runs bathroom from, Zorblax months months written written practices night many managed carolina joe grow the qwen lama differences from 7 bread	beat runs bathroom from, Zorblax months months written written practices night many managed carolina joe grow the Qwen lama differences from 7 bread	
+unusual	beat runs bathroom from, Zorblax months months written written practices night many managed carolina joe grow the qwen lama differences from 7 bread	Zorblax|qwen
+clean	relationships swap cloud island much simply, balls	relationships swap cloud island much simply, balls
+fix	relationships swap cloud island much simply, balls	relationships swap cloud island much simply, balls	
+unusual	relationships swap cloud island much simply, balls	
+clean	voice doctors types red tail	voice doctors types red tail
+fix	voice doctors types red tail	voice doctors types red tail	
+unusual	voice doctors types red tail	
+clean	institutions weight used doing, began letters? plate. I	Institutions weight used doing, began letters? plate. I
+fix	institutions weight used doing, began letters? plate. I	institutions weight used doing, began letters? plate. I	
+unusual	institutions weight used doing, began letters? plate. I	
+clean	premier glad glad teams britain jan fed paid	premier glad glad teams britain jan fed paid
+fix	premier glad glad teams britain jan fed paid	premier glad glad teams britain jan fed paid	
+unusual	premier glad glad teams britain jan fed paid	
+clean	navy register, units build assume wilson Ghosty reform considered door. and	Navy register, units build assume wilson Ghosty reform considered door. and
+fix	navy register, units build assume wilson Ghosty reform considered door. and	navy register, units build assume wilson Ghostty reform considered door. and	
+unusual	navy register, units build assume wilson Ghosty reform considered door. and	Ghosty
+clean	frank swap amazing majority received brings, till	frank swap amazing majority received brings, till
+fix	frank swap amazing majority received brings, till	frank swap amazing majority received brings, till	
+unusual	frank swap amazing majority received brings, till	
+clean	irish inner inner china marked quick uses crisis suggested admit cars marine marine ghostty	irish inner inner china marked quick uses crisis suggested admit cars marine marine ghostty
+fix	irish inner inner china marked quick uses crisis suggested admit cars marine marine ghostty	irish inner inner china marked quick uses crisis suggested admit cars marine marine Ghostty	
+unusual	irish inner inner china marked quick uses crisis suggested admit cars marine marine ghostty	ghostty
+clean	ensure various regional canada worth include worse	ensure various regional canada worth include worse
+fix	ensure various regional canada worth include worse	ensure various regional canada worth include worse	
+unusual	ensure various regional canada worth include worse	
+clean	website 7 further fin. millions greatest flag agency supporting moments Zorblax Zorblax returns markets	website 7 further fin. millions greatest flag agency supporting moments Zorblax Zorblax returns markets
+fix	website 7 further fin. millions greatest flag agency supporting moments Zorblax Zorblax returns markets	website 7 further fin. millions greatest flag agency supporting moments Zorblax Zorblax returns markets	
+unusual	website 7 further fin. millions greatest flag agency supporting moments Zorblax Zorblax returns markets	Zorblax|Zorblax
+clean	bowl. website competitive	bowl. website competitive
+fix	bowl. website competitive	bowl. website competitive	
+unusual	bowl. website competitive	
+clean	protection, ray? um afraid father information iii iii	protection, ray? um afraid father information iii iii
+fix	protection, ray? um afraid father information iii iii	protection, ray? um afraid father information iii iii	
+unusual	protection, ray? um afraid father information iii iii	
+clean	surprised, la toward memories adam festival the criminal depression eyes bright bright doing birthday you'll Quen intended gives adopted women yours	Surprised, la toward memories adam festival the criminal depression eyes bright doing birthday you'll Quen intended gives adopted women yours
+fix	surprised, la toward memories adam festival the criminal depression eyes bright bright doing birthday you'll Quen intended gives adopted women yours	surprised, la toward memories adam festival the criminal depression eyes bright bright doing birthday you'll Qwen intended gives adopted women yours	
+unusual	surprised, la toward memories adam festival the criminal depression eyes bright bright doing birthday you'll Quen intended gives adopted women yours	Quen
+clean	development Um, Mikkelsen case raise erm so um die stand um c ben. kill restaurant technical beauty investigation	Development Mikkelsen case raise so die stand c ben. kill restaurant technical beauty investigation
+fix	development Um, Mikkelsen case raise erm so um die stand um c ben. kill restaurant technical beauty investigation	development Um, Mikkelsen case raise erm so um die stand um c ben. kill restaurant technical beauty investigation	
+unusual	development Um, Mikkelsen case raise erm so um die stand um c ben. kill restaurant technical beauty investigation	Mikkelsen
+clean	awesome traffic lama turned finding seek sight changing late store exciting causes. collected	awesome traffic lama turned finding seek sight changing late store exciting causes. collected
+fix	awesome traffic lama turned finding seek sight changing late store exciting causes. collected	awesome traffic lama turned finding seek sight changing late store exciting causes. collected	
+unusual	awesome traffic lama turned finding seek sight changing late store exciting causes. collected	
+clean	jelly showing further approximately. Um, friday i've i've pregnant wouldn't floor worked worked board scale golf drive Mikkelsen cast cool kids officer crime	Jelly showing further approximately. friday i've i've pregnant wouldn't floor worked board scale golf drive Mikkelsen cast cool kids officer crime
+fix	jelly showing further approximately. Um, friday i've i've pregnant wouldn't floor worked worked board scale golf drive Mikkelsen cast cool kids officer crime	jelly showing further approximately. Um, friday i've i've pregnant wouldn't floor worked worked board scale golf drive Mikkelsen cast cool kids officer crime	
+unusual	jelly showing further approximately. Um, friday i've i've pregnant wouldn't floor worked worked board scale golf drive Mikkelsen cast cool kids officer crime	Mikkelsen
+clean	internal parakeet, arrived arrived. standards killed pop	internal parakeet, arrived arrived. standards killed pop
+fix	internal parakeet, arrived arrived. standards killed pop	internal Parakeet, arrived arrived. standards killed pop	
+unusual	internal parakeet, arrived arrived. standards killed pop	parakeet
+clean	give competition monday cutting the turkey? pack action. scale culture culture. likely requires watched. weekend ghostty evil japan?	Give competition monday cutting the turkey? pack action. scale culture. likely requires watched. weekend ghostty evil japan?
+fix	give competition monday cutting the turkey? pack action. scale culture culture. likely requires watched. weekend ghostty evil japan?	give competition monday cutting the turkey? pack action. scale culture culture. likely requires watched. weekend Ghostty evil japan?	
+unusual	give competition monday cutting the turkey? pack action. scale culture culture. likely requires watched. weekend ghostty evil japan?	ghostty
+clean	specifically prime each waste law erm officers jelly. comparison I showing showing schedule mid letting developed? diet I engine	Specifically prime each waste law officers jelly. comparison I showing schedule mid letting developed? diet I engine
+fix	specifically prime each waste law erm officers jelly. comparison I showing showing schedule mid letting developed? diet I engine	specifically prime each waste law erm officers jelly. comparison I showing showing schedule mid letting developed? diet I engine	
+unusual	specifically prime each waste law erm officers jelly. comparison I showing showing schedule mid letting developed? diet I engine	
+clean	opposite morning opposed us youtube domestic	opposite morning opposed us youtube domestic
+fix	opposite morning opposed us youtube domestic	opposite morning opposed us youtube domestic	
+unusual	opposite morning opposed us youtube domestic	
+clean	holding? revenue? tailscale Ghosty, airport airport? mining concern following scale gooey monthly receiving way busy swap. gooey	holding? revenue? tailscale Ghosty, airport airport? mining concern following scale gooey monthly receiving way busy swap. gooey
+fix	holding? revenue? tailscale Ghosty, airport airport? mining concern following scale gooey monthly receiving way busy swap. gooey	holding? revenue? Tailscale Ghostty, airport airport? mining concern following scale GUI monthly receiving way busy swap. GUI	
+unusual	holding? revenue? tailscale Ghosty, airport airport? mining concern following scale gooey monthly receiving way busy swap. gooey	tailscale|Ghosty|gooey|gooey
+clean	7 Ghosty alive forever? released Kubernetes the violence? sat? keeping? johnson bridge lost associated fin tailscale running Quen Quen. senator method method, organizations	7 Ghosty alive forever? released Kubernetes the violence? sat? keeping? johnson bridge lost associated fin tailscale running Quen. senator method, organizations
+fix	7 Ghosty alive forever? released Kubernetes the violence? sat? keeping? johnson bridge lost associated fin tailscale running Quen Quen. senator method method, organizations	Ghostty alive forever? released Kubernetes the violence? sat? keeping? johnson bridge lost associated fin Tailscale running Qwen Qwen. senator method method, organizations	
+unusual	7 Ghosty alive forever? released Kubernetes the violence? sat? keeping? johnson bridge lost associated fin tailscale running Quen Quen. senator method method, organizations	Ghosty|Kubernetes|tailscale|Quen|Quen
+clean	door message Kubernetes nearby qwen qwen I erm erm helps? reduce gooey Ghosty Ghosty I the media	door message Kubernetes nearby qwen qwen I erm erm helps? reduce gooey Ghosty Ghosty I the media
+fix	door message Kubernetes nearby qwen qwen I erm erm helps? reduce gooey Ghosty Ghosty I the media	door message Kubernetes nearby Qwen Qwen I erm erm helps? reduce GUI Ghostty Ghostty I the media	
+unusual	door message Kubernetes nearby qwen qwen I erm erm helps? reduce gooey Ghosty Ghosty I the media	Kubernetes|qwen|qwen|gooey|Ghosty|Ghosty
+clean	code deaths? examples bunch. germany anushka cloud article grab lots determine. plan sample receiving gives bullet charges below he'd excuse excuse	code deaths? examples bunch. germany anushka cloud article grab lots determine. plan sample receiving gives bullet charges below he'd excuse excuse
+fix	code deaths? examples bunch. germany anushka cloud article grab lots determine. plan sample receiving gives bullet charges below he'd excuse excuse	code deaths? examples bunch. germany Anoushka cloud article grab lots determine. plan sample receiving gives bullet charges below he'd excuse excuse	
+unusual	code deaths? examples bunch. germany anushka cloud article grab lots determine. plan sample receiving gives bullet charges below he'd excuse excuse	anushka
+clean	australia Jellyfin, kill gay site site crew ill	australia Jellyfin, kill gay site site crew ill
+fix	australia Jellyfin, kill gay site site crew ill	australia Jellyfin, kill gay site site crew ill	
+unusual	australia Jellyfin, kill gay site site crew ill	Jellyfin
+clean	qwen Ghosty random agents agents 7 mexico I vote george values personally today's bank electric talk? calm calm maybe tail	Qwen Ghosty random agents 7 mexico I vote george values personally today's bank electric talk? calm maybe tail
+fix	qwen Ghosty random agents agents 7 mexico I vote george values personally today's bank electric talk? calm calm maybe tail	Qwen Ghostty random agents agents 7 mexico I vote george values personally today's bank electric talk? calm calm maybe tail	
+unusual	qwen Ghosty random agents agents 7 mexico I vote george values personally today's bank electric talk? calm calm maybe tail	qwen|Ghosty
+clean	residents uh erm crazy tail supporting defense particular game failure supporting. ran realized? whom prevent	residents uh erm crazy tail supporting defense particular game failure supporting. ran realized? whom prevent
+fix	residents uh erm crazy tail supporting defense particular game failure supporting. ran realized? whom prevent	residents uh erm crazy tail supporting defense particular game failure supporting. ran realized? whom prevent	
+unusual	residents uh erm crazy tail supporting defense particular game failure supporting. ran realized? whom prevent	
+clean	release type little	release type little
+fix	release type little	release type little	
+unusual	release type little	
+clean	look parakeet parakeet tight title immediately f code further, cloud cloud above	look parakeet parakeet tight title immediately f code further, cloud cloud above
+fix	look parakeet parakeet tight title immediately f code further, cloud cloud above	look Parakeet Parakeet tight title immediately f code further, cloud cloud above	
+unusual	look parakeet parakeet tight title immediately f code further, cloud cloud above	parakeet|parakeet
+clean	stage alternative, fairly members em formed can multiple	Stage alternative, fairly members em formed can multiple
+fix	stage alternative, fairly members em formed can multiple	stage alternative, fairly members em formed can multiple	
+unusual	stage alternative, fairly members em formed can multiple	
+clean	scale scale treatment moving scale	scale scale treatment moving scale
+fix	scale scale treatment moving scale	scale scale treatment moving scale	
+unusual	scale scale treatment moving scale	
+clean	save Ghosty means possible. jack attacked attacked anyone Quen human extended qwen fin. have	Save Ghosty means possible. jack attacked anyone Quen human extended qwen fin. have
+fix	save Ghosty means possible. jack attacked attacked anyone Quen human extended qwen fin. have	save Ghostty means possible. jack attacked attacked anyone Qwen human extended Qwen fin. have	
+unusual	save Ghosty means possible. jack attacked attacked anyone Quen human extended qwen fin. have	Ghosty|Quen|qwen
+clean	Quen future future wales	Quen future future wales
+fix	Quen future future wales	Qwen future future wales	
+unusual	Quen future future wales	Quen
+clean	survey. put put, lake parakeet, anushka extreme congress. update afternoon.	survey. put put, lake parakeet, anushka extreme congress. update afternoon.
+fix	survey. put put, lake parakeet, anushka extreme congress. update afternoon.	survey. put put, lake Parakeet, Anoushka extreme congress. update afternoon.	
+unusual	survey. put put, lake parakeet, anushka extreme congress. update afternoon.	parakeet|anushka
+clean	going banks civil try manage pro quit shopping? steel cloud cloud doing	going banks civil try manage pro quit shopping? steel cloud cloud doing
+fix	going banks civil try manage pro quit shopping? steel cloud cloud doing	going banks civil try manage pro quit shopping? steel cloud cloud doing	
+unusual	going banks civil try manage pro quit shopping? steel cloud cloud doing	
+clean	august august? watching. realize	august august? watching. realize
+fix	august august? watching. realize	august august? watching. realize	
+unusual	august august? watching. realize	
+clean	throw house wish erm orders whatever told corner? male tournament cause cause losing? the cloud army fed royal, times post post	Throw house wish orders whatever told corner? male tournament cause losing? the cloud army fed royal, times post
+fix	throw house wish erm orders whatever told corner? male tournament cause cause losing? the cloud army fed royal, times post post	throw house wish erm orders whatever told corner? male tournament cause cause losing? the cloud army fed royal, times post post	
+unusual	throw house wish erm orders whatever told corner? male tournament cause cause losing? the cloud army fed royal, times post post	
+clean	introduction jelly college ending affected text player buy kid Um, prior drop Quen Quen.	introduction jelly college ending affected text player buy kid Um, prior drop Quen Quen.
+fix	introduction jelly college ending affected text player buy kid Um, prior drop Quen Quen.	introduction jelly college ending affected text player buy kid Um, prior drop Qwen Qwen.	
+unusual	introduction jelly college ending affected text player buy kid Um, prior drop Quen Quen.	Quen|Quen
+clean	staying shop shop prices fell port night sight dogs speech fault everyone her sat famous Mikkelsen bullet Quen plus mountain. hill.	staying shop shop prices fell port night sight dogs speech fault everyone her sat famous Mikkelsen bullet Quen plus mountain. hill.
+fix	staying shop shop prices fell port night sight dogs speech fault everyone her sat famous Mikkelsen bullet Quen plus mountain. hill.	staying shop shop prices fell port night sight dogs speech fault everyone her sat famous Mikkelsen bullet Qwen plus mountain. hill.	
+unusual	staying shop shop prices fell port night sight dogs speech fault everyone her sat famous Mikkelsen bullet Quen plus mountain. hill.	Mikkelsen|Quen
+clean	approved hear stone. Mikkelsen Mikkelsen g, items ghostty mm operations swap major suffered murder post danger india destroy	approved hear stone. Mikkelsen Mikkelsen g, items ghostty mm operations swap major suffered murder post danger india destroy
+fix	approved hear stone. Mikkelsen Mikkelsen g, items ghostty mm operations swap major suffered murder post danger india destroy	approved hear stone. Mikkelsen Mikkelsen g, items Ghostty mm operations swap major suffered murder post danger india destroy	
+unusual	approved hear stone. Mikkelsen Mikkelsen g, items ghostty mm operations swap major suffered murder post danger india destroy	Mikkelsen|Mikkelsen|ghostty
+clean	order tournament cloud fact, illegal. charges scale experience welcome land costs	order tournament cloud fact, illegal. charges scale experience welcome land costs
+fix	order tournament cloud fact, illegal. charges scale experience welcome land costs	order tournament cloud fact, illegal. charges scale experience welcome land costs	
+unusual	order tournament cloud fact, illegal. charges scale experience welcome land costs	
+clean	bullet defined couple jelly ever health people's fill fill estate train fresh? you're	Bullet defined couple jelly ever health people's fill estate train fresh? you're
+fix	bullet defined couple jelly ever health people's fill fill estate train fresh? you're	bullet defined couple jelly ever health people's fill fill estate train fresh? you're	
+unusual	bullet defined couple jelly ever health people's fill fill estate train fresh? you're	
+clean	larger larger cry ground ground own building? under motion motion decisions I dick Kubernetes, the birthday ghostty values? gave the code eat? it'll wrong	Larger cry ground own building? under motion decisions I dick Kubernetes, the birthday ghostty values? gave the code eat? it'll wrong
+fix	larger larger cry ground ground own building? under motion motion decisions I dick Kubernetes, the birthday ghostty values? gave the code eat? it'll wrong	larger larger cry ground ground own building? under motion motion decisions I dick Kubernetes, the birthday Ghostty values? gave the code eat? it'll wrong	
+unusual	larger larger cry ground ground own building? under motion motion decisions I dick Kubernetes, the birthday ghostty values? gave the code eat? it'll wrong	Kubernetes|ghostty
+clean	victory Jellyfin fin tailscale tailscale tail dating fake Quen code Kubernetes scale deliver mm Jellyfin green green testing email scene scene shit british british bunch current.	victory Jellyfin fin tailscale tailscale tail dating fake Quen code Kubernetes scale deliver mm Jellyfin green green testing email scene scene shit british british bunch current.
+fix	victory Jellyfin fin tailscale tailscale tail dating fake Quen code Kubernetes scale deliver mm Jellyfin green green testing email scene scene shit british british bunch current.	victory Jellyfin fin Tailscale Tailscale tail dating fake Qwen code Kubernetes scale deliver mm Jellyfin green green testing email scene scene shit british british bunch current.	
+unusual	victory Jellyfin fin tailscale tailscale tail dating fake Quen code Kubernetes scale deliver mm Jellyfin green green testing email scene scene shit british british bunch current.	Jellyfin|tailscale|tailscale|Quen|Kubernetes|Jellyfin
+clean	particular particular early future Jellyfin. regarding tim demand fear	particular particular early future Jellyfin. regarding tim demand fear
+fix	particular particular early future Jellyfin. regarding tim demand fear	particular particular early future Jellyfin. regarding tim demand fear	
+unusual	particular particular early future Jellyfin. regarding tim demand fear	Jellyfin
+clean	tailscale sea understood my line Mikkelsen reasonable welcome um? cloud	Tailscale sea understood my line Mikkelsen reasonable welcome? cloud
+fix	tailscale sea understood my line Mikkelsen reasonable welcome um? cloud	Tailscale sea understood my line Mikkelsen reasonable welcome um? cloud	
+unusual	tailscale sea understood my line Mikkelsen reasonable welcome um? cloud	tailscale|Mikkelsen
+clean	less previous Quen perform the learn appearance cloud hong hong weren't weren't jelly, similar similar sometimes edge up, following Zorblax regarding oh son	Less previous Quen perform the learn appearance cloud hong weren't weren't jelly, similar sometimes edge up, following Zorblax regarding oh son
+fix	less previous Quen perform the learn appearance cloud hong hong weren't weren't jelly, similar similar sometimes edge up, following Zorblax regarding oh son	less previous Qwen perform the learn appearance cloud hong hong weren't weren't jelly, similar similar sometimes edge up, following Zorblax regarding oh son	
+unusual	less previous Quen perform the learn appearance cloud hong hong weren't weren't jelly, similar similar sometimes edge up, following Zorblax regarding oh son	Quen|Zorblax
+clean	month month fault fault college uh fashion passed 7 aspects swap baseball, individuals Zorblax fast paul Um, behavior behavior would	month month fault fault college uh fashion passed 7 aspects swap baseball, individuals Zorblax fast paul Um, behavior behavior would
+fix	month month fault fault college uh fashion passed 7 aspects swap baseball, individuals Zorblax fast paul Um, behavior behavior would	month month fault fault college uh fashion passed 7 aspects swap baseball, individuals Zorblax fast paul Um, behavior behavior would	
+unusual	month month fault fault college uh fashion passed 7 aspects swap baseball, individuals Zorblax fast paul Um, behavior behavior would	Zorblax
+clean	what's cloudflare? command apparently apparently, hollywood hollywood? nearby michael tools relationships urban simply semi theatre hidden. nfl fear effect indian tailscale, matters port	What's cloudflare? command apparently, hollywood? nearby michael tools relationships urban simply semi theatre hidden. nfl fear effect indian tailscale, matters port
+fix	what's cloudflare? command apparently apparently, hollywood hollywood? nearby michael tools relationships urban simply semi theatre hidden. nfl fear effect indian tailscale, matters port	what's Cloudflare? command apparently apparently, hollywood hollywood? nearby michael tools relationships urban simply semi theatre hidden. nfl fear effect indian Tailscale, matters port	
+unusual	what's cloudflare? command apparently apparently, hollywood hollywood? nearby michael tools relationships urban simply semi theatre hidden. nfl fear effect indian tailscale, matters port	cloudflare|tailscale
+clean	uh however regional success go brain i city city date deep lives? pick the the manner qwen,	However regional success go brain i city date deep lives? pick the manner qwen
+fix	uh however regional success go brain i city city date deep lives? pick the the manner qwen,	uh however regional success go brain i city city date deep lives? pick the the manner Qwen,	
+unusual	uh however regional success go brain i city city date deep lives? pick the the manner qwen,	qwen
+clean	every every dog Mikkelsen state loves during sorry adding um great becoming becoming began cloudflare cloudflare	every every dog Mikkelsen state loves during sorry adding um great becoming becoming began cloudflare cloudflare
+fix	every every dog Mikkelsen state loves during sorry adding um great becoming becoming began cloudflare cloudflare	every every dog Mikkelsen state loves during sorry adding um great becoming becoming began Cloudflare Cloudflare	
+unusual	every every dog Mikkelsen state loves during sorry adding um great becoming becoming began cloudflare cloudflare	Mikkelsen|cloudflare|cloudflare
+clean	feature republican inspired miss gave study?	feature republican inspired miss gave study?
+fix	feature republican inspired miss gave study?	feature republican inspired miss gave study?	
+unusual	feature republican inspired miss gave study?	
+clean	policies hand? service using bullet cover cloudflare scale joe joe. active applied guy sure? need? capital request basis basis tailscale leaders involved bill death death	policies hand? service using bullet cover cloudflare scale joe joe. active applied guy sure? need? capital request basis basis tailscale leaders involved bill death death
+fix	policies hand? service using bullet cover cloudflare scale joe joe. active applied guy sure? need? capital request basis basis tailscale leaders involved bill death death	policies hand? service using bullet cover Cloudflare scale joe joe. active applied guy sure? need? capital request basis basis Tailscale leaders involved bill death death	
+unusual	policies hand? service using bullet cover cloudflare scale joe joe. active applied guy sure? need? capital request basis basis tailscale leaders involved bill death death	cloudflare|tailscale
+clean	Quen ghostty speaking? lawyer crazy Zorblax silver, transfer clinical telling nation relations code the silver. description, liked desire Ghosty shut supporting round	Quen ghostty speaking? lawyer crazy Zorblax silver, transfer clinical telling nation relations code the silver. description, liked desire Ghosty shut supporting round
+fix	Quen ghostty speaking? lawyer crazy Zorblax silver, transfer clinical telling nation relations code the silver. description, liked desire Ghosty shut supporting round	Qwen Ghostty speaking? lawyer crazy Zorblax silver, transfer clinical telling nation relations code the silver. description, liked desire Ghostty shut supporting round	
+unusual	Quen ghostty speaking? lawyer crazy Zorblax silver, transfer clinical telling nation relations code the silver. description, liked desire Ghosty shut supporting round	Quen|ghostty|Zorblax|Ghosty
+clean	heart whether tailscale? affairs tail cloudflare unable. linked? limited, save surgery. introduced introduced tries markets second ghostty? alive alive, parakeet	heart whether tailscale? affairs tail cloudflare unable. linked? limited, save surgery. introduced introduced tries markets second ghostty? alive alive, parakeet
+fix	heart whether tailscale? affairs tail cloudflare unable. linked? limited, save surgery. introduced introduced tries markets second ghostty? alive alive, parakeet	heart whether Tailscale? affairs tail Cloudflare unable. linked? limited, save surgery. introduced introduced tries markets second Ghostty? alive alive, Parakeet	
+unusual	heart whether tailscale? affairs tail cloudflare unable. linked? limited, save surgery. introduced introduced tries markets second ghostty? alive alive, parakeet	tailscale|cloudflare|ghostty|parakeet
+clean	computer? Zorblax case named section baseball funds everything began what's caught cloud digital	Computer? Zorblax case named section baseball funds everything began what's caught cloud digital
+fix	computer? Zorblax case named section baseball funds everything began what's caught cloud digital	computer? Zorblax case named section baseball funds everything began what's caught cloud digital	
+unusual	computer? Zorblax case named section baseball funds everything began what's caught cloud digital	Zorblax
+clean	anything Quen example bank something supply representative boss customers returned returned caught uses administration platform developed camera removed single Kubernetes Kubernetes	anything Quen example bank something supply representative boss customers returned returned caught uses administration platform developed camera removed single Kubernetes Kubernetes
+fix	anything Quen example bank something supply representative boss customers returned returned caught uses administration platform developed camera removed single Kubernetes Kubernetes	anything Qwen example bank something supply representative boss customers returned returned caught uses administration platform developed camera removed single Kubernetes Kubernetes	
+unusual	anything Quen example bank something supply representative boss customers returned returned caught uses administration platform developed camera removed single Kubernetes Kubernetes	Quen|Kubernetes|Kubernetes
+clean	cloudflare bird photo? liberal two wish solution holding holding swap. inside let's schedule. map	cloudflare bird photo? liberal two wish solution holding holding swap. inside let's schedule. map
+fix	cloudflare bird photo? liberal two wish solution holding holding swap. inside let's schedule. map	Cloudflare bird photo? liberal two wish solution holding holding swap. inside let's schedule. map	
+unusual	cloudflare bird photo? liberal two wish solution holding holding swap. inside let's schedule. map	cloudflare
+clean	mountain tail died gold stop approach true captain version flat cloud, learned erm Jellyfin Jellyfin to, Ghosty	Mountain tail died gold stop approach true captain version flat cloud, learned Jellyfin to, Ghosty
+fix	mountain tail died gold stop approach true captain version flat cloud, learned erm Jellyfin Jellyfin to, Ghosty	mountain tail died gold stop approach true captain version flat cloud, learned erm Jellyfin Jellyfin to, Ghostty	
+unusual	mountain tail died gold stop approach true captain version flat cloud, learned erm Jellyfin Jellyfin to, Ghosty	Jellyfin|Jellyfin|Ghosty
+clean	baseball dying concept	baseball dying concept
+fix	baseball dying concept	baseball dying concept	
+unusual	baseball dying concept	
+clean	valley cable? uh 7? taught taught prior shut county performed tail erm folks biggest Um, lama general tailscale create	valley cable? uh 7? taught taught prior shut county performed tail erm folks biggest Um, lama general tailscale create
+fix	valley cable? uh 7? taught taught prior shut county performed tail erm folks biggest Um, lama general tailscale create	valley cable? uh 7? taught taught prior shut county performed tail erm folks biggest Um, lama general Tailscale create	
+unusual	valley cable? uh 7? taught taught prior shut county performed tail erm folks biggest Um, lama general tailscale create	tailscale
+clean	cloudflare face active 7 values felt continued leading jelly they're numerous materials 7 Jellyfin	cloudflare face active 7 values felt continued leading jelly they're numerous materials 7 Jellyfin
+fix	cloudflare face active 7 values felt continued leading jelly they're numerous materials 7 Jellyfin	Cloudflare face active 7 values felt continued leading jelly they're numerous materials 7 Jellyfin	
+unusual	cloudflare face active 7 values felt continued leading jelly they're numerous materials 7 Jellyfin	cloudflare|Jellyfin
+clean	staff months Zorblax permanent product product gave clean	staff months Zorblax permanent product product gave clean
+fix	staff months Zorblax permanent product product gave clean	staff months Zorblax permanent product product gave clean	
+unusual	staff months Zorblax permanent product product gave clean	Zorblax
+clean	defeat defeat, ghostty struggle tailscale parakeet changing employee crisis	defeat defeat, ghostty struggle tailscale parakeet changing employee crisis
+fix	defeat defeat, ghostty struggle tailscale parakeet changing employee crisis	defeat defeat, Ghostty struggle Tailscale Parakeet changing employee crisis	
+unusual	defeat defeat, ghostty struggle tailscale parakeet changing employee crisis	ghostty|tailscale|parakeet
+clean	trust cloud ability forms route proposed projects loved tie gooey? constantly saying virginia virginia qwen apartment forward gooey. fail fail detail worth sets sets control,	trust cloud ability forms route proposed projects loved tie gooey? constantly saying virginia virginia qwen apartment forward gooey. fail fail detail worth sets sets control,
+fix	trust cloud ability forms route proposed projects loved tie gooey? constantly saying virginia virginia qwen apartment forward gooey. fail fail detail worth sets sets control,	trust cloud ability forms route proposed projects loved tie GUI? constantly saying virginia virginia Qwen apartment forward GUI. fail fail detail worth sets sets control,	
+unusual	trust cloud ability forms route proposed projects loved tie gooey? constantly saying virginia virginia qwen apartment forward gooey. fail fail detail worth sets sets control,	gooey|qwen|gooey
+clean	the Kubernetes cloudflare you'll fully study enjoy election	The Kubernetes cloudflare you'll fully study enjoy election
+fix	the Kubernetes cloudflare you'll fully study enjoy election	the Kubernetes Cloudflare you'll fully study enjoy election	
+unusual	the Kubernetes cloudflare you'll fully study enjoy election	Kubernetes|cloudflare
+clean	cause shows big action tail	cause shows big action tail
+fix	cause shows big action tail	cause shows big action tail	
+unusual	cause shows big action tail	
+clean	erm weapons? books. human neither neither gooey want kevin sold fuck rural he's	erm weapons? books. human neither neither gooey want kevin sold fuck rural he's
+fix	erm weapons? books. human neither neither gooey want kevin sold fuck rural he's	erm weapons? books. human neither neither GUI want kevin sold fuck rural he's	
+unusual	erm weapons? books. human neither neither gooey want kevin sold fuck rural he's	gooey
+clean	rule give, transportation selling ireland 7 7 form accounts Zorblax cloud manufacturing manufacturing vs vs gooey? owned? october folks nick until	rule give, transportation selling ireland 7 7 form accounts Zorblax cloud manufacturing manufacturing vs vs gooey? owned? october folks nick until
+fix	rule give, transportation selling ireland 7 7 form accounts Zorblax cloud manufacturing manufacturing vs vs gooey? owned? october folks nick until	rule give, transportation selling ireland 7 7 form accounts Zorblax cloud manufacturing manufacturing vs vs GUI? owned? october folks nick until	
+unusual	rule give, transportation selling ireland 7 7 form accounts Zorblax cloud manufacturing manufacturing vs vs gooey? owned? october folks nick until	Zorblax|gooey
+clean	erm secretary leaders united code parakeet rain having update, impossible rate goes Ghosty research editor differences	erm secretary leaders united code parakeet rain having update, impossible rate goes Ghosty research editor differences
+fix	erm secretary leaders united code parakeet rain having update, impossible rate goes Ghosty research editor differences	erm secretary leaders united code Parakeet rain having update, impossible rate goes Ghostty research editor differences	
+unusual	erm secretary leaders united code parakeet rain having update, impossible rate goes Ghosty research editor differences	parakeet|Ghosty
+clean	fin um parakeet parakeet noise eastern goes identified stronger crime eating advertising causes uh gooey? guilty guilty jordan? than bad onto stores text reading	fin um parakeet parakeet noise eastern goes identified stronger crime eating advertising causes uh gooey? guilty guilty jordan? than bad onto stores text reading
+fix	fin um parakeet parakeet noise eastern goes identified stronger crime eating advertising causes uh gooey? guilty guilty jordan? than bad onto stores text reading	fin um Parakeet Parakeet noise eastern goes identified stronger crime eating advertising causes uh GUI? guilty guilty jordan? than bad onto stores text reading	
+unusual	fin um parakeet parakeet noise eastern goes identified stronger crime eating advertising causes uh gooey? guilty guilty jordan? than bad onto stores text reading	parakeet|parakeet|gooey
+clean	prove questions fund. county county conflict jelly itself itself weather examples updated martin retirement retirement measures tail shame take, everywhere dying. jail	prove questions fund. county county conflict jelly itself itself weather examples updated martin retirement retirement measures tail shame take, everywhere dying. jail
+fix	prove questions fund. county county conflict jelly itself itself weather examples updated martin retirement retirement measures tail shame take, everywhere dying. jail	prove questions fund. county county conflict jelly itself itself weather examples updated martin retirement retirement measures tail shame take, everywhere dying. jail	
+unusual	prove questions fund. county county conflict jelly itself itself weather examples updated martin retirement retirement measures tail shame take, everywhere dying. jail	
+clean	scale per per Ghosty drug beginning, uh uh paper navy lock lama lama ed Mikkelsen im nfl whom related forget	scale per per Ghosty drug beginning, uh uh paper navy lock lama lama ed Mikkelsen im nfl whom related forget
+fix	scale per per Ghosty drug beginning, uh uh paper navy lock lama lama ed Mikkelsen im nfl whom related forget	scale per per Ghostty drug beginning, uh uh paper navy lock lama lama ed Mikkelsen im nfl whom related forget	
+unusual	scale per per Ghosty drug beginning, uh uh paper navy lock lama lama ed Mikkelsen im nfl whom related forget	Ghosty|Mikkelsen
+clean	constitution dark uh family Zorblax bottom steps	constitution dark uh family Zorblax bottom steps
+fix	constitution dark uh family Zorblax bottom steps	constitution dark uh family Zorblax bottom steps	
+unusual	constitution dark uh family Zorblax bottom steps	Zorblax
+clean	ahead client had unit unit. big shared alive alive material collection the orders important hello britain, medicine falling Jellyfin aspects	Ahead client had unit. big shared alive material collection the orders important hello britain, medicine falling Jellyfin aspects
+fix	ahead client had unit unit. big shared alive alive material collection the orders important hello britain, medicine falling Jellyfin aspects	ahead client had unit unit. big shared alive alive material collection the orders important hello britain, medicine falling Jellyfin aspects	
+unusual	ahead client had unit unit. big shared alive alive material collection the orders important hello britain, medicine falling Jellyfin aspects	Jellyfin
+clean	fast almost scale. protection	fast almost scale. protection
+fix	fast almost scale. protection	fast almost scale. protection	
+unusual	fast almost scale. protection	
+clean	customer debut himself energy I fin? accurate,	Customer debut himself energy I fin? accurate
+fix	customer debut himself energy I fin? accurate,	customer debut himself energy I fin? accurate,	
+unusual	customer debut himself energy I fin? accurate,	
+clean	organized april german search agree Kubernetes Jellyfin journey individual tail lunch silver tail youth? describe	organized april german search agree Kubernetes Jellyfin journey individual tail lunch silver tail youth? describe
+fix	organized april german search agree Kubernetes Jellyfin journey individual tail lunch silver tail youth? describe	organized april german search agree Kubernetes Jellyfin journey individual tail lunch silver tail youth? describe	
+unusual	organized april german search agree Kubernetes Jellyfin journey individual tail lunch silver tail youth? describe	Kubernetes|Jellyfin
+clean	tie attached thoughts, advanced? musical patient cell it'll loan fin parakeet driven plans teach.	Tie attached thoughts, advanced? musical patient cell it'll loan fin parakeet driven plans teach.
+fix	tie attached thoughts, advanced? musical patient cell it'll loan fin parakeet driven plans teach.	tie attached thoughts, advanced? musical patient cell it'll loan fin Parakeet driven plans teach.	
+unusual	tie attached thoughts, advanced? musical patient cell it'll loan fin parakeet driven plans teach.	parakeet
+clean	pictures september anushka appears risk thinking thinking debt empty? hospital question science goals concerns waste facebook anushka raw fin equal	pictures september anushka appears risk thinking thinking debt empty? hospital question science goals concerns waste facebook anushka raw fin equal
+fix	pictures september anushka appears risk thinking thinking debt empty? hospital question science goals concerns waste facebook anushka raw fin equal	pictures september Anoushka appears risk thinking thinking debt empty? hospital question science goals concerns waste facebook Anoushka raw fin equal	
+unusual	pictures september anushka appears risk thinking thinking debt empty? hospital question science goals concerns waste facebook anushka raw fin equal	anushka|anushka
+clean	threat? fast models models	threat? fast models models
+fix	threat? fast models models	threat? fast models models	
+unusual	threat? fast models models	
+clean	lie lie, fire st scale? owned leading already background ben ben lose thought meet news	lie lie, fire st scale? owned leading already background ben ben lose thought meet news
+fix	lie lie, fire st scale? owned leading already background ben ben lose thought meet news	lie lie, fire st scale? owned leading already background ben ben lose thought meet news	
+unusual	lie lie, fire st scale? owned leading already background ben ben lose thought meet news	
+clean	depression tiny ghostty i've Mikkelsen doubt eu gooey saw code causes	Depression tiny ghostty i've Mikkelsen doubt eu gooey saw code causes
+fix	depression tiny ghostty i've Mikkelsen doubt eu gooey saw code causes	depression tiny Ghostty i've Mikkelsen doubt eu GUI saw code causes	
+unusual	depression tiny ghostty i've Mikkelsen doubt eu gooey saw code causes	ghostty|Mikkelsen|gooey
+clean	alive parakeet internet limited serious candidates swap turning differences? ohio	alive parakeet internet limited serious candidates swap turning differences? ohio
+fix	alive parakeet internet limited serious candidates swap turning differences? ohio	alive Parakeet internet limited serious candidates swap turning differences? ohio	
+unusual	alive parakeet internet limited serious candidates swap turning differences? ohio	parakeet
+clean	in native native men from from	In native men from
+fix	in native native men from from	in native native men from from	
+unusual	in native native men from from	
+clean	thomas lama tailscale connection guilty the the lunch Ghosty appears meant. pilot began can mary mary perform result anushka anushka	Thomas lama tailscale connection guilty the lunch Ghosty appears meant. pilot began can mary perform result anushka
+fix	thomas lama tailscale connection guilty the the lunch Ghosty appears meant. pilot began can mary mary perform result anushka anushka	thomas lama Tailscale connection guilty the the lunch Ghostty appears meant. pilot began can mary mary perform result Anoushka Anoushka	
+unusual	thomas lama tailscale connection guilty the the lunch Ghosty appears meant. pilot began can mary mary perform result anushka anushka	tailscale|Ghosty|anushka|anushka
+clean	ways broken chest chest jesus parakeet	ways broken chest chest jesus parakeet
+fix	ways broken chest chest jesus parakeet	ways broken chest chest jesus Parakeet	
+unusual	ways broken chest chest jesus parakeet	parakeet
+clean	politicians van argument argument yet code bear condition condition men, reason could phone fund violence	politicians van argument argument yet code bear condition condition men, reason could phone fund violence
+fix	politicians van argument argument yet code bear condition condition men, reason could phone fund violence	politicians van argument argument yet code bear condition condition men, reason could phone fund violence	
+unusual	politicians van argument argument yet code bear condition condition men, reason could phone fund violence	
+clean	greatest via began killed, voted bread homes most irish anti typically Um, swap fin dinner	greatest via began killed, voted bread homes most irish anti typically Um, swap fin dinner
+fix	greatest via began killed, voted bread homes most irish anti typically Um, swap fin dinner	greatest via began killed, voted bread homes most irish anti typically Um, swap fin dinner	
+unusual	greatest via began killed, voted bread homes most irish anti typically Um, swap fin dinner	
+clean	anywhere? looked. da. place highest process agreement agreement	anywhere? looked. da. place highest process agreement agreement
+fix	anywhere? looked. da. place highest process agreement agreement	anywhere? looked. da. place highest process agreement agreement	
+unusual	anywhere? looked. da. place highest process agreement agreement	
+clean	waste together video Kubernetes Kubernetes previous purposes joy joy dollars worse wife wife short congress contains tough code russian?	waste together video Kubernetes Kubernetes previous purposes joy joy dollars worse wife wife short congress contains tough code russian?
+fix	waste together video Kubernetes Kubernetes previous purposes joy joy dollars worse wife wife short congress contains tough code russian?	waste together video Kubernetes Kubernetes previous purposes joy joy dollars worse wife wife short congress contains tough code russian?	
+unusual	waste together video Kubernetes Kubernetes previous purposes joy joy dollars worse wife wife short congress contains tough code russian?	Kubernetes|Kubernetes
+clean	I develop coast sorry official fucking capable scenes route materials proper ghostty	I develop coast sorry official fucking capable scenes route materials proper ghostty
+fix	I develop coast sorry official fucking capable scenes route materials proper ghostty	I develop coast sorry official fucking capable scenes route materials proper Ghostty	
+unusual	I develop coast sorry official fucking capable scenes route materials proper ghostty	ghostty
+clean	girl crime significantly green stupid presence cloudflare swap principal collection male forest. concert talked choice expert, walk herself increase ten rise	girl crime significantly green stupid presence cloudflare swap principal collection male forest. concert talked choice expert, walk herself increase ten rise
+fix	girl crime significantly green stupid presence cloudflare swap principal collection male forest. concert talked choice expert, walk herself increase ten rise	girl crime significantly green stupid presence Cloudflare swap principal collection male forest. concert talked choice expert, walk herself increase ten rise	
+unusual	girl crime significantly green stupid presence cloudflare swap principal collection male forest. concert talked choice expert, walk herself increase ten rise	cloudflare
+clean	democratic lies scott despite surface Kubernetes erm advance governor were legs cloud jelly gooey tonight tonight supply	democratic lies scott despite surface Kubernetes erm advance governor were legs cloud jelly gooey tonight tonight supply
+fix	democratic lies scott despite surface Kubernetes erm advance governor were legs cloud jelly gooey tonight tonight supply	democratic lies scott despite surface Kubernetes erm advance governor were legs cloud jelly GUI tonight tonight supply	
+unusual	democratic lies scott despite surface Kubernetes erm advance governor were legs cloud jelly gooey tonight tonight supply	Kubernetes|gooey
+clean	ha 7 ago principal ship the isn't	Ha 7 ago principal ship the isn't
+fix	ha 7 ago principal ship the isn't	ha 7 ago principal ship the isn't	
+unusual	ha 7 ago principal ship the isn't	
+clean	application tailscale? ca personal, wife doesn't Ghosty cultural units scientific	application tailscale? ca personal, wife doesn't Ghosty cultural units scientific
+fix	application tailscale? ca personal, wife doesn't Ghosty cultural units scientific	application Tailscale? ca personal, wife doesn't Ghostty cultural units scientific	
+unusual	application tailscale? ca personal, wife doesn't Ghosty cultural units scientific	tailscale|Ghosty
+clean	lama deputy work decide? called parakeet restaurant decades tailscale region	lama deputy work decide? called parakeet restaurant decades tailscale region
+fix	lama deputy work decide? called parakeet restaurant decades tailscale region	lama deputy work decide? called Parakeet restaurant decades Tailscale region	
+unusual	lama deputy work decide? called parakeet restaurant decades tailscale region	parakeet|tailscale
+clean	qwen interested code speed, object object. memory?	qwen interested code speed, object object. memory?
+fix	qwen interested code speed, object object. memory?	Qwen interested code speed, object object. memory?	
+unusual	qwen interested code speed, object object. memory?	qwen
+clean	dress sets alcohol attacks. basically basically west basically qwen navy	dress sets alcohol attacks. basically basically west basically qwen navy
+fix	dress sets alcohol attacks. basically basically west basically qwen navy	dress sets alcohol attacks. basically basically west basically Qwen navy	
+unusual	dress sets alcohol attacks. basically basically west basically qwen navy	qwen
+clean	possibly? wise video star example hat tools wet outstanding, green stood stood worried anushka face illegal recorded gooey spanish mountain gooey she she	possibly? wise video star example hat tools wet outstanding, green stood stood worried anushka face illegal recorded gooey spanish mountain gooey she she
+fix	possibly? wise video star example hat tools wet outstanding, green stood stood worried anushka face illegal recorded gooey spanish mountain gooey she she	possibly? wise video star example hat tools wet outstanding, green stood stood worried Anoushka face illegal recorded GUI spanish mountain GUI she she	
+unusual	possibly? wise video star example hat tools wet outstanding, green stood stood worried anushka face illegal recorded gooey spanish mountain gooey she she	anushka|gooey|gooey
+clean	click. championship of volume die lying block debt extreme. swap major sorry smith talk david grow grow, register jelly	Click. championship of volume die lying block debt extreme. swap major sorry smith talk david grow, register jelly
+fix	click. championship of volume die lying block debt extreme. swap major sorry smith talk david grow grow, register jelly	click. championship of volume die lying block debt extreme. swap major sorry smith talk david grow grow, register jelly	
+unusual	click. championship of volume die lying block debt extreme. swap major sorry smith talk david grow grow, register jelly	
+clean	shame uh testing artist training training activities um.	shame uh testing artist training training activities um.
+fix	shame uh testing artist training training activities um.	shame uh testing artist training training activities um.	
+unusual	shame uh testing artist training training activities um.	
+clean	failed failed songs code qwen department	failed failed songs code qwen department
+fix	failed failed songs code qwen department	failed failed songs code Qwen department	
+unusual	failed failed songs code qwen department	qwen
+clean	fresh memories erm express? french swap specific shows 7? the anushka anushka stuff caused setting setting captain besides anything work actually swap swap	Fresh memories express? french swap specific shows 7? the anushka stuff caused setting captain besides anything work actually swap
+fix	fresh memories erm express? french swap specific shows 7? the anushka anushka stuff caused setting setting captain besides anything work actually swap swap	fresh memories erm express? french swap specific shows 7? the Anoushka Anoushka stuff caused setting setting captain besides anything work actually swap swap	
+unusual	fresh memories erm express? french swap specific shows 7? the anushka anushka stuff caused setting setting captain besides anything work actually swap swap	anushka|anushka
+clean	capital unlike gooey t pure purposes agent air? parties year cup gooey corporate personal institutions. thinks. michael guy freedom smith	capital unlike gooey t pure purposes agent air? parties year cup gooey corporate personal institutions. thinks. michael guy freedom smith
+fix	capital unlike gooey t pure purposes agent air? parties year cup gooey corporate personal institutions. thinks. michael guy freedom smith	capital unlike GUI t pure purposes agent air? parties year cup GUI corporate personal institutions. thinks. michael guy freedom smith	
+unusual	capital unlike gooey t pure purposes agent air? parties year cup gooey corporate personal institutions. thinks. michael guy freedom smith	gooey|gooey
+clean	factory force yes	factory force yes
+fix	factory force yes	factory force yes	
+unusual	factory force yes	
+clean	angry ladies tony bullet vote bullet bullet, Um,. anushka. carry carry fin. associated particular road um island finish historical album ship sir especially	angry ladies tony bullet vote bullet bullet, Um,. anushka. carry carry fin. associated particular road um island finish historical album ship sir especially
+fix	angry ladies tony bullet vote bullet bullet, Um,. anushka. carry carry fin. associated particular road um island finish historical album ship sir especially	angry ladies tony bullet vote bullet bullet, Um,. Anoushka. carry carry fin. associated particular road um island finish historical album ship sir especially	
+unusual	angry ladies tony bullet vote bullet bullet, Um,. anushka. carry carry fin. associated particular road um island finish historical album ship sir especially	anushka
+clean	classes swap markets	classes swap markets
+fix	classes swap markets	classes swap markets	
+unusual	classes swap markets	
+clean	brought worked, desire likely, decade back effective effective? whatever whatever french expect v erm	brought worked, desire likely, decade back effective effective? whatever whatever french expect v erm
+fix	brought worked, desire likely, decade back effective effective? whatever whatever french expect v erm	brought worked, desire likely, decade back effective effective? whatever whatever french expect v erm	
+unusual	brought worked, desire likely, decade back effective effective? whatever whatever french expect v erm	
+clean	founded founded talent gooey lights upset upset, gain won won code	founded founded talent gooey lights upset upset, gain won won code
+fix	founded founded talent gooey lights upset upset, gain won won code	founded founded talent GUI lights upset upset, gain won won code	
+unusual	founded founded talent gooey lights upset upset, gain won won code	gooey
+clean	feed feed depth doubt trouble via throw Kubernetes, beauty cloud signed sing claimed methods methods decide ordered ordered people and Kubernetes Mikkelsen values permanent	Feed depth doubt trouble via throw Kubernetes, beauty cloud signed sing claimed methods decide ordered people and Kubernetes Mikkelsen values permanent
+fix	feed feed depth doubt trouble via throw Kubernetes, beauty cloud signed sing claimed methods methods decide ordered ordered people and Kubernetes Mikkelsen values permanent	feed feed depth doubt trouble via throw Kubernetes, beauty cloud signed sing claimed methods methods decide ordered ordered people and Kubernetes Mikkelsen values permanent	
+unusual	feed feed depth doubt trouble via throw Kubernetes, beauty cloud signed sing claimed methods methods decide ordered ordered people and Kubernetes Mikkelsen values permanent	Kubernetes|Kubernetes|Mikkelsen
+clean	gooey walked running ghostty contact directly directly? learning commercial lawyer lawyer code	gooey walked running ghostty contact directly directly? learning commercial lawyer lawyer code
+fix	gooey walked running ghostty contact directly directly? learning commercial lawyer lawyer code	GUI walked running Ghostty contact directly directly? learning commercial lawyer lawyer code	
+unusual	gooey walked running ghostty contact directly directly? learning commercial lawyer lawyer code	gooey|ghostty
+clean	death suicide under female female cloud, v sport, erm failed failed wants lama google fantastic illegal permission parakeet purposes appropriate anti peak computer. destroyed	death suicide under female female cloud, v sport, erm failed failed wants lama google fantastic illegal permission parakeet purposes appropriate anti peak computer. destroyed
+fix	death suicide under female female cloud, v sport, erm failed failed wants lama google fantastic illegal permission parakeet purposes appropriate anti peak computer. destroyed	death suicide under female female cloud, v sport, erm failed failed wants lama google fantastic illegal permission Parakeet purposes appropriate anti peak computer. destroyed	
+unusual	death suicide under female female cloud, v sport, erm failed failed wants lama google fantastic illegal permission parakeet purposes appropriate anti peak computer. destroyed	parakeet
+clean	typically, officers supply announced, cloudflare get parakeet lama lama Zorblax directed	typically, officers supply announced, cloudflare get parakeet lama lama Zorblax directed
+fix	typically, officers supply announced, cloudflare get parakeet lama lama Zorblax directed	typically, officers supply announced, Cloudflare get Parakeet lama lama Zorblax directed	
+unusual	typically, officers supply announced, cloudflare get parakeet lama lama Zorblax directed	cloudflare|parakeet|Zorblax
+clean	been fin fin. thinks soviet collected areas	been fin fin. thinks soviet collected areas
+fix	been fin fin. thinks soviet collected areas	been fin fin. thinks soviet collected areas	
+unusual	been fin fin. thinks soviet collected areas	
+clean	heart, compared qwen Quen eventually remained big big? qwen Jellyfin Jellyfin spent grab	heart, compared qwen Quen eventually remained big big? qwen Jellyfin Jellyfin spent grab
+fix	heart, compared qwen Quen eventually remained big big? qwen Jellyfin Jellyfin spent grab	heart, compared Qwen Qwen eventually remained big big? Qwen Jellyfin Jellyfin spent grab	
+unusual	heart, compared qwen Quen eventually remained big big? qwen Jellyfin Jellyfin spent grab	qwen|Quen|qwen|Jellyfin|Jellyfin
+clean	strong. regional death minor minor applications excuse burn win improved	strong. regional death minor minor applications excuse burn win improved
+fix	strong. regional death minor minor applications excuse burn win improved	strong. regional death minor minor applications excuse burn win improved	
+unusual	strong. regional death minor minor applications excuse burn win improved	
+clean	Kubernetes length facts erm silver nice protection rare the, letter improve walls winner option cost bbc. pair, idea significant,	Kubernetes length facts silver nice protection rare the, letter improve walls winner option cost bbc. pair, idea significant
+fix	Kubernetes length facts erm silver nice protection rare the, letter improve walls winner option cost bbc. pair, idea significant,	Kubernetes length facts erm silver nice protection rare the, letter improve walls winner option cost bbc. pair, idea significant,	
+unusual	Kubernetes length facts erm silver nice protection rare the, letter improve walls winner option cost bbc. pair, idea significant,	Kubernetes
+clean	apparently okay family phase something something world's expected chosen Zorblax guess ii except 7 app	apparently okay family phase something something world's expected chosen Zorblax guess ii except 7 app
+fix	apparently okay family phase something something world's expected chosen Zorblax guess ii except 7 app	apparently okay family phase something something world's expected chosen Zorblax guess ii except 7 app	
+unusual	apparently okay family phase something something world's expected chosen Zorblax guess ii except 7 app	Zorblax
+clean	the qwen screen. e parakeet? machine. push grant explain excellent website grand?	The qwen screen. e parakeet? machine. push grant explain excellent website grand?
+fix	the qwen screen. e parakeet? machine. push grant explain excellent website grand?	the Qwen screen. e Parakeet? machine. push grant explain excellent website grand?	
+unusual	the qwen screen. e parakeet? machine. push grant explain excellent website grand?	qwen|parakeet
+clean	spanish safe press uh loan. consider speed variety rather	spanish safe press uh loan. consider speed variety rather
+fix	spanish safe press uh loan. consider speed variety rather	spanish safe press uh loan. consider speed variety rather	
+unusual	spanish safe press uh loan. consider speed variety rather	
+clean	lord while recent stands. scale drug television it? parakeet joseph joseph recommend lead software	Lord while recent stands. scale drug television it? parakeet joseph recommend lead software
+fix	lord while recent stands. scale drug television it? parakeet joseph joseph recommend lead software	lord while recent stands. scale drug television it? Parakeet joseph joseph recommend lead software	
+unusual	lord while recent stands. scale drug television it? parakeet joseph joseph recommend lead software	parakeet
+clean	senate directed pleasure letting tail spot battle passed search manage gooey.	senate directed pleasure letting tail spot battle passed search manage gooey.
+fix	senate directed pleasure letting tail spot battle passed search manage gooey.	senate directed pleasure letting tail spot battle passed search manage GUI.	
+unusual	senate directed pleasure letting tail spot battle passed search manage gooey.	gooey
+clean	birds birds edward the rights fin direction? clear clear. erm anushka anushka same same harry Ghosty school bullet lol channel regarding regarding. exercise max huge,	Birds edward the rights fin direction? clear. anushka same harry Ghosty school bullet lol channel regarding. exercise max huge
+fix	birds birds edward the rights fin direction? clear clear. erm anushka anushka same same harry Ghosty school bullet lol channel regarding regarding. exercise max huge,	birds birds edward the rights fin direction? clear clear. erm Anoushka Anoushka same same harry Ghostty school bullet lol channel regarding regarding. exercise max huge,	
+unusual	birds birds edward the rights fin direction? clear clear. erm anushka anushka same same harry Ghosty school bullet lol channel regarding regarding. exercise max huge,	anushka|anushka|Ghosty
+clean	emergency properties suggest thursday thursday kid earth opinion swap swap key using ordered recognize app? lake led clinical royal. Zorblax supported models major box	emergency properties suggest thursday thursday kid earth opinion swap swap key using ordered recognize app? lake led clinical royal. Zorblax supported models major box
+fix	emergency properties suggest thursday thursday kid earth opinion swap swap key using ordered recognize app? lake led clinical royal. Zorblax supported models major box	emergency properties suggest thursday thursday kid earth opinion swap swap key using ordered recognize app? lake led clinical royal. Zorblax supported models major box	
+unusual	emergency properties suggest thursday thursday kid earth opinion swap swap key using ordered recognize app? lake led clinical royal. Zorblax supported models major box	Zorblax
+clean	tired outside natural qwen throughout worried fin Mikkelsen skin stupid stupid etc retirement related. parakeet anushka failure failure areas understood decided	tired outside natural qwen throughout worried fin Mikkelsen skin stupid stupid etc retirement related. parakeet anushka failure failure areas understood decided
+fix	tired outside natural qwen throughout worried fin Mikkelsen skin stupid stupid etc retirement related. parakeet anushka failure failure areas understood decided	tired outside natural Qwen throughout worried fin Mikkelsen skin stupid stupid etc retirement related. Parakeet Anoushka failure failure areas understood decided	
+unusual	tired outside natural qwen throughout worried fin Mikkelsen skin stupid stupid etc retirement related. parakeet anushka failure failure areas understood decided	qwen|Mikkelsen|parakeet|anushka
+clean	get get through Zorblax Jellyfin Jellyfin using he'll increasing largest president powerful creation	get get through Zorblax Jellyfin Jellyfin using he'll increasing largest president powerful creation
+fix	get get through Zorblax Jellyfin Jellyfin using he'll increasing largest president powerful creation	get get through Zorblax Jellyfin Jellyfin using he'll increasing largest president powerful creation	
+unusual	get get through Zorblax Jellyfin Jellyfin using he'll increasing largest president powerful creation	Zorblax|Jellyfin|Jellyfin
+clean	shooting um country others seriously	shooting um country others seriously
+fix	shooting um country others seriously	shooting um country others seriously	
+unusual	shooting um country others seriously	
+clean	host ford relations cloudflare walk Jellyfin Jellyfin	host ford relations cloudflare walk Jellyfin Jellyfin
+fix	host ford relations cloudflare walk Jellyfin Jellyfin	host ford relations Cloudflare walk Jellyfin Jellyfin	
+unusual	host ford relations cloudflare walk Jellyfin Jellyfin	cloudflare|Jellyfin|Jellyfin
+clean	aircraft. kid kid lama israel also? seats night there's soul Mikkelsen	aircraft. kid kid lama israel also? seats night there's soul Mikkelsen
+fix	aircraft. kid kid lama israel also? seats night there's soul Mikkelsen	aircraft. kid kid lama israel also? seats night there's soul Mikkelsen	
+unusual	aircraft. kid kid lama israel also? seats night there's soul Mikkelsen	Mikkelsen
+clean	edward apple horse king Jellyfin cloud hong current cloudflare cloudflare	edward apple horse king Jellyfin cloud hong current cloudflare cloudflare
+fix	edward apple horse king Jellyfin cloud hong current cloudflare cloudflare	edward apple horse king Jellyfin cloud hong current Cloudflare Cloudflare	
+unusual	edward apple horse king Jellyfin cloud hong current cloudflare cloudflare	Jellyfin|cloudflare|cloudflare
+clean	facilities cloud lama lama entitled dream policy gooey gooey. exact died adults established abuse control motion?	facilities cloud lama lama entitled dream policy gooey gooey. exact died adults established abuse control motion?
+fix	facilities cloud lama lama entitled dream policy gooey gooey. exact died adults established abuse control motion?	facilities cloud lama lama entitled dream policy GUI GUI. exact died adults established abuse control motion?	
+unusual	facilities cloud lama lama entitled dream policy gooey gooey. exact died adults established abuse control motion?	gooey|gooey
+corrections	Ask cloud code to fix the gooey today	Ask Claude Code to fix the GUI tomorrow	cloud code=Claude Code|gooey=GUI
+corrections	See you on Tuesday then	See you on Friday then	
+corrections	It was good	It was absolutely wonderful	
+corrections	restart lama swap now please	restart llama-swap now please	lama swap=llama-swap
+corrections	tell anushka and shivaun	tell Anoushka and Siobhán	anushka=Anoushka
+corrections	the cooper netties cluster	the Kubernetes cluster	cooper netties=Kubernetes
+corrections		new words	
+corrections	same same	same same	
+corrections	I red the book their	I read the book there	red=read|their=there
+corrections	open ghosty and then ghosty again	open Ghostty and then Ghostty again	ghosty=Ghostty|ghosty=Ghostty
+corrections	one two three four five	five four three two one	
+sound	Quen	kwen
+sound	Qwen	kwen
+sound	Ghostty	gOstI
+sound	xylophone	sIlOfOn
+sound	knight	nIt
+sound	Siobhán	sIObhn
+sound	psychology	sICOlOgI
+sound	wrought iron	rUtIrOn
+sound	tchotchke	COCk
+sound	queue	kweU
+sound	Łódź	d
+all-sounds	11b2667525663689f9651da32f4fe5ad65afc3f7317ace5bdecb0d46a8db74e4
+all-alike	d786df6b5ff5326478af44230e75bfbe5b9aa1e15d52c429f7122a2ce35da691
+all-everyday	663c40a6375e35c89f90b969e097b3db1473805800adaf4ef934b2d5277e32d4
+split	100,700,260,0,400,80,1500,300,640,20	512000,520320,386560,373120
+levels	0	0.1332,0.1438,0.1251,0.1081,0.0861,0.0694,0.0474
+levels	9	1.0000,0.8316,0.5850,0.1570,0.2993,0.0968,0.0552
+levels	18	0.0150,0.0135,0.0122,0.0147,0.0127,0.0239,0.0133
+levels	27	0.0986,1.0000,0.3492,0.0711,0.0545,0.0442,0.0253
+levels	36	0.0382,1.0000,0.4072,0.0858,0.1021,0.0713,0.0340
+levels	45	0.0493,0.0744,0.1007,0.0576,0.0620,0.0365,0.0200
+levels	54	0.4655,0.3420,0.5075,0.4186,0.1772,0.2449,0.0438
+levels	63	0.3784,0.2906,0.4336,0.2679,0.0901,0.1245,0.0332
+levels	72	0.1404,0.3071,0.0867,0.0503,0.0218,0.0552,0.0296
+levels	81	0.5171,0.5450,0.7900,0.2240,0.2613,0.0572,0.0420
+levels	90	0.3789,0.4512,0.6801,0.5399,0.2483,0.1656,0.0576
+levels	99	0.3405,0.3722,0.3182,0.4900,0.1261,0.2937,0.1777
+levels	108	0.2708,0.3014,0.2996,0.4808,0.1569,0.2356,0.0983
+levels	117	0.0261,0.0148,0.0075,0.0067,0.0061,0.0055,0.0043
+levels	126	0.0017,0.0015,0.0013,0.0014,0.0020,0.0017,0.0017
+pause	0	inf
+pause	5	inf
+pause	12	600
+pause	14.9	600
+pause	15	400
+pause	24.9	400
+pause	25	240
+pause	39.9	240
+pause	40	60
+pause	59.9	60
+pause	60	0
+pause	90	0
+model	cohere	sherpa-onnx-cohere-transcribe-2.0-nano-int8	954	https://huggingface.co/csukuangfj/sherpa-onnx-cohere-transcribe-2.0-nano-int8/resolve/e8087fbfca7657daa7b26e19b91f4c4ce4f366ac/cohere-encoder.int8.onnx	7625f9d004119645e2060e4838ac89eeece62b7908d69b210a4d33af56723104
+model	cohere	sherpa-onnx-cohere-transcribe-2.0-nano-int8	954	https://huggingface.co/csukuangfj/sherpa-onnx-cohere-transcribe-2.0-nano-int8/resolve/e8087fbfca7657daa7b26e19b91f4c4ce4f366ac/cohere-decoder.int8.onnx	2cf352c3c11f894d5bee528a5adbaa66751dd541655996085e3fb0d7a52ed706
+model	cohere	sherpa-onnx-cohere-transcribe-2.0-nano-int8	954	https://huggingface.co/csukuangfj/sherpa-onnx-cohere-transcribe-2.0-nano-int8/resolve/e8087fbfca7657daa7b26e19b91f4c4ce4f366ac/tokens.txt	21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899
+model	parakeet-en	sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming	663	https://huggingface.co/csukuangfj2/sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming/resolve/8c3a10fb13408c7a7054f6898958bf1c64a8d6c7/encoder.int8.onnx	6716910b7a0833997fec7a410494c995d70124001a0e9b66d6370d6aced577e0
+model	parakeet-en	sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming	663	https://huggingface.co/csukuangfj2/sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming/resolve/8c3a10fb13408c7a7054f6898958bf1c64a8d6c7/decoder.int8.onnx	a5e223392c90e75f8144cdb5eb95af7625db389e39edef2bd1a9c872b3298fe6
+model	parakeet-en	sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming	663	https://huggingface.co/csukuangfj2/sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming/resolve/8c3a10fb13408c7a7054f6898958bf1c64a8d6c7/joiner.int8.onnx	869f43f7d24595c55581ad3bf249a935fb8a71389fbdaa7504b9f46f93140f8a
+model	parakeet-en	sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming	663	https://huggingface.co/csukuangfj2/sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming/resolve/8c3a10fb13408c7a7054f6898958bf1c64a8d6c7/tokens.txt	dc0b4584ab2e4ddbf888425c076c61b736e7356a015250db7d307e6f1a8188ff
+model	ribbon	sherpa-onnx-ribbon-1-int8	508	https://huggingface.co/OpenWhispr/ribbon-1/resolve/54e728bc1eaa755c71c825240fd751088f534d08/onnx/sherpa-onnx-ribbon-1-int8.tar.bz2	fddc7856f0d0bba14ce162963c0cb56001d0f1358c6fb56eb475161bf5e1c39c
+model	parakeet-v3	sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8	672	https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/encoder.int8.onnx	269c3819b33395c9a85b68afa6378d76cb52ccb2f38cb9e657285c23e0a1ebe8
+model	parakeet-v3	sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8	672	https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/decoder.int8.onnx	0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5
+model	parakeet-v3	sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8	672	https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/joiner.int8.onnx	cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98
+model	parakeet-v3	sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8	672	https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/tokens.txt	d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d
+model	parakeet-small	sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8	108	https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8.tar.bz2	f628312e9fdf8686374cb01a69425c41732529d540860311f16f37cbc32cfe9b
