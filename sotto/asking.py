@@ -220,9 +220,13 @@ class Asking(QObject):
     def forget(self) -> None:
         """Something was deleted. The answers so far may have come from it."""
         self.recall.forget()
-        if self._home or self._card and self._card.stage == "done":
-            self._home = self._card = None
-            self.changed.emit()
+        aloud.hush()
+        for asked in (self._home, self._card):
+            if asked and asked.stage != "done":  # it goes on, and shows what is still there
+                asked.answer = None
+        self._home = self._home if self._home and self._home.stage != "done" else None
+        self._card = self._card if self._card and self._card.stage != "done" else None
+        self.changed.emit()
 
     def apply_config(self) -> None:
         """A switch was changed: take in or drop that part of the index."""

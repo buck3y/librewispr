@@ -1,5 +1,6 @@
 """Asking in the app: Home's search box, the card, and the links to where it was said."""
 import re
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -116,6 +117,34 @@ def test_reading_aloud_is_only_offered_with_a_voice(life):
     assert not w.asking.canSpeak
     w.page(6)
     assert w.wait(lambda: w.asking.canSpeak, 3) and w.find("Read answers aloud").isVisible() and w.complaints == []
+
+
+def test_what_is_deleted_leaves_the_screen_and_the_voice(life, monkeypatch):
+    """Also the passages that are shown while the model is still reading."""
+    w, spoken = life, []
+    monkeypatch.setattr(asking.aloud, "hush", lambda: spoken.append("hush"))
+    go = threading.Event()
+    w.client.ask = lambda messages, limit, cut=False: "NOT FOUND" if go.wait(10) else ""
+    w.asking.ask("What did we decide about pricing?")
+    assert w.wait(lambda: w.asking.home["sources"], 5) and w.asking.home["stage"] == "looking"
+    spoken.clear()
+    w.store.delete_note(w.note)
+    w.hub.deleted.emit()
+    assert not w.asking.home["sources"] and w.asking.home["stage"] == "looking" and spoken == ["hush"]
+    go.set()
+    assert w.wait(lambda: w.asking.home["stage"] == "done", 5) and not any("Pricing" in s["label"] for s in w.asking.home["sources"])
+
+
+def test_an_agent_never_takes_over_the_conversation_of_a_person(life):
+    """The names under which programs ask are only names."""
+    w = life
+    got, here = [], SimpleNamespace(asking=w.asking, client=w.client, memory=w.asking.recall.memory, store=w.store, _askers={})
+    w.store.set_note(w.note, private=1)
+    w.client.ask = Model(*["NOT FOUND", "QUESTION: What did we decide about pricing?\nWORDS: dollars"] * 6)
+    for do in ("recall", "ask_memory"):
+        app.App._recall(here, {"do": do, "question": "What did we decide about pricing?" if do == "recall" else "And how much is that?", "who": "terminal 1", "write": do == "recall"}, got.append)
+        assert w.wait(lambda: len(got) == 1 + (do != "recall"), 5)
+    assert "twelve" in got[0]["text"] and "welve" not in got[1]["text"] and "Pricing" not in got[1]["text"]
 
 
 def test_it_says_who_reads_the_passages(window, monkeypatch):

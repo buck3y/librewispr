@@ -1266,7 +1266,7 @@ class App:
 
     def _recall(self, q: dict, reply) -> None:
         """`sotto ask` and agents. They get the answer and the passages it comes from, nothing else."""
-        question, who = str(q["question"]).strip()[:500], str(q.get("who", ""))
+        question, who = str(q["question"]).strip()[:500], f"{q['do']} {q.get('who', '')}"
         if not question:
             return reply({"error": "Ask something"})
         if who not in self._askers and len(self._askers) > 20:
