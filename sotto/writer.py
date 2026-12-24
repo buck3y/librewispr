@@ -46,7 +46,7 @@ _SPEAKERS = """Write who said, wants or does something, where it matters: by nam
 _LABELLED = """Every paragraph begins with who says it. Somebody who says "I" or "me" means that speaker, and a yes to a request is from whoever says it."""
 _LABELS = (("You:", '"You:" is the reader.'), ("Call:", '"Call:" is the other side, perhaps several people: never guess which of them spoke.'), ("Speaker ", 'A computer told "Speaker 1:" and so on apart by their voices.'))
 _OWNERS = """
-Start each TODO with the person who does it: "Dana: send the logo". Go by who takes it on, not by who asks. Use the name if the words make it certain, otherwise the label, such as "Speaker 1" or "You", exactly like that in every language, never both."""
+Say in each TODO who does it, like this: "TODO: Dana: send the logo". Go by who takes it on, not by who asks. Use the name if the words make it certain, otherwise the label, such as "Speaker 1" or "You", exactly like that in every language, never both."""
 _NAMES = """Task: find out what the speakers are called. Go only by what is said: somebody introduces themselves ("I'm Priya"), or is spoken to by name and is the one who answers.
 Someone who says a name is usually not the person with that name. One line for each speaker whose name is certain, like this:
 Speaker 2 = Priya
@@ -64,7 +64,7 @@ _MERGE = """These lines were collected from different parts of one meeting. Put 
 
 - Lines that say the same become one. When a later line changes an earlier one, keep only the later state.
 - What was settled in the end isn't open any more.
-- Keep every name, number, date and time. Short, plain sentences. Start a TODO with the person if it's known: "Dana: send the logo, today".
+- Keep every name, number, date and time. Short, plain sentences. Write a TODO as "TODO: who: what, when", with the person only if it's known.
 - Add nothing. Answer with the lines only, each starting with DECIDED:, TODO: or OPEN: as before, most important first."""
 _TOP_MEETING = """These are notes from a meeting or call.
 
@@ -158,7 +158,7 @@ class Draft:
             answer, tasks = _said_days(answer, said), _said_days(tasks, said)
         answer, tasks = (re.sub(rf"({_NAME}) \((Speaker \d+)\)", lambda m: self._called(m[2], m[1], said),  # it knew the name, and wrote both
                                 re.sub(rf"(Speaker \d+) \(({_NAME})\)(?=:)", r"\2 (\1)", x)) for x in (answer, tasks))
-        for mark, item in _marked(tasks):
+        for mark, item in _marked(tasks, said):
             _add_new(self._list(mark), item)
         for line in study.splitlines():
             line = re.sub(r"^\s*(?:[-*+]|\d+\.)\s+|\*\*", "", line).strip()
@@ -275,8 +275,9 @@ class Draft:
         return title[1].strip(' *".')[:80] if title else "", out
 
 
-def _marked(answer: str) -> list[tuple[str, str]]:
-    """The lines of a list, with what they are. Models write "TODO: call Tom" as asked, or a heading "**TODO:**" with bullets below it."""
+def _marked(answer: str, said: str = "") -> list[tuple[str, str]]:
+    """The lines of a list, with what they are. Models write "TODO: call Tom" as asked, or a heading "**TODO:**" with bullets below it. Small ones
+    often leave the word out when they name somebody, as in "Speaker 2: pay the deposit": that's a to-do if it's a speaker, or a name from `said`."""
     out, under = [], ""
     for line in answer.splitlines():
         if m := _LINE.match(line):
@@ -286,6 +287,8 @@ def _marked(answer: str) -> list[tuple[str, str]]:
             continue
         elif under and (b := re.match(r"\s*(?:[-*+]|\d+\.)\s+(.+)", line)):
             mark, item = under, b[1].strip()
+        elif (p := re.match(rf"\s*(?:(?:[-*+]|\d+\.)\s+)?(?:\[.?\]\s*)?((Speaker \d+|You|Call|{_NAME}): \S.+)", line.replace("**", ""))) and (re.match(r"(Speaker \d+|You|Call)$", p[2]) or re.search(rf"\b{re.escape(p[2])}\b", said)):
+            mark, item = "todo", p[1].strip()
         else:
             if line.strip():  # some other heading: what follows isn't asked for
                 under = ""
