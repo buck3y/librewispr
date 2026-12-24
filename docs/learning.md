@@ -40,6 +40,9 @@ In the same night Sotto tries something else: it lets your clean-up model tidy u
 before. If that brings it closer to what you wanted, it goes on doing so. This takes about half a minute, and happens only with a model on this computer or in your home network. A number or
 an unusual word that comes from an earlier dictation and not from this one is refused.
 
+If you [sync](sync.md), habits go to your other devices like the words in your dictionary, and so does what you deleted. Each device goes over its own corrections. Recordings are never learned from this way, and
+private ones don't even teach it words.
+
 It learns from the pen on the Home page, so the more you correct there, the more it helps. How well it works, and how that was measured, is in [research/overnight](../research/overnight/README.md).
 
 ## What it doesn't do

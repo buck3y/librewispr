@@ -1,4 +1,4 @@
-"""Renders every page to PNGs with sample data. Run on a throwaway display: python shots.py OUTDIR"""
+"""Renders every page to PNGs with sample data. Run on a throwaway display: python shots.py OUTDIR [WIDTH ...]"""
 import os
 import sys
 import tempfile
@@ -9,12 +9,14 @@ for v in ("CONFIG", "DATA", "CACHE"):
     os.environ[f"XDG_{v}_HOME"] = f"{tmp}/{v.lower()}"
 out = Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)
+widths = [int(w) for w in sys.argv[2:]] or [1080]
 
-from PySide6.QtCore import QTimer  # noqa: E402
+from PySide6.QtCore import QObject, QTimer  # noqa: E402
 
 from sotto import app  # noqa: E402
 
 app.Client.check = lambda self, warm=False: {"ok": True, "llm": True, "message": "", "clean": ""}
+app.microphones = lambda: [{"value": v, "label": v or "System default"} for v in ("", "Built-in microphone", "USB headset")]
 a = app.App(sys.argv[:1])
 s = a.store
 for raw, t, cls in [
@@ -36,7 +38,7 @@ s.db.commit()
 from sotto.habits import Habit  # noqa: E402
 
 learned = [Habit("pull request", "PR", ("work", "prompts"), 7), Habit("blood pressure <1> over <2>", "BP <1>/<2>", ("other",), 4), Habit("number <1>", "#<1>", ("email", "other"), 3), Habit("back and sides", "back & sides", ("email",), 2)]
-s.add_night(learned, learned, 21, 34, 12, 0)
+s.add_night(learned, [], [], 21, 34, 12, 0)
 a.config.data["overnight"] = True
 s.add_snippet("my calendar link", "https://cal.example.com/sam/30min")
 s.add_snippet("review prompt", "Review this diff for correctness bugs only. For each one, give the file, the line, and an input that triggers it.")
@@ -79,16 +81,31 @@ s.add_part(m, 0, 0, "x", "Notes for the shed. We need two more sheets of plywood
 s.set_note(m, seconds=212)
 s.db.execute("UPDATE notes SET started=started-90000 WHERE id=?", (n,))
 a.hub.poll.stop()
-a.config.data.update(name="Sam", setup_done=False, stt_source="builtin", llm_url="", llm_model="")
+a.config.data.update(name="Sam", setup_done=True, stt_source="builtin", llm_url="", llm_model="")
 a.hub.configChanged.emit()
 a.hub.dataChanged.emit()
+
+
+
+def welcome(on):
+    def go():
+        a.config.data["setup_done"] = not on
+        a.hub._server = {"ok": not on, "llm": not on, "message": "The speech model isn't downloaded yet" if on else "", "clean": "none" if on else ""}
+        a.hub.configChanged.emit()
+        a.hub.statusChanged.emit()
+        a.window.setProperty("page", 0)
+    return go
+
 
 steps = []
 for theme in ("light", "dark"):
     steps.append(lambda th=theme: a.hub.set("theme", th))
-    for i, name in enumerate(("home", "recordings", "dictionary", "snippets", "style", "models", "settings")):
-        steps.append(lambda i=i: a.window.setProperty("page", i))
-        steps.append(lambda n=f"{theme}-{name}": a.window.grabWindow().save(str(out / f"{n}.png")))
+    for width in widths:
+        steps.append(lambda w=width: a.window.setWidth(w))
+        for i, name in enumerate(("home", "recordings", "dictionary", "snippets", "style", "models", "settings")):
+            steps.append(lambda i=i: a.window.setProperty("page", i))
+            steps.append(lambda n=f"{theme}-{name}" + f"-{width}" * (len(widths) > 1): a.window.grabWindow().save(str(out / f"{n}.png")))
+        steps += [welcome(True), lambda: None, lambda n=f"{theme}-welcome" + f"-{width}" * (len(widths) > 1): a.window.grabWindow().save(str(out / f"{n}.png")), welcome(False)]
 
 
 a.hub.set("theme", "light")
@@ -98,21 +115,27 @@ steps += [lambda: a.window.setProperty("recording", n), lambda: a.window.setProp
 steps[-9:-9] = [lambda: a.hub.set("theme", "light")]
 
 
-def pill(state, free=False, notice="", action="", bands=(0.95, 0.7, 0.85, 0.5, 0.6, 0.3, 0.2)):
+def pill(state, free=False, notice="", action="", detail="", live=True, quiet=False, bands=(0.95, 0.7, 0.85, 0.5, 0.6, 0.3, 0.2)):
     def go():
-        a.engine._free = free
-        a.engine._set(state, notice, action)
+        a.engine._free, a.engine._live, a.engine._quiet = free, live, quiet
+        a.engine._set(state, notice, action, detail)
         a.engine._on_level(list(bands))
     return go
 
 
-for name, st in {"idle": pill("idle"), "hold": pill("recording"), "free": pill("recording", True), "processing": pill("processing"),
-                 "cancelled": pill("notice", notice="Cancelled", action="Undo"), "error": pill("notice", notice="Didn't catch that")}.items():
+menu = a.pill.findChild(QObject, "menu")
+for name, st in {"idle": pill("idle"), "starting": pill("recording", live=False), "hold": pill("recording"), "free": pill("recording", True), "processing": pill("processing"),
+                 "quiet": pill("recording", quiet=True, bands=(0, 0, 0, 0, 0, 0, 0)),
+                 "cancelled": pill("notice", notice="Cancelled", action="Undo"), "error": pill("notice", notice="Didn't catch that"),
+                 "failed": pill("notice", notice="Can't reach the speech server", action="Try again", detail="What you said is in your history."),
+                 "copied": pill("notice", notice="Copied. Click a text box, then press Ctrl+V", detail="So I looked at the table saw and the blade was completely dull. I ordered a new one, it should be here Friday."),
+                 "menu": lambda: (a.engine._set("idle"), menu.open("")), "microphones": lambda: menu.open("mics")}.items():
     steps += [st, lambda: None, lambda n=name: a.pill.grabWindow().save(str(out / f"pill-{n}.png"))]
 
 
 def note_pill(paused=False):
     def go():
+        menu.close()
         a.engine._set("idle")
         a.notes._recorder = type("R", (), {"seconds": 754.0, "stop": lambda self: b""})()
         a.notes._paused = paused
@@ -152,7 +175,7 @@ def show(*waiting, then=lambda c: None, key="Alt"):
         a.notes.changed.emit()
         c._cards, c._aside, c._ask, c._outgoing, c._open, a.engine.session = [], [], None, None, set(), None
         a.engine._set("idle")
-        a.engine.keys = SimpleNamespace(REPLY=key, label="", capture_escape=lambda on: None, set_hotkey=lambda k: None, ignore_for=lambda s: None, stop=lambda: None)
+        a.engine.keys = SimpleNamespace(REPLY=key, LAST="Alt + Shift + Z", label="", set_last=lambda on: None, capture_escape=lambda on: None, set_hotkey=lambda k: None, ignore_for=lambda s: None, stop=lambda: None)
         for name, news in zip(("api", "docs", "tests", "web"), waiting):
             c.news({"name": name, "pane": f"tmux:s:{name}", "session": name, "ask": "1", **news}, lambda got: None)
         c.view
@@ -208,6 +231,22 @@ for name, state in {
         "set-aside": show(OPEN, then=aside), "no-reply-key-question": show(QUESTION, key=""), "no-reply-key-command": show(runs("git push"), key="")}.items():
     steps += [state, lambda: None, lambda: None, lambda n=name: desktop(n)]
 steps += [show(OPEN, then=aside), lambda: QCursor.setPos(a.pill.x() + a.pill.width() // 2, a.pill.y() + a.pill.height() - 18), lambda: None, lambda: None, lambda: desktop("set-aside-hover"), lambda: QCursor.setPos(5, 5)]
+
+
+def capture_card(kind, title, app):
+    """The choices before the first capture, without starting one."""
+    def go():
+        c = a.capture
+        c._windows = [{"id": 1, "app": app, "title": title, "pid": 0}, {"id": 2, "app": "firefox", "title": "Lecture 7: CPU scheduling", "pid": 0}]
+        c._window, c._kind, c._folder, c._permission = c._windows[0], kind, os.path.expanduser("~/Documents/Sotto"), ""
+        a.config.data["capture_known"] = []
+        c._recall()
+        c._show_card()
+    return go
+
+
+for kind, title, app_ in (("lecture", "Lecture 7: CPU scheduling", "firefox"), ("meeting", "Zoom Meeting", "zoom")):
+    steps += [capture_card(kind, title, app_), lambda: None, lambda: None, lambda k=kind: a.choices.grabWindow().save(str(out / f"capture-{k}.png")), a.capture.close]
 
 
 def tick():

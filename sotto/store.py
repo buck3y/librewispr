@@ -9,8 +9,9 @@ from collections import Counter
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from . import bring
 from .config import DATA_DIR
-from .habits import Earlier, Example, Habit, Habits, dump
+from .habits import Earlier, Example, Habit, Habits
 from .learn import WORD, Personal, Term, alike, common, corrections, ordinary, sound, unusual
 
 SCHEMA = """
@@ -30,13 +31,36 @@ CREATE TABLE IF NOT EXISTS parts(note INTEGER NOT NULL REFERENCES notes(id) ON D
   raw TEXT NOT NULL, text TEXT NOT NULL, PRIMARY KEY(note, n));
 CREATE TABLE IF NOT EXISTS slides(note INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, n INTEGER NOT NULL, start REAL NOT NULL,
   picture TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', PRIMARY KEY(note, n));
--- Each night that changed something, with all the habits there were after it. The last one that wasn't undone counts.
-CREATE TABLE IF NOT EXISTS nights(id INTEGER PRIMARY KEY, ts REAL NOT NULL, habits TEXT NOT NULL, new TEXT NOT NULL, tested INTEGER NOT NULL,
-  before INTEGER NOT NULL, after INTEGER NOT NULL, upto REAL NOT NULL, shown INTEGER NOT NULL DEFAULT 0);  -- shown: the clean-up model sees earlier corrections
+-- When something in a recording was said or shown, by the clock. A table of its own, so that an earlier Sotto can still write to the others.
+CREATE TABLE IF NOT EXISTS clocks(kind TEXT NOT NULL, note INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, n INTEGER NOT NULL, at REAL NOT NULL, PRIMARY KEY(kind, note, n));
+-- Who speaks in a recording: {"part": "you", "call" or "s1"}, what they are called, and what they may be called. It can arrive from another device before the recording does.
+CREATE TABLE IF NOT EXISTS speakers(id INTEGER PRIMARY KEY, started REAL NOT NULL UNIQUE, voices TEXT NOT NULL DEFAULT '{}', names TEXT NOT NULL DEFAULT '{}',
+  maybe TEXT NOT NULL DEFAULT '{}', device TEXT NOT NULL DEFAULT '');
+CREATE TRIGGER IF NOT EXISTS speakers_gone AFTER DELETE ON notes BEGIN DELETE FROM speakers WHERE started=OLD.started; END;
+-- The highest number that a deleted recording had. SQLite would give it to the next one, and what is still being worked out for the old one would end up there.
+CREATE TABLE IF NOT EXISTS last_note(one INTEGER PRIMARY KEY CHECK(one=1), id INTEGER NOT NULL);
+CREATE TRIGGER IF NOT EXISTS notes_number AFTER DELETE ON notes BEGIN
+  INSERT INTO last_note VALUES(1, OLD.id) ON CONFLICT(one) DO UPDATE SET id=max(id, excluded.id); END;
+CREATE TABLE IF NOT EXISTS inbox(path TEXT PRIMARY KEY, size INTEGER NOT NULL);  -- files in the watched folder that need nothing more
+-- How this person likes things written: what they say, what they want instead, and in which kinds of text. See habits.py.
+CREATE TABLE IF NOT EXISTS habits(id INTEGER PRIMARY KEY, said TEXT NOT NULL, typed TEXT NOT NULL, kinds TEXT NOT NULL, fixed INTEGER NOT NULL DEFAULT 0, night INTEGER NOT NULL DEFAULT 0, UNIQUE(said, typed));
 CREATE TABLE IF NOT EXISTS unwanted(said TEXT NOT NULL, typed TEXT NOT NULL, PRIMARY KEY(said, typed));  -- habits the user deleted: don't learn these again
+-- Each night that changed something here. was: the habits it changed or dropped, to undo it. upto: the newest dictation it had seen. shown: the clean-up model sees earlier corrections.
+CREATE TABLE IF NOT EXISTS nights(id INTEGER PRIMARY KEY, ts REAL NOT NULL, was TEXT NOT NULL, tested INTEGER NOT NULL, before INTEGER NOT NULL, after INTEGER NOT NULL, upto REAL NOT NULL, shown INTEGER NOT NULL);
 -- Totals survive deleting history, and work when history is switched off.
 CREATE TABLE IF NOT EXISTS daily(day TEXT PRIMARY KEY, words INTEGER NOT NULL, speech_s REAL NOT NULL, count INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, name TEXT NOT NULL);  -- the names of synced devices, see sync.py
 """
+
+
+def label(who: str) -> str:
+    return {"you": "You", "call": "Call"}.get(who) or f"Speaker {who[1:]}"
+
+
+def _named(note: dict) -> dict:
+    """Notes are written, and kept, with "Speaker 2" in them. The names are only filled in here, so they can change at any time."""
+    names = json.loads(note["names"])
+    return {**note, **{k: re.sub(r"\bSpeaker (\d+)\b", lambda m: names.get(f"s{m[1]}", m[0]), note[k]) for k in ("title", "written")}} if names else note
 
 
 def day_name(day: date, today: date) -> str:
@@ -50,7 +74,30 @@ def clock(seconds: float) -> str:
     return f"{s // 3600}:{s // 60 % 60:02}:{s % 60:02}" if s >= 3600 else f"{s // 60}:{s % 60:02}"
 
 
+def folder_name(folder: str) -> str:
+    """The last part of a path, which may be from a computer with another system."""
+    return re.split(r"[\\/]", folder.rstrip("\\/"))[-1]
+
+
+def time_of_day(at: float) -> str:
+    return time.strftime("%I:%M %p", time.localtime(at)).lstrip("0")
+
+
+def opening(text: str) -> tuple[str, str]:
+    """A name for something nobody has named: its first sentence, or its first seven words and "…". And the text after that."""
+    words = [m.end() for m in re.finditer(r"\S+", text)]
+    for n, end in enumerate(words[:7], 1):
+        if n > 1 and re.search(r"[.!?\u3002\uff01\uff1f][\"')\u201d]*$", text[:end]):
+            return text[:end].strip().rstrip(".\u3002"), text[end:].strip()
+    if len(words) <= 7:
+        return text.strip(), ""
+    return text[:words[6]].strip().rstrip(",;:") + "\u2026", text[words[6]:].strip()
+
+
+NEXT_NOTE = "(SELECT max(coalesce((SELECT max(id) FROM notes), 0), coalesce((SELECT id FROM last_note), 0)) + 1)"  # a number that no recording has had
 SESSION_GAP_S = 90 * 60
+FEW_LETTERS = 40  # somebody who said less than this in a whole recording doesn't make it a conversation
+_NAMES = "COALESCE((SELECT names FROM speakers WHERE started=n.started), '{}') AS names"
 NO_SHOWING = ("(earlier dictations)", "")  # among the unwanted habits: don't show earlier corrections to the clean-up model
 
 
@@ -65,19 +112,22 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.executescript(SCHEMA)
+        self.by_the_clock = False  # recordings show the time of day instead of the time since they began
         have = {r["name"] for r in self.db.execute("PRAGMA table_info(dictionary)")}
         for col, kind in (("source", "TEXT NOT NULL DEFAULT 'you'"), ("uses", "INTEGER NOT NULL DEFAULT 0"), ("near", "TEXT NOT NULL DEFAULT '{}'")):
             if col not in have:
                 self.db.execute(f"ALTER TABLE dictionary ADD COLUMN {col} {kind}")
         have = {r["name"] for r in self.db.execute("PRAGMA table_info(history)")}
-        # Why it couldn't be transcribed, where its sound is kept until it can, and the project folder it was said in.
+        # Why it couldn't be transcribed, where its sound is kept until it can, the project folder it was said in, and the device it came from (empty: this one).
         # And for learning overnight: the kind of text, what the clean-up made of it before any habits, and whether the user changed it afterwards.
-        for col in ("failed", "audio", "folder", "kind", "plain", "edited"):
+        for col in ("failed", "audio", "folder", "device", "kind", "plain", "edited"):
             if col not in have:
                 self.db.execute(f"ALTER TABLE history ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
         have = {r["name"] for r in self.db.execute("PRAGMA table_info(notes)")}
-        # What it is, the notes written from it, the Markdown file it goes to, and the last part that is in there.
-        for col, kind in (("kind", "TEXT NOT NULL DEFAULT 'lecture'"), ("written", "TEXT NOT NULL DEFAULT ''"), ("file", "TEXT NOT NULL DEFAULT ''"), ("filed", "INTEGER NOT NULL DEFAULT -1")):
+        # What it is, the notes written from it, the Markdown file it goes to, the last part that is in there, whether agents may never have it, the device it came from, and
+        # what was in that file before: "new" if it wasn't there, otherwise its size and a hash.
+        for col, kind in (("kind", "TEXT NOT NULL DEFAULT 'lecture'"), ("written", "TEXT NOT NULL DEFAULT ''"), ("file", "TEXT NOT NULL DEFAULT ''"), ("filed", "INTEGER NOT NULL DEFAULT -1"),
+                          ("private", "INTEGER NOT NULL DEFAULT 0"), ("device", "TEXT NOT NULL DEFAULT ''"), ("before", "TEXT NOT NULL DEFAULT ''")):
             if col not in have:
                 self.db.execute(f"ALTER TABLE notes ADD COLUMN {col} {kind}")
         self._personal: Personal | None = None
@@ -89,6 +139,9 @@ class Store:
 
     def _all(self, q: str, *a) -> list[dict]:
         return [dict(r) for r in self.db.execute(q, a)]
+
+    def _device_names(self) -> dict[str, str]:
+        return {r["id"]: r["name"] for r in self._all("SELECT * FROM devices")}
 
     # history -----------------------------------------------------------------
     def add(self, raw: str, text: str, app: str, speech_s: float, latency_ms: int, polished: bool, keep: bool, folder: str = "", kind: str = "", plain: str = "") -> None:
@@ -103,29 +156,43 @@ class Store:
                     "INSERT INTO history(ts,raw,text,app,words,speech_s,latency_ms,polished,folder,kind,plain) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                     (time.time(), raw, text, app, words, speech_s, latency_ms, int(polished), folder, kind, plain))
 
-    def sessions(self, folder: str = "", limit: int = 40) -> list[dict]:
-        """What was dictated into one project without a long break, newest first: the prompts of a working session."""
-        rows = self._all("SELECT ts, text, folder FROM history WHERE folder<>'' AND text<>'' AND (?='' OR folder=?) ORDER BY ts", folder, folder)
+    def sessions(self, folder: str = "", limit: int = 40, query: str = "") -> list[dict]:
+        """What was dictated into one project without a long break, newest first: the prompts of a working session.
+        With a query, only those that mention it, starting with where they do.
+
+        On another device the project is in another folder, so what came from there belongs to it if the folder has the same name."""
+        rows = self._all("SELECT ts, text, folder, device FROM history WHERE folder<>'' AND text<>'' ORDER BY ts")
         out: list[dict] = []
-        latest: dict[str, dict] = {}
+        latest: dict[tuple, dict] = {}
+        names = self._device_names()
         for r in rows:
-            s = latest.get(r["folder"])
+            name, where = folder_name(r["folder"]), (r["device"], r["folder"])
+            if folder and r["folder"] != folder and not (r["device"] and name == folder_name(folder)):
+                continue
+            s = latest.get(where)
             if not s or r["ts"] - s["until"] > SESSION_GAP_S:
-                s = latest[r["folder"]] = {"id": r["ts"], "folder": r["folder"], "name": Path(r["folder"]).name, "since": r["ts"], "said": []}
+                s = latest[where] = {"id": r["ts"], "folder": r["folder"], "name": name, "device": names.get(r["device"], ""), "since": r["ts"], "said": []}
                 out.append(s)
             s["until"] = r["ts"]
             s["said"].append({"time": datetime.fromtimestamp(r["ts"]).strftime("%I:%M %p").lstrip("0"), "text": r["text"]})
-        today = date.today()
+        today, wanted = date.today(), query.strip().lower()
+        out = [s for s in out if wanted in s["name"].lower() or any(wanted in x["text"].lower() for x in s["said"])]
         for s in out:
-            s["when"] = f"{day_name(datetime.fromtimestamp(s['since']).date(), today)}, {s['said'][0]['time']}" + (f" to {s['said'][-1]['time']}" if len(s["said"]) > 1 else "")
-            s["count"], s["preview"] = len(s["said"]), s["said"][0]["text"][:160]
+            s["when"] = f"{day_name(datetime.fromtimestamp(s['since']).date(), today)}, {s['said'][0]['time']}" + (f" to {s['said'][-1]['time']}" if len(s["said"]) > 1 else "") + (f" on {s['device']}" if s["device"] else "")
+            first = next((x for x in s["said"] if wanted in x["text"].lower()), s["said"][0])
+            s["count"], s["preview"] = len(s["said"]), first["text"][:160]
         return sorted(out, key=lambda s: -s["until"])[:limit]
+
+    def has_sessions(self) -> bool:
+        return bool(self.db.execute("SELECT 1 FROM history WHERE folder<>'' AND text<>'' LIMIT 1").fetchone())
 
     def recap(self, session: dict) -> str:
         """A session's dictations as a prompt for a new one."""
         said = "\n".join(f"{i}. ({s['time']}) {s['text']}" for i, s in enumerate(session["said"], 1))
-        return ("I was working on this project in an earlier session that has closed. Below is everything I said in it, in order. Use it to understand what I want and where I got to. "
-                f"Check the current state of the files before doing anything, because some of it may be done already.\n\n{said}")
+        there = f" on another device, {session['device']}," if session["device"] else ""
+        elsewhere = " The files on this computer may not have what was done there." if session["device"] else ""
+        return (f"I was working on this project in an earlier session{there} that has closed. Below is everything I said in it, in order. Use it to understand what I want and where I got to. "
+                f"Check the current state of the files before doing anything, because some of it may be done already.{elsewhere}\n\n{said}")
 
     def add_failed(self, app: str, speech_s: float, why: str, audio: str) -> int:
         with self.db:
@@ -145,7 +212,7 @@ class Store:
     def history(self, query: str = "", limit: int = 300) -> list[dict]:
         like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         rows = self._all("SELECT * FROM history WHERE text LIKE ? ESCAPE '\\' ORDER BY ts DESC LIMIT ?", like, limit)
-        today = date.today()
+        today, names = date.today(), self._device_names()
         prev = None
         for r in rows:
             d = datetime.fromtimestamp(r["ts"])
@@ -153,83 +220,152 @@ class Store:
             day = d.date()
             r["day"] = day_name(day, today)
             r["first"] = r["day"] != prev
+            r["from"] = names.get(r["device"], "")
             prev = r["day"]
         return rows
 
+    def _everywhere(self, kind: str, table: str, which: str, *a) -> None:
+        """The user is about to delete these, so they go from the other devices as well. Anything else that takes them away here only hides what came from another device, see Kept.watch."""
+        if self.db.execute("SELECT 1 FROM sqlite_master WHERE name='sync_items'").fetchone():
+            self.db.execute(f"UPDATE sync_items SET state='gone', local=NULL, dirty=1 WHERE kind=? AND local IN (SELECT CAST(id AS TEXT) FROM {table} WHERE {which})", (kind, *a))
+
     def delete_history(self, id_: int | None = None) -> None:
         with self.db:
+            self._everywhere("history", "history", "1" if id_ is None else "id=?", *([] if id_ is None else [id_]))
             if id_ is None:
                 self.db.execute("DELETE FROM history")
             else:
                 self.db.execute("DELETE FROM history WHERE id=?", (id_,))
         self._earlier = None
 
-    def stats(self) -> dict:
-        r = self._all("SELECT COALESCE(SUM(words),0) w, COALESCE(SUM(speech_s),0) s FROM daily")[0]
-        days = {x["day"] for x in self._all("SELECT day FROM daily")}
-        d = date.today()
-        if d.isoformat() not in days:
-            d -= timedelta(days=1)  # today isn't over: yesterday's streak still stands
-        streak = 0
-        while d.isoformat() in days:
-            streak += 1
-            d -= timedelta(days=1)
-        return {"words": r["w"], "wpm": round(r["w"] / (r["s"] / 60)) if r["s"] > 5 else 0, "streak": streak}
+    def words_said(self) -> int:
+        return self._all("SELECT COALESCE(SUM(words),0) w FROM daily")[0]["w"]
 
     # long recordings ------------------------------------------------------------
     def new_note(self, kind: str = "lecture") -> int:
+        at = time.time()
+        while self._all("SELECT 1 FROM notes WHERE started=?", at):  # it tells recordings apart
+            at += 0.001
         with self.db:
-            return self.db.execute("INSERT INTO notes(started, kind) VALUES(?,?)", (time.time(), kind)).lastrowid
+            return self.db.execute(f"INSERT INTO notes(id, started, kind) VALUES({NEXT_NOTE},?,?)", (at, kind)).lastrowid
 
     def note(self, note: int) -> dict | None:
-        return next(iter(self._all("SELECT * FROM notes WHERE id=?", note)), None)
+        return next((_named(r) for r in self._all(f"SELECT n.*, {_NAMES} FROM notes n WHERE id=?", note)), None)
 
-    def add_part(self, note: int, n: int, start: float, raw: str, text: str) -> None:
+    def add_part(self, note: int, n: int, start: float, raw: str, text: str, clock: float = 0, who: str = "") -> None:
         with self.db:
             if self.db.execute("SELECT 1 FROM notes WHERE id=?", (note,)).fetchone():  # it may have been deleted meanwhile
-                self.db.execute("INSERT OR REPLACE INTO parts VALUES(?,?,?,?,?)", (note, n, start, raw, text))
+                self.db.execute("INSERT OR REPLACE INTO parts(note, n, start, raw, text) VALUES(?,?,?,?,?)", (note, n, start, raw, text))
+                if clock:
+                    self.db.execute("INSERT OR REPLACE INTO clocks VALUES('part',?,?,?)", (note, n, clock))
+                if who:
+                    self._set_speakers(note, voices={**self._speakers(note)["voices"], str(n): who})
+
+    # Who said which part, and what they are called. It hangs on the time the recording began, because it also comes from other devices, perhaps before the recording itself.
+    def _speakers(self, note: int) -> dict[str, dict]:
+        row = next(iter(self._all("SELECT s.* FROM speakers s JOIN notes n ON n.started=s.started WHERE n.id=?", note)), None)
+        return {k: json.loads(row[k]) if row else {} for k in ("voices", "names", "maybe")}
+
+    def _set_speakers(self, note: int, **values: dict) -> None:
+        with self.db:
+            self.db.execute("INSERT INTO speakers(started) SELECT started FROM notes WHERE id=? ON CONFLICT DO NOTHING", (note,))
+            for k, v in values.items():
+                assert k in ("voices", "names", "maybe")
+                self.db.execute(f"UPDATE speakers SET {k}=? WHERE started=(SELECT started FROM notes WHERE id=?)", (json.dumps(v), note))
+
+    def speakers(self, note: int) -> dict[str, str]:
+        """Everybody who speaks in it and what to call them, or nobody if it's all one voice."""
+        s = self._speakers(note)
+        said = Counter()
+        for r in self._all("SELECT n, LENGTH(text) AS long FROM parts WHERE note=? AND text<>'' ORDER BY start, n", note):
+            who = s["voices"].get(str(r["n"]), "")
+            said[who] += r["long"] if who not in ("you", "call") else FEW_LETTERS  # those are known, and not a guess
+        if sum(n >= FEW_LETTERS for who, n in said.items() if who or "you" in said) < 2:
+            return {}
+        return {who: s["names"].get(who) or label(who) for who in said if who}
+
+    def name_speaker(self, note: int, who: str, name: str) -> None:
+        """What to call somebody in this recording. Empty goes back to "Speaker 1"."""
+        s, name = self._speakers(note), " ".join(name.split())[:60]
+        s["maybe"].pop(who, None)
+        s["names"].pop(who, None)
+        self._set_speakers(note, maybe=s["maybe"], names={**s["names"], **({who: name} if name and name != label(who) else {})})
+
+    def suggest_names(self, note: int, names: dict[str, str]) -> None:
+        if names or self.maybe(note):
+            self._set_speakers(note, maybe=names)
+
+    def maybe(self, note: int) -> dict[str, str]:
+        """Names that somebody was called by, for the user to say yes or no to."""
+        return self._speakers(note)["maybe"]
+
+    def was_seen(self, path: str, size: int) -> bool:
+        return bool(self.db.execute("SELECT 1 FROM inbox WHERE path=? AND size=?", (path, size)).fetchone())
+
+    def mark_seen(self, path: str, size: int) -> None:
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO inbox VALUES(?,?)", (path, size))
 
     def set_note(self, note: int, **values) -> None:
         with self.db:
             for k, v in values.items():
-                assert k in ("title", "seconds", "kind", "written", "file", "filed")
+                assert k in ("title", "seconds", "kind", "written", "file", "filed", "private", "before")
                 self.db.execute(f"UPDATE notes SET {k}=? WHERE id=?", (v, note))
 
     def notes(self) -> list[dict]:
-        rows = self._all("SELECT n.*, (SELECT text FROM parts WHERE note=n.id AND text<>'' ORDER BY n LIMIT 1) AS preview,"
-                         " (SELECT COUNT(*) FROM parts WHERE note=n.id AND text<>'') AS parts FROM notes n ORDER BY started DESC")
-        today = date.today()
+        rows = [_named(r) for r in self._all("SELECT n.*, (SELECT text FROM parts WHERE note=n.id AND text<>'' ORDER BY n LIMIT 1) AS preview,"
+                                             f" (SELECT COUNT(*) FROM parts WHERE note=n.id AND text<>'') AS parts, {_NAMES} FROM notes n ORDER BY started DESC")]
+        today, names = date.today(), self._device_names()
         for r in rows:
             d = datetime.fromtimestamp(r["started"])
-            r["when"] = f"{day_name(d.date(), today)}, " + d.strftime("%I:%M %p").lstrip("0")
+            r["when"] = f"{day_name(d.date(), today)}, " + d.strftime("%I:%M %p").lstrip("0") + (f", from {names[r['device']]}" if names.get(r["device"]) else "")
             r["length"] = clock(r["seconds"])
-            r["preview"] = (r["preview"] or "")[:200]
-            r["name"] = r["title"] or " ".join(r["preview"].split()[:7]).rstrip(".,;:?!") or "Recording"
+            topic = re.search(r"^#+ (.+?)(?: \([\d:]+\))?$", r["written"], re.M)  # the notes' first heading, without its time
+            begins = (r["preview"] or "")[:400]
+            name, rest = opening(begins)
+            r["name"] = r["title"] or topic and topic[1] or name or "Recording"
+            r["preview"] = (rest if r["name"] == name else begins)[:200]
         return rows
 
-    def parts(self, note: int) -> list[dict]:
-        rows = self._all("SELECT n, start, text FROM parts WHERE note=? AND text<>'' ORDER BY n", note)
+    def parts(self, note: int, names: bool = True) -> list[dict]:
+        """`who` is what to call the speaker, `voice` whose voice it is, and `said` the text with that before it. Without `names`, it's "Speaker 1" whatever
+        they are called. Empty where there's only one voice."""
+        voices, called = self._speakers(note)["voices"], self.speakers(note)
+        rows = self._timed(note, "part", self._all("SELECT n, start, text FROM parts WHERE note=? AND text<>'' ORDER BY start, n", note))
         for r in rows:
-            r["at"] = clock(r["start"])
+            r["voice"] = voices.get(str(r["n"]), "")
+            r["who"] = (called[r["voice"]] if names else label(r["voice"])) if r["voice"] in called else ""
+            r["said"] = f"{r['who']}: {r['text']}" if r["who"] else r["text"]
         return rows
+
+    def _timed(self, note: int, kind: str, rows: list[dict]) -> list[dict]:
+        at = {r["n"]: r["at"] for r in self._all("SELECT n, at FROM clocks WHERE kind=? AND note=?", kind, note)} if self.by_the_clock else {}
+        return [{**r, "at": time_of_day(at[r["n"]]) if r["n"] in at else clock(r["start"])} for r in rows]
+
+    def set_part(self, note: int, n: int, text: str) -> None:
+        with self.db:
+            self.db.execute("UPDATE parts SET text=? WHERE note=? AND n=?", (text, note, n))
 
     def set_slide(self, note: int, n: int, start: float, picture: str, text: str = "") -> None:
         with self.db:
             if self.has_note(note):
-                self.db.execute("INSERT OR REPLACE INTO slides VALUES(?,?,?,?,?)", (note, n, start, picture, text))
+                self.db.execute("INSERT OR REPLACE INTO slides(note, n, start, picture, text) VALUES(?,?,?,?,?)", (note, n, start, picture, text))
+                self.db.execute("INSERT OR IGNORE INTO clocks VALUES('slide',?,?,?)", (note, n, time.time()))
 
     def drop_slide(self, note: int, n: int) -> None:
         with self.db:
             self.db.execute("DELETE FROM slides WHERE note=? AND n=?", (note, n))
 
     def slides(self, note: int) -> list[dict]:
-        return [{**r, "at": clock(r["start"])} for r in self._all("SELECT n, start, picture, text FROM slides WHERE note=? ORDER BY start", note)]
+        return self._timed(note, "slide", self._all("SELECT n, start, picture, text FROM slides WHERE note=? ORDER BY start", note))
 
     def has_note(self, note: int) -> bool:
         return bool(self.db.execute("SELECT 1 FROM notes WHERE id=?", (note,)).fetchone())
 
     def delete_note(self, note: int) -> None:
         with self.db:
+            self._everywhere("note", "notes", "id=?", note)
+            self._everywhere("speakers", "speakers", "started=(SELECT started FROM notes WHERE id=?)", note)
             self.db.execute("DELETE FROM notes WHERE id=?", (note,))
 
     def prune(self, days: int, skip: int = 0) -> list[int]:
@@ -238,7 +374,7 @@ class Store:
             return []
         before = time.time() - days * 86400
         gone = [r["id"] for r in self._all("SELECT id FROM notes WHERE started<? AND id<>?", before, skip)]
-        with self.db:
+        with self.db:  # what came from another device is only too old for this one: that device has its own rule
             self.db.execute("DELETE FROM history WHERE ts<?", (before,))
             self.db.executemany("DELETE FROM notes WHERE id=?", [(g,) for g in gone])
         return gone
@@ -335,7 +471,7 @@ class Store:
     def forget_learned(self) -> None:
         with self.db:
             self.db.execute("DELETE FROM dictionary WHERE source<>'you'")
-            for t in ("confusions", "seen", "ignored", "nights", "unwanted"):
+            for t in ("confusions", "seen", "ignored", "habits", "unwanted", "nights"):
                 self.db.execute(f"DELETE FROM {t}")
         self._personal = self._habits = self._earlier = None
 
@@ -357,6 +493,25 @@ class Store:
                 self.db.execute("INSERT INTO snippets(trigger,text) VALUES(?,?) ON CONFLICT(trigger) DO UPDATE SET text=excluded.text",
                                 (trigger.strip(), text))
 
+    def reread(self) -> None:
+        self._personal = self._habits = self._earlier = None
+
+    def bring(self, text: str) -> bring.Found:
+        """Words and snippets from a list out of another app. What is there already stays, and gains what the list adds."""
+        got = bring.read(text)
+        have = {w["word"].lower(): w for w in self.words()}
+        for word, sounds in got.words:
+            old = have.get(word.lower())
+            known = [s.strip() for s in old["sounds"].split(",") if s.strip()] if old else []
+            new = [s.strip() for s in sounds.split(",") if s.strip() and s.strip().lower() not in {k.lower() for k in known}]
+            if not old or new or old["source"] != "you":
+                self.add_word(old["word"] if old else word, ", ".join([*known, *new]))
+        there = {s["trigger"].lower() for s in self.snippets()}
+        for trigger, value in got.snippets:
+            if trigger.lower() not in there:
+                self.add_snippet(trigger, value)
+        return got
+
     def delete_snippet(self, id_: int) -> None:
         with self.db:
             self.db.execute("DELETE FROM snippets WHERE id=?", (id_,))
@@ -374,8 +529,8 @@ class Store:
     def habits(self) -> Habits:
         """How this person likes things written, as a snapshot for the worker threads."""
         if self._habits is None:
-            night = self._night()
-            self._habits = Habits([Habit(h["said"], h["typed"], tuple(h["kinds"]), h["fixed"], h["broke"]) for h in json.loads(night["habits"])] if night else [])
+            self._habits = Habits([Habit(r["said"], r["typed"], tuple(json.loads(r["kinds"])), r["fixed"])
+                                   for r in self._all("SELECT * FROM habits h WHERE NOT EXISTS(SELECT 1 FROM unwanted u WHERE u.said=h.said AND u.typed=h.typed)")])
         return self._habits
 
     def unwanted(self) -> set[tuple[str, str]]:
@@ -389,10 +544,21 @@ class Store:
             self._earlier = Earlier(self.examples()[0][-3000:])
         return self._earlier
 
-    def add_night(self, habits: list[Habit], new: list[Habit], tested: int, before: int, after: int, upto: float, shown: bool = False) -> None:
+    def _put_habits(self, habits: list[Habit], night: int = 0) -> None:
+        self.db.executemany("INSERT INTO habits(said, typed, kinds, fixed, night) VALUES(?,?,?,?,?) ON CONFLICT(said, typed) DO UPDATE SET kinds=excluded.kinds, fixed=excluded.fixed",
+                            [(h.said, h.typed, json.dumps(sorted(h.kinds)), h.fixed, night) for h in habits])
+
+    def add_night(self, new: list[Habit], changed: list[Habit], gone: list[Habit], tested: int, before: int, after: int, upto: float, shown: bool = False) -> None:
+        """What a night came to. All of it is saved, or nothing. Another device or the user may have changed the habits since it began, so only what it worked out is touched."""
+        no = self.unwanted()
+        new, changed = ([h for h in hs if (h.said, h.typed) not in no] for hs in (new, changed))
+        there = {(h.said, h.typed): h for h in self.habits().all}
+        was = [there[h.said, h.typed] for h in (*changed, *gone) if (h.said, h.typed) in there]
         with self.db:
-            self.db.execute("INSERT INTO nights(ts,habits,new,tested,before,after,upto,shown) VALUES(?,?,?,?,?,?,?,?)",
-                            (time.time(), json.dumps(dump(habits)), json.dumps([[h.said, h.typed] for h in new]), tested, before, after, upto, int(shown)))
+            night = self.db.execute("INSERT INTO nights(ts, was, tested, before, after, upto, shown) VALUES(?,?,?,?,?,?,?)",
+                                    (time.time(), json.dumps([[h.said, h.typed, h.kinds, h.fixed] for h in was]), tested, before, after, upto, int(shown))).lastrowid
+            self.db.executemany("DELETE FROM habits WHERE said=? AND typed=?", [(h.said, h.typed) for h in gone])
+            self._put_habits([*new, *changed], night)
         self._habits = self._earlier = None
 
     def last_night(self) -> dict | None:
@@ -400,24 +566,25 @@ class Store:
         night = self._night()
         if not night:
             return None
-        new = {tuple(p) for p in json.loads(night["new"])}
+        new = {(r["said"], r["typed"]) for r in self._all("SELECT said, typed FROM habits WHERE night=?", night["id"])}
         prior = next(iter(self._all("SELECT shown FROM nights WHERE id<? ORDER BY id DESC LIMIT 1", night["id"])), {"shown": 0})
         return {"ts": night["ts"], "shown": bool(night["shown"] and not prior["shown"]), "tested": night["tested"], "before": night["before"], "after": night["after"], "new": [h for h in self.habits().all if (h.said, h.typed) in new]}
 
     def undo_night(self) -> None:
         """Back to how things were the day before. What was learned that night isn't learned again."""
-        if night := self._night():
-            refused = json.loads(night["new"]) + ([NO_SHOWING] if self.last_night()["shown"] else [])
-            with self.db:
-                self.db.executemany("INSERT OR IGNORE INTO unwanted VALUES(?,?)", refused)
-                self.db.execute("DELETE FROM nights WHERE id=?", (night["id"],))
-            self._habits = self._earlier = None
+        if not (night := self._night()):
+            return
+        with self.db:
+            if self.last_night()["shown"]:
+                self.db.execute("INSERT OR IGNORE INTO unwanted VALUES(?,?)", NO_SHOWING)
+            self.db.execute("INSERT OR IGNORE INTO unwanted SELECT said, typed FROM habits WHERE night=?", (night["id"],))
+            self.db.execute("DELETE FROM habits WHERE night=?", (night["id"],))
+            self._put_habits([Habit(said, typed, tuple(kinds), fixed) for said, typed, kinds, fixed in json.loads(night["was"])])
+            self.db.execute("DELETE FROM nights WHERE id=?", (night["id"],))
+        self._habits = self._earlier = None
 
     def delete_habit(self, said: str, typed: str) -> None:
-        """From every version, so that undoing a night doesn't bring it back."""
         with self.db:
-            for n in self._all("SELECT id, habits FROM nights"):
-                kept = [h for h in json.loads(n["habits"]) if (h["said"], h["typed"]) != (said, typed)]
-                self.db.execute("UPDATE nights SET habits=? WHERE id=?", (json.dumps(kept), n["id"]))
             self.db.execute("INSERT OR IGNORE INTO unwanted VALUES(?,?)", (said, typed))
+            self.db.execute("DELETE FROM habits WHERE said=? AND typed=?", (said, typed))
         self._habits = None

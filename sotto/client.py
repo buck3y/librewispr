@@ -14,10 +14,11 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from . import audio, locallm, localstt, providers, text
+from . import audio, jargon, locallm, localstt, providers, text
 from .config import Config
 from .habits import Earlier, made_up
 from .learn import Personal
+from .system import HERE
 
 FIRST_TOKEN_S = 5  # a busy or cold model: after this long, basic clean-up is the better answer
 
@@ -29,8 +30,9 @@ class ServerError(Exception):
 class Client:
     def __init__(self, config: Config):
         self.config = config
-        self.http = httpx.Client(timeout=httpx.Timeout(60, connect=3), limits=httpx.Limits(keepalive_expiry=120), follow_redirects=True)
+        self.http = httpx.Client(mounts=HERE, timeout=httpx.Timeout(60, connect=3), limits=httpx.Limits(keepalive_expiry=120), follow_redirects=True)
         self.local = localstt.Recognizer()
+        self.ear = localstt.Recognizer()  # tells speakers apart, next to the speech model
         self.local_llm = locallm.LocalServer()
         self.local_big = locallm.LocalServer(idle=300)  # the notes model takes a lot of memory: let go of it soon
         self.llm_ready = False   # the clean-up model on a server can be used right now
@@ -63,6 +65,10 @@ class Client:
     def shows_earlier(self) -> bool:
         """May the clean-up model see earlier dictations? Only one on this computer or in the house."""
         return self.polisher == "builtin" or self.polisher == "server" and providers.is_local(self.config["llm_url"])
+
+    @property
+    def _polish_model(self) -> str:
+        return self._built_in() if self.polisher == "builtin" else self.config["llm_model"]
 
     def _built_in(self) -> str:
         c = self.config
@@ -280,6 +286,16 @@ class Client:
             return self.polish(raw, category, style, [], before, hints)
         if not text.plausible(raw, clean, known):
             return None
+        if wrong := text.invented(raw, clean):
+            if text.is_tuned(model):
+                return None
+            again = [*msgs, {"role": "assistant", "content": clean}, {"role": "user", "content":
+                     f"{', '.join(wrong)}: that isn't what was said. Return the whole text again with every number exactly as it was spoken."}]
+            _, out = self._stream(self._body(again, limit, plain, url, model), limit, builtin=builtin)
+            second = text.tidy(out or "", style)
+            if not text.corrects(clean, second) or text.invented(raw, second):
+                return None
+            clean = second
         if gone := text.lost(raw, clean):  # nothing that was said may disappear
             if text.is_tuned(model):  # it can't be asked for more
                 return clean if len(gone) < 3 else None
@@ -287,14 +303,14 @@ class Client:
                      f"This is missing: {', '.join(dict.fromkeys(gone))}. Return the whole text again with nothing left out, except what the speaker took back."}]
             _, out = self._stream(self._body(again, limit, plain, url, model), limit, builtin=builtin)
             second = text.tidy(out or "", style)
-            if text.plausible(raw, second, known) and len(text.lost(raw, second)) < len(gone):
+            if text.completes(clean, second, gone):
                 clean = second
         return clean
 
     def edit(self, instruction: str, selection: str, category: str, personal: Personal) -> str:
         """Carry out a spoken instruction on the selected text, or write something new."""
         # The clean-up model only knows how to tidy dictation. Instructions need a general one.
-        own = locallm.installed(locallm.NOTES)
+        own = locallm.for_notes(self.config["notes_model"])
         if not self.has_server_llm and not own:
             raise ServerError("Editing by voice needs a larger model. Add one on the Models page")
         server = self.has_server_llm and (self.llm_ready or self.config["llm_source"] != "server" and self._editor_up())
@@ -323,7 +339,7 @@ class Client:
         c = self.config
         if c["llm_source"] == "server" and self.has_server_llm and not text.is_tuned(c["llm_model"]):
             return "server"
-        return "builtin" if locallm.installed(locallm.NOTES) else ""
+        return "builtin" if locallm.for_notes(self.config["notes_model"]) else ""
 
     def ask(self, messages: list[dict], limit: int) -> str:
         """An answer from a general model, however long it takes."""
@@ -333,7 +349,7 @@ class Client:
         if who == "builtin":
             return self._ask_big(messages, limit)
         if not self._editor_up():
-            if locallm.installed(locallm.NOTES):
+            if locallm.for_notes(self.config["notes_model"]):
                 return self._ask_big(messages, limit)
             raise ServerError("The model for notes isn't available right now")
         url, model = self.config["llm_url"], self.config["llm_model"]
@@ -358,12 +374,12 @@ class Client:
             if 400 <= status < 500:
                 self._blind.add((url, model))
         try:
-            return self._ask_big(msgs, 1200) if locallm.installed(locallm.NOTES) else None
+            return self._ask_big(msgs, 1200) if locallm.for_notes(self.config["notes_model"]) else None
         except ServerError:
             return None
 
     def _ask_big(self, messages: list[dict], limit: int) -> str:
-        if not self.local_big.ensure(locallm.NOTES):
+        if not self.local_big.ensure(locallm.for_notes(self.config["notes_model"])):
             raise ServerError("The notes model couldn't start")
         _, out = self._stream(self._body(messages, limit, False, "http://127.0.0.1", "local"), limit, first=400, pace=2, local=self.local_big)
         if not out or not out.strip():
@@ -382,22 +398,27 @@ class Client:
             url, headers = self._url("llm", "/chat/completions"), self._headers("llm")
         out: list[str] = []
         deadline = time.monotonic() + first + 2 + limit / pace
-        try:
-            with self.http.stream("POST", url, headers=headers, json=body,
-                                  timeout=httpx.Timeout(first, connect=2)) as r:
-                if not r.is_success:
-                    return r.status_code, None
-                for line in r.iter_lines():
-                    if time.monotonic() > deadline:
-                        return 0, None
-                    if not line.startswith("data:") or line.endswith("[DONE]"):
-                        continue
-                    choice = (json.loads(line[5:]).get("choices") or [{}])[0]
-                    out.append((choice.get("delta") or {}).get("content") or "")
-                    if choice.get("finish_reason") == "length":
-                        return 0, None
-        except (httpx.HTTPError, httpx.InvalidURL, ValueError):
-            return 0, None
+        for attempt in (1, 2):
+            try:
+                with self.http.stream("POST", url, headers=headers, json=body,
+                                      timeout=httpx.Timeout(first, connect=2)) as r:
+                    if not r.is_success:
+                        return r.status_code, None
+                    for line in r.iter_lines():
+                        if time.monotonic() > deadline:
+                            return 0, None
+                        if not line.startswith("data:") or line.endswith("[DONE]"):
+                            continue
+                        choice = (json.loads(line[5:]).get("choices") or [{}])[0]
+                        out.append((choice.get("delta") or {}).get("content") or "")
+                        if choice.get("finish_reason") == "length":
+                            return 0, None
+                break
+            except httpx.RemoteProtocolError:  # llama.cpp closes a kept-alive connection now and then, just as it's used again
+                if attempt == 2 or out:
+                    return 0, None
+            except (httpx.HTTPError, httpx.InvalidURL, ValueError):
+                return 0, None
         return 200, re.sub(r"(?s)^\s*<think>.*?</think>", "", "".join(out))
 
     def clean(self, raw: str, category: str, style: str, personal: Personal, before: str = "", project=None, earlier: Earlier | None = None) -> tuple[str, bool]:
@@ -409,13 +430,27 @@ class Client:
                 done.append(self.clean(b, category, style, personal, " ".join(d[0] for d in done)[-300:], project, earlier))
             return text.join(d[0] for d in done), all(d[1] for d in done)
         fixed, hints = personal.fix(project.fix(raw) if project else raw)
-        done = None
+        done, named = None, personal.relevant(fixed)
+        tools = category == "prompts" and self.config["tool_names"] and text.is_english(raw)
+        if tools:
+            fixed = jargon.fix(fixed, named)
+        own_way = bool(self.config["style_notes"].get(category))  # they may want their numbers written out
+        rules = not self.polisher or text.is_tuned(self._polish_model)  # small models need the help. Large ones know better than any rule
+        if rules:
+            fixed = text.spelled(text.drop_fillers(fixed, not before))
+            fixed = fixed if own_way else text.figures(fixed, named)
+        elif not before:
+            fixed = text.drop_opener(fixed)  # before the model sees it: of "okay so remember" it often leaves the "okay"
         if self.polisher:
             if hints or self.config["style_notes"].get(category) or text.needs_llm(fixed, style):
-                done = self.polish(fixed, category, style, personal.relevant(fixed), before, hints, earlier.like(raw, category) if earlier else ())
+                done = self.polish(fixed, category, style, named, before, hints, earlier.like(raw, category) if earlier else ())
             else:
                 done = fixed
         out = done if done is not None else text.quick_clean(fixed)
-        if not before:
+        if rules or done is None:
+            out = out if own_way else text.figures(out, named)
+            out = text.drop_fillers(out, not before)
+            out = jargon.fix(out, named) if tools else out
+        elif not before:
             out = text.drop_opener(out)
         return personal.fix(out)[0], done is not None

@@ -62,6 +62,13 @@ MODELS = {
         "archive": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8.tar.bz2",
         "sha256": "f628312e9fdf8686374cb01a69425c41732529d540860311f16f37cbc32cfe9b"},
 }
+# Not for speech: tells voices apart in long recordings. What runs it is in speakers.py.
+SPEAKERS = {"speakers": {
+    "label": "Tell speakers apart", "detail": "Shows who said what in long recordings, on this computer. For up to eight people.", "mb": 83,
+    "folder": "nemotron-3-diarization-q4",
+    "base": "https://huggingface.co/onnx-community/Nemotron-3-Diarization-ONNX/resolve/353b6f8ad2cac3580e982d7fbdf0a010786b0406/onnx/",
+    "files": {"model_q4.onnx_data": "4513ed877d7cb83944bcb27c747221a7180e03f790d1c703e50af01792b7b8f4",
+              "model_q4.onnx": "3e5e93dfd8289770343c402079d36034faa4a2eac260f66115f85ba9a2de41b2"}}}
 IDLE_S = 1800  # give the memory back after half an hour of quiet; loading again takes a second or two
 
 
@@ -74,7 +81,7 @@ def root() -> Path:
 
 
 def folder(name: str) -> Path:
-    return root() / MODELS[name]["folder"]
+    return root() / (MODELS.get(name) or SPEAKERS[name])["folder"]
 
 
 def available() -> list[str]:
@@ -92,6 +99,8 @@ def installed(name: str) -> bool:
     if _llama(name):
         from . import locallm
         return locallm.installed(name)
+    if name in SPEAKERS:
+        return bool(find_spec("onnxruntime")) and all((folder(name) / f).exists() for f in SPEAKERS[name]["files"])
     return name in MODELS and (folder(name) / "tokens.txt").exists()
 
 
@@ -145,7 +154,7 @@ def _fetch(url: str, to: Path, sha256: str, step: Callable[[int], None], stopped
 
 def download(name: str, progress: Callable[[float, str], None], stopped: Callable[[], bool] = lambda: False) -> None:
     """Fetch, verify and put a model in place."""
-    m = MODELS[name]
+    m = MODELS.get(name) or SPEAKERS[name]
     if _llama(name):
         from . import locallm
         return locallm.download(name, progress, stopped)
@@ -202,10 +211,15 @@ class Recognizer:
         self._pipe = None
         self._idle: threading.Timer | None = None
         self._big = None  # llama.cpp's server, for the models it runs
+        self._closed = False
+        self._door = None  # where the helper knocks while it's starting
 
     def _start(self) -> None:
+        if self._closed:
+            raise SpeechError("Sotto is closing")
         key = os.urandom(24)
         with Listener(authkey=key) as door:
+            self._door = door.address
             env = {**os.environ, "SOTTO_WORKER": json.dumps([door.address, key.hex(), os.getpid()]), "SOTTO_MODELS": str(root())}
             quiet = {"creationflags": 0x08000000} if WINDOWS else {}
             cmd = [sys.executable, "worker"] if FROZEN else [sys.executable, "-m", "sotto", "worker"]
@@ -220,6 +234,7 @@ class Recognizer:
                 self._end()
                 raise SpeechError("The speech model couldn't start") from None
             finally:
+                self._door = None
                 watch.cancel()
 
     @staticmethod
@@ -243,6 +258,17 @@ class Recognizer:
         if self._big:
             self._big.stop()
 
+    def close(self) -> None:
+        """Sotto is quitting. Whatever is being listened to is still on disk, so don't wait for it."""
+        self._closed = True
+        if proc := self._proc:
+            proc.kill()
+        if self._door:  # it's being started right now: stop waiting for it
+            self._unblock(self._door)
+        if self._big:
+            self._big.close()
+        self.stop()
+
     def _server(self, name: str):
         from . import locallm
         if not self._big:
@@ -261,17 +287,17 @@ class Recognizer:
                 s = self._server(name)
                 try:
                     r = httpx.post(f"{s.url}/audio/transcriptions", headers={"Authorization": f"Bearer {s.key}"}, files={"file": ("speech.wav", audio.wav_bytes(piece), "audio/wav")},
-                                   data={"model": name, "response_format": "json", "temperature": "0", **({"language": language} if language else {})}, timeout=httpx.Timeout(120, connect=5))
+                                   data={"model": name, "response_format": "json", "temperature": "0", **({"language": language} if language else {})}, timeout=httpx.Timeout(120, connect=5), trust_env=False)
                     r.raise_for_status()
                     out.append(str(r.json()["text"]).strip())
                     break
                 except (httpx.HTTPError, ValueError, KeyError):
                     s.stop()
-                    if attempt == 2:
+                    if attempt == 2 or self._closed:
                         raise SpeechError("The speech model stopped working") from None
         return " ".join(filter(None, out))
 
-    def _ask(self, request: dict, pcm: bytes) -> str:
+    def _ask(self, request: dict, pcm: bytes):
         with self._lock:
             if self._idle:
                 self._idle.cancel()
@@ -289,7 +315,7 @@ class Recognizer:
                         break
                     except (OSError, EOFError):
                         self._end()
-                        if attempt == 2:
+                        if attempt == 2 or self._closed:
                             raise SpeechError("The speech model stopped working") from None
             finally:
                 self._idle = threading.Timer(IDLE_S, self.stop)
@@ -310,14 +336,21 @@ class Recognizer:
             return self._listen(name, pcm, language)
         return self._ask({"model": name, "language": language, "clean": clean}, pcm)
 
+    def tell(self, pcm: bytes, memory: str, last: int, pauses: bool = False) -> list:
+        """Who speaks when in the next piece of a recording, and the memory to hand in with the piece after it. See speakers.py."""
+        return self._ask({"model": "speakers", "memory": memory, "last": last, "pauses": pauses}, pcm)
+
 
 # --- inside the helper process --------------------------------------------------------------------------
 
-def _open(name: str) -> Callable[[np.ndarray, str, bool], str]:
+def _open(name: str) -> Callable:
     d, threads = folder(name), max(2, min(8, (os.cpu_count() or 4) // 2))
     if name == "cohere":
         from .cohere import Cohere
         return Cohere(d, threads).transcribe
+    if name in SPEAKERS:
+        from .speakers import Speakers
+        return Speakers(d, threads).tell
     import sherpa_onnx
 
     def find(part: str) -> str:
@@ -347,9 +380,11 @@ def worker() -> int:
             if request["model"] != current:
                 model = None  # free the old one first
                 model, current = _open(request["model"]), request["model"]
-            text = ""
+            text, samples = "", np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768 if len(pcm) > 1 else None
             if "language" in request:
-                text = model(np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768, request["language"], request["clean"])
+                text = model(samples, request["language"], request["clean"])
+            elif "memory" in request:
+                text = model(samples, request["memory"], request["last"], request["pauses"])
             answer = {"text": text}
         except StopIteration:
             answer = {"error": "The speech model is incomplete. Delete it and download it again"}

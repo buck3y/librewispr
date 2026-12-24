@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .learn import alike, sound
 
-_DEFINED = re.compile(r"^\s*(?:export\s+|pub(?:\([a-z]+\))?\s+|public\s+|private\s+|static\s+|async\s+|default\s+)*"
+_DEFINED = re.compile(r"^[ \t]*(?:export\s+|pub(?:\([a-z]+\))?\s+|public\s+|private\s+|static\s+|async\s+|default\s+)*"
                       r"(?:def|class|function|func|fn|struct|enum|trait|interface|type|const|component)\s+\*?([A-Za-z_][A-Za-z0-9_]{2,40})", re.M)
 _CODE = {".py", ".js", ".ts", ".tsx", ".jsx", ".go", ".rs", ".java", ".kt", ".swift", ".c", ".h", ".cpp", ".cs", ".rb", ".php", ".qml", ".sh", ".lua", ".vue", ".svelte"}
 _SHELLS = {"bash", "zsh", "fish", "nu", "sh", "dash", "pwsh", "elvish", "xonsh"}

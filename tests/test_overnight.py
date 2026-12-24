@@ -1,5 +1,7 @@
 """A night's work: is it only used when it helps, can it be undone, and does it keep out of the way?"""
+import sqlite3
 import time
+from contextlib import suppress
 
 from sotto import overnight
 from sotto.habits import Example, Habit, Habits, made_up
@@ -17,7 +19,7 @@ def night(s, **kw):
     examples, seen, upto = s.examples()
     n = overnight.study(examples, seen, s.habits().all, s.unwanted(), **kw)
     if n and n.better:
-        s.add_night(n.habits, n.new, n.tested, n.before, n.after, upto)
+        s.add_night(n.new, n.changed, n.gone, n.tested, n.before, n.after, upto)
     return n
 
 
@@ -154,7 +156,7 @@ def test_the_clean_up_model_sees_earlier_corrections_only_if_that_helps():
     assert overnight.try_showing(examples, Habits(), copies, stopped=lambda: True) is None
     assert overnight.try_showing(examples[:6], Habits(), copies) is None
     assert s.earlier() is None
-    s.add_night([], [], 7, 7, 0, time.time(), shown=True)
+    s.add_night([], [], [], 7, 7, 0, time.time(), shown=True)
     assert s.last_night()["shown"] and s.earlier().like("patient 40 fell", "other")[0][1].startswith("Pt")
     s.undo_night()
     assert s.earlier() is None and NO_SHOWING in s.unwanted()
@@ -168,3 +170,64 @@ def test_nothing_is_made_up_from_what_the_model_was_shown():
     assert made_up("Clopidogrel 30 mg once a day", "Clopidogrel 30 mg OD", seen) == []
     assert made_up("the cathetor is out", "The catheter is out", seen) == []
     assert made_up("Amber upon 10 milligrams, by Sopranov withheld", "Amlodipine 10 mg, bisoprolol withheld", seen) == []
+
+
+def test_a_night_is_saved_whole_or_not_at_all(monkeypatch, tmp_path):
+    """Sotto is killed, or the computer loses power, in the middle of saving."""
+    s = Store(tmp_path / "s.db")
+    busy_day(s)
+    night(s)
+    for i in range(6):
+        dictate(s, f"Given {i} milligrams.", f"Given {i} mg.")
+    put = Store._put_habits
+
+    def killed(self, habits, n=0):
+        put(self, habits, n)
+        raise KeyboardInterrupt
+    monkeypatch.setattr(Store, "_put_habits", killed)
+    try:
+        night(s)
+    except KeyboardInterrupt:
+        pass
+    monkeypatch.undo()
+    s = Store(tmp_path / "s.db")
+    assert [h.typed for h in s.habits().all] == ["BP"] and s.last_night()["tested"] == 6 and len(s.examples()[0]) == 18
+    night(s)
+    assert {h.typed for h in s.habits().all} == {"BP", "mg"}, "the next night does it again"
+
+
+def test_a_full_disk_costs_a_night_and_nothing_else(window):
+    from test_notes import fill
+    w = window(overnight=True)
+    s = w.store
+    for i in range(297):  # enough that what is learned needs a new page
+        word = "Zor" + "".join("bdfgklmnprtv"[i % 99 // 12 ** k % 12] + "aeiou"[(i % 99 + k) % 5] for k in range(3)) + "heimerbrunnen"
+        dictate(s, f"Ask {word.lower()} for the plan on day {i}.", f"Ask {word} for the plan on day {i}.")
+    room = s.db.execute("PRAGMA max_page_count").fetchone()[0]
+    fill(s)
+    for size in (4000, 400, 4):  # and nothing is left over in the pages there are
+        with suppress(sqlite3.OperationalError):
+            for i in range(2000):
+                s.mark_seen(f"{i:04}" * size, 0)
+    w.hub.nightShift(now=True)
+    assert w.wait(lambda: not w.hub._studying, 60)
+    assert not s.habits().all and not w.hub.lastNight and sum(e.corrected for e in s.examples()[0]) == 297
+    s.db.execute(f"PRAGMA max_page_count={room}")
+    w.hub.nightShift(now=True)
+    assert w.wait(lambda: not w.hub._studying, 60)
+    assert len(s.habits().all) == 99 and w.hub.lastNight["title"] == "Sotto learned 99 things last night"
+
+
+def test_recordings_are_never_learned_from_least_of_all_private_ones(window):
+    w = window(overnight=True, learn=True)
+    s = w.store
+    n = s.new_note("meeting")
+    for i in range(6):
+        s.add_part(n, i, i, f"the blood pressure is {i}", f"The BP is {i}.")
+    s.set_note(n, written="The BP is fine", seconds=60, private=1)
+    for i in range(6):
+        w.notes._left[n], w.notes._waiting = 1, 1
+        w.notes._save(n, 10 + i, i, "x", "Ask Wojciechowski about the Zanzibarium.", "/nowhere/x.wav")
+    w.hub.nightShift(now=True)
+    assert w.wait(lambda: not w.hub._studying, 5)
+    assert s.examples()[0] == [] and not s.habits().all and not s.words() and not s._all("SELECT * FROM seen")

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from difflib import SequenceMatcher
 from functools import lru_cache
 
@@ -113,7 +113,8 @@ class Habits:
     """What was learned, ready to use from any thread."""
 
     def __init__(self, habits: list[Habit] = ()):
-        self.all = list(habits)  # in the order they were learned, because one may build on another
+        # The longest first, which gives the same on every device. One from elsewhere that puts in a number nobody said would be broken, so it's left out.
+        self.all = sorted((h for h in habits if h.said.split() and set(re.findall(r"<\d>", h.typed)) <= set(re.findall(r"<\d>", h.said))), key=lambda h: (-len(h.said.split()), h.said, h.typed))
         self._said = [(h, h.said.split(), re.sub(r"<\d>", "<>", h.said.split()[0]).lower()) for h in self.all]
 
     def apply(self, text: str, kind: str) -> str:
@@ -374,7 +375,3 @@ def learn(examples: list[Example], known: list[Habit] = (), never: set[tuple[str
 def errors(habits: Habits, examples: list[Example]) -> int:
     """Words the person would still have had to change by hand."""
     return sum(_wrong(_words(habits.apply(e.got, e.kind)), _words(e.wanted)) for e in examples)
-
-
-def dump(habits: list[Habit]) -> list[dict]:
-    return [asdict(h) for h in habits]

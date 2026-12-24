@@ -1,0 +1,529 @@
+import re
+import time
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtGui import QAccessible
+
+from sotto import system
+from sotto.audio import wav_bytes
+from sotto.client import ServerError
+from sotto.habits import Habit
+
+UI = Path(system.__file__).parent / "ui"
+
+
+def test_less_movement_follows_the_system(monkeypatch, tmp_path):
+    for flag in ("WINDOWS", "MAC"):
+        monkeypatch.setattr(system, flag, False)
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "X-Cinnamon")
+    asked = []
+    monkeypatch.setattr(system, "_ask", lambda *cmd: asked.append(cmd) or "false\n")
+    assert system.prefers_still() and asked == [("gsettings", "get", "org.cinnamon.desktop.interface", "enable-animations")]
+    monkeypatch.setattr(system, "_ask", lambda *cmd: "true\n")
+    assert not system.prefers_still()
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "KDE")
+    monkeypatch.setattr(system, "folder", lambda kind: tmp_path / "sotto")
+    assert not system.prefers_still()  # no such file
+    for factor, still in (("0", True), ("0.5", False), ("1", False)):
+        (tmp_path / "kdeglobals").write_text(f"[KDE]\nAnimationDurationFactor={factor}\n")
+        assert system.prefers_still() == still
+
+
+def test_every_movement_obeys_it():
+    for f in UI.rglob("*.qml"):
+        for line in f.read_text(encoding="utf-8").splitlines():
+            for how_long in re.findall(r"(?<!Pause)Animation \{[^}]*?duration: ([^;}]+)", line):
+                if "root.v.sending" in how_long:  # a clock running down, which is started only when movement is fine
+                    continue
+                assert "Theme." in how_long or "Animation.Infinite" in line, f"{f.name}: {line.strip()}"
+            assert "Animation.Infinite" not in line or "Theme.still" in line, f"{f.name}: {line.strip()}"
+
+
+def test_the_window_opens_without_complaints(window):
+    w = window()
+    theme = w.qml.singletonInstance("Sotto", "Theme")
+    for n in range(w.win.property("pageCount")):
+        w.page(n)
+    assert w.complaints == []
+    assert theme.property("quick") == 140
+    w.still = True
+    w.hub.lookAtTheme()
+    assert w.wait(lambda: theme.property("quick") == 0, 2)
+
+
+def test_escape_goes_back_one_step_at_a_time(window):
+    w = window()
+    w.store.add("so lets meet on tuesday", "So let's meet on Tuesday.", "", 3, 500, True, True)
+    w.store.add("the plywood is here", "The plywood is here.", "", 3, 500, True, True)
+    w.hub.dataChanged.emit()
+    page = next(c for c in w.items() if c.property("bySession") is not None)
+    search = next(c for c in w.items() if c.property("placeholderText") == "Search what you've said")
+
+    w.press(Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
+    w.type("plywood")
+    assert w.wait(lambda: w.hub._rows.count == 1, 1)
+    row = next(c for c in w.items() if c.property("showRaw") is not None)
+    row.edit()
+    w.wait()
+    words = w.win.activeFocusItem()
+    w.type(" not")
+    assert words.property("text") == "The plywood is here. not" and page.property("edited")
+
+    w.press(Qt.Key.Key_Escape)  # 1: the correction
+    assert words.property("text") == "The plywood is here." and not row.property("editing") and search.property("text") == "plywood" and w.win.isVisible()
+    w.press(Qt.Key.Key_Escape)  # 2: the search
+    assert search.property("text") == "" and w.hub._rows.count == 2 and w.win.isVisible()
+    w.press(Qt.Key.Key_Escape)  # 3: the window
+    assert not w.win.isVisible()
+
+
+def test_escape_leaves_an_open_recording_before_the_window(window):
+    w = window()
+    note = w.store.new_note()
+    w.store.add_part(note, 0, 0, "x", "Notes for the shed.")
+    w.hub.dataChanged.emit()
+    w.page(1)
+    w.win.setProperty("recording", note)
+    w.wait()
+    title = next(c for c in w.items() if c.property("text") == "Notes for the shed" and c.property("readOnly") is not None)
+    title.forceActiveFocus()
+    w.type("!")
+    w.press(Qt.Key.Key_Escape)
+    assert title.property("text") == "Notes for the shed" and w.win.property("recording") == note
+    w.press(Qt.Key.Key_Escape)
+    assert w.win.property("recording") == 0 and w.win.isVisible()
+    w.press(Qt.Key.Key_Escape)
+    assert not w.win.isVisible()
+
+
+def test_escape_closes_an_open_list_first(window):
+    w = window().page(6)
+    dropdown = next(c for c in w.items() if c.property("displayText"))
+    dropdown.forceActiveFocus()
+    w.press(Qt.Key.Key_Space)
+    w.wait(seconds=0.3)
+    assert dropdown.property("down")
+    w.press(Qt.Key.Key_Escape)
+    w.wait(seconds=0.3)
+    assert not dropdown.property("down") and w.win.isVisible()
+
+
+def test_everything_the_keyboard_reaches_has_a_name(window):
+    QAccessible.setActive(True)  # as when a screen reader is running
+    w = window()
+    w.store.add("x", "The plywood is here.", "", 3, 500, True, True, "/home/sam/code/importer")
+    w.store.add_word("Cloudflare", "cloud flare")
+    w.store.add_snippet("my calendar link", "https://cal.example.com")
+    w.store.add_part(w.store.new_note(), 0, 0, "x", "Notes for the shed.")
+    w.hub.dataChanged.emit()
+    seen = set()
+    for n in range(w.win.property("pageCount")):
+        w.page(n)
+        for c in w.items():
+            if c.activeFocusOnTab() and c.isEnabled():
+                name = QAccessible.queryAccessibleInterface(c).text(QAccessible.Text.Name) or c.property("label")  # Qt keeps the name of a password field to itself
+                assert name, f"page {n}: {c.metaObject().className()}, {c.property('label')!r}, {c.property('placeholderText')!r}"
+                seen.add(name)
+    assert {"Say \"press enter\" to send", "Sound: None", "Appearance: Light", "Notes for the shed, Today" } <= {re.sub(r", \d.*", "", s) for s in seen}
+
+
+def test_the_keyboard_brings_what_it_reaches_into_view(window):
+    w = window().page(6)
+    page = next(c for c in w.items() if c.property("contentY") is not None and c.property("subtitle") is not None)
+    assert page.property("contentY") == 0
+    for _ in range(60):
+        w.press(Qt.Key.Key_Tab)
+        at = w.win.activeFocusItem()
+        if at.property("text") == "Delete history":
+            break
+    top = at.mapToItem(page, QPointF(0, 0)).y()
+    assert page.property("contentY") > 100 and 0 <= top <= page.height() - at.height()
+
+
+def test_spoken_words_have_their_line_height(window):
+    w = window()
+    w.store.add("x", "One.\nTwo " + "words " * 60 + ".", "", 3, 500, True, True)
+    w.hub.dataChanged.emit()
+    w.wait()
+    words = next(c for c in w.items() if str(c.property("text")).startswith("One."))
+    assert words.implicitHeight() % 22 == 0 and words.implicitHeight() >= 66
+    row = next(c for c in w.items() if c.property("showRaw") is not None)
+    row.edit()
+    w.type("!")
+    assert words.implicitHeight() % 22 == 0 and words.property("canUndo")
+    w.press(Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+    assert not words.property("text").endswith("!") and not words.property("canUndo")  # the line height isn't something to undo
+
+
+def test_home_counts_words_and_the_banner_steps_back(window):
+    w = window()
+    assert not any("said, not typed" in str(c.property("text")) for c in w.items())  # nothing said yet, nothing to count
+    banner = next(c for c in w.items() if c.property("known") is not None)
+    w.store.add("x", "word " * 499, "", 3, 500, True, True)
+    w.hub.dataChanged.emit()
+    w.wait()
+    assert w.find("499 words said, not typed") and banner.height() == 176
+    w.store.add("x", "Hello there", "", 3, 500, True, True)
+    w.hub.dataChanged.emit()
+    w.wait()
+    line, hello = w.find("501 words said, not typed"), w.find(w.hub.greeting)
+    assert banner.height() == 112 and line.x() > hello.x() and line.y() > hello.y()  # beside it, on its baseline
+    w.win.setWidth(820)
+    w.wait()
+    assert line.x() == hello.x() and line.y() >= hello.y() + hello.height()
+
+
+def test_search_works_by_project_too(window):
+    w = window()
+    for words, folder in (("Fix the import.", "importer"), ("Order plywood.", "shed"), ("And a hinge.", "shed")):
+        w.store.add(words, words, "", 3, 500, True, True, f"/home/sam/code/{folder}")
+    w.hub.dataChanged.emit()
+    w.wait()
+    assert [c.property("text") for c in w.items() if c.property("text") in ("importer", "shed")] == ["shed", "shed", "importer"]
+    next(c for c in w.items() if c.property("bySession") is not None).setProperty("bySession", True)
+    w.hub.search("hinge")
+    w.wait()
+    assert w.find("shed") and w.find("And a hinge.") and not w.find("importer")
+
+
+def test_the_history_shows_what_was_dropped_below_the_clean_sentence(window):
+    w = window()
+    w.store.add("um can you send me the draft by friday no wait thursday", "Can you send me the draft by Thursday?", "", 3, 500, True, True)
+    w.hub.dataChanged.emit()
+    w.wait()
+    row = next(c for c in w.items() if c.property("showRaw") is not None)
+    before = row.height()
+    row.setProperty("showRaw", True)
+    w.wait()
+    clean, heard = w.find("Can you send me the draft by Thursday?"), next(c for c in w.items() if c.property("groups") is not None)
+    assert heard.parentItem().y() >= clean.y() + clean.height() and row.height() > before
+    lines = [c for c in heard.childItems() if c.height() == 1 and c.width() > 0]
+    start, end = (heard.positionToRectangle(heard.property("text").index(t)).x() for t in ("friday", " thursday"))
+    assert len(lines) == 2 and abs(lines[1].x() - start) < 1 and abs(lines[1].x() + lines[1].width() - end) < 1
+    assert all(c.z() < 0 for c in lines)
+    name = QAccessible.queryAccessibleInterface(heard).text(QAccessible.Text.Name)
+    assert name.startswith("You said: um can you") and name.endswith("Sotto wrote: Can you send me the draft by Thursday?")
+    assert w.complaints == []
+
+
+def test_the_first_run_crosses_out_once_the_text_has_landed(window):
+    w = window(setup_done=False)
+    w.store.add("um can you send me the draft by friday no wait thursday", "Can you send me the draft by Thursday?", "", 3, 600, True, True)
+    w.engine.delivered.emit()
+    w.wait()
+    heard = next(c for c in w.items() if c.property("groups") is not None)
+    assert heard.property("done") == 0
+    next(c for c in w.items() if c.property("placeholderText")).setProperty("text", "Can you send me the draft by Thursday?")
+    w.wait(seconds=0.3)
+    assert heard.property("done") == 0  # a moment to read it first
+    assert w.wait(lambda: heard.property("done") == 2, 1.2)
+    assert w.find("Typed 0.6 seconds after you let go.") and w.complaints == []
+
+
+def test_the_three_styles_differ_and_stand_level(window):
+    w = window().page(4)
+    page = next(c for c in w.items() if c.property("kinds") is not None)
+    for tab in range(5):
+        page.setProperty("tab", tab)
+        w.wait()
+        shown = page.property("kind").toVariant()["samples"] if hasattr(page.property("kind"), "toVariant") else page.property("kind")["samples"]
+        assert len({re.sub(r"[.\s]+$", "", s) for s in shown}) == 3  # by more than a full stop
+        boxes = [w.find(s).parentItem() for s in shown]
+        assert len({b.height() for b in boxes}) == 1 and len({b.mapToScene(QPointF(0, 0)).y() for b in boxes}) == 1
+    assert w.complaints == []
+
+
+def test_controls_are_40_high_and_titles_come_in_three_sizes(window):
+    w = window()
+    w.store.add("x", "The plywood is here.", "", 3, 500, True, True, "/home/sam/code/importer")
+    w.store.add_part(w.store.new_note(), 0, 0, "x", "Notes for the shed.")
+    w.hub.dataChanged.emit()
+    serif = set()
+    for n in range(w.win.property("pageCount")):
+        w.page(n)
+        for c in w.items():
+            kind = c.metaObject().className().split("_")[0]
+            if kind in ("Btn", "Field", "Segments", "Dropdown", "ModelField"):
+                assert c.height() == 40, f"page {n}: {kind} {c.property('text')!r}"
+            if (font := c.property("font")) and font.family() == "EB Garamond":
+                serif.add(font.pixelSize())
+    assert serif == {40, 34, 29, 27}
+
+
+def test_words_learned_since_the_last_visit_are_new_once(window):
+    w = window()
+    w.store.add_word("Cloudflare", "cloud flare")
+    w.store._learn_word("Anoushka", "used", 5)
+    w.page(2)
+    assert w.find("also heard as cloud flare") and not w.find("new")  # nobody has been here before, so nothing is new
+    w.page(0)
+    w.store._learn_word("Tailscale", "fixed", 1)
+    w.store.add_word("Qwen")
+    w.page(2)
+    assert len([c for c in w.items() if c.property("text") == "new"]) == 1 and w.find("new").mapToScene(QPointF(0, 0)).y() - w.find("Tailscale").mapToScene(QPointF(0, 0)).y() < 10
+    w.page(0).page(2)
+    assert not w.find("new")
+
+
+def test_the_key_on_home_lights_up_while_it_is_held(window):
+    w = window()
+    banner = next(c for c in w.items() if c.property("known") is not None)
+    assert banner.property("key").name() == "#fdfcf0"
+    w.engine._set("recording")
+    w.wait(seconds=0.2)
+    assert banner.property("key").name() == "#e6cffb" and any("#e6cffb" in str(c.property("text")) and "</font></i> and say it" in str(c.property("text")) for c in w.items())
+    w.engine._set("idle")
+
+
+def test_empty_pages_say_something_kind(window):
+    w = window()
+    assert w.find("Nothing here yet")
+    assert w.page(1).find("Quiet so far. Press Record before the next lecture.")
+    assert w.page(2).find("Add your first word above") and w.page(3).find("What do you type every week?")
+    w.store.add("x", "The hinge is here.", "", 3, 500, True, True)
+    w.hub.dataChanged.emit()
+    w.page(0).press(Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
+    w.type("plywood")
+    assert w.wait(lambda: w.find("You haven't said 'plywood' yet."), 1) and w.complaints == []
+
+
+def test_finished_notes_are_a_page(window, tmp_path):
+    from PySide6.QtGui import QImage
+    w = window()
+    n = w.store.new_note("meeting")
+    w.store.add_part(n, 0, 0.0, "x", "Launch is on the 10th.", who="call")
+    w.store.add_part(n, 1, 9.0, "x", "I'll tell them.", who="you")
+    w.store.set_note(n, title="Launch date", written="It moves by a week.\n\n**Decided**\n\n- Launch is on March 10\n\n**To do**\n\n- [ ] You: tell the newsletter people <today>\n\n### The date (0:00)\n\n- The bank is **slow**")
+    QImage(320, 180, QImage.Format.Format_RGB32).save(str(tmp_path / "s.png"))
+    w.store.set_slide(n, 1, 4.0, str(tmp_path / "s.png"), "# Dates")
+    w.hub.dataChanged.emit()
+    w.win.setProperty("recording", n)
+    w.page(1)
+    w.wait(seconds=0.4)
+    names = [str(i.property("text")) for i in w.items() if i.property("text")]
+    assert all(any(t in x for x in names) for t in ("It moves by a week.", "Decided", "Launch is on March 10", "You: tell the newsletter people <today>", "The date")), names
+    shot = next(i for i in w.items() if i.property("modelData") and "picture" in str(i.property("modelData").toVariant() if hasattr(i.property("modelData"), "toVariant") else i.property("modelData")) and i.width() == 196)
+    assert shot.height() > 100 and w.complaints == []
+
+
+@pytest.mark.parametrize("tag", ["<br>", "List<int>", "a <div> for boxes", "<b>"])
+def test_a_tag_in_the_notes_hides_nothing(window, tag):
+    page = window().hub.laidOut(f"- one {tag} two\n\nthree\n\n| a |\n|---|\n| four {tag} |\n\nfive", "#000000")
+    assert all(w in page for w in ("one", "two", "three", "four", "five")) and tag.replace("<", "&lt;").replace(">", "&gt;") in page
+
+
+def test_what_others_said_or_wrote_cannot_make_the_window_ask_the_network(window):
+    """Notes are written by a model that has read what was said and shown in a call. A picture in them could carry all of it to somebody else's server, as soon as the page is opened."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    from PySide6.QtQml import QQmlExpression
+    asked = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append(self.path)
+            self.send_error(404)
+
+        def log_message(self, *a):
+            pass
+    there = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=there.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{there.server_port}/leak"
+    img = f'<img src="{url}">'
+    w = window()
+    s, n = w.store, w.store.new_note("meeting")
+    s.add_part(n, 0, 0, "", f"Hello {img}")
+    s.set_note(n, title=f"Call {img}", seconds=60, written=f"Short {img}\n\n**Decided {img}**\n\n- yes {img} ![x]({url}?1)\n\n**Key terms**\n\n- **Term {img}**: is {img}\n\n### Topic {img} (0:00)\n\n"
+               f"- the budget ![logo]({url}?2)\n\n![][ref]\n\n{img}\n\n<div>{img}</div>\n\n| a ![x]({url}?3) | b |\n|---|---|\n| ![x]({url}?4) | 2 |\n\n[ref]: {url}?5\n")
+    s.add(f"raw {img}", f"Said {img}", "", 1, 1, True, True, f"/home/me/{img.replace('/', '_')}")
+    s.add_failed("", 1, f"Failed {img}", "/x.wav")
+    s.add_word(f"Word {img}", img)
+    s.add_snippet(f"Say {img}", img)
+    s.add_night([Habit(f"Habit {img}", f"Done {img}", ("other",), 3)], [], [], 5, 9, 1, 0)
+    w.hub.configure({"overnight": True})
+    s.db.execute("INSERT INTO devices VALUES('d', ?)", (f"Laptop {img}",))
+    s.db.execute("UPDATE notes SET device='d'")
+    w.devices._state = {**w.devices._state, "on": True, "error": f"Trouble {img}", "notices": [f"Notice {img}"], "server": img, "code": img,
+                        "devices": [{"id": "d", "name": f"Laptop {img}", "here": False, "seen": ""}]}
+    w.devices.changed.emit()
+    w.hub._lists = {**w.hub._lists, "stt_error": f"Models {img}"}
+    w.hub.modelsChanged.emit()
+    w.hub.dataChanged.emit()
+    seen, rich = set(), []
+    for recording in (0, n):
+        w.win.setProperty("recording", recording)
+        for page in range(7):
+            w.page(page)
+            w.hub.toast.emit(f"Learned {img}")
+            w.wait(lambda: asked, 0.1)
+            for i in w.items():
+                if "<img" in str(i.property("text")) and "/leak" in str(i.property("text")):
+                    seen.add(str(i.property("text")).split(" ")[0])
+                    how = QQmlExpression(w.qml.rootContext(), i, "textFormat").evaluate()
+                    if (how[0] if isinstance(how, tuple) else how) not in (None, 0):  # 0: plain
+                        rich.append(i.property("text"))
+    there.shutdown()
+    assert rich == [] and {"Call", "Short", "Decided", "yes", "Topic", "Word", "Say", "Failed", "Trouble", "Notice", "Learned", "Habit", "Done"} <= seen, (rich, seen)
+    w.page(1)
+    assert w.find("Topic " + img) and asked == [] and w.complaints == []
+
+
+def test_the_windows_have_no_internet(window, tmp_path):
+    """Whatever slips through."""
+    from PySide6.QtCore import QUrl
+    from PySide6.QtNetwork import QNetworkReply, QNetworkRequest
+    w = window()
+    (tmp_path / "a.txt").write_text("here")
+    net = w.qml.networkAccessManager()
+    for url, error in ((QUrl.fromLocalFile(str(tmp_path / "a.txt")), "NoError"), (QUrl("data:,here"), "NoError"), (QUrl("http://192.0.2.1/x"), "ProxyNotFoundError"), (QUrl("https://sotto.invalid/x"), "ProxyNotFoundError")):
+        r = net.get(QNetworkRequest(url))
+        assert w.wait(r.isFinished, 3) and r.error() == QNetworkReply.NetworkError[error], url
+
+
+def test_no_program_gets_a_private_recording(window, tmp_path):
+    """Everything that can be asked for through the socket. And what was handed over before is taken back."""
+    import itertools
+    import json
+    from pathlib import Path
+    from types import SimpleNamespace as Some
+
+    from sotto import app
+    w = window()
+    s, answers = w.store, []
+    me = Some(hub=w.hub, store=s, notes=w.notes, engine=w.engine, devices=w.devices, _asking={}, _serial=itertools.count(1))
+    w.hub.answered.connect(lambda key, answer: answers.append(answer))
+
+    def ask(**q):
+        answers.clear()
+        app.App._request(me, Some(disconnected=Some(connect=lambda do: None)), json.dumps(q))
+        assert w.wait(lambda: answers, 3)
+        return answers[0]
+    n = s.new_note("meeting")
+    s.add_part(n, 0, 0, "", "SECRET words")
+    s.set_note(n, title="SECRET", written="SECRET notes", seconds=60)
+    everything = [dict(do="list_recordings"), dict(do="read_recording", id=n), dict(do="handoff"), dict(do="search_dictations", query="SECRET"), dict(do="recap", folder="/"), dict(do="sync")]
+    assert ["SECRET" in ask(**q) for q in everything] == [True, True, True, False, False, False]
+    copy = next(Path(tmp_path / "recordings" / str(n)).glob("*.md"))
+    w.hub.setPrivate(n, True)
+    assert not any("SECRET" in ask(**q) for q in everything) and not copy.exists()
+    w.hub.setPrivate(n, False)
+    ask(do="handoff")
+    s.set_note(n, private=1)  # on another device
+    w.devices._show(["note"], [])
+    assert not copy.exists()
+    # and while it's running
+    w.notes.current, w.notes._recorder = n, Some(seconds=5, stop=lambda: b"")
+    assert "private" in ask(do="record", to=str(tmp_path / "agent.md")) and not (tmp_path / "agent.md").exists()
+    w.notes._recorder = None
+
+
+def test_a_recording_is_handed_to_a_running_agent(window, monkeypatch):
+    from sotto import app
+    sent = []
+    herdr = app.route.Agent("importer", "claude", "/home/sam/code/importer", "herdr:w1:p2", False, "Herdr")
+    monkeypatch.setattr(app.route, "agents", lambda: [herdr])
+    monkeypatch.setattr(app.route, "send", lambda to, words: sent.append((to.name, words)) or "")
+    w = window()
+    note = w.store.new_note("meeting")
+    w.store.add_part(note, 0, 0, "x", "Dana sends the logo by Friday.")
+    w.store.set_note(note, title="Bike shop", written="Dana sends the logo.\n\n**To do**\n\n- [ ] Dana: send the logo, Friday")
+    w.hub.dataChanged.emit()
+    w.win.setProperty("recording", note)
+    w.page(1)
+    w.find("Start working on this").click()
+    assert w.wait(lambda: any(a["label"] == "importer" for a in w.hub.agents), 3)
+    w.hub.handOver(note, "herdr:w1:p2")
+    assert w.wait(lambda: sent, 3) and sent[0][0] == "importer" and "Bike shop.md" in sent[0][1]
+    w.hub.setPrivate(note, True)
+    w.wait()
+    assert w.find("Start working on this") is None and w.find("Private: Sotto gives this to no agent")
+    assert w.notes.hand_over(note) == "" and w.complaints == []
+
+
+def test_speakers_are_named_where_they_start_and_with_one_click(window):
+    w = window()
+    one, two = w.store.new_note("lecture"), w.store.new_note("meeting")
+    for i in range(3):
+        w.store.add_part(one, i, i * 20.0, "x", "All of this was said by one and the same person.", who="s1")
+    for i, (who, words) in enumerate((("s1", "Priya, could you send the budget by Thursday?"), ("s1", "And the plan for the new shop as well."), ("s2", "Yes, I will do that first thing in the morning."))):
+        w.store.add_part(two, i, i * 20.0, words, words, who=who)
+    w.store.suggest_names(two, {"s2": "Priya"})
+    w.page(1).win.setProperty("recording", one)
+    w.wait()
+    assert w.find("All of this was said by one and the same person.") and not any("Speaker" in str(c.property("text")) for c in w.items())
+    w.win.setProperty("recording", two)
+    w.wait()
+    shown = [c.property("text") for c in w.items() if c.metaObject().className().startswith("QQuickText") and c.property("text") in ("Speaker 1", "Speaker 2")]
+    assert shown == ["Speaker 1", "Speaker 2"], "once where each starts, not with every paragraph"
+    assert w.find("Is Speaker 2 Priya?")
+    next(c for c in w.items() if c.property("text") == "Yes").click()
+    w.wait()
+    assert w.store.speakers(two) == {"s1": "Speaker 1", "s2": "Priya"} and w.find("Priya") and not w.find("Speaker 2") and not w.find("Is Speaker 2 Priya?")
+    w.find("Speaker 1").click()
+    w.wait()
+    w.type("Ann")
+    w.notes.dataChanged.emit()  # another piece of text arrives meanwhile
+    w.type("a")
+    w.press(Qt.Key.Key_Return)
+    assert w.store.speakers(two) == {"s1": "Anna", "s2": "Priya"} and w.find("Anna") and not w.find("Anna and Priya")
+    w.store.set_note(two, written="All about the budget.\n\n### Budget (0:00)\n\n- Speaker 2 sends it")
+    w.notes.dataChanged.emit()
+    w.wait()
+    assert w.find("Anna and Priya") and any("Priya sends it" in str(c.property("text")) for c in w.items()) and not w.complaints
+
+
+def test_the_last_dictation_again(window, tmp_path, monkeypatch):
+    w, pasted = window(), []
+    monkeypatch.setattr(w.engine.desktop.__class__, "focused", lambda s: {"class": "notes"}, raising=False)
+    monkeypatch.setattr(w.engine, "_paste", lambda words, target: pasted.append(words))
+    w.store.add("the plywood is here", "The plywood is here.", "", 3, 500, True, True)
+    w.engine._on_key("last", 0)
+    assert pasted == ["The plywood is here."]
+
+    sound = tmp_path / "failed.wav"
+    sound.write_bytes(wav_bytes(bytes(32000)))
+    failed = w.store.add_failed("", 1, "The server didn't answer", str(sound))
+    monkeypatch.setattr(w.client, "transcribe", lambda pcm: "and the paint")
+    monkeypatch.setattr(w.client, "clean", lambda raw, *a, **k: ("And the paint.", False))
+    w.engine._on_key("last", 0)
+    assert w.wait(lambda: len(pasted) == 2, 3) and pasted[1] == "And the paint."
+    assert not sound.exists() and w.store.entry(failed)["text"] == "And the paint."
+
+    sound.write_bytes(wav_bytes(bytes(32000)))  # it fails once more: say so, and lose nothing
+    failed = w.store.add_failed("", 1, "The server didn't answer", str(sound))
+
+    def no(pcm):
+        raise ServerError("The server still doesn't answer")
+    monkeypatch.setattr(w.client, "transcribe", no)
+    w.engine._on_key("last", 0)
+    assert w.wait(lambda: w.engine.notice == "The server still doesn't answer", 3) and len(pasted) == 2 and sound.exists()
+
+
+def test_a_press_that_comes_twice_is_still_a_click():
+    """KDE's XWayland can report every press two times. The second one then went to what lies behind the button, and took the click with it."""
+    from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QUrl
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtQuick import QQuickView
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    v = QQuickView()
+    v.engine().addImportPath(str(UI))
+    v.setSource(QUrl.fromLocalFile(str(UI / "PillCard.qml")))
+    card, acted = v.rootObject(), []
+    assert card, [e.toString() for e in v.errors()]
+    card.acted.connect(lambda: acted.append(1))
+    for name, value in (("text", "Copied"), ("action", "Paste for me"), ("on", True)):
+        card.setProperty(name, value)
+    v.show()
+    for _ in range(30):
+        app.processEvents()
+        time.sleep(0.01)
+    button = next(c for c in card.childItems() if c.childItems() and any(t.property("text") == "Paste for me" for t in c.childItems()))
+    at = button.mapToScene(QPointF(button.width() / 2, button.height() / 2))
+    left, none = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
+    for kind, held in ((QEvent.Type.MouseButtonPress, left), (QEvent.Type.MouseButtonPress, left), (QEvent.Type.MouseButtonRelease, none), (QEvent.Type.MouseButtonRelease, none)):
+        QCoreApplication.sendEvent(v, QMouseEvent(kind, at, QPointF(v.mapToGlobal(QPoint(int(at.x()), int(at.y())))), left, held, Qt.KeyboardModifier.NoModifier))
+    assert acted == [1]

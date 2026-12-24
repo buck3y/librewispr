@@ -6,35 +6,51 @@ import itertools
 import json
 import os
 import signal
+import sqlite3
 import threading
 import time
 import wave
+from contextlib import suppress
 from datetime import datetime
+from importlib.util import find_spec
 from pathlib import Path
 
-from PySide6.QtCore import Property, QObject, QRect, QRectF, QStandardPaths, QTimer, QUrl, Qt, Signal, Slot
+from PySide6.QtCore import Property, QObject, QPoint, QRect, QRectF, QStandardPaths, QTimer, QUrl, Qt, Signal, Slot
 from PySide6.QtGui import QAction, QColor, QCursor, QDesktopServices, QFont, QFontDatabase, QGuiApplication, QIcon, QPainter, QPixmap, QTextBlockFormat, QTextCharFormat, QTextCursor, QTextDocument
-from PySide6.QtNetwork import QLocalServer, QLocalSocket
+from PySide6.QtNetwork import QLocalServer, QLocalSocket, QNetworkProxy
 from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtQuick import QQuickTextDocument
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
-from . import __version__, audio, connect, locallm, localstt, overnight, presence, project, providers, sounds, text
+from . import __version__, bring, connect, locallm, localstt, overnight, playing, presence, project, providers, route, sheet, sounds, text
+from .capture import Capture
 from .cards import Cards
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, ask_permission
 from .desktop import permission as permission_needed
-from .engine import Engine
+from .devices import Devices
+from .engine import Engine, plain
 from .habits import Habits
 from .learn import study
-from .notes import Notes
-from .store import NO_SHOWING, Store
-from .system import LINUX, MAC, desktop_entry, first_name, microphones, prefers_dark, start_at_login, starts_at_login
+from .notes import FULL, NO_MB, Notes
+from .outline import real
+from .rows import Rows
+from .store import NO_SHOWING, Store, label
+from .system import LINUX, MAC, desktop_entry, first_name, microphones, prefers_dark, prefers_still, start_at_login, starts_at_login, tidy
 
 UI = Path(__file__).parent / "ui"
 KINDS = {"chat": "personal chats", "work": "work chats", "email": "email", "prompts": "terminals and AI", "other": "documents"}
+PAGE = 40  # rows of history shown before scrolling further
 SOCKET = f"sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '')}"  # one instance per display
+
+
+def _blocks(doc: QTextDocument):
+    block = doc.begin()
+    while block.isValid():
+        yield block
+        block = block.next()
 
 
 def draw_icon(size: int, bars: str = "#FDFCF0", ground: str | None = "#1A1A1A") -> QPixmap:
@@ -56,17 +72,30 @@ def draw_icon(size: int, bars: str = "#FDFCF0", ground: str | None = "#1A1A1A") 
     return pm
 
 
+def interface() -> QQmlApplicationEngine:
+    """What the windows are made of. They show what others have said and written, and nothing in that may make them ask for something from the internet, such as a picture. So everything
+    that Qt itself would fetch goes to a proxy that doesn't exist. (A network manager of our own would be asked on Qt's threads, and Python there crashes now and then.)"""
+    QNetworkProxy.setApplicationProxy(QNetworkProxy(QNetworkProxy.ProxyType.HttpProxy, "", 0))
+    engine = QQmlApplicationEngine()
+    engine.addImportPath(str(UI))
+    return engine
+
+
 class Hub(QObject):
     """Everything the main window reads and changes."""
     dataChanged = Signal()
+    sessionsChanged = Signal()
     configChanged = Signal()
     statusChanged = Signal()
     modelsChanged = Signal()
     toast = Signal(str)
     themeChanged = Signal()
-    _scheme = Signal(bool)
+    _scheme = Signal(bool, bool)
     openPage = Signal(str)
     openRecording = Signal(int)
+    windowWanted = Signal()
+    micsChanged = Signal()
+    _heard = Signal(list)
     _status = Signal(dict)
     _found = Signal(dict)
     _listed = Signal(str, list, str)
@@ -77,18 +106,23 @@ class Hub(QObject):
     _retried = Signal(int, str, str, str)
     _nightDone = Signal(object, float)
     answered = Signal(object, str)
+    agentsChanged = Signal()
+    _agents_found = Signal(list)
+    _handed = Signal(str, str)
 
     def __init__(self, config: Config, store: Store, client: Client, engine: Engine, notes: Notes):
         super().__init__()
         self.config, self.store, self.client, self.engine, self.notes = config, store, client, engine, notes
-        self._query = ""
+        self._query, self._shown, self._rows = "", PAGE, Rows()
         self._dark = prefers_dark() if config["theme"] == "system" else False
+        self._still = False
         self._scheme.connect(self._set_scheme)
         self._server = {"ok": True, "message": "", "llm": True, "clean": ""}
         self._local: dict = {}
         self._lists: dict = {"stt": [], "llm": [], "stt_error": "", "llm_error": ""}
         self._jobs: dict[str, dict] = {}  # downloads in progress: {name: {"progress", "stage", "error"}}
         self._stop: set[str] = set()
+        self._next: list[str] = []  # to download after the current one
         self._trial: dict = {}
         self._status.connect(self._set_status)
         self._found.connect(self._set_found)
@@ -96,9 +130,19 @@ class Hub(QObject):
         self._progress.connect(self._set_progress)
         self._finished.connect(self._set_finished)
         self._tried.connect(self._set_tried)
+        self._agents, self._running = [], {}
+        self._agents_found.connect(self._set_agents)
+        self._handed.connect(lambda name, why: self.toast.emit(f"{why}. Not sent" if why else f"{name} is on it"))
         self._studied.connect(self._set_studied)
         self._retried.connect(self._set_retried)
+        self._mics = [{"value": "", "label": "System default"}]
+        self._heard.connect(self._set_mics)
+        self.findMicrophones()
         self._retrying: set[int] = set()
+        self._wanted = 0  # the dictation in the history that is typed as soon as it is transcribed
+        engine.tryAgain.connect(self._try_and_paste)
+        self.dataChanged.connect(self._show_history)
+        self.dataChanged.connect(self.sessionsChanged)
         self._nightDone.connect(self._set_night)
         self._studying = False
         self._looked = 0.0  # when the corrections were last gone over, whatever came of it
@@ -111,6 +155,7 @@ class Hub(QObject):
         self.poll.timeout.connect(self.checkServer)
         self._sweep = QTimer(self, interval=3600_000)
         self._sweep.timeout.connect(self.prune)
+        self._sweep.timeout.connect(self.lookAtTheme)
         self._sweep.start()
         self.prune()
 
@@ -124,26 +169,75 @@ class Hub(QObject):
         return f"Good {'morning' if 4 < h < 12 else 'afternoon' if 11 < h < 18 else 'evening'}" + (f", {name}" if name else "")
 
     greeting = Property(str, _greeting, notify=dataChanged)
-    history = Property(list, lambda s: s.store.history(s._query), notify=dataChanged)
-    stats = Property(dict, lambda s: s.store.stats(), notify=dataChanged)
+    history = Property(QObject, lambda s: s._rows, constant=True)
+    wordsSaid = Property(int, lambda s: s.store.words_said(), notify=dataChanged)
     words = Property(list, lambda s: s.store.words(), notify=dataChanged)
     snippets = Property(list, lambda s: s.store.snippets(), notify=dataChanged)
     recordings = Property(list, lambda s: s.store.notes(), notify=dataChanged)
 
+    @Slot(QQuickTextDocument, int)
+    def spaceLines(self, document: QQuickTextDocument, line: int) -> None:
+        """Give text in the window its line height, in pixels."""
+        doc, form = document.textDocument(), QTextBlockFormat()
+        if doc.begin().blockFormat().lineHeight() != line or doc.lastBlock().blockFormat().lineHeight() != line:
+            form.setLineHeight(line, QTextBlockFormat.LineHeightTypes.FixedHeight.value)
+            cursor = QTextCursor(doc)
+            cursor.select(QTextCursor.SelectionType.Document)
+            doc.setUndoRedoEnabled(False)  # not something to undo
+            cursor.mergeBlockFormat(form)
+            doc.setUndoRedoEnabled(True)
+
+    @Slot(QQuickTextDocument)
+    def narrowLists(self, document: QQuickTextDocument) -> None:
+        """Bullets nearly at the edge, instead of 40 pixels in."""
+        document.textDocument().setIndentWidth(18)
+
+    @Slot(str, str, result="QVariant")
+    def dropped(self, heard: str, wrote: str):
+        spots = text.dropped(heard, wrote)
+        return None if spots is None else [list(s) for s in spots]
+
+    @Slot(QQuickTextDocument, "QVariantList", QColor)
+    def fade(self, document: QQuickTextDocument, spots: list, color: QColor) -> None:
+        """Show some stretches of a text in another colour."""
+        cursor, form = QTextCursor(document.textDocument()), QTextCharFormat()
+        form.setForeground(color)
+        for start, end in spots:
+            cursor.setPosition(int(start))
+            cursor.setPosition(int(end), QTextCursor.MoveMode.KeepAnchor)
+            cursor.mergeCharFormat(form)
+
+    def _show_history(self) -> None:
+        self._rows.show(self.store.history(self._query, self._shown))
+
+    @Slot()
+    def moreHistory(self) -> None:
+        """The end of the list came into view."""
+        if self._rows.count == self._shown:
+            self._shown += PAGE
+            self._show_history()
+
+    @Slot(result=dict)
+    def lastDictation(self) -> dict:
+        return next(iter(self.store.history(limit=1)), {})
+
     @Slot(str)
     def search(self, q: str) -> None:
-        self._query = q
-        self.dataChanged.emit()
+        self._query, self._shown = q, PAGE
+        self._show_history()
+        self.sessionsChanged.emit()
 
     @Slot(str)
     def copy(self, value: str) -> None:
-        QGuiApplication.clipboard().setText(value)
+        QGuiApplication.clipboard().setMimeData(plain(value))
         self.toast.emit("Copied")
 
     @Slot(int)
     def deleteEntry(self, id_: int) -> None:
         self.store.delete_history(id_)
         self.prune()
+
+    retrying = Property(list, lambda s: list(s._retrying), notify=dataChanged)
 
     @Slot(int)
     def retryEntry(self, id_: int) -> None:
@@ -152,6 +246,7 @@ class Hub(QObject):
         if not row or not row["audio"] or id_ in self._retrying:
             return
         self._retrying.add(id_)
+        self.dataChanged.emit()
 
         def work():
             try:
@@ -166,18 +261,24 @@ class Hub(QObject):
                 self._retried.emit(id_, "", "", "The recording is gone")
         self._run(work)
 
+    def _try_and_paste(self, id_: int) -> None:
+        self._wanted = id_
+        self.retryEntry(id_)
+
     def _set_retried(self, id_: int, raw: str, out: str, error: str) -> None:
         self._retrying.discard(id_)
-        row = self.store.entry(id_)
+        row, wanted, self._wanted = self.store.entry(id_), self._wanted == id_, 0 if self._wanted == id_ else self._wanted
+        tell = self.engine.tell if wanted else self.toast.emit
         if error or not row:
-            return self.toast.emit(error)
-        Path(row["audio"]).unlink(missing_ok=True)
+            self.dataChanged.emit()
+            return tell(error or "It isn't in the history any more")
         if out:
+            self.engine.paste_text(out) if wanted else self.copy(out)
             self.store.recovered(id_, raw, out)
-            self.copy(out)
         else:
             self.store.delete_history(id_)
-            self.toast.emit("There was no speech in it")
+            tell("There was no speech in it")
+        Path(row["audio"]).unlink(missing_ok=True)  # last: on a full disk it can be tried again
         self.dataChanged.emit()
 
     @Slot(result=int)
@@ -190,9 +291,10 @@ class Hub(QObject):
     def setStyleNote(self, category: str, note: str) -> None:
         self.configure({"style_notes": {**self.config["style_notes"], category: note.strip()}})
 
-    canHearComputer = Property(bool, lambda s: audio.can_hear_computer(), constant=True)
+    canHearComputer = Property(bool, lambda s: playing.available(), constant=True)
 
-    sessions = Property(list, lambda s: s.store.sessions(), notify=dataChanged)
+    sessions = Property(list, lambda s: s.store.sessions(query=s._query), notify=sessionsChanged)
+    hasSessions = Property(bool, lambda s: s.store.has_sessions(), notify=dataChanged)
     sounds = Property(list, lambda s: [{"value": k, "label": v} for k, v in sounds.CHOICES.items()], constant=True)
 
     @Slot(str)
@@ -250,10 +352,9 @@ class Hub(QObject):
 
     def _set_night(self, night, upto: float) -> None:
         self._studying = False
-        if night and self.config["overnight"]:
-            shown, now = self.store.earlier() is not None, self.store.habits().all
-            if night.better or night.shown != shown:
-                self.store.add_night(*((night.habits, night.new) if night.better else (now, [])), night.tested, night.before, night.after, upto, night.shown)
+        if night and self.config["overnight"] and (night.better or night.shown != (self.store.earlier() is not None)):
+            with suppress(sqlite3.OperationalError):  # the disk is full. The corrections are still there for the next night
+                self.store.add_night(*((night.new, night.changed, night.gone) if night.better else ([], [], [])), night.tested, night.before, night.after, upto, night.shown)
         self.dataChanged.emit()
 
     def _habit_rows(self, habits: list) -> list[dict]:
@@ -350,20 +451,78 @@ class Hub(QObject):
         self.store.delete_snippet(id_)
         self.dataChanged.emit()
 
+    @Slot(str, result=str)
+    def lookOver(self, value: str) -> str:
+        """What a pasted list would add, before anything is added."""
+        found = bring.read(value)
+        return str(found) if found.words or found.snippets else ""
+
+    @Slot(result=str)
+    def readList(self) -> str:
+        path, _ = QFileDialog.getOpenFileName(None, "Choose a list of words", str(Path.home()), "Lists (*.csv *.tsv *.txt *.md);;All files (*)")
+        try:
+            return Path(path).read_text(encoding="utf-8-sig", errors="replace")[:1_000_000] if path else ""
+        except OSError as e:
+            self.toast.emit(e.strerror or "Couldn't read that file")
+            return ""
+
+    @Slot(str)
+    def bringList(self, value: str) -> None:
+        found = self.store.bring(value)
+        self.dataChanged.emit()
+        self.toast.emit(f"Added {found}")
+
+    @Slot()
+    def saveList(self) -> None:
+        path, _ = QFileDialog.getSaveFileName(None, "Save your words and snippets", str(Path.home() / "sotto-words.csv"), "CSV (*.csv)")
+        if path:
+            try:
+                Path(path).write_text(bring.write(self.store.words(), self.store.snippets()), encoding="utf-8")
+                self.toast.emit("Saved")
+            except OSError as e:
+                self.toast.emit(e.strerror or "Couldn't save there")
+
     # --- recordings ---------------------------------------------------------------------------------------
     @Slot(int, result=list)
     def parts(self, note: int) -> list:
         shown = [{**s, "picture": QUrl.fromLocalFile(s["picture"]).toString()} for s in self.store.slides(note)]
-        return sorted([*shown, *({**p, "picture": ""} for p in self.store.parts(note))], key=lambda p: p["start"])
+        rows, before = sorted([*shown, *({**p, "picture": ""} for p in self.store.parts(note))], key=lambda p: p["start"]), ""
+        seen = set()
+        for p in rows:  # the name is shown where somebody starts talking, not again with every paragraph
+            who = p.get("voice", "")
+            p["speaks"], p["first"], before = p["who"] if who and who != before else "", who not in seen, who or before
+            seen.add(who)
+        return rows
+
+    @Slot(int, result=list)
+    def speakers(self, note: int) -> list:
+        """Who talks in it, with a name that may be theirs. Nobody, if it's all one voice."""
+        maybe = self.store.maybe(note)
+        return [{"voice": k, "name": v, "maybe": maybe.get(k, ""), "named": v != label(k)} for k, v in self.store.speakers(note).items()]
+
+    @Slot(int, result=dict)
+    def sheet(self, note: int) -> dict:
+        """The written notes as a page: summary, lists, and topics with their slides."""
+        info = self.store.note(note)
+        page = sheet.page(info["written"], self.store.slides(note), info["started"]) if info else sheet.page("")
+        for t in page["topics"]:
+            t["slides"] = [{"at": s["at"], "picture": QUrl.fromLocalFile(s["picture"]).toString()} for s in t["slides"]]
+        return page
 
     @Slot(str, str, result=str)
     def laidOut(self, markdown: str, line: str) -> str:
         """Written notes with room to breathe, for showing in the window. Qt's own Markdown has no space between blocks."""
         doc, plain, serif = QTextDocument(), QFont("Figtree"), QFont("EB Garamond", weight=QFont.Weight.Medium)
         plain.setPixelSize(16)
-        serif.setPixelSize(24)
+        serif.setPixelSize(27)
         doc.setDefaultFont(plain)
-        doc.setMarkdown(markdown)
+        doc.setMarkdown(markdown, QTextDocument.MarkdownFeature.MarkdownDialectGitHub | QTextDocument.MarkdownFeature.MarkdownNoHTML)  # after a "List<int>" or a "<br>", Qt would leave out all the rest
+        for piece in reversed([i.fragment() for b in _blocks(doc) for i in b]):
+            if piece.charFormat().isImageFormat():  # the slides are shown beside the text. Any other picture would be fetched from wherever the text says
+                cursor = QTextCursor(doc)
+                cursor.setPosition(piece.position())
+                cursor.setPosition(piece.position() + piece.length(), QTextCursor.MoveMode.KeepAnchor)
+                cursor.removeSelectedText()
         cursor, block, before = QTextCursor(doc), doc.begin(), ""
         while block.isValid():
             f, level, listed = block.blockFormat(), block.blockFormat().headingLevel(), block.textList() is not None
@@ -374,6 +533,8 @@ class Hub(QObject):
             cursor.setPosition(block.position())
             cursor.setBlockFormat(f)
             if level:
+                f.setHeadingLevel(0)  # or Qt would choose the size, whatever is said here
+                cursor.setBlockFormat(f)
                 cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor)
                 c = QTextCharFormat()
                 c.setFont(serif)
@@ -407,7 +568,7 @@ class Hub(QObject):
         path, _ = QFileDialog.getSaveFileName(None, "Export recording", str(start), "Markdown (*.md);;Text (*.txt)")
         if path:
             try:
-                Path(path).write_text(self.notes.as_text(note, markdown=not path.endswith(".txt")), encoding="utf-8")
+                self.notes.export(note, Path(path))
                 self.toast.emit("Exported")
             except OSError as e:
                 self.toast.emit(f"Couldn't save it: {e.strerror}")
@@ -417,6 +578,44 @@ class Hub(QObject):
         folder = QFileDialog.getExistingDirectory(None, "Choose where to write your recordings", self.config["notes_folder"] or str(Path.home()))
         if folder:
             self.configure({"notes_folder": folder})
+
+    # --- from a recording to work ----------------------------------------------------------------------------
+    agents = Property(list, lambda s: s._agents, notify=agentsChanged)
+
+    @Slot()
+    def findAgents(self) -> None:
+        """The coding agents that are running, for the list of who could take this on."""
+        self._run(lambda: self._agents_found.emit(route.agents()))
+
+    def _set_agents(self, found: list) -> None:
+        self._running = {a.pane: a for a in found}
+        names = [a.name for a in found]
+        self._agents = [{"id": a.pane, "label": a.name if names.count(a.name) == 1 else f"{a.name} ({a.place})", "kind": a.kind} for a in found]
+        self.agentsChanged.emit()
+
+    @Slot(int, str)
+    def handOver(self, note: int, pane: str) -> None:
+        """Give a recording to a running agent, or with no agent, copy what to tell one."""
+        words, agent = self.notes.hand_over(note), self._running.get(pane)
+        if not words:
+            self.toast.emit("There's nothing to hand over yet")
+        elif agent:
+            self._run(lambda: self._handed.emit(agent.name, route.send(agent, words)))
+        else:
+            self.copy(words)
+
+    @Slot(int, bool)
+    def setPrivate(self, note: int, on: bool) -> None:
+        self.store.set_note(note, private=int(on))
+        self.notes.take_back()
+        self.dataChanged.emit()
+
+    @Slot()
+    def chooseInbox(self) -> None:
+        folder = QFileDialog.getExistingDirectory(None, "Choose the folder to watch", self.config["inbox"] or str(Path.home()))
+        if folder:
+            self.notes.inbox.begin(folder)
+            self.configure({"inbox": folder})
 
     @Slot(int)
     def openFile(self, note: int) -> None:
@@ -433,22 +632,35 @@ class Hub(QObject):
 
     @Slot()
     def lookAtTheme(self) -> None:
-        """The system may have switched between light and dark."""
+        """The system may have switched between light and dark, or to less movement."""
         def work():
-            self._scheme.emit(prefers_dark())
-        if self.config["theme"] == "system":
-            work() if not LINUX else self._run(work)
+            self._scheme.emit(prefers_dark(), prefers_still())
+        work() if not LINUX else self._run(work)
 
-    def _set_scheme(self, dark: bool) -> None:
-        self._dark = dark
+    def _set_scheme(self, dark: bool, still: bool) -> None:
+        self._dark, self._still = dark, still
         self.themeChanged.emit()
+
+    still = Property(bool, lambda s: s._still, notify=themeChanged)
 
     hotkeys = Property(list, lambda s: [{"value": k, "label": v} for k, v in HOTKEYS.items()], constant=True)
     version = Property(str, lambda s: __version__, constant=True)
 
-    @Slot(result=list)
-    def microphones(self) -> list:
-        return microphones()
+    mics = Property(list, lambda s: s._mics, notify=micsChanged)
+
+    @Slot()
+    def findMicrophones(self) -> None:
+        """Asks the sound system, which can take its time to answer."""
+        self._run(lambda: self._heard.emit(microphones()))
+
+    def _set_mics(self, mics: list) -> None:
+        if mics != self._mics:
+            self._mics = mics
+            self.micsChanged.emit()
+
+    @Slot()
+    def openWindow(self) -> None:
+        self.windowWanted.emit()
 
     @Slot(str, "QVariant")
     def set(self, key: str, value) -> None:
@@ -463,13 +675,18 @@ class Hub(QObject):
         self.config.update(values)
         self.engine.apply_config()
         self.configChanged.emit()
-        if any(k.startswith(("stt_", "llm_", "cleanup")) for k in values):
+        if any(k.startswith(("stt_", "llm_", "cleanup", "notes_model")) for k in values):
             self._trial = {}
             self.modelsChanged.emit()
             self.checkServer()
         if "theme" in values:
             self.themeChanged.emit()
             self.lookAtTheme()
+        if "idle_pill" in values:
+            self.engine.unhide()
+        if "notes_clock" in values:
+            self.store.by_the_clock = self.config["notes_clock"]
+            self.dataChanged.emit()
         if "keep_days" in values:
             self.prune()
 
@@ -500,11 +717,14 @@ class Hub(QObject):
     localModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "best": k == localstt.recommended(), "installed": localstt.installed(k)}
                                             for k, m in localstt.MODELS.items() if k in localstt.available()], notify=modelsChanged)
 
-    cleanupModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "installed": locallm.installed(k)}
+    cleanupModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "best": k == locallm.recommended(), "installed": locallm.installed(k)}
                                               for k, m in locallm.MODELS.items()] if locallm.available() else [], notify=modelsChanged)
 
-    notesModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "installed": locallm.installed(k)}
+    notesModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "best": k == locallm.recommended_for_notes(), "installed": locallm.installed(k), "used": k == locallm.for_notes(s.config["notes_model"])}
                                             for k, m in locallm.NOTES_MODELS.items()] if locallm.available() else [], notify=modelsChanged)
+
+    speakerModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "installed": localstt.installed(k)}
+                                              for k, m in localstt.SPEAKERS.items() if find_spec("onnxruntime")], notify=modelsChanged)
 
     @Slot()
     def checkServer(self) -> None:
@@ -545,20 +765,51 @@ class Hub(QObject):
                 self._finished.emit(name, f"Something went wrong: {type(e).__name__}")
         self._run(work)
 
+    @Slot()
+    def setUp(self) -> None:
+        """The first run: download what suits this computer, speech first, because that is enough to try it."""
+        speech, cleaner = self.config["stt_local"], locallm.recommended()
+        self.configure({"stt_local": speech, "stt_source": "builtin", "cleanup": True, "llm_source": "builtin", "llm_local": cleaner})
+        self._next = [m for m, there in ((speech, localstt.installed(speech)), (cleaner, locallm.installed(cleaner) or not locallm.available())) if not there]
+        self._download_next()
+
+    def _setup(self) -> dict:
+        """The first run's downloads as one: GB still to come, how far it is, and what went wrong."""
+        parts = [(self.config["stt_local"], localstt)] + ([(locallm.recommended(), locallm)] if locallm.available() else [])
+        size = {name: kind.MODELS[name]["mb"] for name, kind in parts}
+        job = {name: self._jobs.get(name, {}) for name in size}
+        there = {name: 1.0 if kind.installed(name) else job[name].get("progress", 0.0) for name, kind in parts}
+        return {"gb": sum(size[name] for name, kind in parts if not kind.installed(name)) / 1000, "share": sum(size[n] * there[n] for n in size) / sum(size.values()),
+                "busy": any(j and not j["error"] for j in job.values()), "trouble": next((j["error"] for j in job.values() if j and j["error"]), "")}
+
+    setup = Property(dict, _setup, notify=modelsChanged)
+
+    @Slot()
+    def stopSetUp(self) -> None:
+        for name in (self.config["stt_local"], locallm.recommended()):
+            self.cancelDownload(name)
+
+    def _download_next(self) -> None:
+        if self._next:
+            self.downloadModel(self._next.pop(0))
+
     @Slot(str)
     def cancelDownload(self, name: str) -> None:
         self._stop.add(name)
+        self._next = [m for m in self._next if m != name]
 
     @Slot(str)
     def removeModel(self, name: str) -> None:
-        if name in locallm.MODELS or name in locallm.NOTES_MODELS:
-            (self.client.local_llm if name in locallm.MODELS else self.client.local_big).stop()
-            locallm.remove(name)
-        else:
-            localstt.remove(name)
-        self.modelsChanged.emit()
-        self.checkServer()
-        self.notes.changed.emit()
+        def work():
+            if name in locallm.MODELS or name in locallm.NOTES_MODELS:
+                (self.client.local_llm if name in locallm.MODELS else self.client.local_big).stop()  # waits for it, if it's just starting
+                locallm.remove(name)
+            else:
+                if name in localstt.SPEAKERS:
+                    self.client.ear.stop()
+                localstt.remove(name)
+            self._finished.emit(name, "")
+        self._run(work)
 
     @Slot(str)
     def pullOllama(self, model: str) -> None:
@@ -608,8 +859,16 @@ class Hub(QObject):
         jobs.pop(name, None)
         if error:
             jobs[name] = {"progress": 0, "stage": "", "error": error}
+            self._next = []
         self._jobs = jobs
         self.modelsChanged.emit()
+        self._download_next()
+        if name in locallm.NOTES_MODELS:
+            self.notes.changed.emit()  # whether notes can be written
+        if not self.config["setup_done"] and name in localstt.MODELS and localstt.installed(name):
+            self._run(lambda: self.client.check(warm=True))  # into memory, so that the first try is quick
+            if not QGuiApplication.focusWindow():
+                self.engine.tell("Sotto is ready", f"Hold {self.engine.hotkeyLabel} and talk.")
         self.checkServer()
 
     def _set_tried(self, t: dict) -> None:
@@ -652,12 +911,14 @@ class App:
         if self.config["stt_local"] not in localstt.available() or not (self.config["setup_done"] or localstt.installed(self.config["stt_local"])):
             self.config.data["stt_local"] = localstt.recommended()
         self.store = Store()
+        self.store.by_the_clock = self.config["notes_clock"]
         self.client = Client(self.config)
         self.engine = Engine(self.config, self.store, self.client)
         self.notes = Notes(self.config, self.store, self.client)
         self.engine.longRecording.connect(self.notes.toggle)
         self.cards = Cards(self.engine)
         self.notes.desktop = self.engine.desktop
+        self.engine.unready.connect(lambda: self.engine.offer("Sotto needs a download first", "Open Sotto", self.show))
         self.notes.failed.connect(self.engine.tell)
         self.notes.stopped.connect(lambda: self.engine.busy(True))
         self._slow = QTimer(interval=30_000, singleShot=True)  # the speech server is away or there's a lot to do: don't keep the pill waiting
@@ -666,15 +927,28 @@ class App:
         self.notes.finished.connect(self._recorded)
         self.hub = Hub(self.config, self.store, self.client, self.engine, self.notes)
         self.hub.configChanged.connect(self.notes.changed)
+        self.devices = Devices(self.config, self.store, self.notes, self.hub)
+        self.capture = Capture(self.notes, self.engine)
+        self.hub.configChanged.connect(self.capture.apply_config)
+        self.capture.needModel.connect(lambda: self.hub.downloadModel(locallm.recommended_for_notes()))
+        self.hub.modelsChanged.connect(self._write_waiting)
+        self.capture.opened.connect(self._show_card)
+        self.capture.closed.connect(lambda: self.choices and self.choices.hide())
+        self.capture.picking_starts.connect(self._make_way)
+        self.capture.picking_ended.connect(self._picked)
+        self.capture.changed.connect(self._place_bar)
+        self.capture.ours = self._ours
+        self.choices = self.bar = None  # the capture card, and what to choose from in pick mode. Loaded when they're first needed
         self.notes.written.connect(lambda note: self.engine.offer("Your notes are ready", "Open", lambda: self._open_recording(note)))
 
-        self.qml = QQmlApplicationEngine()
+        self.qml = interface()
         ctx = self.qml.rootContext()
         ctx.setContextProperty("engine", self.engine)
         ctx.setContextProperty("hub", self.hub)
         ctx.setContextProperty("notes", self.notes)
+        ctx.setContextProperty("devices", self.devices)
+        ctx.setContextProperty("capture", self.capture)
         ctx.setContextProperty("cards", self.cards)
-        self.qml.addImportPath(str(UI))
         for name in ("Cards.qml", "Pill.qml", "Hub.qml"):
             self.qml.load(QUrl.fromLocalFile(str(UI / name)))
         if len(self.qml.rootObjects()) != 3:
@@ -702,6 +976,7 @@ class App:
         self._serial = itertools.count(1)
         self._released = 0.0
         self.hub.answered.connect(self._answer)
+        self.hub.windowWanted.connect(self.show)
         self._listen()
         self.engine.changed.connect(self._presence)  # for the mark in coding agents
         self.notes.changed.connect(self._presence)
@@ -709,6 +984,7 @@ class App:
         self._presence()
         threading.Thread(target=connect.refresh, daemon=True).start()
         self.hub.checkServer()
+        self.hub.lookAtTheme()
         self.hub.poll.start()
         if not hidden or not self.config["setup_done"]:
             self.show()
@@ -716,7 +992,8 @@ class App:
         signal.signal(signal.SIGINT, lambda *_: self.qt.quit())
         signal.signal(signal.SIGTERM, lambda *_: self.qt.quit())
         self._beat = QTimer(interval=400)
-        self._beat.timeout.connect(lambda: None)
+        tidy(first=True)
+        self._beat.timeout.connect(tidy)
         self._beat.start()
 
     def _presence(self) -> None:
@@ -725,26 +1002,37 @@ class App:
     def _place(self, *_) -> None:
         screen = QGuiApplication.screenAt(QCursor.pos()) or self.qt.primaryScreen()
         a = screen.availableGeometry()
+        if a == screen.geometry():
+            a.setBottom(a.bottom() - getattr(self.engine.desktop, "hidden_panel", 0))
         w, h = self.pill.width(), self.pill.height()
         self.pill.setGeometry(QRect(a.x() + (a.width() - w) // 2, a.y() + a.height() - h, w, h))
         self.pill.raise_()
         self.card.setProperty("centre", a.x() + a.width() // 2)
-        self.card.setProperty("base", a.y() + a.height() - 64)
+        self._bottom = a.y() + a.height()
+        self._stack()
         self.card.raise_()  # without a compositor, the see-through part of the pill's window is black and would cover it
 
+    def _stack(self) -> None:
+        """An agent's card stands on top of whatever the pill has to say, or of its menu."""
+        above = self.pill.property("hotAbove")
+        if self.choices and self.choices.isVisible():
+            self._place_card()
+        self.card.setProperty("base", self._bottom - max(64, round(self.pill.height() - above.y()) + 10 if above.height() > 0 else 0))
+
     def _follow_mouse(self) -> None:
-        r, at = self.pill.property("hot"), QCursor.pos() - self.pill.position()
-        inside = r.contains(at.x(), at.y())
+        at = QCursor.pos() - self.pill.position()
+        inside = any(self.pill.property(r).contains(at.x(), at.y()) for r in ("hot", "hotAbove"))
         if inside != self._clickable:
             self._clickable = inside
             self.engine.desktop.click_through(int(self.pill.winId()), not inside)
 
     def _region(self) -> None:
+        self._stack()
         if not LINUX:
             return
-        r = self.pill.property("hot")
         k = self.pill.devicePixelRatio()
-        self.engine.desktop.click_region(int(self.pill.winId()), [tuple(round(v * k) for v in (r.x(), r.y(), r.width(), r.height()))])
+        rects = [r for r in (self.pill.property("hot"), self.pill.property("hotAbove")) if r.width() > 0]
+        self.engine.desktop.click_region(int(self.pill.winId()), [tuple(round(v * k) for v in (r.x(), r.y(), r.width(), r.height())) for r in rects])
 
     def _tray(self) -> None:
         icon = QIcon(draw_icon(64, "#000000", None) if MAC else draw_icon(64))
@@ -752,8 +1040,8 @@ class App:
         self.tray = QSystemTrayIcon(icon, self.qt)
         self.menu = QMenu()
         for label, fn in (("Open Sotto", self.show), ("Start or stop dictating", self.engine.toggle),
-                          ("Start or stop a long recording", self.notes.toggle),
-                          ("Paste my last dictation", lambda: QTimer.singleShot(300, self.engine.pasteLast)), (None, None), ("Quit", self.qt.quit)):
+                          ("Start or stop a long recording", self.notes.toggle), ("Take notes of a window", lambda: QTimer.singleShot(250, self.capture.choose)),
+                          ("Paste my last dictation" + (f"\t{self.engine.lastLabel}" if self.engine.lastLabel and self.config["paste_key"] else ""), lambda: QTimer.singleShot(300, self.engine.pasteLast)), ("Type it out, key by key", lambda: QTimer.singleShot(300, self.engine.typeLast)), (None, None), ("Quit", self.qt.quit)):
             if label is None:
                 self.menu.addSeparator()
             else:
@@ -786,10 +1074,15 @@ class App:
             return self._bound_key(*cmd.split(" "))
         if cmd.startswith("transcribe\t"):
             return self._transcribe(c, cmd.split("\t", 1)[1])
-        fn = {"show": self.show, "toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "quit": self.qt.quit}.get(cmd)
+        fn = {"show": self.show, "toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "type": self.engine.typeLast, "words": self._words_changed, "quit": self.qt.quit}.get(cmd)
         c.disconnectFromServer()
         if fn:
             fn()
+
+    def _words_changed(self) -> None:
+        """`sotto words` has written to the dictionary from outside."""
+        self.store.reread()
+        self.hub.dataChanged.emit()
 
     def _bound_key(self, what: str, at: str = "") -> None:
         """`sotto press` and `sotto release`, run by a desktop's key bindings. Each is a program of its own, so after a quick tap
@@ -804,7 +1097,7 @@ class App:
                 self.engine._on_key("up", self._released)
 
     def _transcribe(self, c: QLocalSocket, path: str) -> None:
-        """`sotto transcribe file.wav`: the same models, dictionary and clean-up for other programs."""
+        """One piece of `sotto transcribe`, cut and converted by that command: the same models, dictionary and clean-up for other programs."""
         key, personal = next(self._serial), self.store.personal()
         self._asking[key] = c
         c.disconnected.connect(lambda: self._asking.pop(key, None))
@@ -817,13 +1110,13 @@ class App:
                     pcm = f.readframes(f.getnframes())
                 self.client.check(warm=True)
                 raw = self.client.transcribe(pcm)
-                out = self.client.clean(raw, "prompts", self.config["styles"]["prompts"], personal)[0] if raw else ""
+                out = self.client.clean(raw, "other", "formal", personal)[0] if raw else ""
                 answer = {"text": text.expand_snippets(out, snippets), "raw": raw}
             except ServerError as e:
                 answer = {"error": str(e)}
             except (OSError, EOFError, ValueError, wave.Error):
                 answer = {"error": "Needs a 16 kHz mono 16-bit WAV file"}
-            self.hub.answered.emit(key, json.dumps(answer))
+            self.hub.answered.emit(key, json.dumps(answer) + "\n")
         snippets = self.store.snippets()
         threading.Thread(target=work, daemon=True).start()
 
@@ -831,12 +1124,79 @@ class App:
         """A long recording has ended and is transcribed."""
         self._slow.stop()
         self.engine.busy(False)
+        if why := self.notes.cut_short.pop(note, ""):  # once more, because it was most likely gone by now
+            return self.engine.offer(why, "Open", lambda: self._open_recording(note))
         if not length:
-            return self.engine.tell("Didn't catch that")
+            return self.engine.tell("There was nothing to hear" if note == self.capture.last else "Didn't catch that")
+        if note == self.capture.last:
+            return self.engine.tell(f"Saved, {length}", "Your notes are being written.") if self.config["notes_write"] and self.client.writer else \
+                self.engine.offer(f"Saved to Recordings, {length}", "Open", lambda: self._open_recording(note))
         words = self.notes.as_text(note)
         if self.notes.belongs_in(note, self.engine.desktop.focused()):
             return self.engine.paste_text(words)
         self.engine.offer(f"Saved to Recordings, {length}", "Paste it", lambda: self.engine.paste_text(words))
+
+    def _write_waiting(self) -> None:
+        """The model for notes arrived after the capture it was downloaded for had ended."""
+        note, info = self.capture.last, self.store.note(self.capture.last)
+        if info and not info["written"] and self.config["notes_write"] and self.client.writer and self.store.parts(note) and not self.notes.left(note):
+            self.notes.write(note)
+
+    def _show_card(self) -> None:
+        """The capture card, just above the pill. It takes the keyboard: Enter starts, Escape closes."""
+        if not self.choices:
+            self.qml.load(QUrl.fromLocalFile(str(UI / "CaptureCard.qml")))
+            self.choices = self.qml.rootObjects()[-1]
+            self.choices.heightChanged.connect(self._place_card)
+        self._place_card()
+        self.choices.show()
+        self.choices.raise_()
+        self.choices.requestActivate()
+        if hasattr(self.engine.desktop, "to_front"):
+            self.engine.desktop.to_front(int(self.choices.winId()))
+
+    def _make_way(self) -> None:
+        """Pick mode starts: our own window is most likely lying on top of the one that's wanted."""
+        self._was_open = self.window.isVisible()
+        self.window.hide()
+        self.capture.picker.still = self.hub.still
+
+    def _picked(self, something: bool) -> None:
+        if self.bar:
+            self.bar.hide()
+        if self._was_open and not something:
+            self.show()
+
+    def _ours(self) -> list[QRect]:
+        """Where the pill and the cards cover the screen."""
+        parts = [r.toAlignedRect() for r in (self.pill.property("hot"), self.pill.property("hotAbove")) if r and r.width() > 1]
+        return [real(self.pill, p) for p in parts] + [real(w) for w in (self.card, self.choices) if w and w.isVisible()]
+
+    def _place_bar(self) -> None:
+        """The three choices, at the bottom of the screen the pointer is on."""
+        if not self.capture.picker.cover:
+            return self.bar.hide() if self.bar else None
+        if not self.bar:
+            self.qml.load(QUrl.fromLocalFile(str(UI / "PickBar.qml")))
+            self.bar = self.qml.rootObjects()[-1]
+        a = self.capture.picker.cover.screen().availableGeometry()
+        at = QPoint(a.x() + (a.width() - self.bar.width()) // 2, a.y() + a.height() - self.bar.height() - 64)
+        if not self.bar.isVisible() or at != self.bar.position():
+            self.bar.setPosition(at)
+            self.bar.show()
+            self.engine.desktop.overlay(int(self.bar.winId()))
+            if not LINUX:
+                self.engine.desktop.click_through(int(self.bar.winId()), False)
+            self.bar.raise_()
+
+    def _place_card(self) -> None:
+        """On top of the pill, of what the pill has to say, and of an agent's card."""
+        pill, above, base = self.pill.geometry(), self.pill.property("hotAbove"), self._bottom - 64
+        if above.height() > 0:
+            base = min(base, pill.y() + round(above.y()) - 10)
+        if self.card.isVisible():
+            base = min(base, self.card.y() - 10)
+        self.choices.setPosition(pill.x() + (pill.width() - self.choices.width()) // 2, base - self.choices.height())
 
     def _open_recording(self, note: int) -> None:
         self.show()
@@ -886,6 +1246,8 @@ class App:
                     was = notes.active
                     notes.stop()
                     return reply({"text": "Stopped"} if was else {"error": "Nothing is being recorded"})
+                if notes.active and to and self.store.note(notes.current)["private"]:
+                    return reply({"error": "This recording is private, so it isn't written to a file. You can export it in Sotto"})
                 if notes.active and (to or q.get("slides")):
                     to and notes.save_to(notes.current, to)
                 elif notes.active:
@@ -895,26 +1257,36 @@ class App:
                 if q.get("slides") and notes.active and not notes.watch_named(str(q["slides"])):
                     return reply({"error": f"Recording, but there's no window called \"{q['slides']}\" to read slides from"})
                 info = self.store.note(notes.current) if notes.active else None
-                reply({"text": f"Recording to {info['file']}" if info["file"] else "Recording"} if info else {"error": "Can't open the microphone"})
+                reply({"text": f"Recording to {info['file']}" if info["file"] else "Recording"} if info else {"error": FULL if notes.room() < NO_MB else "Can't open the microphone"})
+            elif what == "capture":
+                reply(self._capture(q))
             elif what in ("stop", "cancel"):
                 engine.stop() if what == "stop" else engine.cancel(silent=True)
                 reply({"text": ""})
             elif what == "search_dictations":
                 rows = self.store.history(str(q.get("query", "")), min(200, int(q.get("limit", 20))))
-                reply({"dictations": [{"when": f"{h['day']}, {h['time']}", "app": h["app"], "text": h["text"]} for h in rows if h["text"]]})
+                reply({"dictations": [{"when": f"{h['day']}, {h['time']}", "app": h["app"], "text": h["text"], **({"device": h["from"]} if h["from"] else {})} for h in rows if h["text"]]})
             elif what in ("recap", "recall_session"):
-                where = Path(str(q.get("folder", ""))).resolve()
-                found = self.store.sessions(str(project._top(where) or where))
-                back = max(1, int(q.get("back", 1)))
-                reply({"text": self.store.recap(found[back - 1])} if len(found) >= back else {"error": "Nothing has been dictated in this project yet"})
+                where, back = Path(str(q.get("folder", ""))).resolve(), max(1, int(q.get("back", 1)))
+
+                def recap():
+                    found = self.store.sessions(str(project._top(where) or where))
+                    reply({"text": self.store.recap(found[back - 1])} if len(found) >= back else {"error": "Nothing has been dictated in this project yet"})
+                self.devices.then(recap)  # the last session may have been on another device, a minute ago
             elif what == "session":  # an agent says which folder it works in, see `sotto hook`
                 self._session(q)
                 reply({"text": ""})
+            elif what == "sync":
+                reply({"sync": self.devices.request(q)})
             elif what == "list_recordings":
-                reply({"recordings": [{"id": n["id"], "title": n["name"], "when": n["when"], "length": n["length"]} for n in self.store.notes()]})
+                reply({"recordings": [{"id": n["id"], "title": n["name"], "when": n["when"], "length": n["length"]} for n in self.store.notes() if not n["private"]]})
             elif what == "read_recording":
-                found = self.store.has_note(int(q["id"]))
+                found = (self.store.note(int(q["id"])) or {"private": 1})["private"] == 0
                 reply({"text": self.notes.as_text(int(q["id"]), markdown=True)} if found else {"error": "There is no recording with that id"})
+            elif what == "handoff":
+                ready = [n["id"] for n in self.store.notes() if n["parts"] and not n["private"]]
+                back = max(1, int(q.get("back", 1)))
+                reply({"text": self.notes.hand_over(ready[back - 1])} if len(ready) >= back else {"error": "There is no recording to hand over"})
             elif what == "add_words":
                 words = [str(w).strip() for w in q.get("words", []) if 1 < len(str(w).strip()) <= 60][:100]
                 for w in words:
@@ -925,6 +1297,29 @@ class App:
                 reply({"error": "Sotto doesn't know that request"})
         except (ValueError, KeyError, TypeError):
             reply({"error": "That request wasn't understood"})
+
+    def _capture(self, q: dict) -> dict:
+        """`sotto capture`: with a window named, it starts at once."""
+        capture, name, kind = self.capture, str(q.get("window", "")).lower(), str(q.get("kind", ""))
+        if q.get("stop") or capture.running and not name:
+            was = capture.running
+            self.notes.stop() if was else None
+            return {"text": "Stopped"} if was else {"error": "Nothing is being captured"}
+        if self.notes.active:
+            return {"error": "Already recording. Stop it first"}
+        if not capture.sees and name:
+            return {"error": "On Wayland, Sotto can't see other windows. Leave the name out to take notes of the sound"}
+        found = [w for w in self.engine.desktop.windows() if name in f"{w['title']} {w['app']}".lower()] if capture.sees and name else []
+        if name and not found:
+            return {"error": f"There's no window called \"{q['window']}\""}
+        front = self.engine.desktop.focused() if q.get("typed") else None
+        if front and front.get("terminal") and not name:  # the window in front is the terminal the command was typed in
+            found = [w for w in self.engine.desktop.windows() if w["id"] != front.get("window")]
+        if len(found) > 1:
+            capture.choose([w["id"] for w in found])
+            return {"text": "Click the window you mean"}
+        said = capture.begin(found[0]["id"] if found else 0, kind, str(q.get("to", "")), clear=bool(name))
+        return {"text": said} if capture.running or capture.isOpen else {"error": said}
 
     def _answer(self, key: int, answer: str) -> None:
         if c := self._asking.pop(key, None):
@@ -941,35 +1336,17 @@ class App:
 
     def run(self) -> int:
         code = self.qt.exec()
+        self.capture.shutdown()
         presence.gone()
+        self.devices.shutdown()
         self.notes.shutdown()
         self.engine.shutdown()
-        self.client.local.stop()
-        self.client.local_llm.stop()
-        self.client.local_big.stop()
+        for model in (self.client.local, self.client.ear, self.client.local_llm, self.client.local_big):
+            model.close()
         self.tray.hide()
         # Tear the interface down before the objects it is bound to.
         del self.qml
         return code
-
-
-def ask(cmd: str, seconds: int = 90) -> dict | None:
-    """Send a command that has an answer. None when Sotto isn't running."""
-    s = QLocalSocket()
-    s.connectToServer(SOCKET)
-    if not s.waitForConnected(300):
-        return None
-    s.write(cmd.encode())
-    s.waitForBytesWritten(300)
-    got = b""
-    while s.waitForReadyRead(seconds * 1000):
-        got += bytes(s.readAll().data())
-        if got.endswith(b"}"):
-            break
-    try:
-        return json.loads(got)
-    except ValueError:
-        return {"error": "Sotto didn't answer"}
 
 
 def send(cmd: str) -> bool:

@@ -22,7 +22,7 @@ from pathlib import Path
 import httpx
 
 from .localstt import DownloadError, _fetch, _Stopped, root
-from .system import LINUX, MAC, WINDOWS
+from .system import LINUX, MAC, WINDOWS, memory_gb
 
 _HF = "https://huggingface.co/OpenWhispr/"
 MODELS = {
@@ -35,14 +35,19 @@ MODELS = {
         "url": _HF + "openwhispr-text-edit-0.8b-GGUF/resolve/10d3c105d746f24f3ea7e18b151fef77ef62a39b/openwhispr-text-edit-0.8b-v1-Q4_K_M.gguf",
         "sha256": "ff8c0e370a6be9cc4e0cc7937fe2cc14a3257a657d73e72c688e6de5248733a2"},
 }
-# A general model that follows instructions and can look at pictures. Too slow for dictation, right for writing up a recording.
+# General models that follow instructions and can look at pictures. Too slow for dictation, right for writing up a recording. The best one last.
 NOTES = "qwen3.5-4b"
 _QWEN = "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/"
+_QWEN9 = "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/"
 NOTES_MODELS = {
     NOTES: {
         "label": "Qwen 3.5 4B", "detail": "Writes notes, edits by voice and reads slides. Needs 8 GB of memory, better 16.", "mb": 3413,
         "url": _QWEN + "Qwen3.5-4B-Q4_K_M.gguf", "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
         "eyes": (_QWEN + "mmproj-F16.gguf", "Qwen3.5-4B-mmproj-F16.gguf", "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864")},
+    "qwen3.5-9b": {
+        "label": "Qwen 3.5 9B", "detail": "Better notes: it leaves out less, and more often knows who does what. Needs 16 GB of memory, better 24.", "mb": 6599,
+        "url": _QWEN9 + "Qwen3.5-9B-Q4_K_M.gguf", "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+        "eyes": (_QWEN9 + "mmproj-F16.gguf", "Qwen3.5-9B-mmproj-F16.gguf", "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f")},
 }
 # The full-size Cohere Transcribe. It listens instead of reading, but runs on the same engine. localstt.py offers it.
 SPEECH = "cohere-2b"
@@ -90,6 +95,19 @@ def _eyes(name: str) -> Path | None:
 
 def installed(name: str) -> bool:
     return name in _ALL and _file(name).exists() and (not _eyes(name) or _eyes(name).exists()) and _engine(_ALL[name].get("since", 0)) is not None
+
+
+def recommended() -> str:
+    return "text-edit-2b" if memory_gb() > 9 else "text-edit-0.8b"
+
+
+def for_notes(chosen: str = "") -> str:
+    """The notes model on this computer: the chosen one, or the best that was downloaded, or ""."""
+    return next((m for m in (chosen, *reversed(NOTES_MODELS)) if m in NOTES_MODELS and installed(m)), "")
+
+
+def recommended_for_notes() -> str:
+    return "qwen3.5-9b" if memory_gb() > 23 else NOTES
 
 
 def remove(name: str) -> None:
@@ -176,6 +194,7 @@ class LocalServer:
         self._proc: subprocess.Popen | None = None
         self._idle: threading.Timer | None = None
         self._cpu_only = False
+        self._closed = False
         self._ready = threading.Event()
         self.name = ""
         self.url = ""
@@ -209,9 +228,9 @@ class LocalServer:
         self._proc = subprocess.Popen(cmd, env=env, cwd=engine.parent, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **quiet)
         _started(self._proc.pid)
         end = time.monotonic() + 60
-        while time.monotonic() < end and self._proc.poll() is None:
+        while time.monotonic() < end and self._proc.poll() is None and not self._closed:
             try:
-                if httpx.get(f"http://127.0.0.1:{port}/health", timeout=1).is_success:
+                if httpx.get(f"http://127.0.0.1:{port}/health", timeout=1, trust_env=False).is_success:
                     self._ready.set()
                     return True
             except httpx.HTTPError:
@@ -245,12 +264,12 @@ class LocalServer:
             if self._proc and self._proc.poll() is None and self.name == name:
                 return True
             self._end()
-            if not installed(name):
+            if self._closed or not installed(name):
                 return False
             try:
                 if self._launch(name):
                     return True
-                if not self._cpu_only:  # some graphics drivers crash it
+                if not self._cpu_only and not self._closed:  # some graphics drivers crash it
                     self._cpu_only = True
                     return self._launch(name)
             except OSError:
@@ -264,3 +283,10 @@ class LocalServer:
     def stop(self) -> None:
         with self._lock:
             self._end()
+
+    def close(self) -> None:
+        """Sotto is quitting: end it now, also in the middle of loading a large model, and start nothing any more."""
+        self._closed = True
+        if proc := self._proc:
+            proc.kill()
+        self.stop()

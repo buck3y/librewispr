@@ -1,0 +1,30 @@
+name: Website
+on:
+  pull_request:
+    paths: ["docs/**", "site/**", ".github/workflows/site.yml"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Put it online with GitHub Pages
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run --no-project --with markdown-it-py --with fonttools --with brotli python site/build.py  # fails if a link leads nowhere
+      - if: inputs.publish
+        uses: actions/upload-pages-artifact@v3
+        with: { path: build/site }
+  publish:
+    if: inputs.publish
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions: { pages: write, id-token: write }
+    environment: { name: github-pages }
+    steps:
+      - uses: actions/deploy-pages@v4

@@ -6,7 +6,10 @@ Every backend provides the same names:
   KeyWatcher(hotkey, on_key)    a thread calling on_key(what, time) with
         "down" / "up"           the dictation key
         "space"                 Space while the dictation key is held (swallowed, so apps don't see it)
+        "notes"                 the letter for taking notes of a window, while the dictation key is held (swallowed too). set_letter() says which
+        "choose"                the same with Shift: choose a window first
         "shift"                 Shift: with the dictation key it means "edit" rather than "type"
+        "last"                  KeyWatcher.LAST, a shortcut of its own (swallowed): the last dictation again. set_last() switches it on. LAST is "" where that isn't possible
         "escape"                Escape, only while capture_escape(True) (also swallowed)
         "reply"                 the dictation key together with KeyWatcher.REPLY, in either order: the user talks to an agent. REPLY is "" where that isn't possible
         "enter", "1" to "9"     Enter or a digit while the reply key is held (swallowed)
@@ -14,6 +17,7 @@ Every backend provides the same names:
         "other" / "click"       something else was pressed; what it was is never looked at or kept
   Desktop()                     focused() (with "window", a number that tells two windows apart, where that can be known), paste(target), copy(target), press_enter(), modifiers_down(), shift_down(),
                                 key_down(name), overlay(window id)
+                                windows(), front(), place(window) and picture(window): the other windows, which is in front, where one is and what it shows
   permission() / ask_permission()   what the user still has to allow, if anything
 """
 import os

@@ -49,11 +49,11 @@ def lines(c):
         yield from map(json.loads, done)
 
 
-def ask(request: dict, timeout: float | None = 60, connected=lambda c: None) -> dict:
+def ask(request: dict | str, timeout: float | None = 60, connected=lambda c: None) -> dict:
     """Send one request to the app and wait for its answer."""
     c = connect(timeout)
     connected(c)
-    data = b"json\t" + json.dumps(request).encode() + b"\n"
+    data = request.encode() if isinstance(request, str) else b"json\t" + json.dumps(request).encode() + b"\n"
     got = b""
     try:
         if isinstance(c, socket.socket):
@@ -134,10 +134,78 @@ def record(args: list[str]) -> int:
     return int("error" in got)
 
 
+def capture(args: list[str]) -> int:
+    """`sotto capture Zoom --to notes.md`: take notes of a window, or end it."""
+    kinds = {"--lecture": "lecture", "--meeting": "meeting"}
+    request, rest = {"do": "capture", "typed": sys.stdin is not None and sys.stdin.isatty()}, list(args)
+    while rest:
+        a = rest.pop(0)
+        if a == "--to" and rest:
+            to = os.path.expanduser(rest.pop(0))
+            request["to"] = os.path.abspath(to) + ("/" if to.endswith(("/", os.sep)) else "")
+        elif a in kinds:
+            request["kind"] = kinds[a]
+        elif a == "--stop":
+            request["stop"] = True
+        elif not a.startswith("-") and "window" not in request:
+            request["window"] = a
+        else:
+            print("usage: sotto capture [WINDOW] [--to FILE_OR_FOLDER] [--lecture | --meeting] [--stop]", file=sys.stderr)
+            return 2
+    try:
+        got = ask(request)
+    except NotRunning:
+        got = {"error": "Sotto isn't running"}
+    print(got.get("error") or got["text"], file=sys.stderr if "error" in got else sys.stdout)
+    return int("error" in got)
+
+
+def transcribe(args: list[str]) -> int:
+    """`sotto transcribe talk.mp4`: any audio or video, of any length. The text appears as it is ready."""
+    from pathlib import Path
+
+    from . import audio
+    times, files = "--times" in args, [a for a in args if a != "--times"]
+    bad = 0
+    for file in files:
+        if len(files) > 1:
+            print(f"{'' if file == files[0] else chr(10)}# {Path(file).name}\n", flush=True)
+        try:
+            if not Path(file).is_file():
+                raise RuntimeError("No such file")
+            with tempfile.TemporaryDirectory(prefix="sotto-") as tmp:
+                for start, pcm in audio.pieces(audio.FileSource(file)):
+                    piece = Path(tmp) / "piece.wav"
+                    piece.write_bytes(audio.wav_bytes(pcm))
+                    got = ask(f"transcribe\t{piece}", 300)
+                    if "error" in got:
+                        raise RuntimeError(got["error"])
+                    if got["text"]:
+                        at = f"{int(start) // 3600}:{int(start) // 60 % 60:02}:{int(start) % 60:02}" if start >= 3600 else f"{int(start) // 60}:{int(start) % 60:02}"
+                        print(f"[{at}] {got['text']}" if times else got["text"], flush=True)
+        except NotRunning:
+            print("Sotto isn't running", file=sys.stderr)
+            return 1
+        except RuntimeError as e:
+            print(f"{file}: {e}", file=sys.stderr)
+            bad = 1
+    return bad
+
+
 def recap(args: list[str]) -> int:
     """Print what was said in this project's last session, as a prompt for a new one."""
     try:
         got = ask({"do": "recap", "folder": os.getcwd(), "back": int(args[0]) if args and args[0].isdigit() else 1})
+    except NotRunning:
+        got = {"error": "Sotto isn't running"}
+    print(got.get("text") or got["error"], file=sys.stderr if "error" in got else sys.stdout)
+    return int("error" in got)
+
+
+def handoff(args: list[str]) -> int:
+    """Print what to tell an agent about the newest recording: claude "$(sotto handoff)"."""
+    try:
+        got = ask({"do": "handoff", "back": int(args[0]) if args and args[0].isdigit() else 1})
     except NotRunning:
         got = {"error": "Sotto isn't running"}
     print(got.get("text") or got["error"], file=sys.stderr if "error" in got else sys.stdout)

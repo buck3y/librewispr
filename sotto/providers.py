@@ -44,7 +44,7 @@ def find_local() -> dict:
     found = {}
     for id_, url in (("ollama", "http://127.0.0.1:11434/v1"), ("lmstudio", "http://127.0.0.1:1234/v1")):
         try:
-            r = httpx.get(url + "/models", timeout=1.5)
+            r = httpx.get(url + "/models", timeout=1.5, trust_env=False)
             if r.is_success:
                 found[id_] = sorted(m["id"] for m in r.json().get("data") or [] if "embed" not in m["id"])
         except (httpx.HTTPError, ValueError, KeyError):
@@ -56,7 +56,7 @@ def pull_ollama(model: str, progress: Callable[[float, str], None]) -> str:
     """Ask Ollama to download a model. Returns an error message, or ""."""
     import json
     try:
-        with httpx.stream("POST", "http://127.0.0.1:11434/api/pull", json={"model": model}, timeout=httpx.Timeout(120, connect=3)) as r:
+        with httpx.stream("POST", "http://127.0.0.1:11434/api/pull", json={"model": model}, timeout=httpx.Timeout(120, connect=3), trust_env=False) as r:
             if not r.is_success:
                 return f"Ollama answered {r.status_code}"
             for line in r.iter_lines():

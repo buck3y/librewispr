@@ -21,14 +21,18 @@ _BITS = {"Alt_R": 0x40, "Super_R": 0x10, "Fn": 0x800000, "Control_R": 0x2000, "S
 _MASKS = {"Alt_R": Q.kCGEventFlagMaskAlternate, "Super_R": Q.kCGEventFlagMaskCommand, "Fn": Q.kCGEventFlagMaskSecondaryFn,
           "Control_R": Q.kCGEventFlagMaskControl, "Shift_R": Q.kCGEventFlagMaskShift}
 _ESC, _SPACE, _V = 53, 49, 9
+_LETTERS = dict(zip("asdfhgzxcvbqweryt", (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17))) | dict(zip("ouipljknm", (31, 32, 34, 35, 37, 38, 40, 45, 46)))  # where they are on a US keyboard
 _WITH_REPLY = {36: "enter", 76: "enter", **{code: str(n) for row in ((18, 19, 20, 21, 23, 22, 26, 28, 25), (83, 84, 85, 86, 87, 88, 89, 91, 92)) for n, code in enumerate(row, 1)}}
 _COMMANDS = {55: 0x8, 54: 0x10}  # the left and the right one, and their bits
 _OURS = 0x50770
+_US = {ch: (code, False) for ch, code in zip("asdfghjkl;'zxcvbnm,./qwertyuiop[]1234567890-=`\\ \n\t", (0, 1, 2, 3, 5, 4, 38, 40, 37, 41, 39, 6, 7, 8, 9, 11, 45, 46, 43, 47, 44, 12, 13, 14, 15, 17, 16, 32, 34, 31, 35, 33, 30,
+                                                                                                       18, 19, 20, 21, 23, 22, 26, 28, 25, 29, 27, 24, 50, 42, 49, 36, 48))}
+_US |= {up: (_US[low][0], True) for low, up in zip("asdfghjkl;'zxcvbnm,./qwertyuiop[]1234567890-=`\\", 'ASDFGHJKL:"ZXCVBNM<>?QWERTYUIOP{}!@#$%^&*()_+~|')}
 _MODS = Q.kCGEventFlagMaskCommand | Q.kCGEventFlagMaskControl | Q.kCGEventFlagMaskAlternate | Q.kCGEventFlagMaskShift
 
 
 def permission() -> str:
-    return "" if AX.AXIsProcessTrusted() else "Sotto needs Accessibility access to notice your dictation key and to type for you."
+    return "" if AX.AXIsProcessTrusted() else "Let Sotto notice your dictation key and type into your other apps. macOS calls it Accessibility."
 
 
 def ask_permission() -> None:
@@ -37,15 +41,16 @@ def ask_permission() -> None:
 
 
 class KeyWatcher(threading.Thread):
-    REPLY = "Command"
+    REPLY, LAST = "Command", "Control + Command + V"
 
     def __init__(self, hotkey: str, on_key: Callable[[str, float], None]):
         super().__init__(name="sotto-keys", daemon=True)
         self.on_key = on_key
-        self._escape = self._down = self._reply = False
+        self._escape = self._down = self._reply = self._last = False
         self._swallowed: set[int] = set()
         self._running = True
         self._loop = self._tap = None
+        self._letter: int | None = None
         self.set_hotkey(hotkey)
 
     def set_hotkey(self, name: str) -> None:
@@ -53,11 +58,18 @@ class KeyWatcher(threading.Thread):
         self.code = _CODES[self.name]
         self._down = False
 
+    def set_letter(self, letter: str) -> None:
+        """The key that takes notes of a window, together with the dictation key."""
+        self._letter = _LETTERS.get(letter)
+
     def ignore_for(self, seconds: float) -> None:
         pass  # our own keys carry a tag instead
 
     def capture_escape(self, on: bool) -> None:
         self._escape = on
+
+    def set_last(self, on: bool) -> None:
+        self._last = on
 
     def stop(self) -> None:
         self._running = False
@@ -100,9 +112,14 @@ class KeyWatcher(threading.Thread):
             return swallow
         if code in self._swallowed:
             return True
-        if code == _ESC and self._escape or code == _SPACE and self._down and not self._reply or code in _WITH_REPLY and self._reply:
+        if code == _ESC and self._escape or code in (_SPACE, self._letter) and self._down and not self._reply or code in _WITH_REPLY and self._reply:
             self._swallowed.add(code)
-            self.on_key({_ESC: "escape", _SPACE: "space", **_WITH_REPLY}[code], time.monotonic())
+            note = "choose" if Q.CGEventGetFlags(event) & Q.kCGEventFlagMaskShift else "notes"
+            self.on_key({_ESC: "escape", _SPACE: "space", **_WITH_REPLY}.get(code, note), time.monotonic())
+            return True
+        if code == _V and self._last and Q.CGEventGetFlags(event) & _MODS == Q.kCGEventFlagMaskCommand | Q.kCGEventFlagMaskControl:
+            self._swallowed.add(code)
+            self.on_key("last", time.monotonic())
             return True
         self.on_key("other", time.monotonic())
         return False
@@ -128,6 +145,8 @@ class KeyWatcher(threading.Thread):
 
 
 class Desktop:
+    sees_windows = True  # can other windows be looked at here?
+
     def focused(self) -> dict | None:
         app = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
         if app is None:
@@ -142,23 +161,53 @@ class Desktop:
         return {"class": name, "title": title, "terminal": False, "window": int(app.processIdentifier())}
 
     def windows(self) -> list[dict]:
-        """[{"id", "app", "title"}] of the windows someone could be showing slides in. Titles need the Screen Recording permission."""
+        """[{"id", "app", "title", "pid"}] of the windows someone could be showing slides in, the one in front first. Titles need the Screen Recording permission."""
         out = []
         for w in Q.CGWindowListCopyWindowInfo(Q.kCGWindowListOptionOnScreenOnly | Q.kCGWindowListExcludeDesktopElements, Q.kCGNullWindowID) or []:
             box, app = w.get("kCGWindowBounds", {}), str(w.get("kCGWindowOwnerName", ""))
             if w.get("kCGWindowLayer", 1) == 0 and app not in ("", "Sotto") and box.get("Width", 0) >= 300 and box.get("Height", 0) >= 200:
-                out.append({"id": int(w["kCGWindowNumber"]), "app": app, "title": str(w.get("kCGWindowName", "") or app)})
+                out.append({"id": int(w["kCGWindowNumber"]), "app": app, "title": str(w.get("kCGWindowName", "") or app), "pid": int(w.get("kCGWindowOwnerPID", 0))})
         return out
+
+    def front(self) -> int:
+        """The window in front, as in windows()."""
+        app = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
+        return next((w["id"] for w in self.windows() if app and w["pid"] == app.processIdentifier()), 0)
+
+    glance = 200  # ms between looks at where a window is
+
+    def place(self, window: int) -> dict | None:
+        """Where a window is on the screen, in points: {"rect", "shown"}. None once it's closed. Needs no permission."""
+        found = Q.CGWindowListCopyWindowInfo(Q.kCGWindowListOptionIncludingWindow, window)
+        if not found:
+            return None
+        box = found[0].get("kCGWindowBounds", {})
+        return {"rect": tuple(round(box.get(k, 0)) for k in ("X", "Y", "Width", "Height")), "shown": bool(found[0].get("kCGWindowIsOnscreen", False))}
+
+    def composited(self) -> bool:
+        return True
+
+    def back_to(self, pid: int) -> None:
+        """Give the keyboard back to another app. macOS leaves it with Sotto after one of its windows had it."""
+        if app := AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(pid):
+            app.activateWithOptions_(0)
 
     def picture(self, window: int):
         """What a window shows, even behind others. None if it can't be read. macOS asks for the Screen Recording permission the first time."""
-        import subprocess
+        return self._shoot("-l", str(window))
+
+    def area(self, x: int, y: int, width: int, height: int):
+        """What a part of the screen shows, in points."""
+        return self._shoot("-R", f"{x},{y},{width},{height}")
+
+    @staticmethod
+    def _shoot(*what: str):
         import tempfile
 
         from PySide6.QtGui import QImage
         with tempfile.TemporaryDirectory(prefix="sotto-") as d:  # Apple's own tool: the function for this is gone from current versions
             try:
-                subprocess.run(["/usr/sbin/screencapture", "-x", "-o", "-t", "png", "-l", str(window), f"{d}/w.png"], timeout=5, capture_output=True)
+                subprocess.run(["/usr/sbin/screencapture", "-x", "-o", "-t", "png", *what, f"{d}/w.png"], timeout=5, capture_output=True)
             except (OSError, subprocess.TimeoutExpired):
                 return None
             image = QImage(f"{d}/w.png")
@@ -186,6 +235,24 @@ class Desktop:
 
     def copy(self, target: dict) -> None:
         self._press(8, "c")
+
+    @staticmethod
+    def type_out(words: str, stopped=lambda: False) -> bool:
+        """Press a key for every character, for windows that refuse a paste, such as remote desktops and virtual machines."""
+        source = Q.CGEventSourceCreate(Q.kCGEventSourceStatePrivate)
+        for ch in words.replace("\r\n", "\n"):
+            if stopped():
+                break
+            code, shifted = _US.get(ch, (0, False))  # where it is on a US keyboard, for programs that only look at the key
+            for down in (True, False):
+                e = Q.CGEventCreateKeyboardEvent(source, code, down)
+                Q.CGEventSetFlags(e, Q.kCGEventFlagMaskShift if shifted else 0)
+                if ch not in "\n\t":
+                    Q.CGEventKeyboardSetUnicodeString(e, len(ch.encode("utf-16-le")) // 2, ch)
+                Q.CGEventSetIntegerValueField(e, Q.kCGEventSourceUserData, _OURS)
+                Q.CGEventPost(Q.kCGSessionEventTap, e)
+                time.sleep(0.008)
+        return True
 
     def press_enter(self) -> None:
         self._press(36, "", command=False)

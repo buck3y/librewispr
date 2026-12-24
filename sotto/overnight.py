@@ -32,6 +32,7 @@ class Night:
     """What came out of it."""
     habits: list[Habit]                                   # all of them, new and old
     new: list[Habit] = field(default_factory=list)
+    changed: list[Habit] = field(default_factory=list)    # in more or fewer kinds of text, or seen more often
     gone: list[Habit] = field(default_factory=list)       # the person kept undoing these
     tested: int = 0                                       # corrected dictations it was tried on, without having seen them
     before: int = 0                                       # words still wrong in those, with the habits there were
@@ -57,8 +58,10 @@ def study(examples: list[Example], since: int, now: list[Habit], never: set[tupl
     habits = learn(examples, now, never, stopped)
     if stopped():
         return None
-    had, have = {(h.said, h.typed) for h in now}, {(h.said, h.typed) for h in habits}
-    return Night(habits, [h for h in habits if (h.said, h.typed) not in had], [h for h in now if (h.said, h.typed) not in have], len(fresh), before, after, after < before)
+    had, have = {(h.said, h.typed): h for h in now}, {(h.said, h.typed) for h in habits}
+    old = [h for h in habits if (h.said, h.typed) in had]
+    return Night(habits, [h for h in habits if (h.said, h.typed) not in had], [h for h in old if (h.kinds, h.fixed) != (had[h.said, h.typed].kinds, had[h.said, h.typed].fixed)],
+                 [h for h in now if (h.said, h.typed) not in have], len(fresh), before, after, after < before)
 
 
 def try_showing(examples: list[Example], habits: Habits, clean: Callable[[Example, Earlier | None], str | None], stopped: Callable[[], bool] = lambda: False) -> tuple[int, int, int] | None:

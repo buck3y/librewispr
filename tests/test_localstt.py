@@ -38,6 +38,28 @@ def test_it_answers_and_survives_a_crash(rec):
     assert rec.transcribe("parakeet-small", PCM[:3200]) == "1600 samples" and rec._proc.pid != first
 
 
+def test_it_tells_voices_apart_and_hands_the_memory_back(rec, tmp_path):
+    (tmp_path / "onnxruntime.py").write_text(  # hears the first voice, and from the third second on the second one
+        "import numpy as np\n"
+        "class SessionOptions: pass\n"
+        "class InferenceSession:\n    def __init__(self, *a, **k): pass\n"
+        "    def run(self, _, x):\n"
+        "        old, new = x['cached_embeds'].shape[1], x['input_features'].shape[1] // 8\n"
+        "        assert x['attention_mask'].shape == (1, old + new)\n"
+        "        logits = np.full((1, (old + new) * 8, 8), -5, np.float32)\n"
+        "        logits[0, old * 8:old * 8 + 300, 0] = logits[0, old * 8 + 300:, 1] = 5\n"
+        "        return logits, np.ones((1, new, 512), np.float32), np.zeros(512, np.float32)\n")
+    d = tmp_path / localstt.SPEAKERS["speakers"]["folder"]
+    d.mkdir()
+    for f in localstt.SPEAKERS["speakers"]["files"]:
+        (d / f).write_text("")
+    memory = ""
+    for _ in range(4):
+        found, memory = rec.tell(PCM * 6, memory, 0)
+        assert [who for *_, who in found] == [0, 1] and found[0][0] == 0 and found[-1][1] == len(PCM) * 3 and abs(found[0][1] - 48000) < 4000
+    assert 500_000 < len(memory) < 1_200_000, "it stays small"
+
+
 def test_a_broken_model_says_so_and_memory_is_given_back(rec, monkeypatch):
     with pytest.raises(localstt.SpeechError, match="incomplete|failed"):
         rec.transcribe("parakeet-v3", PCM)

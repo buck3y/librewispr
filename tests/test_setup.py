@@ -1,0 +1,74 @@
+from sotto import app, locallm, localstt
+from sotto.client import Client
+from sotto.config import Config
+
+
+class Hub(app.Hub):
+    """Only the downloads, without a window or a keyboard."""
+
+    def __init__(self, tmp_path):
+        app.QObject.__init__(self)
+        self.config = Config(tmp_path / "config.json")
+        self.client = Client(self.config)
+        self._jobs, self._stop, self._next, self.asked = {}, set(), [], []
+
+    def configure(self, values):
+        self.config.update(values)
+
+    def checkServer(self):
+        pass
+
+    def downloadModel(self, name):
+        self.asked.append(name)
+
+
+def test_one_click_downloads_speech_and_then_clean_up(tmp_path, monkeypatch):
+    monkeypatch.setenv("SOTTO_MODELS", str(tmp_path))
+    monkeypatch.setattr(locallm, "available", lambda: True)
+    monkeypatch.setattr(locallm, "memory_gb", lambda: 8)
+    hub = Hub(tmp_path)
+    hub.config.data.update(stt_local="ribbon", setup_done=True, cleanup=False)
+    hub.setUp()
+    assert hub.asked == ["ribbon"] and hub.config["cleanup"] and hub.config["llm_local"] == "text-edit-0.8b"
+    hub._set_finished("ribbon", "")
+    assert hub.asked == ["ribbon", "text-edit-0.8b"]
+
+
+def test_a_failed_or_stopped_download_doesnt_start_the_next(tmp_path, monkeypatch):
+    monkeypatch.setenv("SOTTO_MODELS", str(tmp_path))
+    monkeypatch.setattr(locallm, "available", lambda: True)
+    hub = Hub(tmp_path)
+    hub.config.data.update(setup_done=True)
+    hub.setUp()
+    hub._set_finished(hub.asked[0], "Not enough disk space")
+    assert len(hub.asked) == 1 and hub._jobs[hub.asked[0]]["error"]
+    hub.setUp()
+    for m in [*localstt.MODELS, *locallm.MODELS]:  # what the Stop button does
+        hub.cancelDownload(m)
+    hub._set_finished(hub.asked[-1], "")
+    assert len(hub.asked) == 2
+
+
+def test_the_first_run_says_what_to_do_next(window, monkeypatch, tmp_path):
+    monkeypatch.setenv("SOTTO_MODELS", str(tmp_path / "none"))
+    monkeypatch.setattr(locallm, "available", lambda: True)
+    w = window(setup_done=False, stt_source="builtin", stt_local="ribbon", cleanup=True)
+    w.hub._set_status({"ok": False, "llm": False, "message": "The speech model isn't downloaded yet", "clean": "none", "permission": "Let Sotto type into your other apps."})
+    w.wait()
+    box = next(c for c in w.items() if c.property("placeholderText"))
+    assert w.find("Setting up") and w.find("Press Download to start") and not w.find("Not ready") and not w.find("Needs permission")
+    assert box.property("placeholderText") == "Press Download first. Then your words will land here."
+    assert not w.find("Let Sotto type into your other apps.")  # one thing at a time
+    w.engine.rehearsed.emit(True)
+    assert box.property("placeholderText") == "I can hear you. Now press Download above."
+
+    speech, cleaner = localstt.MODELS["ribbon"]["mb"], locallm.MODELS[locallm.recommended()]["mb"]
+    w.hub._set_progress("ribbon", 0.5, "Downloading")
+    w.wait()
+    assert w.find(f"Downloading, {int(speech * 50 / (speech + cleaner))}%") and w.find("Let Sotto type into your other apps.")
+    assert box.property("placeholderText") == "I can hear you. Your words will land here after the download."
+    w.hub._jobs = {"ribbon": {"progress": 0, "stage": "", "error": "Not enough disk space"}}
+    w.hub.modelsChanged.emit()
+    w.wait()
+    assert len([c for c in w.items() if c.property("text") == "Not enough disk space"]) == 2  # on the page, and at the side
+    assert w.complaints == []
