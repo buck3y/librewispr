@@ -56,7 +56,7 @@ class WriterTest {
             shell("cmd uimode night " + if (theme == "dark") "yes" else "no")
             pad()
             hold(Phone.speech.size / 32L)
-            until("the sentence arrives") { "Thursday" in textIn("note") }
+            until("the sentence arrives", 40) { "Thursday" in textIn("note") } // longer than the model may take here
             Phone.picture("$theme-keyboard-finished")
             val entry = app.background.submit<Entry> { app.store.history().first() }.get()
             Phone.report("text" to entry.text, "heard" to entry.raw, "ms from release to text" to entry.waitedMs, "the engine" to app.writer.stats())

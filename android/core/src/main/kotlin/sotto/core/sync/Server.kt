@@ -41,7 +41,7 @@ fun checkAddress(typed: String): String {
     val m = ADDRESS.matchEntire(if ("://" in t) t else "https://$t")
     val port = m?.groupValues?.get(3).orEmpty()
     // The name as it goes over the network, because that is what the server compares when somebody logs in.
-    val host = m?.groupValues?.get(2)?.let { if (it.all { c -> c.code < 128 }) it else networkName(it) }
+    val host = m?.groupValues?.get(2)?.let { if (it.all { c -> c.code < 128 }) it else networkName(it.lowercase()) } // in small letters, because older versions of ICU make "ss" of a capital ẞ
     if (m == null || host.isNullOrEmpty() || port.isNotEmpty() && port.toInt() !in 1..65535) throw Trouble("That doesn't look like the address of a server")
     val scheme = m.groupValues[1].lowercase()
     if (scheme == "http" && !private(host.lowercase().removeSurrounding("[", "]"))) throw Trouble("Use an address that starts with https:// so that others on the network can't watch or interfere")
