@@ -1,6 +1,7 @@
 """`librewispr connect` against agents with the kind of settings people have. The agents are pretend programs that only know their version."""
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -103,7 +104,7 @@ def test_what_is_written_can_be_read(home, key):
     fill(home, key)
     connect.connect([key, "--yes"])
     said = "".join(look(home)) + b"".join(v for v in look(home).values() if v).decode()
-    assert "@LAUNCHER@" not in said and "@STATE@" not in said and "@MARK@" not in said
+    assert not re.search(r"@[A-Z]{2,}@", said), "every placeholder is filled in"
     assert "hook" in said and "mcp" in said and "ecap" in said
     for path in home.rglob("*"):
         if path.suffix in (".json", ".jsonc", ".toml"):

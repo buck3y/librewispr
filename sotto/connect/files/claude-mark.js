@@ -1,5 +1,5 @@
-// @PRODUCT@'s pill in Claude Code, in the middle under the prompt. @BY@
-// @PRODUCT@ keeps a small file with what it is doing and how loud it is. This reads that file and draws the pill. It starts nothing and sends nothing.
+// LibreWispr's pill in Claude Code, in the middle under the prompt. Written by `librewispr connect`, taken away by `librewispr disconnect`.
+// LibreWispr keeps a small file with what it is doing and how loud it is. This reads that file and draws the pill. It starts nothing and sends nothing.
 const FILE = '@STATE@'
 const BLOCKS = ' ▁▂▃▄▅▆▇█'
 const N = 13 // bars, as in the app: low voices in the middle, consonants at the edges
@@ -40,7 +40,7 @@ async function step($) {
       age = seen ? 0 : ((await $.clock.now()) - mtimeMs) / 100
       seen = mtimeMs
     } else age += tick % 2 ? 1 : 2
-    // @PRODUCT@ touches the file every 30 seconds, and takes it away when it closes. An old one means that it crashed.
+    // LibreWispr touches the file every 30 seconds, and takes it away when it closes. An old one means that it crashed.
     if (age > 1000) word = ''
   } catch {
     word = ''
