@@ -312,7 +312,7 @@ class Sync:
 
     def _name(self, device: str, name: str) -> None:
         with self.items as i:
-            i.db.execute("INSERT OR REPLACE INTO devices VALUES(?,?)", (device, name.strip()[:60] or "Device"))
+            i.db.execute("INSERT OR REPLACE INTO devices(id, name) VALUES(?,?)", (device, name.strip()[:60] or "Device"))
 
     @staticmethod
     def _check(page: sealed.Page, before: sealed.Page) -> None:

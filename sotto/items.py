@@ -86,10 +86,12 @@ class Items:
 
     def __enter__(self):
         self.db.execute("BEGIN IMMEDIATE")
+        self._since = time.monotonic()
         return self
 
     def __exit__(self, kind, *_):
         self.db.execute("ROLLBACK" if kind else "COMMIT")
+        time.sleep(min(0.05, time.monotonic() - self._since))  # leave the database alone for as long as it was held, so that a dictation gets its turn
 
     def _one(self, q: str, *a) -> sqlite3.Row | None:
         return self.db.execute(q, a).fetchone()
@@ -144,7 +146,7 @@ class Items:
             for t in ("sync_items", "sync_meta"):
                 self.db.execute(f"DROP TABLE IF EXISTS {t}")
             if self.kept.me:  # if this computer syncs again later, as a new device, this is still its own
-                self.db.execute("INSERT OR REPLACE INTO devices VALUES(?, '')", (self.kept.me,))
+                self.db.execute("INSERT OR REPLACE INTO devices(id, name) VALUES(?, '')", (self.kept.me,))
 
     def get(self, key: str, default=None):
         row = self._one("SELECT value FROM sync_meta WHERE key=?", key)
@@ -223,7 +225,7 @@ class Items:
             self._map(id_, kind, local, "here", version, mark, theirs if news else agreed(self.kept.read(kind, local) or data), news)
             if spare:
                 self._keep_beside(kind, spare)
-        except (KeyError, TypeError, ValueError, AttributeError, sqlite3.Error) as e:
+        except (KeyError, TypeError, ValueError, AttributeError, OverflowError, sqlite3.IntegrityError, sqlite3.ProgrammingError) as e:  # what is in the envelope, not a fault of ours
             raise Broken(f"an item that this version can't read: {type(e).__name__}") from e
 
     # --- what goes out ------------------------------------------------------------------------------------------

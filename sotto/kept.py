@@ -106,8 +106,8 @@ class Kept:
         if kind == "note":
             if d["id"] in self.busy():
                 return None
-            parts = [list(p) for p in self.db.execute("SELECT n, start, raw, text FROM parts WHERE note=? ORDER BY n", (d["id"],))]
-            slides = [list(p) for p in self.db.execute("SELECT n, start, text FROM slides WHERE note=? AND text<>'' ORDER BY n", (d["id"],))]
+            parts = [list(p) for p in self.db.execute("SELECT n, start, raw, text, clock FROM parts WHERE note=? ORDER BY n", (d["id"],))]
+            slides = [list(p) for p in self.db.execute("SELECT n, start, text, clock FROM slides WHERE note=? AND text<>'' ORDER BY n", (d["id"],))]
             return {**{f: d[f] for f in ("started", "title", "seconds", "kind", "written")}, "parts": parts, "slides": slides, "device": d["device"] or self.me} if parts else None
         return d
 
@@ -137,13 +137,13 @@ class Kept:
             return d["category"]
         if kind == "device":
             # No name: that was this computer itself, before it was set up again.
-            self.db.execute("INSERT INTO devices VALUES(?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name WHERE devices.name<>''", (str(d["id"]), str(d["name"])[:60]))
+            self.db.execute("INSERT INTO devices(id, name) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name WHERE devices.name<>''", (str(d["id"]), str(d["name"])[:60]))
             return d["id"]
         if kind == "heard":
-            self.db.execute("INSERT INTO confusions VALUES(?,?,?) ON CONFLICT(heard,typed) DO UPDATE SET n=excluded.n", (str(d["heard"]), str(d["typed"]), int(d["n"])))
+            self.db.execute("INSERT INTO confusions(heard, typed, n) VALUES(?,?,?) ON CONFLICT(heard,typed) DO UPDATE SET n=excluded.n", (str(d["heard"]), str(d["typed"]), int(d["n"])))
             return f"{d['heard']}\n{d['typed']}"
         if kind == "ignored":
-            self.db.execute("INSERT INTO ignored VALUES(?) ON CONFLICT DO NOTHING", (str(d["word"]),))
+            self.db.execute("INSERT INTO ignored(word) VALUES(?) ON CONFLICT DO NOTHING", (str(d["word"]),))
             return d["word"]
         if kind == "word":
             near = {str(w): int(n) for w, n in d["near"].items()}
@@ -159,9 +159,11 @@ class Kept:
                                                 "latency_ms": int(d["latency_ms"]), "polished": int(d["polished"]), "folder": str(d["folder"]), "device": origin})
         local = self._set("notes", local, {"started": float(d["started"]), "title": str(d["title"]), "seconds": float(d["seconds"]), "kind": str(d["kind"]), "written": str(d["written"]), "device": origin})
         self.db.execute("DELETE FROM parts WHERE note=?", (local,))
-        self.db.executemany("INSERT INTO parts VALUES(?,?,?,?,?)", [(local, int(n), float(at), str(raw), str(text)) for n, at, raw, text in d["parts"]])
-        for n, at, text in d["slides"]:  # the pictures stay on the device that took them
-            self.db.execute("INSERT INTO slides VALUES(?,?,?,'',?) ON CONFLICT(note,n) DO UPDATE SET start=excluded.start, text=excluded.text", (local, int(n), float(at), str(text)))
+        self.db.executemany("INSERT INTO parts(note, n, start, raw, text, clock) VALUES(?,?,?,?,?,?)",
+                            [(local, int(n), float(at), str(raw), str(text), float(clock)) for n, at, raw, text, clock in d["parts"]])
+        for n, at, text, clock in d["slides"]:  # the pictures stay on the device that took them
+            self.db.execute("INSERT INTO slides(note, n, start, picture, text, clock) VALUES(?,?,?,'',?,?) ON CONFLICT(note,n) DO UPDATE SET start=excluded.start, text=excluded.text, clock=excluded.clock",
+                            (local, int(n), float(at), str(text), float(clock)))
         return local
 
     def remove(self, kind: str, local: str) -> None:
