@@ -196,7 +196,10 @@ class Client:
         """Cleaned text, or None when the model is unavailable, slow or produced something suspicious."""
         url, model = self.config["llm_url"], self.config["llm_model"]
         limit = len(raw.split()) * 3 + 80
-        msgs = text.messages(raw, category, style, words, before, hints, self.config["style_notes"].get(category, ""))
+        if text.is_tuned(model):
+            msgs = text.tuned_messages(raw, category, style, words, hints)
+        else:
+            msgs = text.messages(raw, category, style, words, before, hints, self.config["style_notes"].get(category, ""))
         # Current Claude and OpenAI reasoning models refuse a temperature or max_tokens. Learn that once.
         plain = (url, model) in self._plain or urlsplit(url).hostname == "api.anthropic.com"
         for attempt in (1, 2):

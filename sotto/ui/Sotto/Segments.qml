@@ -21,7 +21,7 @@ Rectangle {
                 onClicked: root.picked(modelData.value)
                 Accessible.name: modelData.label
                 background: Rectangle {
-                    radius: 10; color: seg.on ? Theme.raised : "transparent"
+                    radius: 10; color: seg.on ? Theme.control : "transparent"
                     border.width: seg.on || seg.visualFocus ? 1 : 0; border.color: seg.visualFocus ? Theme.ink : Theme.line
                     Behavior on color { ColorAnimation { duration: Theme.quick } }
                 }

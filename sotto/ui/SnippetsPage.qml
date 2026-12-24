@@ -20,7 +20,7 @@ Page {
                     font.family: Theme.sans; font.pixelSize: 14; color: Theme.ink; placeholderTextColor: Theme.faint
                     selectionColor: Theme.lavender; selectedTextColor: Theme.lavenderInk
                     KeyNavigation.priority: KeyNavigation.BeforeItem; KeyNavigation.tab: save
-                    background: Rectangle { radius: 11; color: Theme.raised; border.color: body.activeFocus ? Theme.ink : Theme.line }
+                    background: Rectangle { radius: 11; color: Theme.well; border.color: body.activeFocus ? Theme.ink : Theme.line }
                 }
             }
             Btn {

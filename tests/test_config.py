@@ -75,3 +75,10 @@ def test_downloads_resume_and_are_checked(tmp_path, monkeypatch):
         localstt.download("m", lambda *a: None)
     assert not localstt.installed("m")
     srv.shutdown()
+
+
+def test_only_a_chosen_dark_mode_is_carried_over(tmp_path):
+    for old, new in (("light", "system"), ("dark", "dark")):
+        p = tmp_path / f"{old}.json"
+        p.write_text(json.dumps({"appearance": old}))
+        assert Config(p)["theme"] == new

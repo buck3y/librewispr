@@ -41,7 +41,7 @@ DEFAULTS: dict = {
     "keep_days": 0,        # delete history and recordings after this many days; 0 = keep forever
     "computer_sound": False,  # long recordings also hear what the computer plays (Linux)
     "keep_audio": False,   # keep the sound of long recordings, not just their text
-    "appearance": "light",  # light | dark
+    "theme": "system",  # system | light | dark
     "name": "",
     "setup_done": False,
     "style_notes": {},     # the user's own instructions for each kind of app
@@ -55,6 +55,8 @@ def migrate(stored: dict) -> dict:
         url, key = stored.pop("server_url"), stored.pop("api_key", "")
         stored = {"stt_source": "server", "stt_url": url, "stt_key": key, "llm_url": url, "llm_key": key,
                   "stt_model": "stt", "setup_done": True, **stored}
+    if stored.pop("appearance", "") == "dark":  # up to 0.3, "light" was only ever the default
+        stored.setdefault("theme", "dark")
     return stored
 
 
