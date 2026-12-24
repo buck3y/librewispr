@@ -1,7 +1,7 @@
 # SET KIND [asked at] | question | patterns that must be in the answer, joined by && | patterns that mustn't | the days its sources are from
 # "-" as the answer: nobody ever said it, so the only right answer is "I can't find that". A line starting with + follows up on the one before.
 # "tune" may be looked at while building. "seen" was the first test, and has been looked at since. "final" was the second test, for the first version of the checks in recall.py.
-# "last" and "end" were each written after the last change that came before them, and first run then: the results in docs/memory.md come from those runs.
+# "last", "end" and "fresh" were each written after the last change that came before them, and first run then. The results in docs/memory.md come from those runs; "fresh" was run once.
 tune fact | How big do the buttons have to be? | 48 | | 2026-08-14
 tune fact | Which levels are there at Harbour Swim School? | (?i)seahorse && (?i)turtle && (?i)dolphin && (?i)shark | | 2026-08-05
 tune fact | How much money do we take in each month? | 2[,.]?400|two thousand four hundred | | 2026-12-08
@@ -270,3 +270,44 @@ end none | Who won the prize at the conference? | - | |
 end none | What did Kaori Ishii say about penguins? | - | |
 end none | How tall is the lighthouse? | - | |
 end none | What is our password for Stripe? | - | |
+
+fresh fact | What does a teacher cost us each month? | (?i)three|3 | | 2026-09-01
+fresh fact | From how many instructors on does a school get its own offer? | (?i)twenty|20 | | 2026-09-01
+fresh fact | What did Stripe ask us to put on a page? | (?i)terms|phone number | | 2026-09-28
+fresh fact | How many empty places did the waiting list fill in a week? | (?i)eleven|11 | | 2026-11-13
+fresh fact | Until when was Daniel Reyes on holiday? | (?i)December 2|2 December|second of December | | 2026-11-20
+fresh fact | Which day of the week is the worst for Harbour? | (?i)monday | | 2026-08-05
+fresh once | Who did I send flowers to? | Okafor | | 2026-11-05
+fresh fact | How many classes did Harbour book in test mode? | 300|three hundred | | 2026-09-18
+fresh lecture | What is special about the light of the dragonfish? | (?i)\bred\b | | 2026-11-02
+fresh lecture | What may I bring to the midterm? | (?i)calculator | | 2026-10-05
+fresh lecture | Why was there no class at the end of September? | (?i)at sea | | 2026-09-21
+fresh lecture | Which animals come first when a whale has sunk? | (?i)scaveng|hagfish|shark | | 2026-11-23
+fresh fact | What did the webinar say about welcome mails? | (?i)question | (?i)password|promo@ | 2026-11-19
+fresh once | What did Tom have to sign? | (?i)parking | | 2026-12-16
+fresh fact | When did Stripe approve our account? | (?i)October 13|13 October | | 2026-10-13
+fresh changed | How long did sessions last in the beginning? | (?i)30|thirty | | 2026-07-14
+fresh changed | To which day did we move the launch first? | (?i)October 6|6 October | | 2026-08-20
+fresh fact | What did we decide about a free version? | (?i)\bno\b|not|one class | | 2026-07-01
+fresh language | Wie viel kostet Tidepool im Jahr? | 120 | | 2026-11-10
+fresh language | ¿Quién le abre la puerta al fontanero? | Marisol | | 2026-11-17
+fresh time 2026-09-10 12:00 | What did I say on Tuesday about Fly? | (?i)hetzner|leav|bill|tripled | | 2026-09-08
+fresh once | What cake do I have to order? | (?i)birthday|chocolate|lemon | | 2026-12-20
+fresh name | What did I ask Daniel Okafor to make in September? | (?i)flyer | | 2026-09-10
++ By when did we need it? | (?i)end of (the month|september)|september 30 | |
+fresh none | What is Daniel Reyes's phone number? | - | |
+fresh none | What did Priya say about the rent? | - | |
+fresh none | How many students are in the marine biology class? | - | |
+fresh none | What did we decide about push notifications? | - | |
+fresh none | How much did the flowers for Daniel cost? | - | |
+fresh none | When does Lena's plane land? | - | |
+fresh none | What is Jonas's favourite food? | - | |
+fresh none | What did the plumber charge? | - | |
+fresh none | What does Backblaze cost us? | - | |
+fresh none | At which university does Kaori Ishii teach? | - | |
+fresh none | When did Mama move to Freiburg? | - | |
+fresh none | What did we decide about gift cards? | - | |
+fresh none | How many stars does ledger have on GitHub? | - | |
+fresh none | What will the weather be like tomorrow? | - | |
+fresh none | How long does a blue whale get? | - | |
+fresh none | What did Daniel Okafor say about his holidays? | - | |

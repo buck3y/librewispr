@@ -3,7 +3,7 @@
   uv run python evals/memory.py find                      only finding: is the right moment among those found? No model needed
   uv run python evals/memory.py builtin                   answers from the notes model of the Models page
   uv run python evals/memory.py http://localhost:11434/v1 MODEL    answers from any server (SOTTO_KEY for its key)
-  SET=tune …                                              the questions that may be looked at while changing things: "tune", "seen", "final" and "last". The result comes from "end"
+  SET=tune …                                              the questions that may be looked at while changing things: "tune", "seen", "final", "last" and "end". The result comes from "fresh"
   -v shows every answer, not only the wrong ones
 """
 from __future__ import annotations
@@ -134,7 +134,7 @@ def main() -> None:
     begun = time.monotonic()
     n = memory.refresh()
     print(f"{memory.db.execute('SELECT COUNT(*) FROM moments').fetchone()[0]} moments from {n} entries in {time.monotonic() - begun:.2f} s. {memory.shelf.counts()}, languages: {memory.languages()}\n")
-    asked = questions(os.environ.get("SET", "end"))
+    asked = questions(os.environ.get("SET", "fresh"))
     if args[:1] == ["find"]:
         return finding(memory, personal, asked, "-v" in sys.argv)
     from sotto.client import Client
