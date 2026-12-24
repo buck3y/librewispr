@@ -48,6 +48,7 @@ Answer your coding agents out loud, a calmer and faster Sotto, and better text w
 - On KDE with Wayland, what you had copied was lost after each dictation, and closing the shortcut window left Sotto without a key
 - Sotto could crash while it was doing several things at once
 - On KDE with Wayland, the button on a message, such as **Paste for me**, sometimes didn't take a click
+- Now and then a dictation came out without clean-up, because the engine had dropped its connection
 - Quitting while a large model was loading could take a minute
 - A file that called itself a recording, but was really a playlist, could make Sotto open other files
 - Pages were cut off in small windows
