@@ -3,7 +3,9 @@
 On Linux through quiet.sh, so that nothing real is touched. On CI it runs on all three systems, with a made-up sound card."""
 import subprocess
 import sys
+import tempfile
 import time
+import wave
 from pathlib import Path
 
 import numpy as np
@@ -18,14 +20,25 @@ app = QApplication(sys.argv)
 print("permission:", playing.permission() or "none needed", "| microphone in use:", playing.mic_in_use(), flush=True)
 
 
+def another_app(tone):
+    """On a Mac, two Python programs are one app: somebody else has to play the music."""
+    path = str(Path(tempfile.mkdtemp()) / "tone.wav")
+    with wave.open(path, "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(48000)
+        f.writeframes((np.sin(2 * np.pi * tone * np.arange(48000 * 90) / 48000) * 9830).astype("<i2").tobytes())
+    return subprocess.Popen(["afplay", path])
+
+
 def player(tone, wait, title):
     return subprocess.Popen([sys.executable, here / "player.py", str(tone), str(wait), title], stdout=subprocess.PIPE, text=True)
 
 
 if sys.platform == "win32":  # both players are children of this program, so somebody else has to be the one that's left out
     playing.windows._us = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"]).pid
-other, mine = player(1500, 0, "Somebody else's music"), player(440, 9, "The lecture")
-if other.stdout.readline().strip() != "playing":
+other, mine = another_app(1500) if sys.platform == "darwin" else player(1500, 0, "Somebody else's music"), player(440, 9, "The lecture")
+if other.stdout and other.stdout.readline().strip() != "playing":
     print("NOT PROVEN: there are no speakers on this machine")
     mine.kill()
     sys.exit(3)
@@ -67,7 +80,7 @@ def tones(a, b):
 
 profile = [tones(t, t + 1) for t in range(1, 14)]
 print("440 Hz and 1500 Hz, second by second:", profile, flush=True)
-print("trouble:", getattr(p, "trouble", "") or "none", "| recorded:", getattr(p, "ways", ""), flush=True)
+print("alone:", p.alone, "| trouble:", getattr(p, "trouble", "") or "none", "| recorded:", getattr(p, "ways", ""), flush=True)
 if not any(max(t) > 20 for t in profile):
     print("NOT PROVEN: nothing was heard at all")
     sys.exit(3)
