@@ -86,8 +86,12 @@ def shot(name):
 def start(**config):
     (tmp / "sotto/config.json").write_text(json.dumps({"setup_done": True, "sound": "off", "cleanup": False, "project_names": True, "stt_source": "builtin", "stt_local": "parakeet-small",
                                                        "mic_command": f"{sys.executable} {here / 'fake_mic.py'} {tmp / 'now.pcm'}", **config}))
-    p = subprocess.Popen([sotto, "run", "--hidden"], env=env, stderr=open(tmp / "log", "a"))
-    time.sleep(3)
+    p, state = subprocess.Popen([sotto, "run", "--hidden"], env=env, stderr=open(tmp / "log", "a")), tmp / "sotto/state"
+    began = time.monotonic()
+    said = lambda: [*(state.read_text().split("\n") if state.exists() else []), "", ""]
+    expect(wait(lambda: said()[0].startswith(f"{p.pid} ") and said()[1], 40), "Sotto is running")  # it says so itself, with the address of its socket
+    print(f"     after {time.monotonic() - began:.1f} s", flush=True)
+    time.sleep(1)
     return p
 
 
