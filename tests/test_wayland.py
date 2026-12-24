@@ -158,3 +158,23 @@ def test_what_was_copied_in_a_wayland_app_can_be_put_back():
     kept = from_wayland({"text/plain;charset=utf-8": "Grüße".encode(), "UTF8_STRING": "Grüße".encode(), "text/plain": b"Gr??e", "text/html": b"<b>Hi</b>"})
     assert kept.text() == "Grüße" and bytes(kept.data("text/html")) == b"<b>Hi</b>" and "UTF8_STRING" not in kept.formats()
     assert from_wayland({}).formats() == []
+
+
+def test_the_pill_stays_off_a_panel_that_kde_does_not_mention(monkeypatch):
+    from types import SimpleNamespace as Some
+
+    from PySide6.QtCore import QRect
+
+    from sotto import app
+    whole, places = QRect(0, 0, 1280, 768), []
+
+    def place(free, hidden):
+        screen = Some(geometry=lambda: QRect(whole), availableGeometry=lambda: QRect(free))
+        monkeypatch.setattr(app, "QGuiApplication", Some(screenAt=lambda at: screen))
+        monkeypatch.setattr(app, "QCursor", Some(pos=lambda: None))
+        pill = Some(width=lambda: 460, height=lambda: 150, setGeometry=places.append, raise_=lambda: None)
+        app.App._place(Some(pill=pill, engine=Some(desktop=Some(hidden_panel=hidden))))
+        return places[-1].bottom() + 1
+    assert place(whole, 54) == 768 - 54  # KDE, and it says there's nothing there
+    assert place(QRect(0, 0, 1280, 722), 54) == 722  # KDE told us
+    assert place(whole, 0) == 768  # other desktops

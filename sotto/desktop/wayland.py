@@ -121,6 +121,10 @@ def _run(*cmd: str, stdin: str | None = None) -> str | None:
 
 
 class Desktop(x11.Desktop):
+    # KDE starts XWayland with the first program that needs it, often Sotto, and doesn't tell it about panels that were there before.
+    # A screen without any panel may be such a case, so this much at the bottom stays free: the height of KDE's usual one.
+    hidden_panel = 54 if portal.KDE else 0
+
     def __init__(self):
         super().__init__()
         self._lock = threading.Lock()
