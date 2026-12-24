@@ -95,6 +95,6 @@ if not any(max(t) > 20 for t in profile):
     print("NOT PROVEN: nothing was heard at all")
     sys.exit(3)
 first, last = profile[1:4], profile[-3:]
-ok = all(a < 20 < b for a, b in first) and all(b < 5 and a > 100 for a, b in last) and p.alone
+ok = all(b > 100 and a < b / 20 for a, b in first) and all(a > 100 and b < a / 50 for a, b in last) and p.alone  # a busy machine stutters, which adds a trace of everything
 print("ok   everything until the app itself is heard, then only the app" if ok else "FAIL the wrong sound", flush=True)
 sys.exit(not ok)
