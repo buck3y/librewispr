@@ -170,10 +170,10 @@ class Store:
         return (f"I was working on this project in an earlier session{there} that has closed. Below is everything I said in it, in order. Use it to understand what I want and where I got to. "
                 f"Check the current state of the files before doing anything, because some of it may be done already.{elsewhere}\n\n{said}")
 
-    def add_failed(self, app: str, speech_s: float, why: str, audio: str) -> int:
+    def add_failed(self, app: str, speech_s: float, why: str, audio: str, at: float = 0) -> int:
         with self.db:
             return self.db.execute("INSERT INTO history(ts,raw,text,app,words,speech_s,latency_ms,polished,failed,audio) VALUES(?,'','',?,0,?,0,0,?,?)",
-                                   (time.time(), app, speech_s, why, audio)).lastrowid
+                                   (at or time.time(), app, speech_s, why, audio)).lastrowid
 
     def entry(self, id_: int) -> dict | None:
         return next(iter(self._all("SELECT * FROM history WHERE id=?", id_)), None)
@@ -205,6 +205,12 @@ class Store:
         """Dictations as they were in the files: (time, the row)"""
         with self.db:
             for at, row in rows:
+                here = self.db.execute("SELECT id FROM history WHERE ts=? AND raw=?", (row["ts"], row["raw"])).fetchone()
+                if here:  # it's here already, from another device, whose clock said something else
+                    self.db.execute("UPDATE shelf SET dirty=dirty+1 WHERE name=(SELECT 'history/' || day FROM lines WHERE id=?)", (here["id"],))
+                    self.db.execute("UPDATE history SET text=? WHERE id=?", (row["text"], here["id"]))
+                    self.db.execute("UPDATE lines SET day=?, at=? WHERE id=?", (day, at, here["id"]))
+                    continue
                 id_ = self.db.execute(f"INSERT INTO history({','.join(row)}) VALUES({','.join('?' * len(row))})", list(row.values())).lastrowid
                 self.db.execute("UPDATE lines SET day=?, at=? WHERE id=?", (day, at, id_))
 
@@ -254,7 +260,7 @@ class Store:
     def set_note(self, note: int, **values) -> None:
         with self.db:
             for k, v in values.items():
-                assert k in ("title", "seconds", "kind", "written", "file", "filed", "private")
+                assert k in ("started", "title", "seconds", "kind", "written", "file", "filed", "private")
                 self.db.execute(f"UPDATE notes SET {k}=? WHERE id=?", (v, note))
 
     def notes(self, only: int = 0) -> list[dict]:
@@ -438,7 +444,24 @@ class Store:
         """What machines need to know about how this person talks, and nobody reads."""
         return {"words": {r["word"]: [r["uses"], json.loads(r["near"])] for r in self._all("SELECT word, uses, near FROM dictionary WHERE uses OR near<>'{}'")},
                 "confusions": [[r["heard"], r["typed"], r["n"]] for r in self._all("SELECT * FROM confusions")], "seen": {r["word"]: r["n"] for r in self._all("SELECT * FROM seen")},
-                "ignored": [r["word"] for r in self._all("SELECT * FROM ignored")], "daily": [list(r.values()) for r in self._all("SELECT day, words, speech_s, count FROM daily")]}
+                "ignored": [r["word"] for r in self._all("SELECT * FROM ignored")], "daily": [list(r.values()) for r in self._all("SELECT day, words, speech_s, count FROM daily")],
+                "devices": self._device_names(), "inbox": [list(r.values()) for r in self._all("SELECT path, size FROM inbox")]}
+
+    def relearn(self, found: list[dict]) -> None:
+        """The same, back from the files of one or more computers, into an index that knows nothing or less."""
+        with self.db:
+            for got in found:
+                try:
+                    self.db.executemany("UPDATE dictionary SET near=CASE WHEN uses<?1 THEN ?2 ELSE near END, uses=max(uses, ?1) WHERE word=?3", [(int(n), json.dumps(near), w) for w, (n, near) in got["words"].items()])
+                    self.db.executemany("INSERT INTO confusions VALUES(?,?,?) ON CONFLICT(heard,typed) DO UPDATE SET n=CASE WHEN abs(excluded.n)>abs(n) THEN excluded.n ELSE n END", got["confusions"])
+                    self.db.executemany("INSERT INTO seen VALUES(?,?) ON CONFLICT(word) DO UPDATE SET n=max(n, excluded.n)", got["seen"].items())
+                    self.db.executemany("INSERT OR IGNORE INTO ignored SELECT ?1 WHERE NOT EXISTS (SELECT 1 FROM dictionary WHERE lower(word)=?1)", [(w,) for w in got["ignored"]])
+                    self.db.executemany("INSERT INTO daily VALUES(?,?,?,?) ON CONFLICT(day) DO UPDATE SET words=excluded.words, speech_s=excluded.speech_s, count=excluded.count WHERE excluded.count>count", got["daily"])
+                    self.db.executemany("INSERT OR IGNORE INTO devices VALUES(?,?)", got.get("devices", {}).items())
+                    self.db.executemany("INSERT OR IGNORE INTO inbox VALUES(?,?)", got.get("inbox", []))
+                except (KeyError, TypeError, ValueError, AttributeError, sqlite3.Error):  # damaged: it was only a help
+                    pass
+        self._personal = None
 
     def forget_learned(self) -> None:
         with self.db:

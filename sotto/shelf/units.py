@@ -21,7 +21,7 @@ SKIP = (".", "~", "#")  # what editors and sync tools put beside a file while th
 
 def points(unit: str, table: str, change: str = "") -> list[str]:
     """Has the database note that a unit isn't in its files yet, in the same step as the change itself."""
-    return [f"CREATE TRIGGER IF NOT EXISTS shelf_{table}_{what.lower()} AFTER {what}{f' OF {change}' if change and what == 'UPDATE' else ''} ON {table} BEGIN UPDATE shelf SET dirty=dirty+1 WHERE name='{unit}'; END"
+    return [f"CREATE TRIGGER IF NOT EXISTS shelf_{Path(unit).stem}_{table}_{what.lower()} AFTER {what}{f' OF {change}' if change and what == 'UPDATE' else ''} ON {table} BEGIN UPDATE shelf SET dirty=dirty+1 WHERE name='{unit}'; END"
             for what in ("INSERT", "UPDATE", "DELETE")]
 
 
@@ -244,6 +244,18 @@ class Settings(Unit):
                 if wish != ("\n".join(words.lines(data or b"")).strip() or None):
                     out[p] = f"{wish}\n".encode() if wish else None
         return out
+
+
+def learned(home: Path) -> list[dict]:
+    """What all the computers that use this folder have picked up."""
+    out = []
+    for path in sorted((home / ".kept").glob("learned-*.json")):
+        try:
+            got = json.loads(path.read_bytes())
+            out += [got] if isinstance(got, dict) else []
+        except (OSError, ValueError):
+            pass
+    return out
 
 
 class Learned(Unit):

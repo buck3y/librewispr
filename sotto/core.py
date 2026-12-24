@@ -42,13 +42,16 @@ class Core(QObject):
     def __init__(self, qt: QGuiApplication):
         super().__init__()
         self.qt = qt
-        moved = moving.begin()
+        found = moving.begin()
+        moved = found != "old"
         self.config = Config() if moved else Config(moving.OLD_SETTINGS)
         if not self.config.path.exists():  # from now on, the old places don't matter
             self.config.save()
         if self.config["stt_local"] not in localstt.available() or not (self.config["setup_done"] or localstt.installed(self.config["stt_local"])):
             self.config.data["stt_local"] = localstt.recommended()
         self.store = Store() if moved else Store(moving.OLD_INDEX)
+        if found == "again":
+            moving.leftovers(self.store)
         self.shelf: Shelf | None = None
         self._moved = moved
         self.store.by_the_clock = self.config["notes_clock"]

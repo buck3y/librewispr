@@ -416,3 +416,58 @@ def test_what_it_learned_is_kept_too(desk):
     desk.round(last=True)
     got = json.loads(next((desk.home / ".kept").glob("learned-*.json")).read_text())
     assert got["words"]["Zed"][0] == 1 and got["confusions"] and got["daily"] == []
+
+
+# --- making the index again ---------------------------------------------------------------------------------------
+def test_the_index_can_be_thrown_away(desk):
+    from test_shelf_history import say
+    from test_shelf_recordings import record, settled
+    from test_shelf_recordings import whole as recordings
+    s = desk.store
+    s.add_word("Zed", "set")
+    s.learn_words([("Qwen", 3)])
+    s.learn_use("I like Zed with Python")
+    s.learn_correction("the quen model", "the Qwen model")
+    s.add_word("Gone")
+    s.delete_word(next(w["id"] for w in s.words() if w["word"] == "Gone"))
+    s.add_snippet("bye", "Regards")
+    s.mark_seen("/inbox/a.m4a", 5)
+    desk.config.update({"sound": "off", "style_notes": {"chat": "No emoji"}})
+    record(desk)
+    record(desk, "Two", 1766600000.5, private=1)
+    for i in range(5):
+        say(desk, f"Said {i}", time.time() - i * 50000, device="phone" if i == 2 else "")
+    s.set_private_day(time.strftime("%Y-%m-%d"), True)
+    with s.db:
+        s.db.execute("INSERT INTO devices VALUES('phone', 'My phone')")
+    assert desk.round(last=True), desk.mirror.trouble
+    settled(desk)
+
+    def everything():
+        return (desk.words(), desk.snippets(), s.learned(), recordings(desk), [{k: v for k, v in r.items() if k != "id"} for r in desk.store._all("SELECT * FROM history ORDER BY ts")], desk.store.private_days())
+    before = everything()
+    desk.mirror.db.close()
+    s.db.close()
+    for f in desk.data.glob("index.db*"):
+        f.unlink()
+    s = desk.open().store
+    assert desk.look(), desk.mirror.trouble
+    assert everything() == before
+    files = {p: p.read_bytes() for p in desk.home.rglob("*") if p.is_file()}
+    assert desk.round(look=True, last=True) and files == {p: p.read_bytes() for p in desk.home.rglob("*") if p.is_file()}
+
+
+def test_what_was_learned_is_not_lost_while_a_file_has_a_mistake(desk):
+    desk.store.add_word("Zed")
+    desk.store.learn_use("I like Zed")
+    desk.round(last=True)
+    learned = next((desk.home / ".kept").glob("learned-*.json"))
+    was = learned.read_bytes()
+    text = desk.file("words.txt")
+    desk.put("words.txt", text + ": oops\n")
+    for f in desk.data.glob("index.db*"):
+        f.unlink()
+    desk.open()
+    assert not desk.look() and not desk.round(last=True) and learned.read_bytes() == was
+    desk.put("words.txt", text)
+    assert desk.look() and desk.round(last=True) and json.loads(learned.read_bytes())["words"]["Zed"][0] == 1

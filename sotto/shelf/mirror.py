@@ -20,7 +20,7 @@ from pathlib import Path
 from sotto_cli.places import short
 
 from ..store import Store
-from . import history, recordings, swap, tapes
+from . import history, recordings, swap, tapes, units
 from .history import Day
 from .recordings import Recording
 from .units import CONFLICT, Learned, Settings, Snippets, Unit, Words, spares
@@ -225,7 +225,13 @@ class Mirror:
                     self._quiet_at = time.monotonic()
                 self.trouble = {k: v for k, v in self.trouble.items() if k not in {"", *(u.name for u in now)}}
                 spare = look and any(spares(d) for d in (self.home, *(self.home / d for d in ("styles", "snippets", history.ROOT)), *recordings.there(self.home).values()))
+                unread = self._meta("learned") != self._meta("folder")  # what was learned, by an index that isn't there any more
                 for unit in now:
+                    if unread and unit.quiet:
+                        if self.trouble:  # it needs the words
+                            continue
+                        self.store.relearn(units.learned(self.home))
+                        self._set("learned", self._meta("folder"))
                     self._try(unit)
                     if spare:
                         self._conflicts(unit)
@@ -249,7 +255,8 @@ class Mirror:
                 to, n = aside / f"{path.stem} {n}{path.suffix}", n + 1
             path.rename(to)
             if said:
-                self.notices.append(f"{short(path.with_name(CONFLICT.sub("", path.name)))} was changed on two computers. {said.replace(path.name, short(to))}")
+                which = path.with_name(CONFLICT.sub("", path.name))
+                self.notices.append(f"{short(which)} was changed on two computers. {said.replace(path.name, short(to))}")
 
     # --- recordings -----------------------------------------------------------------------------------------------------
     def _each(self, look: bool) -> list[Unit]:
