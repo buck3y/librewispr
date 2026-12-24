@@ -9,6 +9,7 @@ import hashlib
 import itertools
 import json
 import os
+import math
 import queue
 import re
 import shutil
@@ -617,7 +618,7 @@ class Notes(QObject):
             self.store.set_slide(note, n, slide["start"], slide["picture"], words)
             self._learn_slide(note, slide["start"], words)
         elif (note, n) in self._unshown:  # nobody could look at it, so there's nothing to wait for
-            self._unshown[note, n] = 0
+            self._unshown[note, n] = -math.inf  # not 0: a computer that has just started counts from there
         self._show_slides(later=bool(self._recorder))
         self.dataChanged.emit()
 
@@ -647,7 +648,7 @@ class Notes(QObject):
                 pass  # it is kept in Sotto, and the text's own warning has been given
 
     def _describing(self, one: tuple[int, int]) -> bool:
-        return self.client.writer != "" and time.monotonic() - self._unshown.get(one, 0) < 180
+        return self.client.writer != "" and time.monotonic() - self._unshown.get(one, -math.inf) < 180
 
     # --- the Markdown file ---------------------------------------------------------------------------------
     def save_to(self, note: int, to: str) -> str:
