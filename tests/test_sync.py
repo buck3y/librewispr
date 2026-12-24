@@ -26,7 +26,7 @@ def three(tmp_path, server):
 
 
 def same(*devices: Device) -> bool:
-    seen = [(d.words(), d.snippets(), sorted(d.said()), d.config["styles"], d.config["style_notes"], d.config["notes_style"]) for d in devices]
+    seen = [(d.words(), d.snippets(), sorted(d.said()), d.config["styles"], {k: v for k, v in d.config["style_notes"].items() if v}, d.config["notes_style"]) for d in devices]
     marks = [d.sync.items.marks() for d in devices]
     return all(s == seen[0] for s in seen) and all(m == marks[0] for m in marks)
 
@@ -393,3 +393,26 @@ def test_without_a_server(three, server, tmp_path):
     assert desktop.words() == {"Offline": ""}
     with pytest.raises(Trouble, match="Can't reach"):
         Server("http://127.0.0.1:9").call("GET", "/health")
+
+
+def test_changes_by_another_program_are_found_by_comparing(three):
+    """Without anything in the database that points at them, as when files are edited by hand."""
+    laptop, desktop, phone, _ = three
+    laptop.store.add_word("Qwen", "quen")
+    laptop.store.add_snippet("sig", "Best")
+    laptop.store.add_snippet("old", "Gone soon")
+    laptop.config.update({"style_notes": {"chat": "No emoji"}})
+    settle(laptop, desktop, phone)
+    assert phone.config["style_notes"] == {"chat": "No emoji"}
+    for kind in ("word", "snippet"):
+        laptop.sync.items.kept.watch(kind, False)
+    laptop.store.add_word("Qwen", "kwen")
+    laptop.store.add_snippet("new", "Hello")
+    laptop.store.delete_snippet(next(s["id"] for s in laptop.store.snippets() if s["trigger"] == "old"))
+    laptop.config.update({"style_notes": {}})
+    laptop.round()
+    assert not laptop.sync.items.waiting()
+    laptop.sync.items.scan()
+    settle(laptop, desktop, phone)
+    assert same(laptop, desktop, phone) and phone.words()["Qwen"] == "kwen" and phone.snippets() == {"sig": "Best", "new": "Hello"}
+    assert not phone.config["style_notes"].get("chat")

@@ -1,0 +1,37 @@
+# Your own sync server for Sotto, with HTTPS. The guide is docs/self-hosting.md
+#
+#   echo "SOTTO_DOMAIN=sync.example.com" > .env
+#   docker compose up -d
+#   docker compose exec sync sotto-server invite
+name: sotto-sync
+
+services:
+  sync:
+    build: https://github.com/buck3y/sotto.git#main:server
+    restart: unless-stopped
+    environment:
+      SOTTO_URL: https://${SOTTO_DOMAIN:?Put SOTTO_DOMAIN=your.domain in a file called .env}
+      SOTTO_BEHIND_PROXY: 1
+    volumes:
+      - data:/data
+    # It needs no rights at all, and may write to /data only.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+
+  caddy:  # gets a certificate and renews it, by itself
+    image: caddy:2-alpine
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${SOTTO_DOMAIN} --to sync:8000
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - certificates:/data
+    depends_on:
+      sync: { condition: service_healthy }
+    mem_limit: 256m
+
+volumes:
+  data:
+  certificates:

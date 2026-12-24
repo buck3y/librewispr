@@ -103,3 +103,29 @@ def settle(*devices: Device) -> None:
     for _ in range(3):
         for d in devices:
             d.round()
+
+
+def directly(server, folder: Path):
+    """The same server without a network or limits, for tests that ask it thousands of things."""
+    import io
+    import json
+    sys.path.insert(0, str(HERE / "server"))
+    from sotto_server import api, store
+
+    from sotto import sync
+    app = api.Server(store.Store(folder))
+    app.members = app.strangers = app.signups = type("Free", (), {"take": lambda *a: None})()
+
+    def call(self, method, path, body=None, **query):
+        raw, status = json.dumps(body).encode() if body is not None else b"", []
+        env = {"REQUEST_METHOD": method, "PATH_INFO": path, "QUERY_STRING": "&".join(f"{k}={v}" for k, v in query.items()), "CONTENT_LENGTH": str(len(raw)), "wsgi.input": io.BytesIO(raw),
+               "HTTP_HOST": "localhost", "HTTP_AUTHORIZATION": f"Bearer {self.token}"}
+        got = json.loads(b"".join(app(env, lambda s, h: status.append(int(s[:3])))))
+        if call.lose():
+            raise sync.Trouble("lost", "offline")
+        if status[0] != 200:
+            raise sync.Trouble(got["error"], got["error"])
+        return got
+    call.lose = lambda: False
+    call.app = app
+    return call
