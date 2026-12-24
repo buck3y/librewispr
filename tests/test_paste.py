@@ -112,3 +112,17 @@ def test_xterm_pastes_what_is_highlighted_so_that_has_to_be_the_words(desk):
     desk.desk.front = {**desk.desk.front, "class": "XTerm", "xterm": True}
     desk.say("Some words.")
     assert desk.board.text(QClipboard.Mode.Selection) == "Some words."
+
+
+def test_a_space_only_where_the_last_words_stand(desk):
+    assert desk.say("One.") == "One." and desk.say("Two.") == " Two."
+    first, desk.desk.front = desk.desk.front, {**desk.desk.front, "window": 2}  # another window of the same app
+    assert desk.say("Three.") == "Three." and desk.say("Four.") == " Four."
+    desk.desk.front = first
+    assert desk.say("Five.") == "Five."
+
+
+def test_no_space_after_press_enter(desk):
+    desk.say("On my way.", enter=True)
+    assert desk.wait(lambda: desk.desk.enters == 1, 2)
+    assert desk.say("See you there.") == "See you there."

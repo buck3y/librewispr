@@ -244,7 +244,7 @@ class Engine(QObject):
         self.pending: list[Session] = []
         self.outbox: list[tuple[Session, dict]] = []
         self._pressed_at = self._started = 0.0
-        self._caret: tuple | None = None  # (window class, time) of our last paste, while untouched
+        self._caret: tuple | None = None  # (window class, time, window) of our last paste, while untouched
         self._saved: QMimeData | None = None
         self._copied: Copied | None = None
         self._ours: ClipboardText | None = None
@@ -661,7 +661,7 @@ class Engine(QObject):
         if self.desktop.clicked():
             self._caret = None
         # Straight after our own text, a space is needed. Where the app can't be known (Wayland), only trust that for a moment.
-        if not edit and self._caret and self._caret[0] == target["class"] and time.monotonic() - self._caret[1] < (120 if target["class"] else 12):
+        if not edit and self._caret and (self._caret[0], self._caret[2]) == (target["class"], target.get("window")) and time.monotonic() - self._caret[1] < (120 if target["class"] else 12):
             out = " " + out
         self._last_text = out
         self._enter_after = result.get("enter", False)
@@ -923,7 +923,7 @@ class Engine(QObject):
             return self._flush()
         log("paste: keys sent")
         now = time.monotonic()
-        self._caret = (target["class"], now)
+        self._caret = (target["class"], now, target.get("window"))
         self._restore(mine, now, target)
 
     def _restore(self, mine: ClipboardText, since: float, target: dict) -> None:
@@ -938,6 +938,7 @@ class Engine(QObject):
                 self._pasting = False
                 if self._enter_after:
                     self._enter_after = False
+                    self._caret = None  # the next words start a new message, or a new line
                     QTimer.singleShot(60, lambda: (self.keys.ignore_for(0.25), self.desktop.press_enter()))
                 if self.outbox:
                     return self._flush() if not self.recorder or self._free else QTimer.singleShot(60, step)
