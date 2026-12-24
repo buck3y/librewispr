@@ -68,14 +68,14 @@ from sotto import app, desktop  # noqa: E402
 
 if sys.platform == "win32":
     from sotto.desktop import windows as W
-    CODES = {"hot": 0xA3, "space": 0x20, "escape": 0x1B, "shift": 0xA0}
+    CODES = {"hot": 0xA3, "space": 0x20, "escape": 0x1B, "shift": 0xA0, "reply": 0xA4, "enter": 0x0D}
 
     def key(name, down):
         W.send_keys([(CODES[name], down)], tag=0)
 elif sys.platform == "darwin":
     import Quartz as Q
-    CODES = {"hot": 61, "space": 49, "escape": 53, "shift": 56}
-    FLAGS = {"hot": Q.kCGEventFlagMaskAlternate | 0x40, "shift": Q.kCGEventFlagMaskShift | 0x2}
+    CODES = {"hot": 61, "space": 49, "escape": 53, "shift": 56, "reply": 55, "enter": 36}
+    FLAGS = {"hot": Q.kCGEventFlagMaskAlternate | 0x40, "shift": Q.kCGEventFlagMaskShift | 0x2, "reply": Q.kCGEventFlagMaskCommand | 0x8}
     held = set()
 
     def key(name, down):
@@ -89,7 +89,7 @@ else:
     from Xlib import XK, X, display
     from Xlib.ext import xtest
     _d = display.Display()
-    CODES = {"hot": "Control_R", "space": "space", "escape": "Escape", "shift": "Shift_L"}
+    CODES = {"hot": "Control_R", "space": "space", "escape": "Escape", "shift": "Shift_L", "reply": "Alt_L", "enter": "Return"}
 
     def key(name, down):
         xtest.fake_input(_d, X.KeyPress if down else X.KeyRelease, _d.keysym_to_keycode(XK.string_to_keysym(CODES[name])))
@@ -207,20 +207,42 @@ edit(False, "shift", "hot")
 expect(pump(10, lambda: "WRITTEN" in box.toPlainText()) and box.toPlainText() == "keep this. change thisWRITTEN", f"with nothing selected it writes at the cursor: {box.toPlainText()!r}")
 from sotto import agent  # noqa: E402
 
+shots = Path(os.environ.get("SOTTO_SHOTS", tmp))
+shots.mkdir(exist_ok=True)
 answers = []
 threading.Thread(target=lambda: answers.append(agent.ask({"do": "search_dictations", "query": "report"})), daemon=True).start()
 expect(pump(5, lambda: answers) and "report" in json.dumps(answers), "agents can reach the app and search what was dictated")
 answers.clear()
 threading.Thread(target=lambda: answers.append(agent.ask({"do": "ask_by_voice", "question": "Which report?"})), daemon=True).start()
-expect(pump(3, lambda: a.engine.question == "Which report?"), "a question from an agent is shown")
+expect(pump(3, lambda: a.cards.view["text"] == "Which report?") and a.card.isVisible(), "a question from an agent is shown")
+pump(1)
+expect(a.engine.recorder is None, "and opens no microphone")
+QGuiApplication.primaryScreen().grabWindow(0).save(str(shots / f"{sys.platform}-card.png"))
+before = box.toPlainText()
+key("reply", True)
+pump(0.05)
+key("hot", True)
 pump(5.4)
-a.engine.stop()
-expect(pump(10, lambda: answers) and "text" in answers[0] and answers[0]["text"], f"and the spoken answer goes back to it: {answers}")
+key("hot", False)
+key("reply", False)
+expect(pump(10, lambda: answers) and "text" in answers[0] and answers[0]["text"], f"the reply key answers it: {answers}")
+got = []
+a.cards.news({"event": "permission", "name": "api", "does": "run", "text": "git push"}, got.append)
+pump(1)
+key("hot", True)  # in the other order
+pump(0.05)
+key("reply", True)
+pump(0.5)
+tap("enter")
+pump(0.2)
+key("reply", False)
+key("hot", False)
+expect(got == [{"allow": True}], f"Enter with the reply key allows what is on a card: {got}")
+pump(1)
+expect(box.toPlainText() == before, "and none of it reaches the focused app")
 print(f"     {a.store.notes()[0]['name']!r}, {a.store.notes()[0]['length']}", flush=True)
 a.window.show()
 pump(0.6)
-shots = Path(os.environ.get("SOTTO_SHOTS", tmp))
-shots.mkdir(exist_ok=True)
 a.window.grabWindow().save(str(shots / f"{sys.platform}-window.png"))
 QGuiApplication.primaryScreen().grabWindow(0).save(str(shots / f"{sys.platform}-screen.png"))
 a.notes.shutdown()

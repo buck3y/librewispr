@@ -55,6 +55,7 @@ class Session(threading.Thread):
         self.selected = threading.Event()
         self.project: project.Project | None = None  # the code project open in the terminal being dictated into
         self.reply = None  # called with the text instead of pasting it, for `sotto listen` and agents
+        self.folder = ""  # the project the text is about, when that isn't the one in the focused terminal
         self.spool: Path | None = None  # the sound so far, on disk while recording
         self.remark = ""  # shown after the text arrives
         self.kept = 0  # history entry holding this dictation's sound after a failure
@@ -92,8 +93,8 @@ class Session(threading.Thread):
         pending = ""
         enter = False
         try:
-            if self.category == "prompts" and self.client.config["project_names"] and not self.project:
-                self.project = project.of_terminal(self.target.get("pid", 0))
+            if self.category == "prompts" and self.client.config["project_names"]:
+                self.project = project.of_folder(Path(self.folder)) if self.folder else None if self.reply else project.of_terminal(self.target.get("pid", 0))
             self.client.check(warm=True)
             last = False
             while not last:
@@ -178,7 +179,7 @@ class Engine(QObject):
         self._pasting = self._enter_after = False
         self._last_text = ""
         self._parts: list[str] = []  # what is left of a long text being pasted in pieces
-        self._question = ""  # asked by an agent, shown above the pill
+        self.cards = None  # what agents are waiting for: cards.py
         self._offer = None  # what the notice's button does, when it isn't Undo or Retry
         self._recover()
 
@@ -209,6 +210,7 @@ class Engine(QObject):
     action = Property(str, lambda s: s._action, notify=changed)
     buttons = Property(bool, lambda s: s._free or bool(getattr(s.keys, "label", "")), notify=changed)  # the pill's own cancel and stop
     hotkeyLabel = Property(str, lambda s: getattr(s.keys, "label", "") or HOTKEYS.get(s.config["hotkey"], s.config["hotkey"]), notify=changed)
+    replyLabel = Property(str, lambda s: f"{s.keys.REPLY} + {s.hotkeyLabel}" if s.keys.REPLY else "", notify=changed)  # "" where there is no such key
     idlePill = Property(bool, lambda s: s.config["idle_pill"], notify=changed)
     bands = Property(list, lambda s: s._bands, notify=bandsChanged)
 
@@ -236,7 +238,22 @@ class Engine(QObject):
     def _on_key(self, what: str, at: float) -> None:
         active = self.recorder is not None
         log("key", what, "recording" if active else "")
-        if what == "down":
+        if what == "reply" and active and (self._free or self._tap.isActive()):
+            what = "down"
+        if what == "reply":
+            if not self.cards:
+                pass
+            elif not active:
+                self._pressed_at = at
+                self._start(free=False, answering=True)
+            elif at - self._pressed_at < SHORTCUT_S and not self.session.reply:  # the two keys, in the other order
+                self._editing = self.session.editing = False
+                self._to_agent(self.session)
+                self.changed.emit()
+        elif what == "enter":
+            if self.cards:
+                self.cards.allow()
+        elif what == "down":
             if not active:
                 self._pressed_at = at
                 self._start(free=False)
@@ -263,7 +280,10 @@ class Engine(QObject):
                 self._editing = self.session.editing = True
                 self.changed.emit()
         elif what == "escape":
-            self.cancel()
+            if active and self.session.reply and self.cards and not self.recorder.vad.spoke:
+                self.cards.later()  # nothing was said yet, so this is about the card
+            else:
+                self.cancel()
         elif what == "space":
             self.cancel(silent=True)
             self.longRecording.emit()
@@ -288,29 +308,30 @@ class Engine(QObject):
             self.keys.set_hotkey(self.config["hotkey"])  # and the watcher must not think it's still held
 
     # --- recording --------------------------------------------------------------------------------------
-    def listen(self, category: str, folder: str, reply, question: str = "") -> bool:
+    def listen(self, folder: str, reply) -> bool:
         """Hands-free dictation whose text goes to `reply` rather than to the focused app. False if the microphone is in use."""
         if self.recorder:
             return False
-        self._question = question
-        self._start(free=True)
-        if not self.recorder:
-            return False
-        s = self.session
-        s.reply, s.category, s.style = reply, category, self.config["styles"].get(category, "formal")
-        if folder and self.config["project_names"]:
-            s.project = project.of_folder(Path(folder))
-        return True
+        self._start(free=True, to=(reply, folder))
+        return self.recorder is not None
 
-    question = Property(str, lambda s: s._question if s._state == "recording" else "", notify=changed)
+    def answer_hands_free(self) -> None:
+        """Answer the card in front without holding a key."""
+        if not self.recorder:
+            self._start(free=True, answering=True)
+
+    def _to_agent(self, session: Session, to: tuple | None = None) -> None:
+        """What is said goes to an agent or a program, never to the focused app."""
+        session.reply, session.folder = to or self.cards.begin()
+        session.category, session.style, session.press_enter = "prompts", self.config["styles"]["prompts"], False
 
     def _new_session(self, target: dict | None, editing: bool = False) -> Session:
         return Session(self.client, target, self.store.personal(), self.store.snippets(), self._done.emit, editing)
 
-    def _start(self, free: bool, editing: bool = False) -> None:
+    def _start(self, free: bool, editing: bool = False, answering: bool = False, to: tuple | None = None) -> None:
         self._free = free
         self._started = time.monotonic()
-        self._editing = editing or not free and self.config["hotkey"] != "Shift_R" and self.desktop.shift_down()
+        self._editing = editing or not free and not answering and self.config["hotkey"] != "Shift_R" and self.desktop.shift_down()
         session = self._new_session(self.desktop.focused(), self._editing)
         try:
             source = audio.open_source(self.config["mic"], self.config["mic_command"])
@@ -322,6 +343,8 @@ class Engine(QObject):
             self._set("notice", "Can't open the microphone")
             return
         self.recorder, self.session, self.last = rec, session, None
+        if answering or to:
+            self._to_agent(session, to)
         session.start()
         self._watch.start()
         if free:
@@ -342,10 +365,9 @@ class Engine(QObject):
         rec, session = self.recorder, self.session
         self.recorder = self.session = None
         self._free = self._editing = self._quiet = False
-        self._question = ""
         for t in (self._show, self._tap, self._watch):
             t.stop()
-        self.keys.capture_escape(False)
+        self.keys.capture_escape(bool(self.cards and self.cards.sending))
         return rec, session
 
     @Slot()
@@ -377,7 +399,7 @@ class Engine(QObject):
     @Slot()
     def cancel(self, silent: bool = False) -> None:
         if not self.recorder:
-            return
+            return self.cards.stop() if self.cards else None
         rec, session = self._end_recording()
         session.abandon()
         if session.reply:
@@ -451,12 +473,14 @@ class Engine(QObject):
 
         self._drop_spool(session)
         if session.reply:
-            session.reply({"error": result["error"]} if "error" in result else {"text": result["text"].strip()})
-            if "error" not in result and result["text"].strip():
+            if "error" in result and not result.get("final"):
+                self._keep_failed(session, result["error"])
+            elif result.get("text", "").strip():
                 self.store.add(result["raw"], result["text"], "", session.seconds, 0, result["polished"], self.config["history"],
                                session.project.folder if session.project else "")
                 self.delivered.emit()
-            return show("idle")
+            show("idle")  # first, because the answer may have something to show
+            return session.reply({"error": result["error"]} if "error" in result else {"text": result["text"].strip()})
         if "error" in result:
             if not result.get("final"):
                 self.last = session

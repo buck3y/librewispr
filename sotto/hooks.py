@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import socket
 import sys
 import threading
@@ -118,7 +119,7 @@ class Agent:
 
 
 AGENTS = {
-    "claude-code": Agent(_claude_news, _claude_answer, 4 * 3600, moved_on=_ClaudeMovedOn),
+    "claude-code": Agent(_claude_news, _claude_answer, 4 * 3600 - 60, moved_on=_ClaudeMovedOn),
     "codex": Agent(_codex_news, _codex_answer, 110, hides=True),
 }
 
@@ -138,48 +139,69 @@ def _typed_lately(seconds: float = 20) -> bool:
     return False
 
 
-def _pass_on(who: Agent, name: str, q: dict, finished: threading.Event) -> None:
+class _State:
+    """How this ends: with an answer, or because the agent no longer needs one."""
+
+    def __init__(self):
+        self.over = threading.Event()
+        self.closing: Callable | None = None  # tells the app that the prompt is gone. Set while there is a card
+
+    def leave(self, tell: bool = False) -> None:
+        if tell and self.closing:
+            try:
+                self.closing()
+            except Exception:
+                pass
+        self.over.set()
+
+
+def _pass_on(who: Agent, name: str, q: dict, state: _State) -> None:
     news = who.news(q)
     waits = news and news["event"] in ("asks", "permission")
     if not news or waits and who.hides and _typed_lately():
         return
     if len(news.get("text", "")) > LONG:
         news |= {"text": news["text"][:LONG], "cut": True}
-    folder = str(q.get("cwd") or os.getcwd())
+    folder, pane = str(q.get("cwd") or os.getcwd()), route.my_pane()
+    same = {"do": "hook", "agent": name, "session": str(q.get("session_id", "")), "sub": str(q.get("agent_id") or ""), "folder": folder, "pane": pane}
     c = agent.connect(None)
-    c_send = c.sendall if isinstance(c, socket.socket) else c.write
-    c_send(b"json\t" + json.dumps({**news, "do": "hook", "agent": name, "session": str(q.get("session_id", "")), "sub": str(q.get("agent_id") or ""), "folder": folder,
-                                   "pane": route.my_pane(), "name": route.my_name(folder) if waits else ""}).encode() + b"\n")
+    (c.sendall if isinstance(c, socket.socket) else c.write)(b"json\t" + json.dumps({**news, **same, "name": route.my_name(folder) if waits else ""}).encode() + b"\n")
     lines = agent.lines(c)
     if not next(lines, {}).get("card"):
         return
+    state.closing = lambda: agent.ask({**same, "event": "answered"}, 1)
     parent, end, moved_on = os.getppid(), time.monotonic() + who.wait, who.moved_on(q)
-    finished.waiting = True
 
     def watch() -> None:
-        while os.getppid() == parent and time.monotonic() < end and not moved_on():
+        while os.getppid() == parent and time.monotonic() < end:
             time.sleep(0.4)
-        finished.set()  # leaving closes the connection, and that takes the card away
+            if moved_on():
+                return state.leave(tell=True)
+        state.leave()  # that closes the connection, and takes the card away
     threading.Thread(target=watch, daemon=True).start()
-    if out := who.answer(q, next(lines, {})):
+    got = next(lines, {})
+    if out := who.answer(q, got):
         print(json.dumps(out), flush=True)
+    elif got.get("later") and not who.hides:  # its own prompt is still open: stay to see when that is answered
+        state.over.wait()
 
 
 def run(args: list[str]) -> int:
     who = AGENTS.get(args[0] if args else "")
     if not who or sys.stdin.isatty():
         return 0
-    finished = threading.Event()
-    finished.waiting = False
+    state = _State()
+    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=state.leave, args=(True,)).start())  # Claude Code, when its prompt was closed with Esc
 
     def work() -> None:
         try:
-            _pass_on(who, args[0], json.loads(sys.stdin.buffer.read()), finished)
+            _pass_on(who, args[0], json.loads(sys.stdin.buffer.read()), state)
         except Exception:  # whatever it is, the agent mustn't notice
             pass
-        finished.set()
+        state.over.set()
     threading.Thread(target=work, daemon=True).start()
-    if not finished.wait(QUICK_S) and finished.waiting:
-        finished.wait()
+    if not state.over.wait(QUICK_S) and state.closing:
+        while not state.over.wait(3600):
+            pass
     sys.stdout.flush()
     os._exit(0)  # a connection that hangs mustn't hold this up

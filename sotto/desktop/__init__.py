@@ -8,6 +8,8 @@ Every backend provides the same names:
         "space"                 Space while the dictation key is held (swallowed, so apps don't see it)
         "shift"                 Shift: with the dictation key it means "edit" rather than "type"
         "escape"                Escape, only while capture_escape(True) (also swallowed)
+        "reply"                 the dictation key together with KeyWatcher.REPLY, in either order: the user talks to an agent. REPLY is "" where that isn't possible
+        "enter"                 Enter while the reply key is held (swallowed)
         "edit" / "record"       a separate shortcut for editing, or for a long recording (Wayland)
         "other" / "click"       something else was pressed; what it was is never looked at or kept
   Desktop()                     focused(), paste(target), copy(target), press_enter(), modifiers_down(), shift_down(),

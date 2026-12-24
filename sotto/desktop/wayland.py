@@ -29,6 +29,8 @@ _now: dict = {"keys": None, "desktop": None}  # the running watcher and desktop,
 
 
 class KeyWatcher:
+    REPLY = ""  # nothing can be kept from reaching other apps here, so cards have a button instead
+
     def __init__(self, hotkey: str, on_key: Callable[[str, float], None]):
         self.on_key = on_key
         self.reader = evdev.Reader(hotkey, on_key) if evdev.readable() else None

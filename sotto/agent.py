@@ -43,9 +43,10 @@ def lines(c):
         yield from map(json.loads, done)
 
 
-def ask(request: dict, timeout: float | None = 60) -> dict:
+def ask(request: dict, timeout: float | None = 60, connected=lambda c: None) -> dict:
     """Send one request to the app and wait for its answer."""
     c = connect(timeout)
+    connected(c)
     data = b"json\t" + json.dumps(request).encode() + b"\n"
     got = b""
     try:
@@ -115,7 +116,7 @@ def recap(args: list[str]) -> int:
 
 _TEXT, _INT = {"type": "string"}, {"type": "integer"}
 TOOLS = [
-    ("ask_by_voice", "Ask the user a question that they answer by speaking. Shows the question on their screen, starts the microphone and returns what they said. "
+    ("ask_by_voice", "Ask the user a question that they answer by speaking. Shows the question on their screen, waits until they hold a key and answer, and returns what they said. "
      "Use it when you need a decision or details from them, especially if they are away from the keyboard.",
      {"question": {**_TEXT, "description": "One short question"}}, ["question"]),
     ("recall_session", "Everything the user dictated in this project's last working session, in order. Use it when they ask to pick up where they left off, or say that a session "
@@ -129,16 +130,25 @@ TOOLS = [
 ]
 
 
-def _call(name: str, a: dict) -> tuple[str, bool]:
+_waiting: dict = {}  # request id -> its connection to the app
+
+
+def _call(name: str, a: dict, id_=None) -> tuple[str, bool]:
     if name not in {t[0] for t in TOOLS}:
         return f"There is no tool called {name}", True
     try:
         # Agents start this in the project they are working on, so an answer can use its names.
-        got = ask({**a, "do": name, "folder": os.getcwd()}, 600 if name == "ask_by_voice" else 30)
+        request = {**a, "do": name, "folder": os.getcwd()}
+        if name == "ask_by_voice":
+            from . import route
+            request |= {"name": route.my_name(os.getcwd()), "pane": ""}  # it has no prompt open in its terminal
+        got = ask(request, 600 if name == "ask_by_voice" else 30, lambda c: _waiting.update({id_: c}))
     except NotRunning:
         return "Sotto isn't running. Ask the user to open it.", True
     except TimeoutError:
         return "There was no answer in time.", True
+    finally:
+        _waiting.pop(id_, None)
     if "error" in got:
         return got["error"], True
     return got["text"] if set(got) == {"text"} else json.dumps(got, ensure_ascii=False, indent=1), False
@@ -146,9 +156,11 @@ def _call(name: str, a: dict) -> tuple[str, bool]:
 
 def handle(msg: dict) -> dict | None:
     method, id_ = msg.get("method", ""), msg.get("id")
+    params = msg.get("params") or {}
+    if method == "notifications/cancelled" and isinstance(c := _waiting.get(params.get("requestId")), socket.socket):
+        c.shutdown(socket.SHUT_RDWR)  # the agent no longer wants to know, so the card goes too
     if id_ is None:  # a notification needs no answer
         return None
-    params = msg.get("params") or {}
     if method == "initialize":
         result: dict = {"protocolVersion": params.get("protocolVersion", "2025-06-18"), "capabilities": {"tools": {}},
                         "serverInfo": {"name": "sotto", "version": __version__},
@@ -159,7 +171,7 @@ def handle(msg: dict) -> dict | None:
     elif method == "tools/list":
         result = {"tools": [{"name": n, "description": d, "inputSchema": {"type": "object", "properties": p, "required": r}} for n, d, p, r in TOOLS]}
     elif method == "tools/call":
-        words, failed = _call(params.get("name", ""), params.get("arguments") or {})
+        words, failed = _call(params.get("name", ""), params.get("arguments") or {}, id_)
         result = {"content": [{"type": "text", "text": words}], "isError": failed}
     else:
         return {"jsonrpc": "2.0", "id": id_, "error": {"code": -32601, "message": f"Unknown method {method}"}}

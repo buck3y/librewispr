@@ -10,6 +10,51 @@ Hold the dictation key and talk, as anywhere else. Two things are different in a
   ordinary sentences are left alone. You can turn this off in Settings. It works on Linux with X11 for now.
 - **Long dictations are pasted in short parts**, so that agents such as Claude Code show your words instead of "[Pasted text]".
 
+## Answer your agents from any window
+
+When an agent has a question or needs your permission, a card appears above the pill. It opens no microphone and takes no focus, so carry on until you're ready. Then **hold Alt and the dictation key**
+(on a Mac, Command and the dictation key), say your answer and let go. It goes to that agent, and the next card appears. A normal dictation, without Alt, still goes to the app you're in, cards or not.
+
+- **Later:** hold the two keys and press Esc before you've said anything, or click the ×. The question is still open in the agent's own terminal.
+- **In the terminal:** the agent's own prompt stays there too. Answer it there and the card goes away by itself.
+- **Choices** can be clicked, or read out loud, or answered with something else altogether.
+- **Too late?** If the agent has moved on while you were talking, your words go nowhere, and a button copies them.
+
+What you said is kept in your history, like any dictation.
+
+### Permission is harder to give than an answer
+
+| The agent wants to | What it takes |
+| --- | --- |
+| Read files of the project, run its tests or build it, with a plain command | A clear "yes", or the key press below |
+| Anything else: delete, install, push, publish, fetch, edit, or any command that Sotto doesn't know to be harmless | Hold the two keys and press Enter |
+| Something too long to show on the card | Only the terminal |
+
+"Okay", "sure" and "go ahead" decide nothing. "No" refuses, and so does anything longer, such as "use yarn instead": the agent is told what you said. The card shows the exact command, not the agent's description of it, and
+characters that can't be seen are written out. There's no "always allow". The list of harmless commands is short on purpose, and it's in [`sotto/consent.py`](../sotto/consent.py).
+A test or a build runs whatever the project's own scripts say, so say yes only to projects you trust.
+
+## Say who
+
+With no card waiting, hold the same two keys and start with a name: "api, run the tests again". The card shows "→ api" and your words for a second and a half, and Esc stops it. Then it's sent, with Enter, and you never left your window.
+Without a name it goes to the agent you spoke to last, shown the same way. If the name could be two agents, or none, Sotto asks: click one, or hold the keys again and say it.
+
+An agent is called what you named it in Herdr, or its tmux window, or else its project's folder. Agents are found in:
+
+| | |
+| --- | --- |
+| [Herdr](https://herdr.dev), the terminal version | Herdr refuses text for an agent that has a question open |
+| tmux, the server you get by typing `tmux` | tmux can't tell whether a question is open, so Sotto goes by the agent's hooks. When it hasn't heard from an agent yet, it asks before it sends |
+
+## What doesn't work yet
+
+- **Wayland:** cards appear, but the reply key doesn't work there, because a Wayland desktop lets no app keep a key from the others. Click **Answer** on the card and talk. What needs a key press has to be allowed in the terminal, and "say who" isn't available.
+- **Windows and macOS:** the cards and the reply key are there but new. Try them on something unimportant first.
+- **Agents:** Claude Code asks questions and permission through cards. Codex only asks permission, and that part is written from its documentation and not yet tried with a real one. Other agents can use the `ask_by_voice` tool below.
+- **Terminals:** other terminals, tmux servers with a name of their own and Herdr's new app aren't searched for agents. Their questions still come through.
+- **Yes and no** are understood in English. In other languages use the key.
+- `claude -p`, which scripts use, puts up no cards: there may be nobody to answer them.
+
 ## Speak into any command
 
 `sotto listen` records until you press Enter, then prints the text:
@@ -44,7 +89,7 @@ Other agents take the same command, `sotto mcp`, in their own settings.
 
 | Tool | What it does |
 | --- | --- |
-| `ask_by_voice` | Shows you a question above the pill and records your answer. Stop with the dictation key or the stop button |
+| `ask_by_voice` | Puts a question on a card, and gets what you answer. Agents with [hooks](#the-hooks-behind-it) don't need it: their own questions come through |
 | `recall_session` | Gets back what you said in this project's last session |
 | `search_dictations` | Searches what you've dictated |
 | `list_recordings`, `read_recording` | Finds and reads your long recordings |

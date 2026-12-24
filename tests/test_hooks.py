@@ -105,7 +105,7 @@ class FakeApp:
     def __init__(self, *answers, wait=0.0):
         self.path = f"{tempfile.gettempdir()}/sotto-{os.environ['USER_FOR_TEST']}:hooks"
         Path(self.path).unlink(missing_ok=True)
-        self.answers, self.wait, self.got, self.hung_up = answers, wait, {}, None
+        self.answers, self.wait, self.got, self.after, self.hung_up = answers, wait, {}, {}, None
         self.s = socket.socket(socket.AF_UNIX)
         self.s.bind(self.path)
         self.s.listen()
@@ -114,12 +114,18 @@ class FakeApp:
     def serve(self):
         c, _ = self.s.accept()
         self.got = json.loads(c.recv(65536).decode().removeprefix("json\t"))
+        threading.Thread(target=self.then, daemon=True).start()
         for a in self.answers:
             c.sendall(json.dumps(a).encode() + b"\n")
             time.sleep(self.wait)
         if not self.answers or self.answers[-1] == {"card": True}:  # still waiting for the user
             self.hung_up = c.recv(1) == b""
         c.close()
+
+    def then(self):
+        c, _ = self.s.accept()
+        self.after = json.loads(c.recv(65536).decode().removeprefix("json\t"))
+        c.sendall(b"{}\n")
 
 
 @pytest.fixture(autouse=True)
@@ -146,7 +152,7 @@ def test_an_answer_gets_back_to_the_agent():
 @unix
 def test_silence_whatever_goes_wrong():
     assert hook(ASKS)[:3] == (0, "", "")  # Sotto isn't running
-    for app, q in ((FakeApp({"error": "Sotto doesn't know that request"}), ASKS), (FakeApp({"card": True}, {}), RUNS), (FakeApp({"card": True}, {"later": True}), RUNS), (None, "not JSON"), (None, "{}")):
+    for app, q in ((FakeApp({"error": "Sotto doesn't know that request"}), ASKS), (FakeApp({"card": True}, {}), RUNS), (None, "not JSON"), (None, "{}")):
         assert hook(q)[:3] == (0, "", ""), q
     assert hook(ASKS, "no-such-agent")[:3] == (0, "", "")
 
@@ -171,3 +177,17 @@ def test_the_card_goes_when_the_terminal_was_used(tmp_path):
     code, out, _, took = hook({**RUNS, "transcript_path": str(log)})
     time.sleep(0.2)
     assert (code, out) == (0, "") and took < 6 and app.hung_up
+    assert app.after["event"] == "answered" and app.after["session"] == "abc"
+
+
+@unix
+@pytest.mark.parametrize("set_aside", [False, True])
+def test_closing_the_prompt_with_escape(set_aside):
+    app = FakeApp({"card": True}, *([{"later": True}] if set_aside else []))
+    p = subprocess.Popen([sys.executable, "-m", "sotto", "hook", "claude-code"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    p.stdin.write(json.dumps(RUNS).encode())
+    p.stdin.close()
+    time.sleep(1)
+    assert p.poll() is None  # set aside, the prompt in the terminal is still open
+    p.terminate()  # which is what Claude Code does
+    assert p.wait(5) == 0 and p.stdout.read() == b"" and app.after["event"] == "answered"

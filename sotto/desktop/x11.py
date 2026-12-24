@@ -49,12 +49,14 @@ def keycode(d, name: str) -> int:
 
 class KeyWatcher(threading.Thread):
     """Calls on_key("down" | "up" | "other" | "escape" | "click", time) from its own thread."""
+    REPLY = "Alt"
 
     def __init__(self, hotkey: str, on_key: Callable[[str, float], None]):
         super().__init__(name="sotto-keys", daemon=True)
         self.on_key = on_key
         self.d = display.Display()
         self.root = self.d.screen().root
+        self._own = display.Display()  # holds the keyboard for the reply key: whoever holds it isn't told about raw events
         # python-xlib asks for XInput 2.0, where another app's open menu (a keyboard grab) hides key
         # releases from us. From 2.1 on, raw events always arrive.
         xinput.XIQueryVersion(display=self.d.display, opcode=self.d.display.get_extension_major(xinput.extname),
@@ -66,6 +68,7 @@ class KeyWatcher(threading.Thread):
         self._muted_until = 0.0
         self._want_escape = False
         self._has_escape = False
+        self._holding = False  # the reply key is down, and the keyboard is ours
         self._wake_r, self._wake_w = os.pipe()
         self._running = True
         self.set_hotkey(hotkey)
@@ -109,12 +112,33 @@ class KeyWatcher(threading.Thread):
                     self.root.ungrab_key(code, held | lock, onerror=_ignore)
         self.d.sync()
 
+    def _hold(self, on: bool) -> bool:
+        """Keep the whole keyboard while the reply key is held. Desktops give Ctrl+Alt+Escape a meaning of their own, such as closing a window, and the
+        Enter that allows something must not reach the focused app. It fails when a menu or a lock screen has the keyboard: then there is no reply key."""
+        if on and not self._holding:
+            self._holding = self._own.screen().root.grab_keyboard(False, X.GrabModeAsync, X.GrabModeAsync, X.CurrentTime) == X.GrabSuccess
+        elif not on and self._holding:
+            self._holding = False
+            self._own.ungrab_keyboard(X.CurrentTime)
+            self._own.sync()
+            while self._own.pending_events():
+                self._own.next_event()
+        return self._holding
+
+    def _pressed(self, codes: set[int]) -> bool:
+        keys = self.d.query_keymap()
+        return any(keys[c // 8] & (1 << (c % 8)) for c in codes)
+
     def run(self) -> None:
         esc, space = self.d.keysym_to_keycode(XK.XK_Escape), self.d.keysym_to_keycode(XK.XK_space)
+        enters = {self.d.keysym_to_keycode(k) for k in (XK.XK_Return, XK.XK_KP_Enter)}
+        alts = {keycode(self.d, "Alt_R"), self.d.keysym_to_keycode(XK.XK_Alt_L)} - {0}
         shifts = {self.d.keysym_to_keycode(k) for k in (XK.XK_Shift_L, XK.XK_Shift_R)}
         while self._running:
             if not self.d.pending_events():
-                ready, _, _ = select.select([self.d.fileno(), self._wake_r], [], [])
+                ready, _, _ = select.select([self.d.fileno(), self._wake_r], [], [], 0.3 if self._holding else None)
+                if not ready and not self._pressed({self.code}):
+                    self._hold(False)  # should its release ever get lost, the keyboard must not stay ours
                 if self._wake_r in ready:
                     os.read(self._wake_r, 64)
                     self._sync_escape()
@@ -134,10 +158,19 @@ class KeyWatcher(threading.Thread):
                 down = kind == _RAW_PRESS
                 if down != self._down:  # raw events can repeat while held
                     self._down = down
+                    if down and self._pressed(alts - {code}):
+                        if self._hold(True):
+                            self.on_key("reply", now)
+                        continue
+                    self._hold(False)
                     self._grab(XK.XK_space, down)  # only while the hotkey is held
                     self.on_key("down" if down else "up", now)
+            elif kind == _RAW_PRESS and self._down and code in alts:
+                self.on_key("reply" if self._hold(True) else "other", now)
+            elif kind == _RAW_PRESS and self._holding and code in enters:
+                self.on_key("enter", now)
             elif kind == _RAW_PRESS and now >= self._muted_until:
-                self.on_key("escape" if code == esc and self._has_escape else "space" if code == space and self._down
+                self.on_key("escape" if code == esc and self._has_escape else "space" if code == space and self._down and not self._holding
                             else "shift" if code in shifts else "other", now)
 
 
