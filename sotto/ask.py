@@ -226,7 +226,7 @@ def run(args: list[str]) -> int:
     t = Terminal()
     try:
         if not t.memory.ready:
-            print("This computer's SQLite has no full-text search", file=sys.stderr)
+            print(t.memory.trouble, file=sys.stderr)
             return 1
         if not words and sys.stdin.isatty() and "--json" not in flags:
             return t.talk("--voice" in flags, "--passages" not in flags)

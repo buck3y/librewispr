@@ -100,7 +100,7 @@ class Asking(QObject):
         if asked is self._card:
             self._leave.start()
             if self.config["read_aloud"] and not (self._notes and self._notes.active):
-                aloud.say(answer.text if answer.found else recall.NOT_FOUND)
+                aloud.say(answer.text if answer.found else answer.trouble or recall.NOT_FOUND)
         self.changed.emit()
 
     # --- what the card and Home show -----------------------------------------------------------------------------
@@ -143,7 +143,7 @@ class Asking(QObject):
     def _what(self) -> str:
         """What is searched, and where."""
         if not self.recall.memory.ready:
-            return "This computer's SQLite has no full-text search."
+            return self.recall.memory.trouble + "."
         kinds = [k for k, on in (("dictations", "memory_dictations"), ("recordings", "memory_recordings"), ("work with agents", "memory_agents")) if self.config[on]]
         said = " and ".join([", ".join(kinds[:-1]), kinds[-1]] if len(kinds) > 1 else kinds)
         return f"Searches your {said}, on this computer." if kinds else "Everything is switched off, so there's nothing to search."

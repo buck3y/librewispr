@@ -25,6 +25,7 @@ from .when import fold
 
 _SAID = """CREATE VIRTUAL TABLE IF NOT EXISTS said USING fts5(words, about, tokenize="unicode61 remove_diacritics 0")"""  # the words as plain() makes them
 _SAID_GONE = "CREATE TRIGGER IF NOT EXISTS moments_gone AFTER DELETE ON moments BEGIN DELETE FROM said WHERE rowid=old.id; END"
+_OVERWRITE = "INSERT INTO said(said, rank) VALUES('secure-delete', 1)"  # otherwise deleted words stay in the file until they happen to be merged away
 SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS moments(id INTEGER PRIMARY KEY, source TEXT NOT NULL, ref INTEGER NOT NULL, n INTEGER NOT NULL, ts REAL NOT NULL,
   kind TEXT NOT NULL, place TEXT NOT NULL, lang TEXT NOT NULL, UNIQUE(source, ref, n));
@@ -60,19 +61,23 @@ OVERWRITES = sqlite3.sqlite_version_info >= (3, 42)  # can it take single words 
 FORMAT = 1  # raise it when what goes into the index changes
 
 
-def prepare(db: sqlite3.Connection) -> bool:
-    """Make the tables. False if this SQLite has no full-text search."""
-    new = not db.execute("SELECT 1 FROM sqlite_master WHERE name='said'").fetchone()
+def prepare(db: sqlite3.Connection) -> str:
+    """Make the tables, all or none. Returns what is in the way, if there can't be an index: everything else goes on without."""
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='said'").fetchone():
+        script = SCHEMA
+    else:
+        script = f"BEGIN IMMEDIATE; {SCHEMA}; {_OVERWRITE if OVERWRITES else ''}; COMMIT"
     try:
-        db.executescript(SCHEMA)
-        if new and OVERWRITES:
-            db.execute("INSERT INTO said(said, rank) VALUES('secure-delete', 1)")  # otherwise deleted words stay in the file until they happen to be merged away
-            db.commit()
+        db.executescript(script)
     except sqlite3.OperationalError as e:
-        if "no such module" not in str(e):
-            raise
-        return False
-    return True
+        if db.in_transaction:
+            db.execute("ROLLBACK")
+        if "no such module" in str(e):
+            return "This computer's SQLite has no full-text search"
+        if "full" in str(e):
+            return "The disk is full, so there's no index yet"
+        raise
+    return ""
 
 
 def delete(db: sqlite3.Connection, statement: str, *given) -> int:
@@ -356,7 +361,8 @@ class Memory:
         self.db = sqlite3.connect(str(path), check_same_thread=False, timeout=20, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA secure_delete=ON")
-        self.ready = prepare(self.db)
+        self.trouble = prepare(self.db)
+        self.ready = not self.trouble
         self.shelf = Shelf(self.db)
         self._places: list[tuple[str, bool]] | None = None  # projects and apps
         self._not = ""  # what the one who asks may not have, as a condition on the id
@@ -397,6 +403,8 @@ class Memory:
         kinds = set(self._kinds())
         while True:
             with self._lock, self.db:
+                if not self.shelf.unread(1):  # without a wait for another program that is writing
+                    return done
                 self.db.execute("BEGIN IMMEDIATE")
                 entries, known = self.shelf.unread(200), {}
                 for source, ref, n in entries:
@@ -520,14 +528,11 @@ class Memory:
         if not self.ready:
             return Found([], Query(question))
         def look() -> tuple[list[Moment], Query]:
-            self.refresh()
+            self._catch_up()
             with self._lock:
                 self._hide(for_agent)
-                try:
-                    q = self.take_apart(question, personal, now, more)
-                    return self._search(q, limit, now), q
-                finally:
-                    self._hide(False)
+                q = self.take_apart(question, personal, now, more)
+                return self._search(q, limit, now), q
         try:
             found, q = look()
         except sqlite3.OperationalError:
@@ -537,24 +542,38 @@ class Memory:
             found, q = look()
         return Found(found, q, (time.perf_counter() - begun) * 1000)
 
+    def _catch_up(self) -> None:
+        """What is new goes in first. If it can't, for example because the disk is full, what is there can be searched all the same."""
+        try:
+            self.refresh()
+        except sqlite3.OperationalError:
+            pass
+
     def _hide(self, for_agent: bool) -> None:
-        """Agents get nothing from private recordings. These don't even count: otherwise, what an agent finds instead would tell it which words are in them."""
-        self.db.execute("DELETE FROM temp.hidden")
-        private = self.shelf.private() if for_agent else ()
-        self.db.execute("INSERT INTO temp.hidden SELECT id FROM moments WHERE source<>'history' AND ref IN (SELECT value FROM json_each(?))", (json.dumps([*private]),))
-        self._not = "AND rowid NOT IN (SELECT id FROM temp.hidden)" if private else ""
+        """Agents get nothing from private recordings. These don't even count: otherwise, what an agent finds instead would tell it which words are in them.
+        And nobody gets what was switched off a moment ago, even if it couldn't be taken out yet."""
+        private = self.shelf.private() if for_agent else set()
+        made = self.db.execute("SELECT made FROM memory").fetchone()
+        off = {"dictation", "agent", "recording"} - set(self._kinds()) if made and made[0] != self._made() else set()
+        self._not = ""
+        if private or off:
+            self.db.execute("DELETE FROM temp.hidden")
+            self.db.execute("INSERT INTO temp.hidden SELECT id FROM moments WHERE source<>'history' AND ref IN (SELECT value FROM json_each(?)) OR (CASE source WHEN 'history' THEN kind ELSE 'recording' END) IN (SELECT value FROM json_each(?))",
+                            (json.dumps([*private]), json.dumps([*off])))
+            self._not = "AND rowid NOT IN (SELECT id FROM temp.hidden)"
 
     def still(self, moments: Iterable[Moment], for_agent: bool = False) -> list[Moment]:
         """What was found some time ago, as it is now. What has been deleted since, or may no longer be searched, or by this one, isn't among it."""
-        self.refresh()
+        self._catch_up()
+        out = []
         with self._lock:
-            private, out = self.shelf.private() if for_agent else set(), []
+            self._hide(for_agent)
             for m in moments:
-                now = self.db.execute("SELECT 1 FROM moments WHERE source=? AND ref=? AND n=?", m.key).fetchone() and not (m.recorded and m.ref in private)
-                if now := next((x for x in self.shelf.moments(m.source, m.ref, m.n) if x.key == m.key), None) if now else None:
+                there = self.db.execute(f"SELECT 1 FROM moments WHERE source=? AND ref=? AND n=? {self._not}", m.key).fetchone()
+                if now := next((x for x in self.shelf.moments(*m.key) if x.key == m.key), None) if there else None:
                     now.extract = m.extract if now.text == m.text else ""
                     out.append(now)
-            return out
+        return out
 
     def private(self, moments: Iterable[Moment]) -> bool:
         """Is one of these from a recording that is private by now?"""

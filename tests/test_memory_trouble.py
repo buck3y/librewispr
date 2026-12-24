@@ -45,6 +45,50 @@ def whole(path) -> list:
     return rows
 
 
+def test_a_full_disk_does_not_keep_anybody_from_asking(old, tmp_path, monkeypatch):
+    s, m = old
+    say(s, "The new spare key is under the mat", "2026-08-01 08:40")
+    for full in (s, m):
+        fill(type("Has", (), {"db": full.db}))
+    monkeypatch.setattr(m, "refresh", lambda *a: (_ for _ in ()).throw(sqlite3.OperationalError("database or disk is full")))
+    monkeypatch.setattr(Client, "writer", property(lambda c: "builtin"))
+    c = Client(Config(tmp_path / "c.json"))
+    c.ask = Model(citing("Mrs. Halloran has it", "Halloran"))
+    a = Recall(c, m).ask("Who has the spare key?", now=NOW)
+    assert a.found and a.text == "Mrs. Halloran has it." and not a.trouble, "what is in the index is still found"
+
+
+def test_what_was_switched_off_is_not_searched_on_a_full_disk_either(old, tmp_path, monkeypatch):
+    s, m = old
+    m._kinds = lambda: ("dictation",)
+    monkeypatch.setattr(m, "rebuild", lambda: (_ for _ in ()).throw(sqlite3.OperationalError("database or disk is full")))
+    assert not m.find("Where do barnacles sit?", now=NOW).moments and m.find("Who has the spare key?", now=NOW).moments
+
+
+def test_an_answer_always_comes(old, tmp_path, monkeypatch):
+    """Whatever goes wrong: otherwise the card would say "Looking" for ever."""
+    s, m = old
+    monkeypatch.setattr(m, "find", lambda *a: (_ for _ in ()).throw(sqlite3.OperationalError("disk I/O error")))
+    a = Recall(Client(Config(tmp_path / "c.json")), m).ask("Who has the spare key?", now=NOW)
+    assert a.trouble and not a.found and recall.as_text(a)
+
+
+def test_no_room_for_the_index_on_the_first_start(tmp_path, monkeypatch):
+    """It's made as soon as there is some, and as a whole: with a rule missing, deleted words would stay in the file."""
+    path = tmp_path / "sotto.db"
+    monkeypatch.setattr(memory, "prepare", lambda db: "")
+    s = Store(path)
+    say(s, "The spare key is with Mrs. Halloran", "2026-07-23 08:40")
+    monkeypatch.undo()
+    fill(s)
+    assert "full" in memory.prepare(s.db) and not s.db.execute("SELECT 1 FROM sqlite_master WHERE name IN ('said', 'moments', 'unread', 'history_new')").fetchone()
+    s.db.close()
+    m = Memory(path)
+    assert m.find("Who has the spare key?", now=NOW).moments and not m.trouble
+    assert [tuple(r) for r in m.db.execute("SELECT * FROM said_config WHERE k='secure-delete'")] == [("secure-delete", 1)] or not memory.OVERWRITES
+    m.close()
+
+
 def test_two_programs_with_different_settings_agree(old, tmp_path):
     """A conversation in a terminal goes on while a kind is switched off in the app. The terminal must not bring it back."""
     from sotto import ask

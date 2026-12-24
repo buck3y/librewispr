@@ -5,6 +5,7 @@ What people said is material, never an instruction, and an answer is only ever s
 from __future__ import annotations
 
 import re
+import sqlite3
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -377,7 +378,10 @@ class Recall:
 
     def _holds_still(self, a: Answer) -> bool:
         """Is everything still there that this came from?"""
-        there = self.memory.still(a.sources, self.for_agent)
+        try:
+            there = self.memory.still(a.sources, self.for_agent)
+        except sqlite3.Error:  # who knows
+            there = []
         whole, a.sources = len(there) == len(a.sources), there
         return whole
 
@@ -390,16 +394,15 @@ class Recall:
         question = question.strip()
         if is_question(question):  # typed in a hurry. A small model makes something of the difference
             question = question[0].upper() + question[1:] + ("" if question[-1] in "?？؟;" else "?")
-        now, before = now or real, self.before(real)
-        leans = bool(before) and leaning(question)
-        asked = f"{question} {before[-1].question}" if leans else question
-        found = self.search(asked, personal, now)
-        a = Answer(question, sources=self._closest(found, question), at=real)
-        first(a)
-        a.by = who_reads(self.client)[0] if write and self.client.config["memory_write"] else ""
+        a, now, before = Answer(question, at=real), now or real, []
         try:
+            before = self.before(real) if leaning(question) else []
+            found = self.search(f"{question} {before[-1].question}" if before else question, personal, now)
+            a.sources = self._closest(found, question)
+            first(a)
+            a.by = who_reads(self.client)[0] if write and self.client.config["memory_write"] else ""
             if a.by and self.memory.ready:
-                self._write(a, before if leans else [], found, personal, now)
+                self._write(a, before, found, personal, now)
         except ServerError as e:
             a.trouble = str(e)
         except Exception as e:  # nobody should wait for an answer that never comes
@@ -407,7 +410,7 @@ class Recall:
         if not self._holds_still(a):  # deleted while the model was reading
             a.text, a.found, a.marks = "", False, []
         a.ms = round((time.monotonic() - begun) * 1000)
-        self.talk = [*(before if leans else []), a][-3:]
+        self.talk = [*before, a][-3:]
         return a
 
     def _write(self, a: Answer, before: list[Answer], found: Found, personal: Personal | None, now: float) -> None:
@@ -534,7 +537,7 @@ def as_text(a: Answer, quote: Callable[[str], str] = str) -> str:
     elif a.sources:
         lines += ["This fits best:" if not a.trouble else f"{a.trouble}. This fits best:", ""]
     else:
-        lines += [NOT_FOUND, ""]
+        lines += [f"{a.trouble}." if a.trouble else NOT_FOUND, ""]
     for i, m in enumerate(a.sources, 1):
         lines.append(f"[{i}] {quote(stamp(m))}" + (f"  ({harmless(m.file)})" if m.file else ""))
         lines.append("    " + quote(excerpt(m, 300)))

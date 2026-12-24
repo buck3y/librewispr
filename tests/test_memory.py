@@ -327,7 +327,7 @@ def test_without_full_text_search(monkeypatch, tmp_path):
     monkeypatch.setattr(memory, "SCHEMA", "CREATE VIRTUAL TABLE IF NOT EXISTS said USING fts9(words)")
     s = Store(tmp_path / "sotto.db")
     say(s, "Still here")
-    assert s.history() and not s.searchable and Memory(tmp_path / "sotto.db").find("here").moments == []
+    assert s.history() and Memory(tmp_path / "sotto.db").find("here").moments == [] and "no full-text search" in Memory(tmp_path / "sotto.db").trouble
     s.delete_history()
 
 

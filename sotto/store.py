@@ -124,7 +124,7 @@ class Store:
             if col not in have:
                 self.db.execute(f"ALTER TABLE notes ADD COLUMN {col} {kind}")
         self.db.execute("PRAGMA secure_delete=ON")  # what is deleted is overwritten, not only unlinked
-        self.searchable = memory.prepare(self.db)  # its triggers tell the index what is new, and take out what is deleted
+        memory.prepare(self.db)  # its triggers tell the index what is new, and take out what is deleted
         self._personal: Personal | None = None
         if str(path) != ":memory:":
             self.db.execute("PRAGMA journal_mode=WAL")
