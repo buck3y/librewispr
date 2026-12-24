@@ -49,7 +49,7 @@ to your keyboard by itself.
 | [HeliBoard](https://github.com/Helium314/HeliBoard) | Opens Sotto. If you don't see the key, turn on "Voice input" under Settings, Toolbar |
 | [FlorisBoard](https://florisboard.org) | Opens Sotto |
 | [Unexpected Keyboard](https://github.com/Julow/Unexpected-Keyboard) | Opens Sotto: swipe from Enter to the top left. The first time it asks which voice input to use |
-| Android's own open-source keyboard, on many phones without Google's apps | Opens Sotto |
+| Android's own open-source keyboard | Opens Sotto |
 | [AnySoftKeyboard](https://anysoftkeyboard.github.io) | Is said to open Android's voice input too. Not tried yet |
 | Gboard, Samsung Keyboard | Only their maker's own voice typing. Switch keyboards instead, with the button at the bottom of the screen |
 

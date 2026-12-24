@@ -137,7 +137,7 @@ object Phone {
     /** Of the keyboard that is there now. Where it isn't in plain view, tools/keyboards.sh says how to get to it. */
     fun pressMicrophoneOf(name: String) {
         InstrumentationRegistry.getArguments().getString("key")?.let { way ->
-            field(name).click()
+            for (attempt in 1..5) if (runCatching { field(name).click() }.isSuccess) break else SystemClock.sleep(300) // still on its way up
             picture("other-keyboard", settle = 4000)
             for (step in way.split(";")) {
                 if (step == "ask") { // only the first time
