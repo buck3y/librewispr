@@ -97,7 +97,7 @@ def digest(lines) -> str:
     return hashlib.sha256("\n".join(lines).encode()).hexdigest()
 
 
-NEWER = {"clean", "fix", "number", "rules", "snippets", "blocks", "depends", "join", "request", "plausible", "lost", "invented", "tidy", "bring", "take", "relevant", "ask"}
+NEWER = {"clean", "number", "rules", "snippets", "blocks", "depends", "join", "request", "plausible", "lost", "invented", "tidy", "bring", "take", "relevant", "ask"}
 NUMBERS = """zero one two three four five six seven eight nine ten eleven twelve thirteen fifteen nineteen twenty thirty forty fifty eighty ninety hundred hundred thousand million billion
 oh oh o point point and and to from between at at by until around it's percent percent dollars dollars euros dollar cents cents am pm pm a p m k dash dash first second third fifth tenth dot dot dot zero one ninety a a hundred bills people's
 meet call lunch tomorrow in in in of the number phone zip password pixels by fours eighties hundreds 1990 store tree
@@ -325,15 +325,16 @@ def main() -> None:
         rows.append(("writer", name, m["mb"], m["url"], m["sha256"]))
 
     evaluation()
-    kept = ""
+    kept, fixes = "", []
     if numbers:
         newer(random.Random(11), said, everyday)
     elif OUT.exists():
-        kept = "".join(line for line in OUT.read_text(encoding="utf-8").splitlines(keepends=True) if line.split("\t")[0] in NEWER)
+        was = OUT.read_text(encoding="utf-8").splitlines(keepends=True)
+        kept, fixes = "".join(line for line in was if line.split("\t")[0] in NEWER), [line for line in was if line.startswith("fix\t")]  # amounts were told apart later as well
 
     def cell(v) -> str:
         return str(v).replace("\\", "\\\\").replace("\n", "\\n").replace("\t", "\\t").replace("\r", "\\r").replace("\0", "\\0")
-    OUT.write_text("".join("\t".join(map(cell, r)) + "\n" for r in rows) + kept, encoding="utf-8")
+    OUT.write_text("".join(fixes.pop(0) if fixes and r[0] == "fix" else "\t".join(map(cell, r)) + "\n" for r in rows) + kept, encoding="utf-8")
     print(len(rows), "answers written", "and the newer rules kept as they were" if kept else "")
 
 
