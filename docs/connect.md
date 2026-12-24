@@ -19,7 +19,7 @@ finds the coding agents on this computer, shows exactly what it would change in 
 
 ## What you get
 
-- **A small mark** that shows what LibreWispr is doing: `▂▄▆▃▁` when it is ready, `▂▄▆▃▁ listening` while you talk, and `▂▄▆▃▁ tidying up` until your words arrive. No mark means that LibreWispr isn't running.
+- **A small mark** that shows what LibreWispr is doing. In Claude Code it is the pill itself, in the middle under the prompt: a thin line when it is ready, bars that move with your voice while you talk, and a light running along until your words arrive. The other agents show `▂▄▆▃▁` in their status line, and moving bars while you talk. No mark means that LibreWispr isn't running.
 - **Names from the project, everywhere.** The agent tells LibreWispr which folder it works in. So "open engine dot py" also becomes `engine.py` on Wayland, Windows and macOS, in tmux and Herdr, and over SSH. With several
   sessions open, the one that you used last counts.
 - **Recap.** `/sotto-recap` (in Claude Code `/sotto:recap`, in Codex `$sotto-recap`) goes on where the last session in this project stopped, from what you dictated.
