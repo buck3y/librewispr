@@ -230,8 +230,8 @@ class Mirror:
             if changes:
                 unit.take(changes, clashes)
                 self.news(unit.kind)
-                look = ""
-                base = {k: b for k, b in base.items() if k not in changes} | {k: digest(v) for k, v in changes.items() if v is not None}
+                now = unit.mine()
+                base = {k: b for k, b in base.items() if k not in changes} | {k: digest(v) for k, v in changes.items() if v is not None and k in now}
                 with self.db:
                     self.db.execute("UPDATE shelf SET base=? WHERE name=?", (json.dumps(base), unit.name))
                 continue  # see what that has made of it
