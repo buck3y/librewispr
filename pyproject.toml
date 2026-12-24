@@ -19,13 +19,15 @@ dependencies = [
   "pyobjc-framework-Quartz>=10; sys_platform == 'darwin'",
   "pyobjc-framework-Cocoa>=10; sys_platform == 'darwin'",
   "pyobjc-framework-ApplicationServices>=10; sys_platform == 'darwin'",
+  "pynacl>=1.5",  # sync: libsodium
+  "segno>=1.6",   # sync: QR codes
 ]
 
 [project.scripts]
 sotto = "sotto.__main__:main"
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "waitress>=3"]
 build = ["pyinstaller>=6.10", "pillow>=10"]
 
 [build-system]
