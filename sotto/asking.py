@@ -30,6 +30,7 @@ class Asking(QObject):
     opened = Signal(str, int, int)  # where a source is: its kind of entry, which one, and which part of it
     _first = Signal(object, object)
     _done = Signal(object, object)
+    _voiced = Signal(bool)
 
     def __init__(self, engine, recall_: Recall):
         super().__init__()
@@ -41,6 +42,8 @@ class Asking(QObject):
         self._leave.timeout.connect(self.close)
         self._first.connect(self._on_first)
         self._done.connect(self._on_done)
+        self._voiced.connect(self._on_voiced)
+        self._voice = False
         engine.asked = self.listen
         engine.changed.connect(self._on_engine)
 
@@ -120,7 +123,16 @@ class Asking(QObject):
 
     card = Property("QVariantMap", lambda s: s._view(s._card), notify=changed)
     home = Property("QVariantMap", lambda s: s._view(s._home), notify=changed)
-    canSpeak = Property(bool, lambda s: bool(aloud.command()), constant=True)
+    canSpeak = Property(bool, lambda s: s._voice, notify=changed)
+
+    @Slot()
+    def findVoice(self) -> None:
+        """Is there a voice on this system? Asking can take seconds and may start the system's speech service, so only Settings wants to know."""
+        threading.Thread(target=lambda: self._voiced.emit(bool(aloud.command())), daemon=True).start()
+
+    def _on_voiced(self, found: bool) -> None:
+        self._voice = found
+        self.changed.emit()
 
     def _what(self) -> str:
         """What is searched, and where."""

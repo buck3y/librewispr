@@ -39,7 +39,7 @@ class Window:
         from PySide6.QtQuickControls2 import QQuickStyle
         from PySide6.QtWidgets import QApplication
 
-        from sotto import app, engine
+        from sotto import app, asking, engine
         QQuickStyle.setStyle("Basic")
         self.qt = QApplication.instance() or QApplication([])
         for f in (app.UI / "fonts").glob("*.ttf"):
@@ -47,6 +47,7 @@ class Window:
         monkeypatch.setattr(engine, "KeyWatcher", Keyboard)
         monkeypatch.setattr(engine, "Desktop", lambda: type("Desktop", (), {"focused": lambda s: None, "shift_down": lambda s: False, "key_down": lambda s, k: True})())
         monkeypatch.setattr(app, "microphones", lambda: [{"value": "", "label": "System default"}])
+        monkeypatch.setattr(asking.aloud, "command", lambda: ("true",))
         monkeypatch.setattr(app, "prefers_dark", lambda: False)
         monkeypatch.setattr(app, "prefers_still", lambda: self.still)
         self.still = False

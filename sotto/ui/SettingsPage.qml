@@ -6,7 +6,7 @@ Page {
     id: page
     title: "Settings"
     readonly property var s: hub.settings
-    Component.onCompleted: hub.findMicrophones()
+    Component.onCompleted: { hub.findMicrophones(); asking.findVoice() }
 
     component Heading: Text { font.family: Theme.serif; font.pixelSize: 27; color: Theme.ink; Layout.topMargin: 30; Layout.bottomMargin: 4 }
 

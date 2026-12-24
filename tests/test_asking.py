@@ -111,6 +111,13 @@ def test_switches(life):
     w.config.data.update(llm_source="server", llm_url="https://api.openai.com/v1", llm_model="x")
 
 
+def test_reading_aloud_is_only_offered_with_a_voice(life):
+    w = life
+    assert not w.asking.canSpeak
+    w.page(6)
+    assert w.wait(lambda: w.asking.canSpeak, 3) and w.find("Read answers aloud").isVisible() and w.complaints == []
+
+
 def test_it_says_who_reads_the_passages(window, monkeypatch):
     w = window(llm_source="server", llm_url="https://api.openai.com/v1", llm_model="x")
     assert w.asking.writer.startswith("OpenAI writes it. It gets your question and up to 10 passages")
