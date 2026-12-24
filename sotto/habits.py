@@ -253,16 +253,17 @@ class Earlier:
         return [(self.rows[i].raw, self.rows[i].wanted) for _, i in sorted(sorted(worth, reverse=True)[:n])]
 
 
-def borrowed(raw: str, clean: str, like: list[tuple[str, str]]) -> list[str]:
-    """Numbers and words that come from the earlier dictations shown to the model and not from this one. "75 mg" must never become the "30 mg" of last week."""
+def made_up(raw: str, clean: str, seen: str) -> list[str]:
+    """Numbers and unusual words in the answer that come from what the model was shown besides this dictation (`seen`: the person's words, and earlier dictations),
+    and that sound like nothing in it. "75 mg" must never become the "30 mg" of last week, nor a medicine misheard become another one."""
     said = re.findall(r"[^\W_]+", raw.lower())
-    shown = set(re.findall(r"[^\W_]+", " ".join(t for _, t in like).lower()))
+    shown = set(re.findall(r"[^\W_]+", seen.lower()))
     near = [sound(" ".join(said[i:i + n])) for n in (1, 2, 3) for i in range(len(said) - n + 1)]
     out = []
     for w in re.findall(r"[^\W_]+", clean.lower()):
         if w in said or w not in shown:
             continue
-        if w.isdigit() or any(c.isdigit() for c in w) or len(w) > 3 and common().get(w, 99999) >= 1000 and not any(s[:3] == w[:3] for s in said) and max((alike(sound(w), s) for s in near), default=0) < 0.6:
+        if any(c.isdigit() for c in w) or len(w) > 3 and common().get(w, 99999) >= 1000 and not any(s[:3] == w[:3] for s in said) and max((alike(sound(w), s) for s in near), default=0) < 0.6:
             out.append(w)
     return out
 

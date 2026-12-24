@@ -16,7 +16,7 @@ import httpx
 
 from . import audio, locallm, localstt, providers, text
 from .config import Config
-from .habits import Earlier, borrowed
+from .habits import Earlier, made_up
 from .learn import Personal
 
 FIRST_TOKEN_S = 5  # a busy or cold model: after this long, basic clean-up is the better answer
@@ -275,8 +275,10 @@ class Client:
         if out is None:
             return None
         clean, known = text.tidy(out, style), [*words, *(h.word for h in hints)]
-        if like and (borrowed(raw, clean, like) or not text.plausible(raw, clean, known) or len(text.lost(raw, clean)) > 2):
+        if like and (made_up(raw, clean, " ".join(w for _, w in like)) or not text.plausible(raw, clean, known) or len(text.lost(raw, clean)) > 2):
             return self.polish(raw, category, style, words, before, hints)  # led astray: without them, then
+        if words and made_up(raw, clean, " ".join(words)):
+            return self.polish(raw, category, style, [], before, hints)
         if not text.plausible(raw, clean, known):
             return None
         if gone := text.lost(raw, clean):  # nothing that was said may disappear

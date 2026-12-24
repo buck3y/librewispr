@@ -2,7 +2,7 @@
 import time
 
 from sotto import overnight
-from sotto.habits import Example, Habit, Habits, borrowed
+from sotto.habits import Example, Habit, Habits, made_up
 from sotto.store import Store
 
 
@@ -160,9 +160,11 @@ def test_the_clean_up_model_sees_earlier_corrections_only_if_that_helps():
     assert s.earlier() is None and NO_SHOWING in s.unwanted()
 
 
-def test_nothing_comes_over_from_an_earlier_dictation():
-    like = [("Lansoprazole 30 mg once a day", "Lansoprazole 30 mg OD"), ("catheter removed", "Catheter removed")]
-    assert borrowed("Clopidogrel 75 mg once a day", "Clopidogrel 30 mg OD", like) == ["30"]
-    assert borrowed("Kenya removed", "Catheter removed", like) == ["catheter"]
-    assert borrowed("Clopidogrel 30 mg once a day", "Clopidogrel 30 mg OD", like) == []
-    assert borrowed("the cathetor is out", "The catheter is out", like) == []
+def test_nothing_is_made_up_from_what_the_model_was_shown():
+    seen = "Lansoprazole 30 mg OD Catheter removed bisoprolol ondansetron amlodipine"
+    assert made_up("Clopidogrel 75 mg once a day", "Clopidogrel 30 mg OD", seen) == ["30"]
+    assert made_up("Kenya removed", "Catheter removed", seen) == ["catheter"]
+    assert made_up("We may have Norfaris", "We may have ondansetron", seen) == ["ondansetron"]
+    assert made_up("Clopidogrel 30 mg once a day", "Clopidogrel 30 mg OD", seen) == []
+    assert made_up("the cathetor is out", "The catheter is out", seen) == []
+    assert made_up("Amber upon 10 milligrams, by Sopranov withheld", "Amlodipine 10 mg, bisoprolol withheld", seen) == []
