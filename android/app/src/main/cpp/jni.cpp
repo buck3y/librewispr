@@ -30,8 +30,9 @@ JNIEXPORT jbyteArray JNICALL Java_sotto_android_Engine_choose(JNIEnv * env, jcla
     return bytes(env, Writer::choose(all));
 }
 
-JNIEXPORT jlong JNICALL Java_sotto_android_Engine_open(JNIEnv * env, jclass, jbyteArray file, jint threads) {
+JNIEXPORT jlong JNICALL Java_sotto_android_Engine_open(JNIEnv * env, jclass, jbyteArray file, jint threads, jboolean roomy) {
     auto * w = new Writer();
+    w->arranged = roomy;
     if (w->open(text(env, file), threads)) return reinterpret_cast<jlong>(w);
     delete w;
     return 0;

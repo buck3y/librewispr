@@ -27,11 +27,15 @@ class Writer(private val context: Context, private val models: ModelStore) : Hel
 
     val installed get() = models.installed(model)
 
+    @Volatile private var roomy = false
+
     /** Loading it into a phone that has no room would only push out what the user is doing. */
     private fun room(): Boolean {
         if (process != 0) return true
         val now = ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
-        return !now.lowMemory && now.availMem - now.threshold > NEEDS
+        val free = if (now.lowMemory) 0 else now.availMem - now.threshold
+        roomy = now.totalMem > 7_000_000_000 && free > 2 * NEEDS
+        return free > NEEDS
     }
 
     private fun <T> writer(patienceMs: Long, queueMs: Long = Long.MAX_VALUE, job: (IWriter) -> T): T? = try {
@@ -45,7 +49,7 @@ class Writer(private val context: Context, private val models: ModelStore) : Hel
     }
 
     fun warm(instructions: String) {
-        writer(30_000) { it.load(models.file(model).path, instructions) }
+        writer(30_000) { it.load(models.file(model).path, roomy, instructions) }
         ready = process
     }
 
@@ -63,7 +67,7 @@ class Writer(private val context: Context, private val models: ModelStore) : Hel
         val end = SystemClock.uptimeMillis() + budgetMs
         val answer = writer(budgetMs + GRACE_MS, budgetMs) {
             val left = end - SystemClock.uptimeMillis()
-            if (left < 300) null else it.write(models.file(model).path, q.instructions, q.more, q.said, q.most, left)
+            if (left < 300) null else it.write(models.file(model).path, roomy, q.instructions, q.more, q.said, q.most, left)
         }
         if (answer != null) misses = 0 else if (!struggling) misses++
         return answer
@@ -76,8 +80,8 @@ class Writer(private val context: Context, private val models: ModelStore) : Hel
         /** It stops by itself when its time is up. This long after that it must have hung. */
         private const val GRACE_MS = 2000L
         private const val ENOUGH_MISSES = 4
-        /** What it takes at its fullest, in bytes. Most of it is the model's file, which Android can drop and read again. */
-        const val NEEDS = 500_000_000L
+        /** What it takes, in bytes: 230 MB of its own, and the model's file, which Android can drop and read again. With [roomy], 720 MB of its own. */
+        const val NEEDS = 600_000_000L
         /** Phones with less memory aren't offered it, in bytes. "6 GB" phones report about 5.6. */
         @VisibleForTesting
         var smallest = 5_400_000_000L
@@ -93,13 +97,13 @@ class WriterService : Service() {
         override fun pid() = Process.myPid()
 
         @Synchronized
-        override fun load(file: String, instructions: String) {
-            if (ready(file)) Engine.prepare(handle, instructions.toByteArray())
+        override fun load(file: String, roomy: Boolean, instructions: String) {
+            if (ready(file, roomy)) Engine.prepare(handle, instructions.toByteArray())
         }
 
         @Synchronized
-        override fun write(file: String, instructions: String, more: String, said: String, most: Int, budget: Long): String? {
-            if (!ready(file)) return null
+        override fun write(file: String, roomy: Boolean, instructions: String, more: String, said: String, most: Int, budget: Long): String? {
+            if (!ready(file, roomy)) return null
             return Engine.write(handle, instructions.toByteArray(), more.toByteArray(), said.toByteArray(), most, budget)?.let { String(it) }
         }
 
@@ -107,11 +111,11 @@ class WriterService : Service() {
         override fun stats() = if (handle == 0L) "" else String(Engine.stats(handle))
     }
 
-    private fun ready(file: String): Boolean {
+    private fun ready(file: String, roomy: Boolean): Boolean {
         if (current == file && handle != 0L) return true
         if (handle != 0L) Engine.close(handle)
         current = file
-        handle = Engine.open(file.toByteArray(), fastCores())
+        handle = Engine.open(file.toByteArray(), fastCores(), roomy)
         return handle != 0L
     }
 
@@ -145,7 +149,7 @@ internal object Engine {
     }
 
     @JvmStatic external fun choose(names: Array<ByteArray>): ByteArray
-    @JvmStatic external fun open(file: ByteArray, threads: Int): Long
+    @JvmStatic external fun open(file: ByteArray, threads: Int, roomy: Boolean): Long
     @JvmStatic external fun close(handle: Long)
     @JvmStatic external fun prepare(handle: Long, instructions: ByteArray): Boolean
     @JvmStatic external fun write(handle: Long, instructions: ByteArray, more: ByteArray, said: ByteArray, most: Int, budget: Long): ByteArray?

@@ -35,7 +35,7 @@ public:
     /** Ends a write() that is running, from any thread. */
     void stop() { stopping = true; }
 
-    /** Before open(): keep a second copy of the model, arranged for this processor. Faster, and takes half a gigabyte more. */
+    /** Before open(): keep a second copy of the model, arranged for this processor. Twice as fast, and takes half a gigabyte more. */
     bool arranged = true;
 
     struct Stats {

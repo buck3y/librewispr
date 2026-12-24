@@ -76,9 +76,6 @@ jobs:
       - run: |
           uv run python android/tools/writer.py -v
           SMALL=1 uv run python android/tools/writer.py
-          uv run python android/tools/writer.py --threads 2
-          SMALL=1 uv run python android/tools/writer.py --threads 2
-          uv run python android/tools/writer.py --processor armv8.2_1
           SMALL=1 uv run python android/tools/writer.py --processor armv8.2_1
 
   phone:

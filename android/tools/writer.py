@@ -1,9 +1,9 @@
 """Builds the clean-up engine for this computer and puts the 30 cases of evals/cleanup.py to it. Run it from the repository's root:
 
-    uv run python android/tools/writer.py [--threads 4] [--processor armv8.2_2] [-v]
+    [SMALL=1] uv run python android/tools/writer.py [--threads 4] [--processor armv8.2_2] [-v]
 
 Phones have Arm processors, which the emulator can't show: the workflow runs this on an Arm computer. --processor picks the
-library for an older one. It needs cmake, ninja and a C++ compiler, and downloads llama.cpp's source and the model (0.5 GB) once,
+library for an older one, and SMALL=1 is how it runs on phones with 6 GB of memory. It needs cmake, ninja and a C++ compiler, and downloads llama.cpp's source and the model (0.5 GB) once,
 to android/build/writer.
 """
 import argparse
@@ -87,7 +87,7 @@ def main() -> None:
             raise SystemExit("the writer didn't start")
     print(line.strip())
     right, waited, sums = 0, [], [0.0] * 6
-    instructions = ""
+    instructions = first = ""
     for _, name, system, said, most, style, must, must_not in (r for r in rows if r[0] == "ask"):
         def write() -> list[str]:
             p.stdin.write(("\x1f".join([system, "", said, most, "60000"]) + "\x1e").encode())
@@ -101,6 +101,7 @@ def main() -> None:
         if system != instructions:  # on a phone, these have been read while somebody was talking
             instructions = system
             write()
+            first = first or memory(p.pid)
         began = time.monotonic()
         why, answer, numbers = write()
         waited.append((time.monotonic() - began) * 1000)
@@ -113,7 +114,8 @@ def main() -> None:
     waited.sort()
     read, read_ms, written, write_ms, guessed, steps = sums
     print(f"{right}/{len(waited)} right, {want.threads} threads. Median {waited[len(waited) // 2]:.0f} ms, slowest {waited[-1]:.0f} ms. "
-          f"Read {read / read_ms * 1000:.0f} tokens a second, wrote {written / write_ms * 1000:.0f} ({guessed:.0f} of {written:.0f} guessed, in {steps:.0f} steps). Memory: {memory(p.pid)}")
+          f"Read {read / read_ms * 1000:.0f} tokens a second, wrote {written / write_ms * 1000:.0f} ({guessed:.0f} of {written:.0f} guessed, in {steps:.0f} steps). "
+          f"Memory after the first answer: {first}. After the last: {memory(p.pid)}")
     p.stdin.close()
     if right < 27:
         raise SystemExit(1)
