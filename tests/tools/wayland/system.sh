@@ -4,6 +4,7 @@
 uid=$1; shift
 usermod -o -u "$uid" tester 2> /dev/null
 mkdir -p /run/dbus /run/systemd/seats /run/systemd/sessions /run/systemd/users /run/user/$uid && chown $uid /run/user/$uid && chmod 700 /run/user/$uid
+[ ! -e /dev/udmabuf ] || chmod 666 /dev/udmabuf  # this container's own copy: KWin makes its picture buffers with it
 dbus-daemon --system --fork
 python3 -m dbusmock --system --template logind > /tmp/logind.log 2>&1 &
 for _ in $(seq 50); do busctl --system status org.freedesktop.login1 > /dev/null 2>&1 && break; sleep 0.1; done

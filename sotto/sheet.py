@@ -3,9 +3,12 @@ it was shown. The same goes into the Markdown file, with the pictures."""
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from urllib.parse import quote
 
-_TIME = re.compile(r"\s*[(\[]((?:\d+:)?\d{1,2}:\d{2})[)\]]\s*$")
+from .store import clock
+
+_TIME = re.compile(r"\s*[(\[]((?:\d+:)?\d{1,2}:\d{2}(?: ?[AP]M)?)[)\]]\s*$", re.I)
 
 
 def _bare(text: str) -> str:
@@ -13,14 +16,18 @@ def _bare(text: str) -> str:
     return re.sub(r"\*\*|`", "", text)
 
 
-def seconds(at: str) -> int:
+def seconds(at: str, started: float = 0) -> int:
+    """How far into the recording a time is: 12:34, or 2:05 PM when it shows the time of day."""
+    if m := re.fullmatch(r"(\d+):(\d+) ?([AP])M", at, re.I):
+        day = datetime.fromtimestamp(started)
+        return ((int(m[1]) % 12 + 12 * (m[3].upper() == "P")) * 3600 + int(m[2]) * 60 - day.hour * 3600 - day.minute * 60) % 86400
     n = 0
     for part in at.split(":"):
         n = n * 60 + int(part)
     return n
 
 
-def _topics(written: str) -> tuple[str, list[dict]]:
+def _topics(written: str, started: float) -> tuple[str, list[dict]]:
     """What stands before the first topic, and the topics. A heading inside a code block isn't one."""
     head: list[str] = []
     topics: list[dict] = []
@@ -30,7 +37,7 @@ def _topics(written: str) -> tuple[str, list[dict]]:
         if not code and line.startswith("### "):
             title = line[4:].strip()
             at = _TIME.search(title)
-            topics.append({"line": line, "title": _TIME.sub("", title), "at": at[1] if at else "", "start": seconds(at[1]) if at else None, "lines": []})
+            topics.append({"line": line, "title": _TIME.sub("", title), "at": at[1] if at else "", "start": seconds(at[1], started) if at else None, "lines": []})
         else:
             (topics[-1]["lines"] if topics else head).append(line)
     for t in topics:
@@ -51,9 +58,9 @@ def by_topic(topics: list[dict], slides: list[dict]) -> list[list[dict]]:
     return out
 
 
-def page(written: str, slides: list[dict] = ()) -> dict:
+def page(written: str, slides: list[dict] = (), started: float = 0) -> dict:
     """{"summary", "lists": [{"title", "items": [{"text", "term"}]}], "topics": [{"title", "at", "body", "slides"}]}"""
-    head, topics = _topics(written)
+    head, topics = _topics(written, started)
     summary, lists = [], []
     for block in re.split(r"\n{2,}", head):
         name = re.fullmatch(r"\*\*(.+?)\*\*", block.strip())
@@ -72,9 +79,9 @@ def page(written: str, slides: list[dict] = ()) -> dict:
             "topics": [{"title": t["title"], "at": t["at"], "body": t["body"], "slides": s} for t, s in zip(topics, beside)]}
 
 
-def with_pictures(written: str, slides: list[dict], folder: str) -> str:
+def with_pictures(written: str, slides: list[dict], folder: str, started: float = 0) -> str:
     """The same Markdown, with links to the slides under their topics. `folder` is where the pictures are, next to the file."""
-    head, topics = _topics(written)
+    head, topics = _topics(written, started)
     if not slides or not topics:
         return written
     out = [head] if head else []
@@ -86,4 +93,4 @@ def with_pictures(written: str, slides: list[dict], folder: str) -> str:
 
 def picture(slide: dict) -> str:
     """The file name of a slide's picture."""
-    return f"{slide['at'].replace(':', '.')}.jpg"
+    return f"{clock(slide['start']).replace(':', '.')}.jpg"

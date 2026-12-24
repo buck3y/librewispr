@@ -17,7 +17,7 @@ $H shot /shots/gnome-keys.png tap Shift_L+Tab tap Return wait 1.5
 : > /tmp/box
 python3 $W/gtkbox.py /tmp/box > /tmp/gtk.log 2>&1 &
 sleep 2.5
-$H hold Control_L+Alt_L+space 5.6 wait 1.4 shot /shots/gnome-offer.png click 752 765 wait 2 click 885 323 wait 0.5 shot /shots/gnome-allow.png click 925 190 wait 2.5
+$H hold Control_L+Alt_L+space 5.6 wait 1.4 shot /shots/gnome-offer.png click 747 745 wait 2 click 885 323 wait 0.5 shot /shots/gnome-allow.png click 925 190 wait 2.5
 expect has /tmp/box "report" "once allowed, the text is pasted: $(cat /tmp/box)"
 : > /tmp/box.before; cp /tmp/box /tmp/box.before
 $H hold Control_L+Alt_L+space 5.6 wait 2.5 shot /shots/gnome.png

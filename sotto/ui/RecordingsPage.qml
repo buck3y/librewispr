@@ -133,7 +133,7 @@ Page {
             Btn { visible: !notes.canWrite; text: "Add a model"; onClicked: hub.openPage("models") }
         }
         SettingRow {
-            title: "Write to a folder while you talk"; last: !hub.canHearComputer && !capture.canSee
+            title: "Write to a folder while you talk"
             detail: page.s.notes_folder ? page.s.notes_folder : "Each recording becomes a Markdown file that fills up as people speak. Type in it too: your own lines stay."
             Row {
                 spacing: 8
@@ -144,6 +144,19 @@ Page {
         SettingRow {
             visible: capture.canSee; title: "Offer to take notes when a call starts"; detail: "The pill asks once for each call. It never starts by itself."
             Toggle { checked: page.s.offer_calls; onClicked: hub.set("offer_calls", checked) }
+        }
+        SettingRow {
+            title: "Transcribe what lands in a folder"
+            detail: page.s.inbox ? page.s.inbox : "New voice memos and videos in it become text by themselves, for example the ones your phone syncs to this computer."
+            Row {
+                spacing: 8
+                Btn { visible: page.s.inbox !== ""; text: "Turn off"; onClicked: hub.set("inbox", "") }
+                Btn { text: page.s.inbox ? "Change" : "Choose folder"; onClicked: hub.chooseInbox() }
+            }
+        }
+        SettingRow {
+            title: "Show the time of day"; last: !hub.canHearComputer; detail: "2:05 PM instead of 0:47. For logs, incidents and minutes."
+            Toggle { checked: page.s.notes_clock; onClicked: hub.set("notes_clock", checked) }
         }
         SettingRow {
             visible: hub.canHearComputer; title: "Also record what this computer plays"; detail: "For calls and videos. Tell the others that you're recording."; last: true

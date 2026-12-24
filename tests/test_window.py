@@ -288,8 +288,8 @@ def test_finished_notes_are_a_page(window, tmp_path):
     from PySide6.QtGui import QImage
     w = window()
     n = w.store.new_note("meeting")
-    w.store.add_part(n, 0, 0.0, "x", "Launch is on the 10th.", "call")
-    w.store.add_part(n, 1, 9.0, "x", "I'll tell them.", "you")
+    w.store.add_part(n, 0, 0.0, "x", "Launch is on the 10th.", who="call")
+    w.store.add_part(n, 1, 9.0, "x", "I'll tell them.", who="you")
     w.store.set_note(n, title="Launch date", written="It moves by a week.\n\n**Decided**\n\n- Launch is on March 10\n\n**To do**\n\n- [ ] You: tell the newsletter people <today>\n\n### The date (0:00)\n\n- The bank is **slow**")
     QImage(320, 180, QImage.Format.Format_RGB32).save(str(tmp_path / "s.png"))
     w.store.set_slide(n, 1, 4.0, str(tmp_path / "s.png"), "# Dates")

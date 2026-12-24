@@ -30,6 +30,7 @@ Page {
     Heading { text: "History" }
     SettingRow { title: "Save what I dictate"; detail: "Text only, stored on this computer."; Toggle { checked: page.s.history; onClicked: hub.set("history", checked) } }
     SettingRow { title: "Know my project's names"; detail: "In a terminal, file and function names come out the way the open project spells them. Names stay on this computer."; Toggle { checked: page.s.project_names; onClicked: hub.set("project_names", checked) } }
+    SettingRow { title: "Know the names of common tools"; detail: "In terminals, editors and AI chats, \"cube control\" becomes kubectl and \"git hub\" becomes GitHub. In English."; Toggle { checked: page.s.tool_names; onClicked: hub.set("tool_names", checked) } }
     SettingRow { title: "Learn the words I use"; detail: "From finished dictations and your corrections in the history. Never from your keyboard."; Toggle { checked: page.s.learn; onClicked: hub.set("learn", checked) } }
     SettingRow {
         title: "Keep for"; detail: "Older dictations and recordings are deleted automatically."

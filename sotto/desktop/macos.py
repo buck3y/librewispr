@@ -25,6 +25,9 @@ _LETTERS = dict(zip("asdfhgzxcvbqweryt", (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 
 _WITH_REPLY = {36: "enter", 76: "enter", **{code: str(n) for row in ((18, 19, 20, 21, 23, 22, 26, 28, 25), (83, 84, 85, 86, 87, 88, 89, 91, 92)) for n, code in enumerate(row, 1)}}
 _COMMANDS = {55: 0x8, 54: 0x10}  # the left and the right one, and their bits
 _OURS = 0x50770
+_US = {ch: (code, False) for ch, code in zip("asdfghjkl;'zxcvbnm,./qwertyuiop[]1234567890-=`\\ \n\t", (0, 1, 2, 3, 5, 4, 38, 40, 37, 41, 39, 6, 7, 8, 9, 11, 45, 46, 43, 47, 44, 12, 13, 14, 15, 17, 16, 32, 34, 31, 35, 33, 30,
+                                                                                                       18, 19, 20, 21, 23, 22, 26, 28, 25, 29, 27, 24, 50, 42, 49, 36, 48))}
+_US |= {up: (_US[low][0], True) for low, up in zip("asdfghjkl;'zxcvbnm,./qwertyuiop[]1234567890-=`\\", 'ASDFGHJKL:"ZXCVBNM<>?QWERTYUIOP{}!@#$%^&*()_+~|')}
 _MODS = Q.kCGEventFlagMaskCommand | Q.kCGEventFlagMaskControl | Q.kCGEventFlagMaskAlternate | Q.kCGEventFlagMaskShift
 
 
@@ -225,6 +228,24 @@ class Desktop:
 
     def copy(self, target: dict) -> None:
         self._press(8, "c")
+
+    @staticmethod
+    def type_out(words: str, stopped=lambda: False) -> bool:
+        """Press a key for every character, for windows that refuse a paste, such as remote desktops and virtual machines."""
+        source = Q.CGEventSourceCreate(Q.kCGEventSourceStatePrivate)
+        for ch in words.replace("\r\n", "\n"):
+            if stopped():
+                break
+            code, shifted = _US.get(ch, (0, False))  # where it is on a US keyboard, for programs that only look at the key
+            for down in (True, False):
+                e = Q.CGEventCreateKeyboardEvent(source, code, down)
+                Q.CGEventSetFlags(e, Q.kCGEventFlagMaskShift if shifted else 0)
+                if ch not in "\n\t":
+                    Q.CGEventKeyboardSetUnicodeString(e, len(ch.encode("utf-16-le")) // 2, ch)
+                Q.CGEventSetIntegerValueField(e, Q.kCGEventSourceUserData, _OURS)
+                Q.CGEventPost(Q.kCGSessionEventTap, e)
+                time.sleep(0.008)
+        return True
 
     def press_enter(self) -> None:
         self._press(36, "", command=False)

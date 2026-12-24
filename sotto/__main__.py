@@ -1,6 +1,6 @@
 import sys
 
-COMMANDS = ("toggle", "press", "release", "record", "paste", "cancel", "show", "quit")
+COMMANDS = ("toggle", "press", "release", "record", "paste", "type", "cancel", "show", "quit")
 USAGE = """usage: sotto [command]
 
   run [--hidden]   start the app (default; opens the window if it is already running)
@@ -12,12 +12,15 @@ USAGE = """usage: sotto [command]
   capture [WINDOW] take notes of a window: its sound, its slides, and the microphone for calls. Again, or with --stop, to end.
                    Also --to FILE, --lecture or --meeting. Without a name it takes the window in front
   paste            type the last dictation again
+  type             the same key by key, for windows that take no paste, such as remote desktops
   cancel           throw away the current dictation
   listen           speak, press Enter, and print the text: claude "$(sotto listen)"
   recap [N]        print what you said in this project's last session: claude "$(sotto recap)"
+  handoff [N]      hand your last recording to an agent, notes and all: claude "$(sotto handoff)"
   connect          plug Sotto into the coding agents on this computer: Claude Code, Codex, Antigravity, OpenCode, Pi and more
   disconnect       take it out of them again
   mcp, hook AGENT  what those agents run
+  serve            let other programs use this computer's models, with OpenAI's API; --lan for other computers too
   words FILE       add words and snippets from a CSV or a list, for example from another dictation app; - reads what you pipe in
   words --save F   write yours to a CSV
   transcribe FILE  print the text of any audio or video file, of any length, using the running app; --times adds when it was said
@@ -94,7 +97,7 @@ def main() -> int:
     if cmd == "capture":
         from . import agent
         return agent.capture(args[1:])
-    if cmd in ("listen", "recap", "mcp", "hook") or cmd == "transcribe" and len(args) > 1:
+    if cmd in ("listen", "recap", "handoff", "mcp", "hook") or cmd == "transcribe" and len(args) > 1:
         from . import agent
         if cmd == "hook":
             from . import hooks
@@ -103,6 +106,12 @@ def main() -> int:
     if cmd in ("connect", "disconnect"):
         from . import connect
         return getattr(connect, cmd)(args[1:])
+    if cmd == "serve":
+        import signal
+
+        from .serve import serve
+        signal.signal(signal.SIGTERM, signal.default_int_handler)
+        return serve(args[1:])
     if cmd == "words" and len(args) > 1:
         return words(args[1:])
     if cmd in COMMANDS and sys.platform.startswith("linux"):

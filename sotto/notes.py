@@ -20,10 +20,12 @@ from urllib.parse import quote as urlquote
 import numpy as np
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
-from . import audio, playing, project, sheet, shared, slides, sounds, text, writer
+from . import audio, handoff, playing, project, sheet, shared, slides, sounds, text, writer
 from .learn import Personal
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
+from .inbox import EVERY_S as INBOX_S
+from .inbox import Inbox
 from .store import Store, clock
 from .system import StayAwake
 
@@ -38,6 +40,7 @@ class Take:
         self.count = itertools.count()  # shared by the two takes of a capture
         self.who = ""  # you | call: whose sound this is, when the two are heard apart
         self.recorder: audio.Recorder | None = None
+        self.file = False  # it was said some other time
         self.target: dict = {}  # the window in front when it started
         self.captured = False
 
@@ -62,6 +65,7 @@ class Notes(QObject):
     _part = Signal(int, int, float, str, str, str)
     _micError = Signal(str)
     _fileEnd = Signal(object)
+    _arrived = Signal(list)
 
     def __init__(self, config: Config, store: Store, client: Client, folder: Path | None = None):
         super().__init__()
@@ -111,6 +115,12 @@ class Notes(QObject):
         self._seen.connect(self._set_seen)
         self._look = QTimer(self, interval=int(slides.EVERY_S * 1000))
         self._look.timeout.connect(self._watch)
+        self.inbox = Inbox(store)
+        self._arrivals = QTimer(self, interval=INBOX_S * 1000)
+        self._arrivals.timeout.connect(self._look_in)
+        self._looking = False
+        self._arrived.connect(self._take_in)
+        self._arrivals.start()
         threading.Thread(target=self._write_work, name="sotto-writer", daemon=True).start()
         threading.Thread(target=self._work, name="sotto-notes", daemon=True).start()
         self._recover()
@@ -172,6 +182,17 @@ class Notes(QObject):
         self.changed.emit()
         self.dataChanged.emit()
 
+    def _look_in(self) -> None:
+        """The watched folder: one file at a time, and nothing while the last one is still being read."""
+        if self.config["inbox"] and not self._files and not self._looking:
+            self._looking = True  # in a thread, because a network drive can take its time to answer
+            threading.Thread(target=lambda: self._arrived.emit(self.inbox.look(self.config["inbox"])), daemon=True).start()
+
+    def _take_in(self, there: list) -> None:
+        self._looking = False
+        if path := self.inbox.take(there):
+            self.importFile(path)
+
     @Slot(str, result=int)
     def importFile(self, path: str) -> int:
         """Turn an audio or video file into a recording. Returns its id, or 0."""
@@ -181,6 +202,7 @@ class Notes(QObject):
             self.failed.emit(str(e))
             return 0
         take = Take(self.store.new_note(self.config["notes_kind"]))
+        take.file = True
         self.store.set_note(take.note, title=Path(path).stem[:80])
         self._personal = self.store.personal()
         take.recorder = audio.Recorder(source, lambda pcm: self._segment(take, pcm), lambda _: None, lambda _: self._fileEnd.emit(take))
@@ -256,7 +278,8 @@ class Notes(QObject):
         n = next(take.count)
         d = self.folder / str(note)
         d.mkdir(parents=True, exist_ok=True, mode=0o700)
-        path = d / f"{n:05}-{int(start * 1000)}{'-' if take.who else ''}{take.who}.wav"
+        said = "" if take.file else f"-{int((time.time() - len(pcm) / (audio.RATE * 2)) * 1000)}"  # the time of day it began
+        path = d / f"{n:05}-{int(start * 1000)}{said}{'-' if take.who else ''}{take.who}.wav"
         tmp = path.with_suffix(".tmp")
         tmp.write_bytes(audio.wav_bytes(pcm))
         tmp.replace(path)
@@ -282,7 +305,7 @@ class Notes(QObject):
             done = {r["n"] for r in self.store._all("SELECT n FROM parts WHERE note=?", int(d.name))}
             end = 0.0
             for f in sorted(d.glob("*.wav")):
-                n, ms = [*f.stem.split("-"), ""][:2]
+                n, ms = (f.stem.split("-") + [""])[:2]
                 if not (n.isdigit() and ms.isdigit()):
                     continue
                 end = max(end, int(ms) / 1000 + (f.stat().st_size - 44) / (audio.RATE * 2))
@@ -329,7 +352,8 @@ class Notes(QObject):
             self._left[note] -= 1
         self._trouble = ""
         if path:
-            self.store.add_part(note, n, start, raw, out, next((w for w in ("you", "call") if Path(path).stem.endswith(w)), ""))
+            more = Path(path).stem.split("-")[2:]  # the time of day it was said, and by whom
+            self.store.add_part(note, n, start, raw, out, next((int(x) / 1000 for x in more if x.isdigit()), 0), next((x for x in more if x in ("you", "call")), ""))
             self._append(note)
             if out and self.config["learn"]:
                 self.store.learn_use(out)
@@ -531,7 +555,7 @@ class Notes(QObject):
         """The notes as they stand in the file: with the slides that have been put next to it."""
         folder = Path(info["file"]).with_name(f"{Path(info['file']).stem} slides")
         shown = [s for s in self.store.slides(info["id"]) if (folder / sheet.picture(s)).exists()]
-        return f"## Notes\n\n{sheet.with_pictures(written, shown, folder.name)}\n"
+        return f"## Notes\n\n{sheet.with_pictures(written, shown, folder.name, info["started"])}\n"
 
     def _insert(self, note: int, old: str, new: str) -> None:
         """Put the finished notes above the transcript, in place of an earlier version if that is still as we wrote it."""
@@ -634,7 +658,10 @@ class Notes(QObject):
                 else:
                     if last and not draft.dropped:
                         if ask := draft.merge_messages():
-                            draft.merge(self.client.ask(ask, 900))
+                            try:
+                                draft.merge(self.client.ask(ask, 400 + 40 * (len(draft.decided) + len(draft.todo) + len(draft.open))))
+                            except ServerError:
+                                pass  # the lists stay as they were found, which is only less tidy
                         title, body = draft.finish(self.client.ask(draft.top_messages(), 400)) if draft.sections else ("", "")
                         self._wrote.emit(draft, title, body, "" if body else "There was nothing to write notes about")
             except ServerError as e:  # while it's still recording, the next stretch tries again
@@ -698,6 +725,13 @@ class Notes(QObject):
         for n in notes:
             shutil.rmtree(self.folder / str(int(n)), ignore_errors=True)
 
+    def hand_over(self, note: int) -> str:
+        """The recording as a file for an agent. Returns what to tell the agent, or "" if there is nothing to give, or it's private."""
+        info = next((n for n in self.store.notes() if n["id"] == note), None)
+        if not info or info["private"] or not info["parts"]:
+            return ""
+        return handoff.message(handoff.write(self.folder / str(note), info, self.as_text(note, markdown=True)), info)
+
     def as_text(self, note: int, markdown: bool = False, folder: str = "") -> str:
         info = next((n for n in self.store.notes() if n["id"] == note), None)
         parts = self.store.parts(note)
@@ -708,7 +742,7 @@ class Notes(QObject):
             return "\n\n".join(p["said"] for p in parts) if any(p["who"] for p in parts) else text.join(p["text"] for p in parts)
         body = "\n\n".join(f"**{p['at']}** {p.get('said', p['text'])}" for p in parts)
         if info["written"]:
-            written = sheet.with_pictures(info["written"], self.store.slides(note), folder) if folder else info["written"]
+            written = sheet.with_pictures(info["written"], self.store.slides(note), folder, info["started"]) if folder else info["written"]
             body = f"## Notes\n\n{written}\n\n## Transcript\n\n{body}"
         return f"# {info['name']}\n\n{info['when']}, {info['length']}\n\n{body}\n"
 

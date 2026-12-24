@@ -56,7 +56,10 @@ user32.IsWindow.argtypes = user32.IsWindowVisible.argtypes = user32.IsIconic.arg
 user32.GetWindowTextW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
 user32.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
 user32.GetWindowThreadProcessId.argtypes = [w.HWND, ctypes.POINTER(w.DWORD)]
-user32.GetAsyncKeyState.restype = ctypes.c_short
+user32.GetAsyncKeyState.restype = user32.GetKeyState.restype = user32.VkKeyScanExW.restype = ctypes.c_short
+user32.GetKeyboardLayout.argtypes, user32.GetKeyboardLayout.restype = [w.DWORD], ctypes.c_void_p
+user32.VkKeyScanExW.argtypes = [w.WCHAR, ctypes.c_void_p]
+user32.MapVirtualKeyExW.argtypes, user32.MapVirtualKeyExW.restype = [w.UINT, w.UINT, ctypes.c_void_p], w.UINT
 user32.GetWindowLongPtrW.argtypes = [w.HWND, ctypes.c_int]
 user32.GetWindowLongPtrW.restype = _LRESULT
 user32.SetWindowLongPtrW.argtypes = [w.HWND, ctypes.c_int, _LRESULT]
@@ -293,6 +296,35 @@ class Desktop:
         # Plain Ctrl+C would interrupt the program running in a terminal.
         shell = target.get("terminal") or target["class"].lower() in ("windowsterminal", "conhost", "cmd", "powershell", "pwsh")
         self._chord([0x11, 0x2D] if target.get("mintty") else [0x11, 0x10, 0x43] if shell else [0x11, 0x43])
+
+    @staticmethod
+    def type_out(words: str, stopped=lambda: False) -> bool:
+        """Press a key for every character, for windows that refuse a paste. Remote desktops and virtual machines pass on which key it was
+        (its scan code), so the real one is used wherever the keyboard has it."""
+        shift, control, alt = 0x10, 0x11, 0x12
+        layout = user32.GetKeyboardLayout(user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), None))  # that window's, not ours
+        for ch in words.replace("\r\n", "\n"):
+            if stopped():
+                break
+            if user32.GetKeyState(0x14) & 1 and ch.isalpha():  # Caps Lock is on
+                found = user32.VkKeyScanExW(ch.swapcase() if len(ch.swapcase()) == 1 else ch, layout)
+            else:
+                found = user32.VkKeyScanExW("\r" if ch == "\n" else ch, layout) if ord(ch) < 0x10000 else -1
+            events = []
+            if found != -1 and not user32.MapVirtualKeyExW(found & 0xFF, 2, layout) & 0x80000000:  # that bit: a dead key, which would join the next letter
+                key, held = found & 0xFF, [k for bit, k in ((1, shift), (2, control), (4, alt)) if found >> 8 & bit]
+                for vk, up in [*((k, 0) for k in held), (key, 0), (key, 2), *((k, 2) for k in reversed(held))]:
+                    events.append(_KeyInput(vk, user32.MapVirtualKeyW(vk, 0), up, 0, _OURS))
+            else:  # not on this keyboard: the character itself
+                units = ch.encode("utf-16-le")
+                events = [_KeyInput(0, int.from_bytes(units[i:i + 2], "little"), 4 | up, 0, _OURS) for up in (0, 2) for i in range(0, len(units), 2)]
+            arr = (INPUT * len(events))()
+            for slot, e in zip(arr, events):
+                slot.type, slot.u.ki = 1, e
+            if user32.SendInput(len(events), arr, ctypes.sizeof(INPUT)) != len(events):
+                return False  # the window in front belongs to an administrator
+            time.sleep(0.014)
+        return True
 
     def press_enter(self) -> None:
         self._chord([0x0D])

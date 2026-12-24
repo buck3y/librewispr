@@ -22,6 +22,7 @@ HOTKEYS = {  # keysym name -> label
     **{f"F{n}": f"F{n}" for n in range(1, 21)},
 }
 XK.load_keysym_group("xf86")
+XK.load_keysym_group("xkb")  # AltGr is in there
 XK_PRIMARY = 1  # the predefined atom
 _RAW_PRESS, _RAW_RELEASE, _RAW_BUTTON = 13, 14, 15
 _TERMINALS = ("ghostty", "terminal", "kitty", "alacritty", "konsole", "wezterm", "tilix", "terminator", "foot", "guake", "tabby", "hyper")
@@ -181,9 +182,11 @@ class KeyWatcher(threading.Thread):
                 self.on_key("reply" if self._hold(True) else "other", now)
             elif kind == _RAW_PRESS and self._holding and (code in enters or code in digits):
                 self.on_key(digits.get(code, "enter"), now)
+            elif kind == _RAW_PRESS and code == esc and self._has_escape:  # never one of our own keys
+                self.on_key("escape", now)
             elif kind == _RAW_PRESS and now >= self._muted_until:
                 what = with_it.get(code) if self._down and not self._holding else None
-                self.on_key("escape" if code == esc and self._has_escape else "choose" if what == "notes" and shifted else what if what
+                self.on_key("choose" if what == "notes" and shifted else what if what
                             else "shift" if code in shifts else "other", now)
 
 
@@ -278,10 +281,67 @@ def read_clipboard(found: dict[str, bytes], until: float) -> bool:
         d.close()
 
 
+def type_out(words: str, stopped=lambda: False) -> bool:
+    """Press a key for every character, for windows that refuse a paste: remote desktops and the consoles of virtual machines.
+
+    Such a window passes on which key was pressed, so the real one is used wherever the keyboard has it. For anything else a key that has
+    no meaning gets one for a moment. Takes about a second for 60 characters, on a connection of its own."""
+    d = display.Display()
+    spare = 0
+    try:
+        first = d.display.info.min_keycode
+        table = d.get_keyboard_mapping(first, d.display.info.max_keycode - first + 1)
+        width, state = len(table[0]), d.screen().root.query_pointer().mask
+        layout = 2 * (state >> 13 & 1)  # the second of two keyboard layouts may be the one in use
+        where: dict[int, tuple[int, int]] = {}
+        for extra in (False, True):  # keys that every keyboard has come first. The brackets of a number pad, say, mean nothing to a remote computer
+            for level in (0, 1, 4, 5):  # plain, Shift, AltGr, both: how a core mapping lists a layout
+                for i, syms in enumerate(table):
+                    if level + layout < width and syms[level + layout] and (first + i >= 94) == extra:
+                        where.setdefault(syms[level + layout], (first + i, level))
+        shift, alt = d.keysym_to_keycode(XK.XK_Shift_L), d.keysym_to_keycode(XK.string_to_keysym("ISO_Level3_Shift"))
+        spare = next((first + i for i, syms in reversed(list(enumerate(table))) if not any(syms)), 0)
+        caps = state & X.LockMask
+
+        def press(code: int, *held: int) -> None:
+            for c, kind in [*((h, X.KeyPress) for h in held), (code, X.KeyPress), (code, X.KeyRelease), *((h, X.KeyRelease) for h in reversed(held))]:
+                xtest.fake_input(d, kind, c)
+            d.sync()
+            time.sleep(0.014)
+        for ch in words.replace("\r\n", "\n"):
+            if stopped():
+                break
+            sym = {"\n": XK.XK_Return, "\t": XK.XK_Tab}.get(ch, ord(ch) if ord(ch) < 256 else 0x1000000 | ord(ch))
+            code, level = where.get(sym, (0, 0))
+            if code and (level < 4 or alt):
+                shifted = bool(level % 4) != bool(caps and ch.isalpha())
+                press(code, *([alt] if level >= 4 else []), *([shift] if shifted else []))
+            elif spare:
+                d.change_keyboard_mapping(spare, [[sym] * width])
+                d.sync()
+                time.sleep(0.05)  # apps have to hear about it first
+                press(spare)
+                time.sleep(0.05)
+            else:
+                return False
+        return True
+    except error.XError:
+        return False
+    finally:
+        if spare:
+            d.change_keyboard_mapping(spare, [[0] * width])
+            d.sync()
+        d.close()
+
+
 class Desktop:
     """Focus queries and synthetic paste. Use from one thread."""
 
     sees_windows = True  # can other windows be looked at here?
+
+    @staticmethod
+    def type_out(words: str, stopped=lambda: False) -> bool:
+        return type_out(words, stopped)
 
     def __init__(self):
         self.d = display.Display()

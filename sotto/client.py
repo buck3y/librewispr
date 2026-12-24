@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from . import audio, locallm, localstt, providers, text
+from . import audio, jargon, locallm, localstt, providers, text
 from .config import Config
 from .learn import Personal
 
@@ -269,9 +269,10 @@ class Client:
             again = [*msgs, {"role": "assistant", "content": clean}, {"role": "user", "content":
                      f"{', '.join(wrong)}: that isn't what was said. Return the whole text again with every number exactly as it was spoken."}]
             _, out = self._stream(self._body(again, limit, plain, url, model), limit, builtin=builtin)
-            clean = text.tidy(out or "", style)
-            if not text.plausible(raw, clean, known) or text.invented(raw, clean):
+            second = text.tidy(out or "", style)
+            if not text.corrects(clean, second) or text.invented(raw, second):
                 return None
+            clean = second
         if gone := text.lost(raw, clean):  # nothing that was said may disappear
             if text.is_tuned(model):  # it can't be asked for more
                 return clean if len(gone) < 3 else None
@@ -279,7 +280,7 @@ class Client:
                      f"This is missing: {', '.join(dict.fromkeys(gone))}. Return the whole text again with nothing left out, except what the speaker took back."}]
             _, out = self._stream(self._body(again, limit, plain, url, model), limit, builtin=builtin)
             second = text.tidy(out or "", style)
-            if text.plausible(raw, second, known) and len(text.lost(raw, second)) < len(gone):
+            if text.completes(clean, second, gone):
                 clean = second
         return clean
 
@@ -402,8 +403,12 @@ class Client:
             return text.join(d[0] for d in done), all(d[1] for d in done)
         fixed, hints = personal.fix(project.fix(raw) if project else raw)
         done, named = None, personal.relevant(fixed)
+        tools = category == "prompts" and self.config["tool_names"] and text.is_english(raw)
+        if tools:
+            fixed = jargon.fix(fixed, named)
         own_way = bool(self.config["style_notes"].get(category))  # they may want their numbers written out
-        if not self.polisher or text.is_tuned(self._polish_model):  # a small model does better with these done
+        rules = not self.polisher or text.is_tuned(self._polish_model)  # small models need the help. Large ones know better than any rule
+        if rules:
             fixed = text.spelled(text.drop_fillers(fixed, not before))
             fixed = fixed if own_way else text.figures(fixed, named)
         if self.polisher:
@@ -412,7 +417,10 @@ class Client:
             else:
                 done = fixed
         out = done if done is not None else text.quick_clean(fixed)
-        if not own_way:
-            out = text.figures(out, named)
-        out = text.drop_fillers(out, not before)
+        if rules or done is None:
+            out = out if own_way else text.figures(out, named)
+            out = text.drop_fillers(out, not before)
+            out = jargon.fix(out, named) if tools else out
+        elif not before:
+            out = text.drop_opener(out)
         return personal.fix(out)[0], done is not None

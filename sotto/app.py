@@ -20,14 +20,14 @@ from PySide6.QtQuick import QQuickTextDocument
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
-from . import __version__, bring, connect, locallm, localstt, playing, presence, project, providers, sheet, sounds, text
+from . import __version__, bring, connect, locallm, localstt, playing, presence, project, providers, route, sheet, sounds, text
 from .capture import Capture
 from .cards import Cards
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, ask_permission
 from .desktop import permission as permission_needed
-from .engine import Engine
+from .engine import Engine, plain
 from .learn import study
 from .notes import Notes
 from .outline import real
@@ -83,6 +83,9 @@ class Hub(QObject):
     _studied = Signal(list)
     _retried = Signal(int, str, str, str)
     answered = Signal(object, str)
+    agentsChanged = Signal()
+    _agents_found = Signal(list)
+    _handed = Signal(str, str)
 
     def __init__(self, config: Config, store: Store, client: Client, engine: Engine, notes: Notes):
         super().__init__()
@@ -104,6 +107,9 @@ class Hub(QObject):
         self._progress.connect(self._set_progress)
         self._finished.connect(self._set_finished)
         self._tried.connect(self._set_tried)
+        self._agents, self._running = [], {}
+        self._agents_found.connect(self._set_agents)
+        self._handed.connect(lambda name, why: self.toast.emit(f"{why}. Not sent" if why else f"{name} is on it"))
         self._studied.connect(self._set_studied)
         self._retried.connect(self._set_retried)
         self._mics = [{"value": "", "label": "System default"}]
@@ -192,7 +198,7 @@ class Hub(QObject):
 
     @Slot(str)
     def copy(self, value: str) -> None:
-        QGuiApplication.clipboard().setText(value)
+        QGuiApplication.clipboard().setMimeData(plain(value))
         self.toast.emit("Copied")
 
     @Slot(int)
@@ -376,7 +382,7 @@ class Hub(QObject):
     def sheet(self, note: int) -> dict:
         """The written notes as a page: summary, lists, and topics with their slides."""
         info = self.store.note(note)
-        page = sheet.page(info["written"] if info else "", self.store.slides(note))
+        page = sheet.page(info["written"], self.store.slides(note), info["started"]) if info else sheet.page("")
         for t in page["topics"]:
             t["slides"] = [{"at": s["at"], "picture": QUrl.fromLocalFile(s["picture"]).toString()} for s in t["slides"]]
         return page
@@ -445,6 +451,43 @@ class Hub(QObject):
         if folder:
             self.configure({"notes_folder": folder})
 
+    # --- from a recording to work ----------------------------------------------------------------------------
+    agents = Property(list, lambda s: s._agents, notify=agentsChanged)
+
+    @Slot()
+    def findAgents(self) -> None:
+        """The coding agents that are running, for the list of who could take this on."""
+        self._run(lambda: self._agents_found.emit(route.agents()))
+
+    def _set_agents(self, found: list) -> None:
+        self._running = {a.pane: a for a in found}
+        names = [a.name for a in found]
+        self._agents = [{"id": a.pane, "label": a.name if names.count(a.name) == 1 else f"{a.name} ({a.place})", "kind": a.kind} for a in found]
+        self.agentsChanged.emit()
+
+    @Slot(int, str)
+    def handOver(self, note: int, pane: str) -> None:
+        """Give a recording to a running agent, or with no agent, copy what to tell one."""
+        words, agent = self.notes.hand_over(note), self._running.get(pane)
+        if not words:
+            self.toast.emit("There's nothing to hand over yet")
+        elif agent:
+            self._run(lambda: self._handed.emit(agent.name, route.send(agent, words)))
+        else:
+            self.copy(words)
+
+    @Slot(int, bool)
+    def setPrivate(self, note: int, on: bool) -> None:
+        self.store.set_note(note, private=int(on))
+        self.dataChanged.emit()
+
+    @Slot()
+    def chooseInbox(self) -> None:
+        folder = QFileDialog.getExistingDirectory(None, "Choose the folder to watch", self.config["inbox"] or str(Path.home()))
+        if folder:
+            self.notes.inbox.begin(folder)
+            self.configure({"inbox": folder})
+
     @Slot(int)
     def openFile(self, note: int) -> None:
         info = self.store.note(note)
@@ -512,6 +555,9 @@ class Hub(QObject):
             self.lookAtTheme()
         if "idle_pill" in values:
             self.engine.unhide()
+        if "notes_clock" in values:
+            self.store.by_the_clock = self.config["notes_clock"]
+            self.dataChanged.emit()
         if "keep_days" in values:
             self.prune()
 
@@ -731,6 +777,7 @@ class App:
         if self.config["stt_local"] not in localstt.available() or not (self.config["setup_done"] or localstt.installed(self.config["stt_local"])):
             self.config.data["stt_local"] = localstt.recommended()
         self.store = Store()
+        self.store.by_the_clock = self.config["notes_clock"]
         self.client = Client(self.config)
         self.engine = Engine(self.config, self.store, self.client)
         self.notes = Notes(self.config, self.store, self.client)
@@ -819,6 +866,8 @@ class App:
     def _place(self, *_) -> None:
         screen = QGuiApplication.screenAt(QCursor.pos()) or self.qt.primaryScreen()
         a = screen.availableGeometry()
+        if a == screen.geometry():
+            a.setBottom(a.bottom() - getattr(self.engine.desktop, "hidden_panel", 0))
         w, h = self.pill.width(), self.pill.height()
         self.pill.setGeometry(QRect(a.x() + (a.width() - w) // 2, a.y() + a.height() - h, w, h))
         self.pill.raise_()
@@ -856,7 +905,7 @@ class App:
         self.menu = QMenu()
         for label, fn in (("Open Sotto", self.show), ("Start or stop dictating", self.engine.toggle),
                           ("Start or stop a long recording", self.notes.toggle), ("Take notes of a window", lambda: QTimer.singleShot(250, self.capture.choose)),
-                          ("Paste my last dictation", lambda: QTimer.singleShot(300, self.engine.pasteLast)), (None, None), ("Quit", self.qt.quit)):
+                          ("Paste my last dictation", lambda: QTimer.singleShot(300, self.engine.pasteLast)), ("Type it out, key by key", lambda: QTimer.singleShot(300, self.engine.typeLast)), (None, None), ("Quit", self.qt.quit)):
             if label is None:
                 self.menu.addSeparator()
             else:
@@ -889,7 +938,7 @@ class App:
             return self._bound_key(*cmd.split(" "))
         if cmd.startswith("transcribe\t"):
             return self._transcribe(c, cmd.split("\t", 1)[1])
-        fn = {"show": self.show, "toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "words": self._words_changed, "quit": self.qt.quit}.get(cmd)
+        fn = {"show": self.show, "toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "type": self.engine.typeLast, "words": self._words_changed, "quit": self.qt.quit}.get(cmd)
         c.disconnectFromServer()
         if fn:
             fn()
@@ -925,7 +974,7 @@ class App:
                     pcm = f.readframes(f.getnframes())
                 self.client.check(warm=True)
                 raw = self.client.transcribe(pcm)
-                out = self.client.clean(raw, "prompts", self.config["styles"]["prompts"], personal)[0] if raw else ""
+                out = self.client.clean(raw, "other", "formal", personal)[0] if raw else ""
                 answer = {"text": text.expand_snippets(out, snippets), "raw": raw}
             except ServerError as e:
                 answer = {"error": str(e)}
@@ -1086,10 +1135,14 @@ class App:
                 self._session(q)
                 reply({"text": ""})
             elif what == "list_recordings":
-                reply({"recordings": [{"id": n["id"], "title": n["name"], "when": n["when"], "length": n["length"]} for n in self.store.notes()]})
+                reply({"recordings": [{"id": n["id"], "title": n["name"], "when": n["when"], "length": n["length"]} for n in self.store.notes() if not n["private"]]})
             elif what == "read_recording":
-                found = self.store.has_note(int(q["id"]))
+                found = (self.store.note(int(q["id"])) or {"private": 1})["private"] == 0
                 reply({"text": self.notes.as_text(int(q["id"]), markdown=True)} if found else {"error": "There is no recording with that id"})
+            elif what == "handoff":
+                ready = [n["id"] for n in self.store.notes() if n["parts"] and not n["private"]]
+                back = max(1, int(q.get("back", 1)))
+                reply({"text": self.notes.hand_over(ready[back - 1])} if len(ready) >= back else {"error": "There is no recording to hand over"})
             elif what == "add_words":
                 words = [str(w).strip() for w in q.get("words", []) if 1 < len(str(w).strip()) <= 60][:100]
                 for w in words:

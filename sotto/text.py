@@ -192,10 +192,10 @@ def split_enter(raw: str) -> tuple[str, bool]:
 
 _FILLER = re.compile(r"(?:(?<=^)|(?<=[\s,.?!]))(?:u+m+|u+h+|e+r+m*|h+m+|mhm)\b[,.]?\s*", re.I)
 _REPEAT = re.compile(r"\b(\w+)(?:,?\s+\1\b)+", re.I)
-_KEEP_DOUBLE = {"that", "had", "very", "really", "no", "so", "bye", "ha", "yeah", "knock", "go", "wait", "ok", "okay", "is", "many", "far"}
+_KEEP_DOUBLE = set(numbers._ONES) | set(numbers._TENS) | {"oh", "hundred", "thousand", "million", "that", "had", "very", "really", "no", "so", "bye", "ha", "yeah", "knock", "go", "wait", "ok", "okay", "is", "many", "far"}
 
 
-def _english(raw: str) -> bool:
+def is_english(raw: str) -> bool:
     words = [w for w in re.findall(r"[^\W\d_]+", raw) if not _FILLER.fullmatch(w)]
     return not words or raw.isascii() and sum(w.lower() in common() for w in words) >= 0.7 * len(words) and any(w.lower() in _ENGLISH for w in words) or len(words) < 3 and raw.isascii()
 
@@ -220,7 +220,10 @@ def blocks(raw: str, most: int = 260) -> list[str]:
     return [*out, " ".join(now)] if now else out
 
 
-_OPENER = re.compile(r"^(?:(?:ok(?:ay)?|alright|all right|right|well|oh|yeah|um+|uh+)[,.]? ){0,2}(?:and )?so,? (?=(?:i|i'm|i've|we|we're|you|he|she|they|there|can|could|would|do|did|the|this|my|our|for|what|how|when|let's|please|make)\b)"
+# "So do I" and "so far" mean something.
+_SO_MEANS = r"(?!(?:do|did|does|can|could|would|will|am|are|is|was|were|have|has|had|should) (?:i|you|he|she|it|we|they|the|my|your|his|her|our|their)\b(?:\s\w+)?\s*(?:[.!,;]|$)|(?:am|are|is|was|were|be|far|much|many|long|good|bad|be it|sorry)\b)"
+_OPENER = re.compile(r"^(?:(?:ok(?:ay)?|alright|all right|right|well|oh|yeah|um+|uh+)[,.]? ){0,2}(?:and )?so,? " + _SO_MEANS
+                     + r"(?=(?:i|i'm|i've|we|we're|you|he|she|they|there|can|could|would|do|did|the|this|my|our|for|what|how|when|let's|please|make)\b)"
                      r"|^(?:ok(?:ay)?|alright|all right)[,.] (?=(?:can|could|would|please|make|write|add|remove|change|open|run|create|fix|for)\b)", re.I)
 
 
@@ -236,18 +239,20 @@ def drop_opener(t: str) -> str:
 _GREETED = re.compile(r"^((?:hi|hey|hello|morning|good (?:morning|afternoon|evening))(?: (?!so\b|okay\b|right\b)[^\W\d_][\w'-]*){0,2}), (?:ok(?:ay)?,? )?so,? (?=\w)", re.I)
 _START = re.compile(r"^so,? (?=(?:hi|hey|hello|good news|bad news|(?:a )?quick (?:update|note|question|one|heads)|meeting notes|regarding|first|today|tomorrow|yesterday|just|[A-Z][a-z]+,)\b)", re.I)
 _EDGE = r"(?:(?<=^)|(?<=[.!?:] )|(?<=\n))"  # where a sentence starts
-_TALK = re.compile(_EDGE + r"(?:(?:ok(?:ay)?|right|alright|yeah|oh|well),? (?:ok(?:ay)?,? )?so,? |so,? (?:ok(?:ay)?|right|yeah),? |oh,? and |(?:and )?oh,? right,? )(?=\w)", re.I)
-_LIKE = re.compile(r"\b(?P<a>is|was|are|were|it's|that's|be|been|for|at|in|by|to|up|takes?|took|got|have|has|had|need|than|and|after|only|with|costs?|spent|gives? me|gets?)(?P<c>,?) like,? "
-                   r"(?=(?:\d|\$|maybe\b|about\b|around\b|under\b|over\b|really\b|super\b|at least\b|(?:one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|a (?:hundred|thousand|million|couple|few|bit))\b))"
-                   r"|, like,? (?=(?:\d|\$|maybe|about|around|after|before|under|over|only|really|super|at least|probably|literally|i can|it's|it was)\b)", re.I)
-_YEAH = re.compile(r"(?:, so,? yeah| so yeah)(?=[.!?]?\s*$)|(?<=\w), so,? yeah(?=, \w)", re.I)
-_MEAN = re.compile(r"\b(and|but|so|because),? i mean,? (?=\w)", re.I)
+_TALK = re.compile(_EDGE + r"(?:(?:ok(?:ay)?|right|alright|yeah|oh|well),? (?:ok(?:ay)?,? )?so,? " + _SO_MEANS + r"|so,? (?:ok(?:ay)?|right|yeah), |so (?:ok(?:ay)?),? (?=(?:i|i'm|we|we're|can|could|please|let's)\b)|oh,? and |(?:and )?oh,? right,? )(?=\w)", re.I)
+_MANY = r"(?:\d|\$|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|a (?:hundred|thousand|million|couple|few))\b(?! (?:of the|different|other)))"
+_HEDGE = r"(?:maybe|probably|about|around|really|super|literally|at least)\b"
+_LIKE = re.compile(rf"\b(?P<a>for|at|in|by|than|with|takes?|took|got|have|has|had|need|costs?|spent)(?P<c>,?) like,? (?={_MANY}|{_HEDGE})"
+                   rf"|\b(?P<b>is|was|are|were|it's|that's|be|been) like,? (?=(?:\d+|\$|(?:\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b)[\w%. ]*?\b(?:%|percent|dollars|euros|degrees|minutes|hours|days|weeks|months|years|people|times)\b)"
+                   rf"|, like,? (?={_HEDGE}|(?:i can|it's the)\b)", re.I)
+_YEAH = re.compile(r", so,? yeah(?=[.!?]?\s*$)|(?<=\w), so,? yeah(?=, \w)", re.I)
+_MEAN = re.compile(r"\b(and|but|so|because),? i mean,? (?=(?:i|he|she|we|they|you|it|there|i'm|he's|she's|we're|they're|you're|it's)\b,? \w)", re.I)
 _AND_OH = re.compile(r"\b(and|but),? oh,?(?: right,?)? (?=\w)", re.I)
 
 
 def drop_fillers(t: str, start: bool = True) -> str:
     """What people say to get going, or while they think: "Okay, so", "oh and", "for like three months". Only where it can't mean anything."""
-    if not _english(t):
+    if not is_english(t):
         return t
 
     def big(m, rest: str) -> str:
@@ -268,7 +273,7 @@ def drop_fillers(t: str, start: bool = True) -> str:
             out.append(t[done].upper())
             done += 1
     t = "".join(out) + t[done:]
-    t = _LIKE.sub(lambda m: f"{m['a']}{m['c']} " if m["a"] else ", ", t)
+    t = _LIKE.sub(lambda m: f"{m['a']}{m['c']} " if m["a"] else f"{m['b']} " if m["b"] else ", ", t)
     t = _MEAN.sub(lambda m: f"{m[1]} ", _AND_OH.sub(lambda m: f"{m[1]} ", t))
     return _YEAH.sub(lambda m: ", so" if m.end() < len(t) and t[m.end()] == "," else "", t).replace(", so, ", ", so ")
 
@@ -276,27 +281,31 @@ def drop_fillers(t: str, start: bool = True) -> str:
 _NAMED = r"(?:py|js|ts|tsx|jsx|json|csv|md|txt|ya?ml|toml|pdf|html|css|sh|xlsx|docx|png|jpe?g|svg|go|rs|java|rb|php|cpp|log|env|lock|cfg|ini|sql|xml|com|org|net|io|dev|app|ai|co)"
 
 
+_NOT_A_NAME = r"(?!(?:a|an|the|this|that|these|those|to|of|in|on|at|for|with|and|or|not|no|any|all|every|each|one|two|as|is|are|was|be|by|from|into|use|uses|using|add|put|type|write|replace|remove|rename|via|will|would|should|must|can|could|may|might|" \
+              r"i|we|they|you|it|which|leading|trailing|double|single|instead|between|before|after|when|if|character|sign|symbol|prefix|key)\b)"
+
+
 def spelled(t: str) -> str:
     """File names as they are said: "guest underscore list dot csv" -> guest_list.csv. Small models lose the underscore."""
-    if not _english(t):
+    if not is_english(t):
         return t
-    t = re.sub(r"(?<![\w-])(?!(?:to|will|would|should|must|can|could|may|might|and|not|i|we|they|you|that|which)\b)(\w+)((?: underscore \w+)+)\b", lambda m: m[1] + m[2].replace(" underscore ", "_"), t, flags=re.I)
-    return re.sub(rf"\b(\w[\w-]*) dot ({_NAMED})\b(?! dot\b)", lambda m: f"{m[1]}.{m[2].lower()}", t, flags=re.I)
+    t = re.sub(rf"(?<![\w-]){_NOT_A_NAME}(\w+)((?: underscore {_NOT_A_NAME}\w+)+)\b", lambda m: m[1] + m[2].replace(" underscore ", "_"), t, flags=re.I)
+    return re.sub(rf"(?<![\w.]){_NOT_A_NAME}(\w[\w-]*) dot ({_NAMED})\b(?! dot\b)", lambda m: f"{m[1]}.{m[2].lower()}", t, flags=re.I)
 
 
 def quick_clean(raw: str) -> str:
     """Fillers and stutters only. Used when the LLM is off, unavailable or too slow."""
-    if not _english(raw):  # "um" is a word in Portuguese and German, and French says "nous nous"
+    if not is_english(raw):  # "um" is a word in Portuguese and German, and French says "nous nous"
         return raw.strip()
     t = _FILLER.sub("", raw)
-    t = _REPEAT.sub(lambda m: m[0] if m[1].lower() in _KEEP_DOUBLE or m[1].isdigit() else m[1], t)
+    t = _REPEAT.sub(lambda m: m[0] if m[1].lower() in _KEEP_DOUBLE or m[1].isdigit() or m[1][0].isupper() and len(m[1]) > 1 and m.start() else m[1], t)  # nine one one, Walla Walla
     t = re.sub(r"\s+([,.?!])", r"\1", re.sub(r"[ \t]+", " ", t)).strip(" ,")
     return t[:1].upper() + t[1:]
 
 
 def figures(t: str, words=()) -> str:
     """Spoken numbers as people type them, in English."""
-    return numbers.write(t, words) if _english(t) else t
+    return numbers.write(t, words) if is_english(t) else t
 
 
 def needs_llm(raw: str, style: str) -> bool:
@@ -367,32 +376,64 @@ _EMPTY = set("about actually again alright also basically been could does doing 
              "sort stuff that their them then there these they thing things think this those very want well were what when where which will with would yeah your".split())
 
 
+_SIGNS = set("underscore slash backslash dash hyphen dot point comma period colon semicolon quote quotes unquote bracket brackets parenthesis parentheses brace braces equals plus minus star asterisk "
+             "tilde hash hashtag percent dollar dollars euro euros cent cents ampersand caret pipe space tab line paragraph bullet newline capital capitals caps lowercase uppercase letter exclamation question mark stop "
+             "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth zero double triple half quarter noon midnight number".split()) | set(numbers._FIRST) | set(numbers._TENS) | set(numbers._ONES)
+
+
 def lost(raw: str, clean: str) -> list[str]:
-    """Words with a meaning that were said and are gone, although the speaker didn't change their mind around there."""
+    """Words with a meaning that were said and are gone, although the speaker didn't change their mind around there. Not those that became a sign or a figure."""
     said, typed = _norm(raw), _norm(clean)
     kept, joined = {w[:5] for w in typed}, "".join(typed)
     turns = {i for m in _CHANGED_MIND.finditer(raw) for i in [len(_norm(raw[:m.start()]))]}
     out = []
     for i, w in enumerate(said):
-        if len(w) < 4 or not w.isalpha() or w in _EMPTY or _NUM.match(w) or w[:5] in kept or w in joined or any(t - 12 <= i <= t + 4 for t in turns):
+        if len(w) < 4 or not w.isalpha() or w in _EMPTY or w in _SIGNS or _NUM.match(w) or w[:5] in kept or w in joined or any(t - 12 <= i <= t + 4 for t in turns):
             continue
         out.append(w)
     return out
 
 
-_ROUGHLY = re.compile(r"\b(half|quarter|dozen|noon|midnight|hundred|thousand|grand|k|million|billion|double|triple|twice|\w+(?:ties|teens)|percent)\b", re.I)
+_GLUE = set("a an the and or but to of in on at for with from by as is are was were it its he she we they i you my our your his her their this that also then".split())
+
+
+def completes(first: str, second: str, missing: list[str]) -> bool:
+    """Is the second answer the first one plus what was missing, and nothing else? Asked again, models like to change other things as well, or to explain themselves."""
+    a, b = _norm(first), _norm(second)
+    missing = set(missing)
+    back = 0
+    for op, i1, i2, j1, j2 in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if op == "equal":
+            continue
+        if any(w not in _GLUE for w in a[i1:i2]) or any(w not in _GLUE and w not in missing for w in b[j1:j2]):
+            return False
+        back += len(missing & set(b[j1:j2]))
+    return back > 0
+
+
+def corrects(first: str, second: str) -> bool:
+    """Is the second answer the first one with other figures, and nothing else?"""
+    a, b = (re.sub(r"\S*\d\S*", "#", t).split() for t in (first, second))
+    return a == b
+
+
+_ROUGHLY = re.compile(r"\b(half|quarter|past|point|dozen|noon|midnight|hundred|thousand|grand|k|million|billion|double|triple|twice|\w+(?:ties|teens)|percent)\b", re.I)
 
 
 def invented(raw: str, clean: str) -> list[str]:
     """Numbers of two digits or more that were typed but not said. The worst mistake there is: it looks right, and nobody checks it."""
     typed = numbers.write(raw)
-    if not _english(raw) or _ROUGHLY.search(typed):  # "half past three", "a dozen": there's too much to work out
+    if not is_english(raw) or _ROUGHLY.search(typed):  # "half past three", "a dozen": there's too much to work out
         return []
-    row = "".join(numbers.said(typed))
+    said = numbers.said(typed)
+    row = "".join(said)
     out = []
+    to_the_hour = re.search(r"\b(?:five|ten|twenty|twenty five) to (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b", raw, re.I)
     for n in re.findall(r"\d[\d,.:]*", clean):
+        if to_the_hour and ":" in n:  # "ten to six" is 5:50
+            continue
         d = re.sub(r"\D", "", n.removesuffix(":00"))
-        if len(d) > 1 and d not in row:
+        if len(d) > 1 and d not in row and not (d.endswith("000") and d[:-3] in said):  # "a budget of 58", after two sums in thousands, may well be 58,000
             out.append(n.rstrip(".,:"))
     return out
 

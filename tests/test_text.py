@@ -119,7 +119,7 @@ def test_numbers_that_nobody_said_are_noticed():
     assert invented("it's 1,200 a month", "It's 12,000 a month.") == ["12,000"]
     assert invented("the router is at 192.168.0.1", "The router is at 1.168.0.1.") == ["1.168.0.1"]
     for said, typed in (("it returns four twenty nine when it's too much", "It returns 429 when it's too much."), ("let's meet at three pm", "Let's meet at 3:00 PM."), ("the call is at three thirty", "The call is at 3:30."),
-                        ("half past three is fine", "3:30 is fine."), ("get a dozen eggs", "Get 12 eggs."), ("call five five five oh one four two", "Call 555-0142."), ("we have forty two of them", "We have 42 of them."),
+                        ("half past three is fine", "3:30 is fine."), ("let's meet at ten past four", "Let's meet at 4:10."), ("point five of a mile", "0.5 of a mile"), ("it's ten to six", "It's 5:50."), ("room two o four's projector", "Room 204's projector"), ("the budget was $58, so we're over", "The budget was $58,000, so we're over."), ("get a dozen eggs", "Get 12 eggs."), ("call five five five oh one four two", "Call 555-0142."), ("we have forty two of them", "We have 42 of them."),
                         ("first the bug second the docs third ship it", "1. The bug\n2. The docs\n3. Ship it"), ("in twenty twenty six", "In 2026."), ("the build is two point one", "The build is 2.1."), ("wir treffen uns um halb vier", "Wir treffen uns um 15:30.")):
         assert invented(said, typed) == [], (said, typed)
 
@@ -129,8 +129,8 @@ def test_what_people_say_while_they_think_goes():
     for said, typed in (("Okay, so remember to call Dave.", "Remember to call Dave."), ("Right so physio notes, session four.", "Physio notes, session four."), ("So okay, I want a workflow.", "I want a workflow."),
                         ("Hey Tom, so I took the bike there.", "Hey Tom, I took the bike there."), ("Hi everyone, okay so the office is closed.", "Hi everyone, the office is closed."), ("So hi Fatima, I checked it.", "Hi Fatima, I checked it."),
                         ("Add a menu. Oh and use flexbox, not grid.", "Add a menu. Use flexbox, not grid."), ("Add a menu.\nOkay, so first item, revenue.", "Add a menu.\nFirst item, revenue."),
-                        ("I've been waiting for like three months now.", "I've been waiting for three months now."), ("It's like 90 degrees now.", "It's 90 degrees now."), ("It went up, like 0.3%.", "It went up, 0.3%."),
-                        ("Run it after hours, like after 8 PM.", "Run it after hours, after 8 PM."), ("It's ridiculous but it's done, so yeah.", "It's ridiculous but it's done."), ("It wasn't that bad, so yeah, bring your helmet.", "It wasn't that bad, so bring your helmet."),
+                        ("I've been waiting for like three months now.", "I've been waiting for three months now."), ("It's like 90 degrees now.", "It's 90 degrees now."), 
+                         ("It's ridiculous but it's done, so yeah.", "It's ridiculous but it's done."), ("It wasn't that bad, so yeah, bring your helmet.", "It wasn't that bad, so bring your helmet."),
                         ("He did a massage and I mean it hurt.", "He did a massage and it hurt."), ("Cancel the paper, and oh right, book the van.", "Cancel the paper, and book the van.")):
         assert drop_fillers(said) == typed
         assert drop_fillers(typed) == typed
@@ -178,3 +178,38 @@ def test_only_what_was_dropped_is_crossed_out(clean, heard):
 def test_nothing_is_crossed_out_when_little_is_left():
     assert crossed("can we um no wait forget all that just say yes", "Yes") is None
     assert crossed("", "") is None
+
+
+def test_a_second_answer_may_only_add_what_was_missing():
+    from sotto.text import completes, corrects, lost
+    first = "I'm returning the router and the cords."
+    assert completes(first, "I'm returning the modem, the router and the cords.", ["modem"])
+    for wrong in ("I'm returning the modem and the router.", "Okay, I'm returning the modem, the router and the cords.", first, "", "You said modem. Would you prefer it with the modem?",
+                  "I am going to return the modem, the router and the cords."):
+        assert not completes(first, wrong, ["modem"]), wrong
+    assert corrects("It's 12,050 a month.", "It's 1,205 a month.") and not corrects("It's 12,050 a month.", "It's twelve oh five a month.") and not corrects("It's 12,050.", "Sorry, it's 1,205.")
+    assert lost("add a verified underscore at column on march eighth", "Add a verified_at column on March 8th.") == [], "signs and figures aren't missing"
+
+
+@pytest.mark.parametrize("said", [
+    "You should call nine one one right now.", "The code is two two seven.", "They drew one one with Arsenal.", "The board voted five one one.", "I need five five gallon buckets.", "Q four twenty twenty four was good.", "We drove to Walla Walla.",
+])
+def test_numbers_and_names_said_twice_are_not_stutters(said):
+    assert text.quick_clean(said) == said
+
+
+@pytest.mark.parametrize("said", [
+    "Don't do that again, and I mean it.", "But I mean no harm to you.", "I'm serious because I mean business.", "He's rude but I mean well.", "Well, so far so good.", "Okay so far it's working.", "Yeah, so am I.", "He was tired. Yeah so was I.",
+    "Well, so be it.", "Okay so much for that plan.", "So okay is not good enough for me.", "I think so yeah.", "I hope so yeah.", "He said so yeah.", "He is like one of the family.", "Pick a number, like 5, and write it down.", "He asked what it is like under water.",
+    "So do I.", "So did I", "So can you.", "So does my brother.", "It's like two different worlds.", "I want to like three posts a day.", "She was like a mother to us.", "It is like that.", "He's just like you.",
+])
+def test_talk_that_means_something_stays(said):
+    assert text.drop_fillers(said) == said
+
+
+@pytest.mark.parametrize("said", [
+    "Use underscore instead of a hyphen.", "Replace the underscore with a dash.", "Add an underscore at the end of the name.", "Add your key to the dot env file.", "Save it as a dot csv file.", "We are moving to dot net eight.",
+    "Rename all dot js files to dot ts.", "Put a dot in the middle.", "The dot com bubble burst.",
+])
+def test_talking_about_signs_is_not_a_file_name(said):
+    assert text.spelled(said) == said

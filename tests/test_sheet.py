@@ -1,4 +1,6 @@
 """The finished notes as a page: summary, lists, topics, and each slide with the topic it was shown for."""
+from datetime import datetime
+
 from sotto import sheet, writer
 
 WRITTEN = """Schedulers decide who runs next.
@@ -52,10 +54,17 @@ def test_a_slide_shown_just_before_its_topic():
     assert [[s["n"] for s in t["slides"]] for t in p["topics"]] == [[1], [2, 3]], "it was up for most of the second one"
 
 
+def test_topics_by_the_time_of_day():
+    began = datetime(2026, 12, 23, 13, 58, 20).timestamp()
+    p = sheet.page("### One (1:58 PM)\n\n- a\n\n### Two (2:05 PM)\n\n- b", [slide(1, 30), slide(2, 500)], began)
+    assert [(t["title"], t["at"], [s["n"] for s in t["slides"]]) for t in p["topics"]] == [("One", "1:58 PM", [1]), ("Two", "2:05 PM", [2])]
+    assert sheet.seconds("12:10 AM", datetime(2026, 12, 23, 23, 50).timestamp()) == 1200, "past midnight"
+
+
 def test_pictures_in_the_file():
     out = sheet.with_pictures(WRITTEN, [slide(2, 100), slide(3, 125), slide(4, 4000)], "week 3 slides")
     assert "### Metrics (0:10)\n\n![Slide at 1:40](week%203%20slides/1.40.jpg)\n\n- **Turnaround**" in out
-    assert out.index("Round robin (1:05:30)") < out.index("66.40.jpg") and out.count("![Slide") == 3
+    assert out.index("Round robin (1:05:30)") < out.index("1.06.40.jpg") and out.count("![Slide") == 3
     assert sheet.with_pictures(WRITTEN, [], "x") == WRITTEN
 
 
