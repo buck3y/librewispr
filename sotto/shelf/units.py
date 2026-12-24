@@ -4,6 +4,7 @@ A unit's content is {key: value}: words, snippets by what is said, settings by n
 or `write` for what was changed in Sotto."""
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import unicodedata
@@ -17,6 +18,10 @@ from .words import Mistake, Word
 Files = dict[Path, bytes | None]
 CONFLICT = re.compile(r"\.sync-conflict-[^.]*|\s*\([^()]*conflicted copy[^()]*\)")  # Syncthing; Dropbox and Nextcloud
 SKIP = (".", "~", "#")  # what editors and sync tools put beside a file while they work on it
+
+
+def digest(value: object) -> str:
+    return hashlib.blake2b(json.dumps(value, ensure_ascii=False, sort_keys=True).encode(errors="surrogatepass"), digest_size=8).hexdigest()
 
 
 def points(unit: str, table: str, change: str = "") -> list[str]:

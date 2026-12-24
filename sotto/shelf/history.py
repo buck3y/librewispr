@@ -18,7 +18,7 @@ from pathlib import Path
 from ..store import Store, folder_name
 from . import tapes
 from .snippets import front
-from .units import Files, Unit, spares
+from .units import Files, Unit, digest, spares
 from .words import Mistake
 
 ROOT = "history"
@@ -101,12 +101,17 @@ class Day(Unit):
         beside: dict[str, dict[str, list]] = {}
         for key, x in zip(tapes.keys([f"{x[0]} {x[1]!r}" for x in side]), side):
             beside.setdefault(x[0], {})[key] = x[1:]
+        before: dict[str, dict[str, str]] = {}
+        for key, mark in self.base.items():
+            before.setdefault(key.split(" ")[0], {})[key] = mark
         found: list[str] = [""] * len(entries)
-        for i, (at, value) in enumerate(entries):  # says the same: it's that one
-            if key := next((k for k, r in here.get(at, {}).items() if _value(r) == value), ""):
-                del here[at][key]
-                found[i] = key
-                beside.get(at, {}).pop(key, None)
+        # First those that say what was in the file already, then those that say what is here.
+        for same in (lambda at, value: next((k for k, b in before.get(at, {}).items() if b == digest(value)), ""), lambda at, value: next((k for k, r in here.get(at, {}).items() if _value(r) == value), "")):
+            for i, (at, value) in enumerate(entries):
+                if not found[i] and (key := same(at, value)):
+                    found[i] = key
+                    for them in (before, here, beside):
+                        them.get(at, {}).pop(key, None)
         for i, (at, _) in enumerate(entries):
             if found[i]:
                 continue

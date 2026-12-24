@@ -25,7 +25,7 @@ from ..store import Store
 from . import guide, history, recordings, swap, tapes, units
 from .history import Day
 from .recordings import Recording
-from .units import CONFLICT, Learned, Settings, Snippets, Unit, Words, spares
+from .units import CONFLICT, Learned, Settings, Snippets, Unit, Words, digest, spares
 from .words import Mistake
 
 SCHEMA = """
@@ -48,10 +48,6 @@ class Away(Exception):
 class Vanished(Exception):
     def __init__(self, unit: Unit, n: int):
         super().__init__(f"{n} of your {unit.kind} are suddenly missing from it, so nothing has been deleted")
-
-
-def digest(value: object) -> str:
-    return hashlib.blake2b(json.dumps(value, ensure_ascii=False, sort_keys=True).encode(errors="surrogatepass"), digest_size=8).hexdigest()
 
 
 def compare(base: dict[str, str], mine: dict, theirs: dict) -> tuple[dict, dict, dict]:
@@ -96,6 +92,7 @@ class Mirror:
         self.trouble: dict[str, str] = {}
         self.notices: list[str] = []
         self.waiting = False  # something is on its way here: look again in a moment, and don't write a second one of it
+        self._looked = False
         self._quiet_at = 0.0
 
     # --- the folder itself -------------------------------------------------------------------------------------
@@ -266,7 +263,7 @@ class Mirror:
     def round(self, look: bool = False, last: bool = False) -> bool:
         """Settle what has changed. look: in the files as well, not only here. last: Sotto is closing, so don't put anything off. True if nothing is left to do."""
         try:
-            look = self.there() or look
+            look = self.there() or look or not self._looked  # what is there comes first, or it would be written a second time
             if (now := digest(self.units[0].mine())) != self._settings:  # they aren't in the database, so nothing points at them
                 self._settings = now
                 self._point(self.units[0].name)
@@ -274,6 +271,7 @@ class Mirror:
                 if look:
                     self._recordings()
                     self._days()
+                    self._looked = True
                 self._remove()
                 now = [u for u in self.units if look or self._dirty(u)] + self._each(look)
                 if not last and time.monotonic() - self._quiet_at < QUIET_S and self._quiet_at:
@@ -363,7 +361,8 @@ class Mirror:
             if not recordings.steady(folder):
                 self.waiting = True
                 continue
-            name = next((n for n, began_at in began.items() if n in rows and abs(began_at - at) < 1), None)
+            near = 0.001 if tapes.side(folder) else 1  # what somebody can read is only exact to the second
+            name = next((n for n, began_at in began.items() if n in rows and abs(began_at - at) < near), None)
             if name and rows[name] in here:
                 continue  # a copy of one that is still there
             if not name:

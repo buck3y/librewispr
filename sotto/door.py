@@ -5,6 +5,7 @@ kept, such as words and recordings, are in library.py.
 Only programs run by the same user can reach this socket."""
 from __future__ import annotations
 
+import errno
 import getpass
 import itertools
 import json
@@ -323,13 +324,14 @@ class Door(QObject, Library):
             elif q.get("again"):
                 mirror.again()
                 mirror.round(look=True, last=True)
+            elif q.get("index"):
+                if not mirror.round(look=True, last=True) or mirror.left():
+                    raise OSError(errno.EBUSY, "Not everything is in the folder yet. " + (next(iter(mirror.trouble.values()), "") or "Try again in a moment"))
+                moving.REMAKE.touch()
             elif q.get("check"):
                 says = mirror.check()
             return {"path": str(mirror.home), "trouble": mirror.trouble, "notices": mirror.notices[-5:], "left": mirror.left(), "says": says, "old": [str(p) for p in moving.old()]}
-        if q.get("index"):
-            moving.REMAKE.touch()
-            return reply({"path": str(shelf.home), "trouble": {}, "notices": [], "left": 0, "says": "", "old": []})
-        if set(q) & {"check", "move", "keep", "forget", "again"}:
+        if set(q) & {"check", "move", "keep", "forget", "again", "index"}:
             return self._later(reply, lambda: shelf.ask(job))
         reply({"path": str(shelf.home), "says": "", "old": [str(p) for p in moving.old()], **shelf.state})
 

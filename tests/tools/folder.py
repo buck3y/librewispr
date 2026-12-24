@@ -183,7 +183,7 @@ p.wait(20)
 small = tmp / "small"
 small.mkdir()
 env["SOTTO_HOME"] = str(small)
-p = begin("unshare", "-rm", "sh", "-c", f'mount -t tmpfs -o size=200k none {small}; "$@" & while [ ! -e {tmp}/more ]; do sleep 0.1; done; mount -o remount,size=90m {small}; touch {tmp}/bigger; wait', "sh")
+p = begin("unshare", "-rm", "sh", "-c", f'mount -t tmpfs -o size=200k none {small}; "$@" & while [ ! -e {tmp}/more ]; do sleep 0.1; done; mount -t tmpfs -o remount,size=90m none {small}; touch {tmp}/bigger; wait', "sh")
 if ready():
     expect("isn't there" in sotto("folder", "check").stderr, "another folder that's empty isn't taken for the user's")
     r = sotto("folder", "again")
