@@ -7,6 +7,7 @@ AbstractButton {
     property bool danger: false
     implicitHeight: 40
     implicitWidth: label.implicitWidth + 32
+    Accessible.name: text  // Qt only does this by itself for a screen reader that starts later
     focusPolicy: Qt.TabFocus
     Keys.onReturnPressed: click()
     background: Rectangle {
