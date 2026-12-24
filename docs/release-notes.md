@@ -1,3 +1,33 @@
+# 0.9
+
+Ask Sotto what you've said, and get the answer with the moment it comes from.
+
+## New
+
+- **"Who has the spare key?"** Hold your key for a moment, tap **?**, and ask. A small card answers from everything you've dictated, recorded or told your agents, with the exact moment below it. Click it, and Sotto opens that dictation, or the recording at that minute. If you changed your mind along the way, it says so.
+  "And who does that?" works too: a question can lean on the one before.
+- **Also without the key.** The search box on Home understands questions, and `sotto ask` answers in a terminal, by typing or out loud, even when the app isn't running.
+- **For your agents:** the tool `ask_memory`. An agent can find out that you settled on Postgres in August before it asks you again. It gets the answer and the few passages behind it, never your whole history, and nothing from private recordings.
+- **It stays with you.** Searching happens on your computer, and so does the answer with one of the notes models from the Models page. Sotto says who wrote it, next to every answer. What you delete is gone from the index at once.
+
+## How good is it?
+
+We asked 118 questions about half a year of a made-up person. Qwen 3.5 4B got about one in ten wrong. Qwen 3.5 9B got one wrong, and said "I can't find that" more often. So take the larger one if your computer has the memory for it, and look at the source before you rely on an answer. [All the numbers](https://github.com/buck3y/sotto/blob/main/docs/memory.md#how-good-is-it)
+
+## Better
+
+- What you delete on one computer is now also overwritten in the files of your others, not only taken out
+
+## Known limits
+
+- It finds words, and other forms of them, more than meanings. A question in another language than the answer often finds nothing.
+- "How often" and "list everything" are beyond it.
+- A link opens the text at that moment. It doesn't play the sound.
+- **On Wayland** you ask with a shortcut that your desktop lets you choose, or from the tray, Home or a terminal.
+- **On a Mac,** the key is where **?** is on a US keyboard.
+
+# 0.8
+
 Notes of any window, who said what, and the same Sotto on all your computers.
 
 ## Which file?

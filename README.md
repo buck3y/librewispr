@@ -102,6 +102,19 @@ sotto capture Zoom --to notes.md
 When the call is over, press **Start working on this**. Sotto hands the notes to the coding agent you already have open, and it tells you what it would start with. If a call should stay between you and the other person, mark it as private, and
 Sotto will never hand it to an agent. [Long recordings and notes](docs/recordings.md) shows you how.
 
+### It answers from what you have said
+
+Think of a friend who sat next to you for months and remembers all of it. Hold the key for a moment, tap **?**, and ask "who has the spare key?" A small card gives you a short answer, and right below it is the exact moment it comes from. Click on it, and Sotto opens
+that dictation, or the recording at that minute. If you changed your mind at some point, it tells you that too.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/answer-dark.webp">
+  <img src="docs/images/answer-light.webp" width="100%" alt="A small dark card above the pill. The question: Who has the spare key? The answer: Mrs. Halloran has the spare key. Below it is the source, a WhatsApp message dictated on Thursday, July 23, at 8:40 AM, and the buttons Copy and Type it here.">
+</picture>
+
+All of it is searched on your own computer. If the answer is not in there, Sotto tells you that instead of guessing. However, it can still be wrong. With the smaller model that happened in about one out of ten questions, so have a look at the source before you rely on it.
+[Ask what you've said](docs/memory.md) has all of the numbers, and shows how your agents can ask as well.
+
 ### It learns your words
 
 Think of a new coworker who spells your name wrong once, and never again after you correct them. Sotto works the same way. Names, products and jargon usually come out right after one correction. It also picks up on unusual words you keep using, and it
@@ -139,7 +152,6 @@ If a dictation fails, the microphone drops out, or the computer crashes, the sou
 
 - **Hands-free.** Double-tap the key and put your hands down. Tap once more to finish.
 - **Long recordings.** Add Space to the key and talk for as long as you like. When you stop, the text goes where you started. Voice memos, podcasts and videos work too.
-- **Ask what you've said.** Hold the key, tap **?**, and ask "what did we decide about the price?" You get an answer with the exact moments it comes from. [Memory](docs/memory.md)
 - **Editing by voice.** Select some text, hold Shift and the key, and say "make this shorter". This needs a general language model, which you can download in the app. [Editing](docs/editing.md)
 - **Snippets.** Say "my calendar link" and get the link.
 - **Any recording into text.** `sotto transcribe talk.mp4` reads audio and video of any length, and it never leaves your computer.

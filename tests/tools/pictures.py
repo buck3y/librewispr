@@ -9,7 +9,8 @@ import sys
 import tempfile
 import time
 import wave
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from datetime import time as dtime
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
@@ -162,6 +163,18 @@ def pages() -> None:
         e._on_level([0.0] * 7 if quiet else [0.95, 0.7, 0.85, 0.5, 0.6, 0.3, 0.2])
         pump(0.4)
         a.pill.grabWindow().save(str(out / f"pill-{name}.png"))
+    from sotto import asking
+    from sotto.memory import Moment
+    from sotto.recall import Answer
+    app.Client.writer = property(lambda c: "builtin")
+    e._set("idle")
+    said = "Sam, the spare key is with Mrs. Halloran on the second floor, in case you're locked out again."  # and the answer is a real one too, from Qwen 3.5 4B
+    m = Moment("history", 1, 0, datetime.combine(date.today() - timedelta(154), dtime(8, 40)).timestamp(), "dictation", said, "WhatsApp")
+    a.asking._card = asking.Asked("done", "Who has the spare key?", Answer("Who has the spare key?", "Mrs. Halloran has the spare key.", True, [m], by="this computer", read=10))
+    a.asking.changed.emit()
+    pump(0.6)
+    a.answer_card.grabWindow().save(str(out / "answer.png"))
+    a.pill.grabWindow().save(str(out / "pill-rest.png"))
 
 
 def art() -> None:
@@ -202,6 +215,7 @@ def art() -> None:
         make(f"art-banner-{theme}", "Banner.qml", dark, wave=bars)
         for name, shown in (("home", 1), ("dictionary", 0.97), ("style", 0.96)):
             make(f"art-{name}-{theme}", "Shot.qml", dark, image=file(f"{name}-{theme}"), shown=shown)
+        make(f"art-answer-{theme}", "Answer.qml", dark, card=file("answer"), pill=file("pill-rest"))
         make(f"art-pill-{theme}", "Pills.qml", dark, pills=[
             [file("pill-hold"), "Listening", 77, 30], [file("pill-free"), "Hands-free", 129, 30], [file("pill-thinking"), "Tidying up", 77, 30],
             [file("pill-undo"), "After pressing Esc", 205, 68], [file("pill-quiet"), "Six seconds of silence", 293, 82]])

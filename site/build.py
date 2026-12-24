@@ -19,7 +19,7 @@ SOURCE = "https://github.com/buck3y/sotto"
 GROUPS = {
     "Start": ["install", "coming-from-wispr-flow", "use-cases"],
     "Dictate": ["models", "learning", "editing"],
-    "Record": ["recordings"],
+    "Record": ["recordings", "memory"],
     "Agents": ["agents", "connect"],
     "Your devices": ["sync", "self-hosting", "serve"],
     "Good to know": ["privacy", "comparison", "release-notes", "sync-protocol"],
