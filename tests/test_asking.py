@@ -294,3 +294,36 @@ def test_nothing_is_read_aloud_into_a_recording(life, monkeypatch):
     notes.active = True
     w.notes.changed.emit()
     assert spoken == ["hush"]
+
+
+def test_neither_a_passage_nor_an_answer_can_load_a_picture(life):
+    """What others said and wrote is shown as it is: on the card, on Home, and at the place that a link opens."""
+    from PySide6.QtQml import QQmlExpression
+    w, img = life, '<img src="http://192.0.2.1/leak">'
+    note = record(w.store, f"Zebra {img}", "meeting", "2026-09-02 15:00", (0, f"The zebra {img} costs ninety dollars"), written=f"### Zebra {img} (0:00)\n\n- The zebra {img} costs ninety")
+    say(w.store, f"Ask about the zebra {img} again", "2026-09-03 09:00", f"App {img}")
+    w.store.add("zebra", "Yes, that zebra", "", 1, 1, True, True, "/code/zoo", f"Which zebra {img}?")
+    with w.store.db:
+        w.store.db.execute("INSERT INTO devices VALUES('d', ?)", (f"Laptop {img}",))
+        w.store.db.execute("UPDATE notes SET device='d'")
+    qml, window, complaints = card(w)
+    w.client.ask = Model(*[citing(f"The zebra {img} costs ninety dollars", "costs ninety dollars"), "NOT FOUND", "NOT FOUND"] * 2)
+    w.asking.listen()({"text": f"What does the zebra {img} cost?"})
+    assert w.wait(lambda: w.asking.card["stage"] == "done", 5)
+    w.asking.ask(f"What does the zebra {img} cost?")
+    assert w.wait(lambda: w.asking.home["stage"] == "done", 5) and "<img" in w.asking.home["text"] + w.asking.home["sources"][0]["label"]
+    seen = 0
+
+    def everything(item):
+        yield item
+        for c in item.childItems():
+            yield from everything(c)
+    w.page(0)
+    for where in ([*w.items()], [*everything(window.contentItem())]):
+        for i in where:
+            if "<img" in str(i.property("text")):
+                how = QQmlExpression(w.qml.rootContext(), i, "textFormat").evaluate()
+                assert (how[0] if isinstance(how, tuple) else how) in (None, 0), i.property("text")
+                seen += 1
+    w.hub.showMoment("notes", note, 1)
+    assert w.wait(lambda: w.win.property("recording") == note, 3) and seen >= 6 and complaints == [] and w.complaints == []
