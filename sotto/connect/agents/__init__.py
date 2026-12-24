@@ -54,6 +54,7 @@ class Agent:
     after = ""     # what is left for the user to do
     proof: tuple[str, ...] = ()  # a command of the agent's own that lists Sotto, on a line that starts with
     listed = "sotto"
+    litter: tuple[str, ...] = ()  # empty folders that the agent itself makes for Sotto
 
     def home(self) -> Path:
         """Its settings folder."""

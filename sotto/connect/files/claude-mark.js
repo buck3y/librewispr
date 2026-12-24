@@ -9,7 +9,7 @@ async function look($) {
     const { mtimeMs } = await $.fs.stat(FILE)
     // Sotto touches the file every 30 seconds, and takes it away when it closes. An old one means that it crashed.
     if ((await $.clock.now()) - mtimeMs < 100_000) {
-      const word = (await $.fs.read(FILE)).trim().replace(/^\d+ /, '')
+      const word = (await $.fs.read(FILE)).split('\n')[0].replace(/^\d+ /, '')
       if (word === 'ready') now = '\x1b[2m@MARK@\x1b[22m'
       else if (word === 'listening' || word === 'tidying up') now = `\x1b[35m@MARK@ ${word}\x1b[39m`
     }

@@ -569,7 +569,7 @@ class App:
         self._beat.start()
 
     def _presence(self) -> None:
-        presence.tell("recording" if self.notes.active and not self.notes.paused else self.engine.state)
+        presence.tell("recording" if self.notes.active and not self.notes.paused else self.engine.state, self.sock.fullServerName())
 
     def _place(self, *_) -> None:
         screen = QGuiApplication.screenAt(QCursor.pos()) or self.qt.primaryScreen()

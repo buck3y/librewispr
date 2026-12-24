@@ -223,7 +223,7 @@ def carry_out(p: Plan, record: Record, off: bool = False) -> None:
         if step.new is None:
             path.unlink(missing_ok=True)
         else:
-            known["folders"] += [str(f) for f in reversed([path.parent, *path.parent.parents]) if not f.exists()]
+            known.setdefault("folders", []).extend([str(f) for f in reversed([path.parent, *path.parent.parents]) if not f.exists()])
             if step.change.text is None and not off and step.change.put:
                 old = known["files"].get(str(path))
                 was = old["was"] if old and old["wrote"] == _sum(step.old or b"") else record.keep(step.before) if step.before is not None else None
@@ -239,7 +239,7 @@ def carry_out(p: Plan, record: Record, off: bool = False) -> None:
             Path(path).unlink()
             del known["files"][path]
     if off:
-        for folder in reversed(known["folders"]):  # the ones that weren't there before, as far as they are empty
+        for folder in [*(p.home / f for f in p.agent.litter), *reversed(known.get("folders", []))]:  # the ones that weren't there before, as far as they are empty
             with contextlib.suppress(OSError):
                 Path(folder).rmdir()
     if off and not p.trouble:

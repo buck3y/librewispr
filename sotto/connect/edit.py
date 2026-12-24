@@ -123,7 +123,7 @@ def written(value: object, step: str, deep: int = 0) -> str:
 
 
 def _insert(text: str, node: Node, name: str | None, value: object) -> str:
-    """Put a first member into an object, or a first item into a list."""
+    """Put a first member into an object, or a last item into a list: Codex knows the hooks that the user trusts by their place in it."""
     nl = "\r\n" if "\r\n" in text else "\n"
     here, step = _indents(text, node)
     if step.startswith("\t"):
@@ -135,7 +135,18 @@ def _insert(text: str, node: Node, name: str | None, value: object) -> str:
         if text[at:node.end - 1].strip():  # only remarks in there
             return text[:at] + f"{nl}{here}{step}{entry}" + text[at:]
         return text[:at] + f"{nl}{here}{step}{entry}{nl}{here}" + text[node.end - 1:]
-    rest = re.compile(r"[ \t]*(?://[^\n]*|/\*[^\n]*?\*/[ \t]*(?=\r?\n))?").match(text, at)
+    remark = re.compile(r"[ \t]*(?://[^\r\n]*|/\*[^\n]*?\*/[ \t]*(?=\r?\n))?")
+    if node.items:
+        last = node.items[-1].end
+        comma = _skip(text, last)
+        after = text[comma:comma + 1] == ","  # some people end lists with one
+        if not after:
+            text, comma = text[:last] + "," + text[last:], last
+        if "\n" not in text[node.start:node.items[0].start]:
+            return text[:comma + 1] + f" {json.dumps(value, ensure_ascii=False)}" + "," * after + text[comma + 1:]
+        end = remark.match(text, comma + 1).end()
+        return text[:end] + f"{nl}{here}{step}{entry}" + "," * after + text[end:]
+    rest = remark.match(text, at)
     if text[rest.end():rest.end() + 2].lstrip("\r")[:1] == "\n":  # one entry on each line; a remark after the bracket stays with it
         return text[:rest.end()].rstrip("\r") + f"{nl}{here}{step}{entry}," + text[rest.end():]
     flat = (f"{json.dumps(name)}: " if name is not None else "") + json.dumps(value, ensure_ascii=False)
@@ -176,7 +187,7 @@ def _cut(text: str, parent: Node, start: int, end: int) -> str:
     if text[comma:comma + 1] == ",":
         if "\n" in text[before:start]:
             return text[:before] + text[comma + 1:]
-        return text[:start] + text[comma + 1:].removeprefix(" ")  # on the same line as its neighbours
+        return text[:start if text[comma + 1:comma + 2] == " " else before] + text[comma + 1:].removeprefix(" ")  # on the same line as its neighbours
     others = [n.end for n in (*(n for _, n in parent.keys.values()), *parent.items) if n.end <= start]
     if others:  # the last one: the comma before it goes too
         comma = _skip(text, max(others))

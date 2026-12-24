@@ -23,6 +23,7 @@ class Claude(Agent):
     after = "Open sessions pick it up with /reload-plugins. Type /sotto:recap to go on where you left off."
     proof = ("plugin", "list")
     listed = "sotto@skills-dir"
+    litter = ("plugins/data/sotto-skills-dir",)
 
     def home(self) -> Path:
         return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")

@@ -120,3 +120,32 @@ def test_the_terminal_of_a_hook():
         said += chunk
     os.waitpid(pid, 0)
     assert said.strip().startswith(b"/dev/")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="named pipes have one place")
+def test_agents_that_change_the_temporary_folder(tmp_path, monkeypatch):
+    """Copilot does, and Codex leaves out DISPLAY. The app writes down where its socket is."""
+    import socket
+    import threading
+
+    from sotto import presence
+    door = str(tmp_path / "door")
+    server = socket.socket(socket.AF_UNIX)
+    server.bind(door)
+    server.listen()
+
+    def answer():
+        c, _ = server.accept()
+        c.recv(1000)
+        c.sendall(b'{"text": "hello"}\n')
+        c.close()
+    threading.Thread(target=answer, daemon=True).start()
+    monkeypatch.setattr(presence, "FILE", tmp_path / "state")
+    monkeypatch.setattr(presence, "_said", "")
+    monkeypatch.setenv("DISPLAY", ":nothing-here")
+    monkeypatch.setattr(agent.tempfile, "gettempdir", lambda: str(tmp_path / "elsewhere"))
+    with pytest.raises(agent.NotRunning):
+        agent.ask({})
+    presence.tell("idle", door)
+    assert agent.ask({"do": "x"}, 5) == {"text": "hello"}
+    assert presence.now() == "ready" and presence.door() == door

@@ -27,14 +27,18 @@ def _connect(timeout: float | None):
             return open(rf"\\.\pipe\{name}", "r+b", buffering=0)
         except OSError:
             raise NotRunning from None
-    s = socket.socket(socket.AF_UNIX)
-    s.settimeout(timeout)
-    try:
-        s.connect(f"{tempfile.gettempdir()}/{name}")
-    except OSError:
+    from . import presence
+    for path in (f"{tempfile.gettempdir()}/{name}", presence.door(), f"/tmp/{name}"):  # agents can start this with another temporary folder, or without DISPLAY
+        s = socket.socket(socket.AF_UNIX)
+        s.settimeout(timeout)
+        try:
+            if os.stat(path).st_uid == os.getuid():  # /tmp is open to everyone
+                s.connect(path)
+                return s
+        except OSError:
+            pass
         s.close()
-        raise NotRunning from None
-    return s
+    raise NotRunning
 
 
 def ask(request: dict, timeout: float | None = 60) -> dict:

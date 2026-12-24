@@ -9,7 +9,7 @@ const STATE = "@STATE@";
 /** What the app is doing: ready, listening or tidying up. Nothing when it isn't running. */
 function word(): string {
 	try {
-		const [pid, ...rest] = readFileSync(STATE, "utf8").trim().split(" ");
+		const [pid, ...rest] = readFileSync(STATE, "utf8").split("\n")[0].split(" ");
 		process.kill(Number(pid), 0);
 		return rest.join(" ");
 	} catch {

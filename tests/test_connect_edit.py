@@ -26,11 +26,12 @@ def test_a_member_goes_in_and_comes_out(text):
 
 
 @pytest.mark.parametrize("text", ['{"hooks": {"Stop": [{"command": "mine"}]}}', '{\n  "hooks": {\n    "Stop": [\n      {"command": "mine"}, // keep\n      {"command": "b"}\n    ]\n  }\n}\n', "{}\n", "",
-                                  '{\n  "hooks": {\n    "Start": []\n  }\n}\n'])
+                                  '{\n  "hooks": {\n    "Start": []\n  }\n}\n', '{\r\n  "hooks": {\r\n    "Stop": [\r\n      {"command": "b"}, /* x */\r\n    ],\r\n  }\r\n}\r\n', '{"hooks": {"Stop": [{"command": "a"}, {"command": "b"},]}}',
+                                  '{\n  "hooks": {\n    "Stop": [\n      {"command": "a"},\n      {"command": "b"} // why\n    ]\n  }\n}\n'])
 def test_items_of_a_list(text):
     ours = {"command": "/x/sotto hook claude", "timeout": 5}
     new = edit.add(text, ("hooks", "Stop"), ours)
-    assert edit.parse(new).value["hooks"]["Stop"][0] == ours
+    assert edit.parse(new).value["hooks"]["Stop"][-1] == ours  # after theirs: Codex knows trusted hooks by their place
     out = edit.remove(new, ("hooks", "Stop"), lambda v: "sotto hook" in v["command"])
     assert out == text or not text and edit.parse(out).value == {}
 
