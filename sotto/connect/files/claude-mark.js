@@ -2,18 +2,27 @@
 // The app keeps one word in a small file: ready, listening or tidying up. This only reads that file. It starts nothing and sends nothing.
 const FILE = '@STATE@'
 let mark = ''
+let seen = 0 // when the file last changed
+let age = 0 // how often it was looked at since
 
 async function look($) {
-  let now = ''
+  let now = mark
   try {
     const { mtimeMs } = await $.fs.stat(FILE)
-    // Sotto touches the file every 30 seconds, and takes it away when it closes. An old one means that it crashed.
-    if ((await $.clock.now()) - mtimeMs < 100_000) {
+    if (mtimeMs !== seen) {
       const word = (await $.fs.read(FILE)).split('\n')[0].replace(/^\d+ /, '')
       if (word === 'ready') now = '\x1b[2m@MARK@\x1b[22m'
       else if (word === 'listening' || word === 'tidying up') now = `\x1b[35m@MARK@ ${word}\x1b[39m`
-    }
-  } catch {}
+      else now = ''
+      age = seen ? 0 : ((await $.clock.now()) - mtimeMs) / 500
+      seen = mtimeMs
+    } else age += 1
+    // Sotto touches the file every 30 seconds, and takes it away when it closes. An old one means that it crashed.
+    if (age > 200) now = ''
+  } catch {
+    now = ''
+    seen = 0
+  }
   if (now === mark) return
   mark = now
   $.ui.invalidate('ui.render')
@@ -21,7 +30,7 @@ async function look($) {
 
 export function register(on) {
   on('session.start', async ($, e, next) => {
-    $.clock.every(400, () => look($))
+    $.clock.every(500, () => look($))
     return next(e)
   })
   on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
