@@ -21,7 +21,7 @@ guide() {  # guide "TEXT" [N]: the Nth block of code after the first line that b
   awk -v from="$1" -v n="${2:-1}" 'index($0, from) == 1 {on = 1} on && /^ *```/ {k++; next} on && k == 2 * n - 1 {sub(/^   /, ""); print} on && k >= 2 * n {exit}' "$page"
 }
 real() {  # what has to differ on this computer: the name, the folder, and where the source comes from
-  if [ -n "$branch" ]; then sed "s#archive/main.tar.gz#archive/refs/heads/$branch.tar.gz#; s#sotto-main/#sotto-$branch/#"; else sed "s#^curl -L https://github.com.*#cp -R '$here/server/.' .#"; fi |
+  if [ -n "$branch" ]; then sed "s#archive/main.tar.gz#archive/refs/heads/$branch.tar.gz#; s#librewispr-main/#sotto-$branch/#"; else sed "s#^curl -L https://github.com.*#cp -R '$here/server/.' .#"; fi |
     sed "s#sync.example.com#localhost#g; s#pi.tail1234.ts.net#localhost#g; s#~/sotto-sync#$work/$folder#g; s#^sudo tailscale#echo not here: tailscale#"
 }
 run() { real > "$work/commands"; echo; sed 's/^/$ /' "$work/commands"; bash -euo pipefail "$work/commands"; }

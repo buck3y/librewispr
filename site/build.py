@@ -16,6 +16,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 DOCS = ROOT / "docs"
 SOURCE = "https://github.com/buck3y/librewispr"
+BRANCH = "all"  # where the links to the source lead: main, as soon as 0.9 is there
+# Shown at the top of every page while the website is ahead of the download. Empty it with the release.
+NEWS = f'This website describes version 0.9, which is in preparation. The <a href="{SOURCE}/releases/latest">current release</a> is version 0.6, published under the previous name, Sotto.'
 GROUPS = {
     "Start": ["install", "coming-from-wispr-flow", "use-cases"],
     "Dictate": ["models", "learning", "editing"],
@@ -33,8 +36,13 @@ def slug(text: str) -> str:
     return re.sub(r"[^\w\- ]", "", text.strip().lower()).replace(" ", "-")
 
 
+def with_news(page: str) -> str:
+    return re.sub(r'(<header class="bar)', f'<p class="news">{NEWS}</p>\n\\1', page, count=1) if NEWS else page
+
+
 def link(to: str) -> str:
     """A link in docs/ as it has to be on the website."""
+    to = to.removeprefix(f"{SOURCE}/blob/main/docs/")  # the release notes are also read on GitHub
     if re.match(r"[a-z]+:|#", to):
         return to
     file, hash_, at = to.partition("#")
@@ -45,7 +53,7 @@ def link(to: str) -> str:
     if file == "README.md":
         return "index.html"
     target = (DOCS / file).resolve().relative_to(ROOT)
-    return f"{SOURCE}/{'tree' if (ROOT / target).is_dir() else 'blob'}/main/{target}{hash_}{at}"
+    return f"{SOURCE}/{'tree' if (ROOT / target).is_dir() else 'blob'}/{BRANCH}/{target}{hash_}{at}"
 
 
 def render(text: str) -> tuple[str, str, list[dict]]:
@@ -103,7 +111,7 @@ def main(out: Path) -> None:
         shutil.copy(HERE / f, out / f)
     shutil.copytree(DOCS / "images", out / "docs/images")
     shutil.copy(HERE / "icon.svg", out / "icon.svg")
-    (out / "index.html").write_text((HERE / "index.html").read_text())
+    (out / "index.html").write_text(with_news((HERE / "index.html").read_text()))
 
     shell, found, titles, pages = (HERE / "guide.html").read_text(), [], {}, {}
     for name in ["README", *(n for names in GROUPS.values() for n in names)]:
@@ -115,11 +123,11 @@ def main(out: Path) -> None:
     for name, page in pages.items():
         menu = "".join(f"<h2>{g}</h2><ul>" + "".join(f'<li><a href="{n}.html"{" aria-current=page" if n == name else ""}>{html.escape(titles[n])}</a></li>' for n in names) + "</ul>" for g, names in GROUPS.items())
         parts = "".join(f'<li><a href="#{i}">{t}</a></li>' for i, t in re.findall(r'<h2 id="([^"]+)">(.*?)</h2>', page))
-        edit = f"{SOURCE}/edit/main/docs/{name}.md"
+        edit = f"{SOURCE}/blob/{BRANCH}/docs/{name}.md"
         whole = shell
         for key, value in {"TITLE": html.escape(titles[name]), "MENU": menu, "PAGE": page, "EDIT": edit, "PARTS": f'<nav class="parts" aria-label="On this page"><h2>On this page</h2><ul>{parts}</ul></nav>' if parts.count("<li>") > 2 else ""}.items():
             whole = whole.replace("{{" + key + "}}", value)
-        (out / "docs" / ("index.html" if name == "README" else f"{name}.html")).write_text(whole)
+        (out / "docs" / ("index.html" if name == "README" else f"{name}.html")).write_text(with_news(whole))
     (out / "docs/search.js").write_text("sections = " + json.dumps(found, ensure_ascii=False, separators=(",", ":")))  # a script, because pages opened from a disk may not read files
 
     broken = check(out)

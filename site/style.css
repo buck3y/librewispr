@@ -20,6 +20,8 @@ p { margin: 0; text-wrap: pretty; }
 kbd { font: 600 .86em/1 var(--sans); background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-bottom-width: 3px; border-radius: 7px; padding: .22em .55em; white-space: nowrap; }
 .skip { position: absolute; left: -999px; } .skip:focus { left: 12px; top: 12px; z-index: 9; background: var(--paper); padding: 8px 14px; }
 
+.news { margin: 0; padding: 10px 20px; text-align: center; font-size: 15px; background: var(--stage); color: var(--ink); } .news a { color: inherit; }
+
 /* the bar at the top, on every page */
 .bar { max-width: 1180px; margin: 0 auto; padding: 22px 28px; display: flex; align-items: center; gap: 28px; }
 .bar a { color: var(--ink); text-decoration: none; font-weight: 500; } .bar a:hover { text-decoration: underline; }

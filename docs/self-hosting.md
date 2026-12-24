@@ -40,7 +40,7 @@ Put your own name in the third line.
 
 ```sh
 mkdir -p ~/sotto-sync && cd ~/sotto-sync
-curl -L https://github.com/buck3y/librewispr/archive/main.tar.gz | tar xz --strip-components=2 sotto-main/server
+curl -L https://github.com/buck3y/librewispr/archive/main.tar.gz | tar xz --strip-components=2 librewispr-main/server
 echo "SOTTO_DOMAIN=sync.example.com" > .env
 echo "COMPOSE_PROFILES=caddy" >> .env
 docker compose up -d
@@ -79,7 +79,7 @@ Now [set up backups](#backups). It's one line.
 
    ```sh
    mkdir -p ~/sotto-sync && cd ~/sotto-sync
-   curl -L https://github.com/buck3y/librewispr/archive/main.tar.gz | tar xz --strip-components=2 sotto-main/server
+   curl -L https://github.com/buck3y/librewispr/archive/main.tar.gz | tar xz --strip-components=2 librewispr-main/server
    echo "SOTTO_DOMAIN=pi.tail1234.ts.net" > .env
    docker compose up -d
    sudo tailscale serve --bg 8000
@@ -98,7 +98,7 @@ A NAS already uses ports 80 and 443 for its own pages, so let its built-in rever
 
    ```sh
    mkdir -p sotto-sync && cd sotto-sync
-   curl -L https://github.com/buck3y/librewispr/archive/main.tar.gz | tar xz --strip-components=2 sotto-main/server
+   curl -L https://github.com/buck3y/librewispr/archive/main.tar.gz | tar xz --strip-components=2 librewispr-main/server
    echo "SOTTO_DOMAIN=sync.example.com" > .env
    docker compose up -d
    ```
@@ -191,7 +191,7 @@ Then open LibreWispr on the device that you've used most lately. Your devices no
 
 ```sh
 docker compose exec -T sync sotto-server backup - > before-update.db
-curl -L https://github.com/buck3y/librewispr/archive/main.tar.gz | tar xz --strip-components=2 sotto-main/server
+curl -L https://github.com/buck3y/librewispr/archive/main.tar.gz | tar xz --strip-components=2 librewispr-main/server
 docker compose build --pull
 docker compose pull --ignore-buildable
 docker compose up -d
