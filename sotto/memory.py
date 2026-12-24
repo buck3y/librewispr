@@ -253,7 +253,7 @@ COMMON = {  # words that say nothing about what a question is about, and give it
 }
 COMMON = {lang: frozenset(plain(words).split()) for lang, words in COMMON.items()}
 # Mostly about the asking, but now and then about the matter: "the talk in Copenhagen". They count, a little.
-FAINT = frozenset("ask asked say said says tell told talk talked mention mentioned discuss discussed think thing things much many still let lets get got getting make made making do doing go going want wanted need needed give giving take happen happens happened being see saw seen spend spent send sent old use used using long big fast often gesagt gesprochen parle dit dijo hablamos detto parlato".split())
+FAINT = frozenset("ask asked say said says tell told talk talked mention mentioned discuss discussed think thing things much many still let lets get got getting make made making do doing go going want wanted need needed give giving take happen happens happened being see saw seen spend spent send sent old use used using long big fast often end beginning middle gesagt gesprochen parle dit dijo hablamos detto parlato".split())
 _SMALL_SIGNS = set("的了是在我你他她它们們这那個个有和就不也都很到说說要去会會着看好自己什么甚麼怎哪谁誰吗嗎呢吧啊几幾")
 _KANA = re.compile(r"^[\u3040-\u309f]+$")
 _KOREAN_SMALL = {"무엇", "뭐라", "라고", "했지", "했나", "언제", "어디", "누가", "우리", "하고", "에서", "으로", "하는", "말했", "에게", "대해", "했어"}
@@ -313,7 +313,7 @@ class Query:
         said = plain(answer).split()
         most = max((w for i, w in self.worth.items() if i not in self.never), default=0.0)
         rare = {i for i, w in self.worth.items() if i in self.never or w >= most}
-        if any(_kin(w, self.ideas[i][0][0]) for i in rare - have for w in said if not when.is_date(w)):
+        if any(_kin(w, self.ideas[i][0][0]) for i in rare - have - self.names for w in said if not when.is_date(w)):
             return False
         matter = set(self.worth) - self.names
         return all(any(n in (there := self._in(f" {plain(o)} ")) and there & matter for o in others) for n in self.names & set(self.worth) - have)

@@ -423,7 +423,9 @@ class Recall:
             kept = [(words, cited) for words, cited in kept if any(near[n][0].place == found.query.place or f" {name} " in f" {plain(near[n][1])} " for n in cited)]
         cited = {n for _, ns in kept for n in ns}
         words = [f"{text} {m.about} {m.place}" for m, text, _ in near]
-        if kept and not found.query.holds(" ".join(words[n] for n in cited), words, " ".join(x for x, _ in kept)):
+        same = {near[n][0].ref for n in cited if near[n][0].recorded}  # what else was said in the same recording counts too
+        behind = [w for n, w in enumerate(words) if n in cited or near[n][0].recorded and near[n][0].ref in same]
+        if kept and not found.query.holds(" ".join(behind), words, " ".join(x for x, _ in kept)):
             return False
         if not kept or not self._holds(a.question, kept, passages):
             return False
