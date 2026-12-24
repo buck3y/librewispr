@@ -106,7 +106,7 @@ def test_a_second_look_with_other_words(life):
     assert first and second and not first & second, "what was read already isn't read again"
 
 
-@pytest.mark.parametrize("written", ["It costs $15 a month [2].", "It costs twelve dollars a month.", "Twelve dollars, says Bartholomew [2].", "Twelve [7].", "Canberra [1]."])
+@pytest.mark.parametrize("written", ["It costs $15 a month [2].", "It costs twelve dollars a month.", "Twelve dollars, says Bartholomew [2].", "Twelve [7].", "Canberra [1].", "The price was not mentioned in the meeting [2].", "Jonas did not say anything about that in the passages [1]."])
 def test_what_isnt_in_the_passages_is_not_an_answer(life, written):
     s, model, _ = life
     r, _ = model(written, "WORDS: cost", written)
