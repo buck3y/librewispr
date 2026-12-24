@@ -16,7 +16,7 @@ One important fix. If you use Sotto's built-in clean-up, please update.
 ## Fixed
 
 - **Sotto could slowly fill the computer's memory.** The engine behind the built-in clean-up kept the prompts of earlier dictations, up to 8 GB of them: about 5 GB after 150 dictations. Now it's 256 MB at most
-- Without a clean-up model, "nine one one" and other numbers said twice in a row lost one
+- Without a clean-up model, some words were taken for a stutter or an "um" and went missing: one of the ones in "nine one one", the "ER" in "taken to the ER", a word in "if we don't end war, war will end us"
 
 Everything new in 0.6 is described [here](https://github.com/buck3y/sotto/releases/tag/v0.6.0). New to Sotto? [Here's everything it does](https://github.com/buck3y/sotto#readme).
 

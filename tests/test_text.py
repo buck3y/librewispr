@@ -89,5 +89,6 @@ def test_long_transcripts_are_cleaned_in_parts():
     assert " ".join(text.blocks("word " * 900)).split() == ["word"] * 900
 
 
-def test_numbers_said_twice_are_not_stutters():
-    assert text.quick_clean("You should call nine one one right now.") == "You should call nine one one right now."
+def test_what_is_said_on_purpose_stays():
+    for said in ("You should call nine one one right now.", "He was taken to the ER last night.", "Uh-oh, that is not good.", "If we don't end war, war will end us.", "I gave her her book.", "When I got there, there was no cake left."):
+        assert text.quick_clean(said) == said
