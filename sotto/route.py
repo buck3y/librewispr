@@ -28,6 +28,11 @@ class Agent:
     waiting: bool | None  # for an answer. None when the terminal can't tell
     via: str = ""
 
+    @property
+    def place(self) -> str:
+        """To tell two with the same name apart: "Herdr w1:p2", "tmux default:%3"."""
+        return f"{self.via} {self.pane.partition(':')[2].rpartition('/')[2]}"
+
 
 def _run(name: str, *args: str, stdin: str | None = None) -> tuple[bool, str]:
     """(worked, what it printed). Apps started from a menu often don't have the user's own folders in their PATH."""

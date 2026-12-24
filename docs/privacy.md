@@ -21,7 +21,8 @@ keys can be kept elsewhere: enter `$VARIABLE` or `!command` instead of the key.
 | macOS | `~/Library/Application Support/Sotto` | the same folder |
 | Windows | `%APPDATA%\Sotto` | `%LOCALAPPDATA%\Sotto` |
 
-**Coding agents.** If you add Sotto to an agent, that agent can read your dictations and recordings and passes what it reads to its own model. Nothing is shared until you add one. See
+**Coding agents.** If you add Sotto to an agent, that agent can read your dictations and recordings and passes what it reads to its own model. Nothing is shared until you add one. With its hooks,
+the agent's questions come to Sotto on your computer, and only your answer goes back. Sotto never reads an agent's screen. To see when you've answered in the terminal, it looks for the result in the session's log. See
 [terminals and agents](agents.md).
 
 **The keyboard.** To notice your dictation key, Sotto gets told about every key press, as any app with a global shortcut does. It checks whether

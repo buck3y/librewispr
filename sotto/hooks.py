@@ -163,7 +163,8 @@ def _pass_on(who: Agent, name: str, q: dict, state: _State) -> None:
     if len(news.get("text", "")) > LONG:
         news |= {"text": news["text"][:LONG], "cut": True}
     folder, pane = str(q.get("cwd") or os.getcwd()), route.my_pane()
-    same = {"do": "hook", "agent": name, "session": str(q.get("session_id", "")), "sub": str(q.get("agent_id") or ""), "folder": folder, "pane": pane}
+    same = {"do": "hook", "agent": name, "session": str(q.get("session_id", "")), "sub": str(q.get("agent_id") or ""), "folder": folder, "pane": pane,
+            "ask": str(os.getpid()) if waits else ""}  # one agent can have several requests open
     c = agent.connect(None)
     (c.sendall if isinstance(c, socket.socket) else c.write)(b"json\t" + json.dumps({**news, **same, "name": route.my_name(folder) if waits else ""}).encode() + b"\n")
     lines = agent.lines(c)

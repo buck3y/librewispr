@@ -91,6 +91,20 @@ def note_pill(paused=False):
 steps += [note_pill(), lambda: None, lambda: a.pill.grabWindow().save(str(out / "pill-note.png")), lambda: setattr(a.notes, "_recorder", None)]
 
 
+def card(**news):
+    def go():
+        a.cards._cards.clear()
+        a.cards.news({"name": "api", "session": "s", **news}, lambda got: None)
+    return go
+
+
+for name, news in {"question": {"event": "asks", "questions": [{"text": "Drop the old column, or keep it for a release?", "options": ["Drop it", "Keep it"]}]},
+                   "harmless": {"event": "permission", "does": "run", "text": "npm test"},
+                   "dangerous": {"event": "permission", "does": "run", "text": "git push --force origin main && rm -rf build/old-assets && npm publish --access public"},
+                   "long": {"event": "permission", "does": "Write", "text": "file_path: engine.py\ncontent: " + "x = 1  # and so on\n" * 60}}.items():
+    steps += [card(**news), lambda: None, lambda n=name: a.card.grabWindow().save(str(out / f"card-{n}.png"))]
+
+
 def tick():
     if not steps:
         return a.qt.quit()

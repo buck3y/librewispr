@@ -29,7 +29,8 @@ class Card:
     wants: str = ""      # what exactly, with nothing hidden
     whole: bool = True   # does the card show all of it?
     folder: str = ""
-    session: tuple[str, str] = ("", "")
+    session: tuple = ("", "")  # and the subagent in it
+    ask: str = ""        # which of its requests this is
     pane: str = ""
     answers: list[str] = field(default_factory=list)
     busy: bool = False   # the user is answering it, or has just done so
@@ -60,7 +61,7 @@ class Cards(QObject):
         self._ask: tuple[str, str, list[tuple[str, Callable]]] | None = None  # a question for the user, the words it's about, and the choices
         self._outgoing: tuple[route.Agent, str] | None = None
         self._last = ""                     # the pane of the agent spoken to before
-        self._open: set[tuple] = set()      # prompts that are open in a terminal, as far as hooks have told: (pane, session)
+        self._open: set[tuple] = set()      # prompts that are open in a terminal, as far as hooks have told: (pane, session, ask)
         self._known: set[str] = set()       # panes whose hooks tell
         self._stop = QTimer(self, interval=STOP_MS, singleShot=True)
         self._stop.timeout.connect(self._send)
@@ -74,22 +75,23 @@ class Cards(QObject):
     # --- from agents --------------------------------------------------------------------------------------
     def news(self, q: dict, reply: Callable[[dict], None]) -> Card | None:
         """What `sotto hook` passes on. The card, if there is something to answer."""
-        event, session, pane = q.get("event"), (str(q.get("session", "")), str(q.get("sub", ""))), str(q.get("pane", ""))
+        event, session, ask, pane = q.get("event"), (str(q.get("session", "")), str(q.get("sub", ""))), str(q.get("ask", "")), str(q.get("pane", ""))
         self._known.add(pane)
         if event in ("asks", "permission"):
-            card = Card(str(q.get("name") or "An agent")[:40], reply, folder=str(q.get("folder", "")), session=session, pane=pane)
+            card = Card(str(q.get("name") or "An agent")[:40], reply, folder=str(q.get("folder", "")), session=session, ask=ask, pane=pane)
             if event == "asks" and q["questions"]:
                 card.questions = [{"text": str(x["text"])[:500], "options": [str(o)[:80] for o in x.get("options", [])][:6]} for x in q["questions"]]
             else:
                 card.does, card.wants = str(q["does"])[:60], consent.visible(str(q["text"]))
                 card.whole = not q.get("cut") and consent.fits(card.wants)
-            self._open.add((pane, session))
+            self._open.add((pane, session, ask))
             self.add(card)
             return card
-        for card in [c for c in self._cards if c.session == session]:
+        for card in [c for c in self._cards if c.session == session and ask in ("", c.ask) and (ask or event != "answered" or c.questions)]:
             self._cards.remove(card)
+            self._open.discard((card.pane, card.session, card.ask))
             card.reply({})
-        self._open = {o for o in self._open if o[0] != pane or event != "started" and o[1] != session}
+        self._open = {o for o in self._open if o[0] != pane or event != "started" and (o[1] != session or ask not in ("", o[2]))}
         self.changed.emit()
         return None
 
@@ -102,7 +104,7 @@ class Cards(QObject):
         """Its hook is gone without a word. Is the prompt still open? There's no telling."""
         if card in self._cards:
             self._cards.remove(card)
-            self._open.discard((card.pane, card.session))
+            self._open.discard((card.pane, card.session, card.ask))
             self._known.discard(card.pane)
             self.changed.emit()
 
@@ -162,7 +164,7 @@ class Cards(QObject):
     def _done(self, card: Card, answer: dict, notice: str) -> None:
         self._cards.remove(card)
         if "later" not in answer:  # set aside, it still has its own prompt open
-            self._open.discard((card.pane, card.session))
+            self._open.discard((card.pane, card.session, card.ask))
         card.reply(answer)
         self.engine.tell(notice + (f". {len(self._cards)} more" if self._cards else ""))
         self.changed.emit()
@@ -219,10 +221,10 @@ class Cards(QObject):
         if len(found) == 1:
             return self._soon(found[0], rest)
         names = [a.name for a in found]
-        self._choose("Who is this for?", words, [(a.name if names.count(a.name) == 1 else f"{a.name} ({a.via}, {a.kind})", partial(self._soon, a, route.find(words, [a])[1])) for a in found])
+        self._choose("Who is this for?", words, [(a.name if names.count(a.name) == 1 else f"{a.name} ({a.place})", partial(self._soon, a, route.find(words, [a])[1])) for a in found])
 
     def _is_waiting(self, agent: route.Agent) -> bool | None:
-        if any(pane == agent.pane for pane, _ in self._open):
+        if any(o[0] == agent.pane for o in self._open):
             return True
         return agent.waiting if agent.waiting is not None else False if agent.pane in self._known else None
 

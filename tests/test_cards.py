@@ -80,8 +80,8 @@ def wants(q, name, does, text, **more):
     return got
 
 
-def agent(name, waiting=False):
-    return route.Agent(name, "claude", "/p", f"tmux:s:{name}", waiting, "tmux")
+def agent(name, waiting=False, pane=""):
+    return route.Agent(name, "claude", "/p", f"tmux:s:{pane or name}", waiting, "tmux")
 
 
 def test_everyone_gets_their_own_answer(q):
@@ -127,6 +127,21 @@ def test_a_card_that_came_up_just_now_isnt_what_the_key_was_for(q, monkeypatch):
     got = asks(q, "api")
     q.say("Web, run the tests")
     assert got == [] and q.view["title"] == "→ web"
+
+
+def test_two_requests_from_the_same_agent(q):
+    got = [wants(q, "api", "run", c, ask=c) for c in ("npm test", "npm run build")]
+    q.news({"event": "answered", "pane": "tmux:s:api", "session": "api", "ask": "npm test"}, lambda r: None)
+    assert got == [[{}], []] and q.view["text"] == "npm run build"
+    q.running.append(agent("api", None))
+    assert q._is_waiting(q.running[0])
+    q.say("Yes")
+    assert got[1][0]["allow"] and q._is_waiting(q.running[0]) is False
+    kept = wants(q, "api", "run", "ls", ask="1")
+    q.news({"event": "answered", "pane": "tmux:s:api", "session": "api"}, lambda r: None)  # only a question can have been answered there
+    assert kept == []
+    q.news({"event": "finished", "pane": "tmux:s:api", "session": "api"}, lambda r: None)
+    assert kept == [{}] and q._is_waiting(q.running[0]) is False
 
 
 def test_options_and_several_questions(q):
@@ -208,7 +223,7 @@ def test_but_not_what_it_cant_show(q):
 def test_nor_what_came_up_just_now(q, monkeypatch):
     first, second = wants(q, "api", "run", "npm test"), wants(q, "docs", "run", "git push")
     q.view
-    q.news({"event": "answered", "pane": "tmux:s:api", "session": "api"}, lambda r: None)
+    q.news({"event": "finished", "pane": "tmux:s:api", "session": "api"}, lambda r: None)
     monkeypatch.setattr(cards, "LOOK_S", 0.7)
     q.view
     q.engine.hold()
@@ -254,6 +269,12 @@ def test_who_is_asked_when_its_unclear(q):
     q.say("Docs.")
     pump(q, 0.1)
     assert q.sent == [("docs", "Run the tests")]
+
+
+def test_two_agents_with_one_name(q):
+    q.running += [agent("api", pane="/tmp/default:%1"), agent("api", pane="/tmp/default:%2")]
+    q.say("Api, go on")
+    assert q.view["options"] == ["api (tmux default:%1)", "api (tmux default:%2)"]
 
 
 def test_another_name_while_a_card_is_up(q):
