@@ -21,7 +21,7 @@ Habits help after 5 to 20 corrections and are nearly complete after 80. Of 240 t
 
 | | Result |
 | --- | --- |
-| Training the small **speech** model on one person's corrected dictations | The most promising. Nurse 21.9% to 15.4% misheard, luthier 18.1% to 11.4%, with 8 to 10 minutes of sound and 4 to 5 minutes of training on a laptop's processor (4.7 GB), every mistake corrected. Nothing made up, standard speech not worse. It runs in Sotto's engine. The finished text goes from 23.8 to 16.8 words to fix. But these are computer voices. REALVOICE |
+| Training the small **speech** model on one person's corrected dictations | The most promising. Nurse 21.9% to 15.4% misheard, luthier 18.1% to 11.4%, with 8 to 10 minutes of sound and 4 to 5 minutes of training on a laptop's processor (4.7 GB), every mistake corrected. Nothing made up, standard speech not worse. It runs in Sotto's engine. The finished text goes from 23.8 to 16.8 words to fix. But these are computer voices. A real Nigerian speaker, reading sentences with names that never came back: 8.1% to 7.6% with 18 minutes, dictations with a mistake 49 to 38 of 100 |
 | Training the **clean-up** model on one person | Nurse, 0.8B: 40.5 to 19.3 words to fix after 23 minutes. But in 20 of 63 dictations it writes a word or number that was neither heard nor meant. Behind a check for that: 22.3 and 5 of 63 |
 | Listening for the person's words while transcribing | Own words heard right 61% to 66%, but only 17.5 to 17.4 words to fix afterwards. Could be luck |
 | Comparing two speech models at night | 14.9% to 14.6% misheard. The larger one gets the same names wrong |
