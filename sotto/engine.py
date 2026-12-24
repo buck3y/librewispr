@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import os
 import queue
+import sqlite3
 import sys
 import threading
 import time
+from contextlib import suppress
 from pathlib import Path
 
 from PySide6.QtCore import Property, QMimeData, QObject, QTimer, Signal, Slot
@@ -475,14 +477,10 @@ class Engine(QObject):
         self._set("recording")  # at once, with dim dots until sound comes in
         session = self._new_session(self.desktop.focused(), self._editing)
         (self._to_agent if answering else prepare)(session)
-        try:
-            if self.config["history"] and not self._editing:
-                session.spool = self._untranscribed() / f"live-{time.time_ns()}.pcm"
-            rec = audio.Recorder(audio.Later(lambda: audio.open_source(self.config["mic"], self.config["mic_command"])), session.feed,
-                                 lambda bands: self._level.emit(session, bands), lambda why: self._micError.emit(session, why), spool=session.spool)
-        except OSError:
-            self._set("notice", "Can't save the recording", detail="The disk may be full.")
-            return session.reply({"error": "Can't save the recording"}) if session.reply else None
+        if self.config["history"] and not self._editing:
+            session.spool = self._untranscribed() / f"live-{time.time_ns()}.pcm"
+        rec = audio.Recorder(audio.Later(lambda: audio.open_source(self.config["mic"], self.config["mic_command"])), session.feed,
+                             lambda bands: self._level.emit(session, bands), lambda why: self._micError.emit(session, why), spool=session.spool)
         self.recorder, self.session, self.last = rec, session, None
         rec.start()
         session.start()
@@ -633,10 +631,8 @@ class Engine(QObject):
             if "error" in result and not result.get("final"):
                 self._keep_failed(session, result["error"])
             elif result.get("text", "").strip():
-                self.store.add(result["raw"], result["text"], "", session.seconds, 0, result["polished"], self.config["history"],
-                               session.project.folder if session.project and not session.guess else "")
-                self.delivered.emit()
-            show("idle")  # first, because the answer may have something to show
+                self._remember(session, result)
+            show("notice", session.remark) if session.remark else show("idle")  # first, because the answer may have something to show
             return session.reply({"error": result["error"]} if "error" in result else {"text": result["text"].strip()})
         if result.get("mic"):
             return self._ask_for_mic(result["error"])
@@ -657,11 +653,7 @@ class Engine(QObject):
         target = self.desktop.focused()
         latency = round((time.monotonic() - session.released) * 1000)
         edit = result.get("edit", False)
-        self.store.add(result["raw"], out, (target or {}).get("class", ""), session.seconds, latency,
-                       result["polished"], self.config["history"], session.project.folder if session.project and not session.guess else "")
-        if self.config["learn"] and not edit:
-            self.store.learn_use(out)
-        self.delivered.emit()
+        self._remember(session, result, (target or {}).get("class", ""), latency, learn=self.config["learn"] and not edit)
         if target is None:
             return self._leave(out)
         if self.desktop.clicked():
@@ -677,13 +669,27 @@ class Engine(QObject):
         elif self._ours:  # otherwise it's still to come
             show("idle")
 
+    def _remember(self, session: Session, result: dict, app: str = "", latency: int = 0, learn: bool = False) -> None:
+        """Into the history. If that can't be, the words still go where they were meant to."""
+        try:
+            self.store.add(result["raw"], result["text"], app, session.seconds, latency, result["polished"], self.config["history"],
+                           session.project.folder if session.project and not session.guess else "")
+            if learn:
+                self.store.learn_use(result["text"])
+        except sqlite3.OperationalError:
+            session.remark = "The disk is full, so this isn't in your history"
+        self.delivered.emit()
+
     def _keep_failed(self, session: Session, why: str) -> None:
         """Nothing said should get lost: keep the sound, so it can be tried again from the history, even tomorrow."""
         if session.kept or session.editing or not self.config["history"]:
             return
         path = self._untranscribed() / f"{time.time_ns()}.wav"
-        path.write_bytes(audio.wav_bytes(b"".join(session.pcm)))
-        session.kept = self.store.add_failed(session.target.get("class", ""), session.seconds, why, str(path))
+        try:
+            path.write_bytes(audio.wav_bytes(b"".join(session.pcm)))
+            session.kept = self.store.add_failed(session.target.get("class", ""), session.seconds, why, str(path))
+        except (OSError, sqlite3.OperationalError):  # the disk is full. It can still be tried again from the pill
+            path.unlink(missing_ok=True)
         self.delivered.emit()
 
     @staticmethod
@@ -703,8 +709,12 @@ class Engine(QObject):
             pcm = f.read_bytes()
             if len(pcm) > audio.RATE * 2 and self.config["history"]:
                 wav = f.with_name(f.stem.removeprefix("live-") + ".wav")
-                wav.write_bytes(audio.wav_bytes(pcm[:len(pcm) & ~1]))
-                self.store.add_failed("", len(pcm) / (audio.RATE * 2), "Sotto stopped while you were talking", str(wav))
+                try:
+                    wav.write_bytes(audio.wav_bytes(pcm[:len(pcm) & ~1]))
+                    self.store.add_failed("", len(pcm) / (audio.RATE * 2), "Sotto stopped while you were talking", str(wav))
+                except (OSError, sqlite3.OperationalError):  # the disk is full: next time
+                    wav.unlink(missing_ok=True)
+                    continue
             f.unlink(missing_ok=True)
 
     @Slot()
@@ -784,7 +794,8 @@ class Engine(QObject):
     def _drop_failed(self, session: Session) -> None:
         if session.kept and (row := self.store.entry(session.kept)):
             Path(row["audio"]).unlink(missing_ok=True) if row["audio"] else None
-            self.store.delete_history(session.kept)
+            with suppress(sqlite3.OperationalError):  # the disk is full
+                self.store.delete_history(session.kept)
 
     def _look_at_clipboard(self) -> None:
         known = self._copied and (self._copied.is_alive() or self._copied.complete and not hasattr(self.desktop, "copied"))  # KDE doesn't say when it changes

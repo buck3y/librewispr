@@ -92,6 +92,63 @@ def test_audio_waits_on_disk_while_the_server_is_down_and_survives_a_restart(qt,
     second.shutdown()
 
 
+def fill(store):
+    """No room for one more page: what SQLite says then is what it says on a full disk."""
+    store.db.execute(f"PRAGMA max_page_count={store.db.execute('PRAGMA page_count').fetchone()[0]}")
+
+
+def test_a_full_disk_ends_the_recording_and_says_until_when_it_goes(qt, tmp_path, monkeypatch):
+    store, client, put, told = Store(tmp_path / "s.db"), FakeClient(), Notes._put, []
+    n = make(tmp_path, client, store, keep_audio=True)
+    n.failed.connect(told.append)
+
+    def full(path, pcm):
+        if int(path.name[:5]) >= 2:
+            raise OSError(28, "No space left on device")
+        return put(path, pcm)
+    monkeypatch.setattr(Notes, "_put", staticmethod(full))
+    n.start()
+    assert spin(qt, lambda: not n.active), "by itself"
+    assert spin(qt, lambda: n.waiting == 0)
+    spin(qt, lambda: False, 0.05)
+    parts = store.parts(n.current)
+    until = store.note(n.current)["seconds"]
+    assert len(parts) == 2 and 25 < until < 32 and told == [f"The disk is full, so the recording stopped at 0:{int(until)}. Everything until then is safe"] == [n.cut_short[n.current]]
+    monkeypatch.undo()
+    n.start()
+    assert n.active and spin(qt, lambda: len(store.parts(n.current)) >= 3), "with room again, everything works as before"
+    n.stop()
+    n.shutdown()
+
+
+def test_text_that_cannot_be_saved_waits_with_its_sound(qt, tmp_path, monkeypatch):
+    monkeypatch.setattr(notes_module, "RETRY_S", 0.02)
+    store, client = Store(tmp_path / "s.db"), FakeClient()
+    client.transcribe = lambda pcm: "long words " * 1000
+    n = make(tmp_path, client, store)
+    n.start()
+    fill(store)
+    assert spin(qt, lambda: n.trouble == "The disk is full")
+    n.stop()
+    pieces = n.waiting
+    assert pieces and len(list((tmp_path / "recordings").rglob("*.wav"))) == pieces and not n.active and not store.parts(n.current)
+    store.db.execute("PRAGMA max_page_count=1000000")
+    assert spin(qt, lambda: n.waiting == 0) and len(store.parts(n.current)) == pieces and not n.trouble and not list((tmp_path / "recordings").rglob("*.wav"))
+    n.shutdown()
+
+
+def test_little_room_is_said_before_it_starts(qt, tmp_path, monkeypatch):
+    n, told = make(tmp_path, FakeClient(), Store(":memory:")), []
+    n.failed.connect(told.append)
+    monkeypatch.setattr(n, "room", lambda: 3)
+    n.start()
+    assert not n.active and told == ["The disk is full, so nothing can be recorded"]
+    monkeypatch.setattr(n, "room", lambda: 120)
+    n.start()
+    assert n.active and told[1:] == ["Only 120 MB are left on the disk. When it's full, the recording ends"]
+    n.shutdown()
+
+
 def test_keeping_audio_does_not_transcribe_it_twice(qt, tmp_path):
     store, client = Store(":memory:"), FakeClient()
     n = make(tmp_path, client, store, keep_audio=True)

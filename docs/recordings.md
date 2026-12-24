@@ -14,7 +14,7 @@ You can turn this off in Settings. On Wayland, Sotto can't tell which window is 
   paragraph. There is no length limit.
 - **Real times, if you want them.** Turn on **Options > Show the time of day** and it says 2:05 PM instead of 0:47, pauses included. Useful for logs, incidents and minutes.
 - **It's hard to lose.** Each piece of audio is saved to disk before it is transcribed. If Sotto or the computer
-  stops, or your speech server goes away, the rest is transcribed next time.
+  stops, or your speech server goes away, the rest is transcribed next time. If the disk fills up, the recording ends there and Sotto says so, and what was said until then is safe.
 - **You can keep working.** Close the window, or dictate into other apps while it runs.
 - **The computer won't fall asleep by itself** while recording. Closing a laptop's lid still suspends it.
 - **Audio is deleted** once it's text, unless you turn on "Keep the sound of long recordings" (about 115 MB an hour).
