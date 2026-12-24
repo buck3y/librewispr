@@ -22,7 +22,7 @@ The agent has to tell Sotto when it needs you, through [hooks in its settings](#
 - **Can't hold two keys?** Click **Answer** and talk, then press the pill's stop button.
 - **Too late?** If the agent has moved on while you were talking, your words go nowhere, and a button copies them.
 
-What you said is kept in your history, like any dictation.
+What you said is kept in your history, like any dictation, with the question you were answering.
 
 ### Permission is harder to give than an answer
 
@@ -95,6 +95,7 @@ By hand, any agent that speaks [MCP](https://modelcontextprotocol.io) can start 
 | Tool | What it does |
 | --- | --- |
 | `ask_by_voice` | Puts a question on a card, and gets what you answer. Agents with [hooks](#the-hooks-behind-it) don't need it: their own questions come through |
+| `ask_memory` | Asks what you said or decided, in anything you've dictated or recorded, and gets a short answer with its sources. [How it works](memory.md) |
 | `recall_session` | Gets back what you said in this project's last session |
 | `search_dictations` | Searches what you've dictated |
 | `list_recordings`, `read_recording` | Finds and reads your long recordings |

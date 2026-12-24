@@ -16,6 +16,7 @@ uv run sotto             # SOTTO_DEBUG=1 prints state changes and timings, never
 | `sotto/text.py` | The clean-up prompt, and the checks on what comes back |
 | `sotto/learn.py` | Learning and correcting personal words |
 | `sotto/notes.py` | Long recordings |
+| `sotto/memory.py`, `recall.py`, `asking.py`, `ask.py` | Asking what was said: finding, answering, in the window, in the terminal |
 | `sotto/hooks.py`, `cards.py`, `consent.py`, `route.py` | Coding agents: what they ask, the cards, what a spoken yes may allow, and which terminal they're in |
 | `sotto/app.py`, `sotto/ui/` | Windows, tray and QML |
 | `sotto/connect/` | `sotto connect`: one small file for each coding agent, see [docs/connect.md](docs/connect.md) |
@@ -25,6 +26,7 @@ uv run sotto             # SOTTO_DEBUG=1 prints state changes and timings, never
 
 - **Changed the prompt or `text.py`?** Run `uv run python evals/cleanup.py -v` with your own model and include the score. `evals/style.py` checks the samples on the Style page.
 - **Changed `learn.py`?** Add the sentence that went wrong to `tests/test_learn.py`, and one that must stay untouched.
+- **Changed `memory.py` or `recall.py`?** `uv run python evals/memory.py find` asks a made-up half year without a model, in a second. Run `builtin` for the answers, and include both results. `tests/tools/memory.py` asks out loud, on a hidden display.
 - **Changed `engine.py` or `desktop/`?** `tests/tools/platform_e2e.py` presses real keys and pastes into a real window. It takes over the keyboard for 20 seconds.
   On Linux, `tests/tools/nested.sh` runs it on a hidden display instead. CI runs it on all three systems.
 - **Changed `consent.py`?** Add the command that must stay forbidden to `tests/test_consent.py` first. `tests/tools/answers.py` tries cards and "say who" for real, with stand-in agents, on a hidden display.

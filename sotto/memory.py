@@ -23,14 +23,16 @@ from .learn import Personal, alike, ordinary, sound
 from .text import categorize
 from .when import fold
 
-SCHEMA = """
+_SAID = """CREATE VIRTUAL TABLE IF NOT EXISTS said USING fts5(words, about, tokenize="unicode61 remove_diacritics 0")"""  # the words as plain() makes them
+_SAID_GONE = "CREATE TRIGGER IF NOT EXISTS moments_gone AFTER DELETE ON moments BEGIN DELETE FROM said WHERE rowid=old.id; END"
+SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS moments(id INTEGER PRIMARY KEY, source TEXT NOT NULL, ref INTEGER NOT NULL, n INTEGER NOT NULL, ts REAL NOT NULL,
   kind TEXT NOT NULL, place TEXT NOT NULL, lang TEXT NOT NULL, UNIQUE(source, ref, n));
 CREATE INDEX IF NOT EXISTS moments_ts ON moments(ts);
-CREATE VIRTUAL TABLE IF NOT EXISTS said USING fts5(words, about, tokenize="unicode61 remove_diacritics 0");  -- the words as plain() makes them
+{_SAID};
 CREATE TABLE IF NOT EXISTS unread(source TEXT NOT NULL, ref INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(source, ref, n));  -- new or changed since the index last looked
 CREATE TABLE IF NOT EXISTS memory(made TEXT NOT NULL);  -- how the index was made. Something else is asked for: make it again
-CREATE TRIGGER IF NOT EXISTS moments_gone AFTER DELETE ON moments BEGIN DELETE FROM said WHERE rowid=old.id; END;
+{_SAID_GONE};
 CREATE TRIGGER IF NOT EXISTS history_new AFTER INSERT ON history BEGIN INSERT OR IGNORE INTO unread VALUES('history', new.id, 0); END;
 CREATE TRIGGER IF NOT EXISTS history_changed AFTER UPDATE OF ts, text, app, folder ON history BEGIN INSERT OR IGNORE INTO unread VALUES('history', new.id, 0); END;
 CREATE TRIGGER IF NOT EXISTS history_gone AFTER DELETE ON history BEGIN
@@ -46,6 +48,7 @@ CREATE TRIGGER IF NOT EXISTS notes_gone AFTER DELETE ON notes BEGIN
   DELETE FROM moments WHERE source IN ('parts', 'slides', 'notes') AND ref=old.id; DELETE FROM unread WHERE source IN ('parts', 'slides', 'notes') AND ref=old.id; END;
 """
 MANY = 2000  # matches
+MORE = 0.3   # what a word counts that wasn't in the question
 OVERWRITES = sqlite3.sqlite_version_info >= (3, 42)  # can it take single words out of the file for good?
 FORMAT = 1  # raise it when what goes into the index changes
 SECTION = re.compile(r"(?m)^#{1,6}\s+(.+?)\s*(?:\((\d+(?::\d\d)+)\))?\s*$")
@@ -59,7 +62,9 @@ def prepare(db: sqlite3.Connection) -> bool:
         if new and OVERWRITES:
             db.execute("INSERT INTO said(said, rank) VALUES('secure-delete', 1)")  # otherwise deleted words stay in the file until they happen to be merged away
             db.commit()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError as e:
+        if "no such module" not in str(e):
+            raise
         return False
     return True
 
@@ -114,12 +119,8 @@ class Moment:
 
     @property
     def about(self) -> str:
-        """Not said, but it helps to find it: the title, the project, what it is."""
-        app = "" if self.recorded else categorize(self.place, "")
-        return " ".join(filter(None, (self.title, self.heading, self.place, _KIND_WORDS.get(self.kind, ""), {"email": "mail email", "chat": "chat message", "work": "chat message"}.get(app, ""), "notes" if self.source == "notes" else "slide" if self.source == "slides" else "")))
-
-
-_KIND_WORDS = {"lecture": "lecture class course", "meeting": "meeting call", "talk": "voice memo", "agent": "agent project", "dictation": ""}
+        """Not said, but it helps to find it. The project and the kind aren't in here: a question that names them prefers those moments, see _search()."""
+        return f"{self.title} {self.heading}".strip()
 
 
 def seconds(clock: str) -> float:
@@ -261,9 +262,11 @@ class Query:
     """A question, taken apart."""
     words: str                       # folded
     ideas: list[list[tuple[str, float]]] = field(default_factory=list)  # each a list of (phrase, weight) that mean the same
+    more: list[str] = field(default_factory=list)  # other words that a passage with the answer may have. It's good to have them and no harm not to
     span: when.Span | None = None
     kinds: set[str] = field(default_factory=set)
     place: str = ""
+    there: bool = False  # the question says that it was said there, rather than only naming it
     lang: str = ""
 
 
@@ -295,7 +298,7 @@ class Memory:
         self.db.execute("PRAGMA secure_delete=ON")
         self.ready = prepare(self.db)
         self.shelf = Shelf(self.db)
-        self._places: list[str] | None = None
+        self._places: list[tuple[str, bool]] | None = None  # projects and apps
         if self.ready:
             self.db.execute("CREATE VIRTUAL TABLE temp.vocabulary USING fts5vocab(main, said, row)")
 
@@ -308,7 +311,10 @@ class Memory:
         """Throw the index away and make it again from what is stored."""
         with self._lock, self.db:
             self.db.execute("BEGIN IMMEDIATE")
-            self.db.execute("DELETE FROM moments")  # and with them the words, by trigger
+            for statement in ("DROP TRIGGER IF EXISTS moments_gone", "DELETE FROM moments", "DROP TABLE said", _SAID, _SAID_GONE):  # not one by one: others are waiting to write
+                self.db.execute(statement)
+            if OVERWRITES:
+                self.db.execute("INSERT INTO said(said, rank) VALUES('secure-delete', 1)")
             self.shelf.everything()
             self.db.execute("DELETE FROM memory")
             self.db.execute("INSERT INTO memory VALUES(?)", (self._made(),))
@@ -385,7 +391,7 @@ class Memory:
         if q.span and q.span.sure:
             words = words.replace(f" {plain(q.span.words)} ", " ", 1)
         q.kinds = {_KINDS[w] for w in words.split() if w in _KINDS} | {k for w, k in _KINDS_ASIAN.items() if w in folded}
-        q.place = self._place(words)
+        q.place, q.there = self._place(words)
         for t in personal.terms if personal else []:  # names and terms, with everything they get misheard as
             name = plain(t.word)
             if name and f" {name} " in words:
@@ -411,23 +417,24 @@ class Memory:
                 idea += [(x, 0.8) for x in (self._sounds_like(w) if q.lang in ("", "en") else [])] or [(f"{w[:k]} {w[k:]}", 0.9) for k in range(3, len(w) - 2) if self._matches(quoted(f"{w[:k]} {w[k:]}"))][:2]
             idea += [(x, 0.5) for x in _ALSO.get(w, [])]
             q.ideas.append(idea)
-        extra = [p for p in dict.fromkeys(plain(m) for m in more) if p and p not in q.words]
-        if extra:
-            q.ideas.append([(p, 0.6) for p in extra[:24]])
+        have = {p for idea in q.ideas for p, _ in idea} | set(small)
+        q.more = [p for p in dict.fromkeys(plain(m) for m in more) if p and p not in have and p not in FAINT][:16]
         return q
 
-    def _place(self, words: str) -> str:
-        """The project or app that a question names: "in the api project", "on Slack"."""
-        best = ""
+    def _place(self, words: str) -> tuple[str, bool]:
+        """The project or app that a question names: "in the api project", "on Slack", or just "ledger" if there is such a project."""
+        best = "", False
         if self._places is None:
-            self._places = [r[0] for r in self.db.execute("SELECT DISTINCT place FROM moments WHERE place<>''")]
-        for place in self._places:
+            self._places = [(place, bool(project)) for place, project in self.db.execute("SELECT place, MAX(kind='agent') FROM moments WHERE place<>'' GROUP BY place")]
+        for place, project in self._places:
             name = plain(place)
+            if project and f" {name} " in words:
+                best = place, False
             if re.search(rf" (?:project|projekt|proyecto|projet|progetto|repo|agent|in|on|to|via|auf|bei|the) (?:the )?{re.escape(name)} ", words):
-                return place
+                return place, True
             for part in name.split():
                 if len(part) > 2 and re.search(rf" {re.escape(part)} (?:project|projekt|proyecto|projet|progetto|repo|agent) | (?:project|projekt|repo|agent|told|tell) (?:the )?{re.escape(part)} ", words):
-                    best = best or place
+                    best = place, True
         return best
 
     # --- finding ------------------------------------------------------------------------------------------------
@@ -447,12 +454,14 @@ class Memory:
         scores: dict[int, float] = {}
         strong: dict[int, float] = {}  # how much of the question is in it
         weights = 0.0
-        ideas = [(max(w for _, w in idea), " OR ".join(quoted(p) for p, _ in idea), idea) for idea in q.ideas]
-        for size, best, phrases, idea in sorted((self._matches(phrases), best, phrases, idea) for best, phrases, idea in ideas):  # the rare ones first
+        champions: list[int] = []  # the best one for each word by itself, the rarest word first
+        ideas = [(idea, True) for idea in q.ideas] + [([(p, MORE), *((x, MORE) for x in self._like(p))], False) for p in q.more]
+        sized = [(" OR ".join(quoted(p) for p, _ in idea), idea, asked) for idea, asked in ideas]
+        for size, phrases, idea, asked in sorted((self._matches(phrases), phrases, idea, asked) for phrases, idea, asked in sized):  # the rare ones first
             if not size:
                 continue
-            worth = math.log(1 + total / size) * best
-            weights += worth
+            worth = math.log(1 + total / size) * max(w for _, w in idea)
+            weights += worth if asked else 0
             got: dict[int, float] = {}
             if size > MANY:  # so common that how often it's in there says nothing. If there's something rarer to go by, it only adds to that
                 got = {id_: worth / 2 for (id_,) in self.db.execute("SELECT rowid FROM said WHERE said MATCH ?", (phrases,)) if id_ in scores or not scores}
@@ -460,19 +469,21 @@ class Memory:
                 for weight in dict.fromkeys(w for _, w in idea):
                     for id_, s in self.db.execute("SELECT rowid, bm25(said, 1.0, 0.7) FROM said WHERE said MATCH ?", (" OR ".join(quoted(p) for p, w in idea if w == weight),)):
                         got[id_] = max(got.get(id_, 0.0), min(-s * weight, 2 * worth))
+            if asked and got:
+                champions.append(max(got, key=lambda i: (got[i], i)))
             for id_, s in got.items():
                 scores[id_] = scores.get(id_, 0.0) + s
-                strong[id_] = strong.get(id_, 0.0) + worth
-        rows = self._rows(q, scores, now)
+                strong[id_] = strong.get(id_, 0.0) + (worth if asked else worth / 2)
+        rows = self._rows(q, scores, now, champions)
         out = []
         for r in rows:
             if kinds and (r["kind"] if r["source"] == "history" else "recording") not in kinds:
                 continue
-            s = scores.get(r["id"], 0.1) * (0.35 + 0.65 * strong.get(r["id"], 0.0) / weights if weights else 1)
+            s = scores.get(r["id"], 0.1) * (0.35 + 0.65 * min(1.0, strong.get(r["id"], 0.0) / weights) if weights else 1)
             if q.span and q.span.start <= r["ts"] < q.span.end:
                 s *= 3 if q.span.sure else 1.5
             if q.place and r["place"] == q.place:
-                s *= 2.5
+                s *= 2.5 if q.there else 1.5
             if r["kind"] in q.kinds:
                 s *= 1.4
             s *= 1 + 0.2 * math.exp((r["ts"] - now) / (120 * 86400))  # when two fit alike, the later one is more likely to hold
@@ -481,11 +492,11 @@ class Memory:
         if q.span and q.span.sure:  # "what did we say last week" isn't answered by what was said in May, unless there's nothing else
             inside = [x for x in out if q.span.start <= x[1]["ts"] < q.span.end]
             out = inside or out
-        return self._pick(out, limit, by_time=not scores)
+        return self._pick(out, limit, champions, by_time=not scores)
 
-    def _rows(self, q: Query, scores: dict[int, float], now: float) -> list[sqlite3.Row]:
+    def _rows(self, q: Query, scores: dict[int, float], now: float, champions: list[int]) -> list[sqlite3.Row]:
         if scores:
-            best = nlargest(300, scores, key=scores.__getitem__)
+            best = nlargest(300, scores, key=scores.__getitem__) + champions
             if q.span:  # those of that time must not be lost among the many
                 then = {i for (i,) in self.db.execute("SELECT id FROM moments WHERE ts>=? AND ts<?", (q.span.start, q.span.end))}
                 best += nlargest(100, then & scores.keys(), key=scores.__getitem__)
@@ -497,14 +508,15 @@ class Memory:
         return self.db.execute("SELECT * FROM moments WHERE ts>=? AND ts<? AND ts<=? AND (?='' OR place=?) AND (?='[]' OR kind IN (SELECT value FROM json_each(?))) ORDER BY source<>'notes', ts DESC LIMIT 400",
                                (a, b, now, q.place, q.place, k := json.dumps(sorted(q.kinds)), k)).fetchall()
 
-    def _pick(self, ranked: list[tuple[float, sqlite3.Row]], limit: int, by_time: bool) -> list[Moment]:
-        """The best ones, with room for the latest among the good ones, and not all from one recording."""
+    def _pick(self, ranked: list[tuple[float, sqlite3.Row]], limit: int, champions: list[int], by_time: bool) -> list[Moment]:
+        """The best ones, with room for the latest among the good ones and for the best on each word of the question, and not all from one recording."""
         if not ranked:
             return []
         top, taken, of = ranked[0][0], [], Counter()
         good = [x for x in ranked if x[0] >= top * 0.45]
         latest = sorted(good[:80], key=lambda x: -x[1]["ts"])[:max(1, limit // 4)] if not by_time else []
-        for s, r in [*ranked[:max(1, limit - len(latest))], *latest, *ranked]:
+        extra = [x for x in ranked if x[1]["id"] in champions[:max(1, limit // 5)]] if len(ranked) > limit else []
+        for s, r in [*ranked[:max(1, limit - len(latest) - len(extra))], *latest, *extra, *ranked]:
             key = (r["source"] != "history", r["ref"])
             if len(taken) >= limit:
                 break

@@ -131,6 +131,7 @@ If a dictation fails, the microphone drops out, or the computer crashes, the sou
 
 - **Hands-free.** Double-tap the key and put your hands down. Tap once more to finish.
 - **Long recordings.** Add Space to the key and talk for as long as you like. When you stop, the text goes where you started. Voice memos, podcasts and videos work too.
+- **Ask what you've said.** Hold the key, tap **?**, and ask "what did we decide about the price?" You get an answer with the exact moments it comes from. [Memory](docs/memory.md)
 - **Editing by voice.** Select some text, hold Shift and the key, and say "make this shorter". This needs a general language model, which you can download in the app. [Editing](docs/editing.md)
 - **Snippets.** Say "my calendar link" and get the link.
 - **Any recording into text.** `sotto transcribe talk.mp4` reads audio and video of any length, and it never leaves your computer.

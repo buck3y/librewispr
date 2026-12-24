@@ -26,8 +26,12 @@ also tells Sotto which folder it works in, so that names from the project are sp
 screen. To see when you've answered in the terminal, it looks for the result in the session's log. What Sotto is doing (ready, listening or tidying up), and nothing about what you say, is in one small file in its cache folder,
 for the mark in your terminal. See [terminals and agents](agents.md).
 
+**Asking what you've said.** For this, Sotto keeps an index of the words in your history and recordings, in the same database. Searching it happens on your computer. To write an answer, your question and up to ten passages at a time go to the general model you
+use: the one on this computer, your own server, or the service whose API key you entered. Sotto says which, next to every answer and in Settings, and there's a switch to do without. Three more switches keep dictations, recordings or work with agents out of the index.
+What you delete is gone from the index at once, and overwritten in the file. Questions aren't stored. An agent that asks gets an answer and the passages behind it. See [Ask what you've said](memory.md).
+
 **The keyboard.** To notice your dictation key, Sotto gets told about every key press, as any app with a global shortcut does. It checks whether
-the key is the dictation key, Space or Escape, and otherwise notes only that *something* was pressed. Which key it was is never
+the key is the dictation key, Space, Escape or the key for asking, and otherwise notes only that *something* was pressed. Which key it was is never
 stored, logged or sent. The code is in [`sotto/desktop`](../sotto/desktop).
 
 **Sound.** While you talk, a copy of the sound is kept next to the database, and deleted the moment it has become text. If a dictation fails, or the computer

@@ -91,6 +91,7 @@ def test_it_can_be_made_again_from_what_is_stored(kept):
     m.refresh()
     before = m.db.execute("SELECT source, ref, n, ts, kind, place FROM moments ORDER BY 1, 2, 3").fetchall()
     m.db.execute("DELETE FROM said")  # broken
+    assert not found(m, s, "neap tides")
     m.rebuild()
     m.refresh()
     assert [tuple(r) for r in m.db.execute("SELECT source, ref, n, ts, kind, place FROM moments ORDER BY 1, 2, 3")] == [tuple(r) for r in before] and found(m, s, "neap tides")
@@ -187,7 +188,7 @@ def test_plain():
 
 
 def test_without_full_text_search(monkeypatch, tmp_path):
-    monkeypatch.setattr(memory, "SCHEMA", "CREATE VIRTUAL TABLE IF NOT EXISTS said USING nothing(words)")
+    monkeypatch.setattr(memory, "SCHEMA", "CREATE VIRTUAL TABLE IF NOT EXISTS said USING fts9(words)")
     s = Store(tmp_path / "sotto.db")
     say(s, "Still here")
     assert s.history() and not s.searchable and Memory(tmp_path / "sotto.db").find("here").moments == []

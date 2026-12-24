@@ -66,8 +66,21 @@ def run(args: list[str]) -> int:
         fixed = Personal([Term("Qwen", uses=3)]).fix("why is Quen slow")[0]
         assert fixed == "why is Qwen slow", fixed
 
+    def finding():
+        import sqlite3
+
+        from .memory import Memory
+        from .store import Store
+        path = os.path.join(tmp, "selftest.db")
+        Store(path).add("x", "The spare key is with Mrs. Halloran", "", 1, 1, True, True)
+        m = Memory(path)
+        assert m.find("Who has the spare key?").moments, "nothing found" if m.ready else "no full-text search"
+        m.close()
+        return f"SQLite {sqlite3.sqlite_version}"
+
     step("sound", sound)
     step("learning", learning)
+    step("memory", finding)
     def runtime():
         from importlib.metadata import version
         from importlib.util import find_spec

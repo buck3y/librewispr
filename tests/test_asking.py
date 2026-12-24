@@ -198,7 +198,7 @@ def test_the_key(life, monkeypatch):
     assert e.session.asking and not e.session.editing
     before = len(life.store.history(limit=99))
     e.recorder = None
-    life.client.ask = Model("NOT FOUND")
+    life.client.ask = Model("NOT FOUND", "WORDS: x", "NOT FOUND")
     e._deliver(e.session, {"raw": "x", "text": "What did we decide about pricing?", "polished": True})
     assert len(life.store.history(limit=99)) == before, "a question isn't kept, or the next one would find it"
     e.session = None
