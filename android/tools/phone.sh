@@ -5,7 +5,7 @@
 #
 #     ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
 #
-# OTHER is the ID of another keyboard, already installed, whose microphone key to try. Pictures of the screens end up in build/pictures. PHONE names the emulator, and REUSE=1 keeps the app and its model.
+# OTHER is the ID of another keyboard, already installed, whose microphone key to try. Pictures of the screens end up in build/pictures, or in PICTURES. PHONE names the emulator, and REUSE=1 keeps the app and its model.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 phone=${PHONE:-emulator-5554}
@@ -50,7 +50,8 @@ for part in "$@"; do
   esac
 done
 demo exit
-mkdir -p build
-rm -rf build/pictures
-on pull /data/local/tmp/sotto-pictures build/pictures >/dev/null 2>&1 || true
+pictures=${PICTURES:-build/pictures}
+mkdir -p "$(dirname "$pictures")"
+rm -rf "$pictures"
+on pull /data/local/tmp/sotto-pictures "$pictures" >/dev/null 2>&1 || true
 exit $fails

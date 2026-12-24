@@ -16,10 +16,8 @@ while read -r name part key sha url; do
   on install -r -g "$apk" >/dev/null
   id=$(on shell ime list -a -s | tr -d '\r' | grep "$part" | head -1)
   echo "== $name, $id"
-  OTHER=$id KEY=$key REUSE=1 PHONE=$phone tools/phone.sh 'KeyboardTest#theMicrophoneKeyOfAnotherKeyboard' </dev/null || fails=1
-  mkdir -p build/keyboards/pictures
-  for f in build/pictures/failed-*.png build/pictures/other-keyboard.png; do [ -f "$f" ] && mv "$f" "build/keyboards/pictures/$name-$(basename "$f")"; done
-  on shell rm -f '/data/local/tmp/sotto-pictures/*' >/dev/null
+  on shell rm -rf /data/local/tmp/sotto-pictures
+  OTHER=$id KEY=$key REUSE=1 PHONE=$phone PICTURES=build/keyboards/pictures/$name tools/phone.sh 'KeyboardTest#theMicrophoneKeyOfAnotherKeyboard' </dev/null || fails=1
   on uninstall "${id%%/*}" >/dev/null
 done <<'LIST'
 HeliBoard helium314 0.045,0.647;voice 69b2b2fb349934371b1ed2d3569541cc0bda987f8aaf5eb5f5b157961f76de86 https://github.com/Helium314/HeliBoard/releases/download/v4.2/HeliBoard_4.2-release.apk
