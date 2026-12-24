@@ -60,17 +60,19 @@ At the end the model is asked whether this really answers the question. If nothi
 
 ## How good is it?
 
-We made up half a year of a person: some 470 dictations and orders to agents and 20 recordings with notes, with decisions that changed, two people called Daniel, words that were misheard, and a little German and Spanish. Then we asked about it. These are the
-questions that Sotto had never been asked before, each asked once, with the 4B on a laptop:
+We made up half a year of a person: some 470 dictations and orders to agents and 20 recordings with notes, with decisions that changed, two people called Daniel, words that were misheard, and a little German and Spanish. Then we asked about it: 70 questions with an answer in there, and 48 without one. Sotto had never been asked any of them before.
 
 | | Right | "I can't find that" | Wrong |
 | --- | --- | --- | --- |
-| 70 questions with an answer | **58** | 7 | 5 |
-| 48 questions that nothing in there answers | **41** | | 7 |
+| **Qwen 3.5 4B**, the one Sotto installs: with an answer | **58** of 70 | 7 | 5 |
+| without one | **41** of 48 | | 7 |
+| **Qwen 3.5 9B**, on a server of your own: with an answer | **54** of 70 | 15 | 1 |
+| without one | **48** of 48 | | 0 |
 
-So about one answer in ten is wrong. Most of these are true sentences that don't answer the question, and a few are simply false: asked for somebody's last name, it once gave the neighbour's. That's why the sources are always there. **Look at them before you rely on an answer.**
+So with the small model about one answer in ten is wrong. Most of these are true sentences that don't answer the question, and a few are simply false: asked for somebody's last name, it once gave the neighbour's. That's why the sources are always there. **Look at them before you rely on an answer.**
+The larger model says more often that it can't find something, and hardly ever something wrong.
 
-The closest passages come up after half a second. The written answer takes about 5 seconds, 10 to 15 when it has to look twice, and up to half a minute if the model has to start first.
+The closest passages come up after half a second. On a laptop the 4B then takes about 5 seconds for the answer, 10 to 15 when it has to look twice, and up to half a minute if it has to start first. The 9B takes about half as long again.
 
 ## What is searched?
 
