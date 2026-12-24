@@ -118,6 +118,8 @@ class Hub(QObject):
         self._heard.connect(self._set_mics)
         self.findMicrophones()
         self._retrying: set[int] = set()
+        self._wanted = 0  # the dictation in the history that is typed as soon as it is transcribed
+        engine.tryAgain.connect(self._try_and_paste)
         self.dataChanged.connect(self._show_history)
         self.dataChanged.connect(self.sessionsChanged)
         engine.delivered.connect(self.dataChanged)
@@ -232,19 +234,24 @@ class Hub(QObject):
                 self._retried.emit(id_, "", "", "The recording is gone")
         self._run(work)
 
+    def _try_and_paste(self, id_: int) -> None:
+        self._wanted = id_
+        self.retryEntry(id_)
+
     def _set_retried(self, id_: int, raw: str, out: str, error: str) -> None:
         self._retrying.discard(id_)
-        row = self.store.entry(id_)
+        row, wanted, self._wanted = self.store.entry(id_), self._wanted == id_, 0 if self._wanted == id_ else self._wanted
+        tell = self.engine.tell if wanted else self.toast.emit
         if error or not row:
             self.dataChanged.emit()
-            return self.toast.emit(error)
+            return tell(error or "It isn't in the history any more")
         Path(row["audio"]).unlink(missing_ok=True)
         if out:
             self.store.recovered(id_, raw, out)
-            self.copy(out)
+            self.engine.paste_text(out) if wanted else self.copy(out)
         else:
             self.store.delete_history(id_)
-            self.toast.emit("There was no speech in it")
+            tell("There was no speech in it")
         self.dataChanged.emit()
 
     @Slot(result=int)
@@ -927,7 +934,7 @@ class App:
         self.menu = QMenu()
         for label, fn in (("Open Sotto", self.show), ("Start or stop dictating", self.engine.toggle),
                           ("Start or stop a long recording", self.notes.toggle), ("Take notes of a window", lambda: QTimer.singleShot(250, self.capture.choose)),
-                          ("Paste my last dictation", lambda: QTimer.singleShot(300, self.engine.pasteLast)), ("Type it out, key by key", lambda: QTimer.singleShot(300, self.engine.typeLast)), (None, None), ("Quit", self.qt.quit)):
+                          ("Paste my last dictation" + (f"\t{self.engine.lastLabel}" if self.engine.lastLabel and self.config["paste_key"] else ""), lambda: QTimer.singleShot(300, self.engine.pasteLast)), ("Type it out, key by key", lambda: QTimer.singleShot(300, self.engine.typeLast)), (None, None), ("Quit", self.qt.quit)):
             if label is None:
                 self.menu.addSeparator()
             else:

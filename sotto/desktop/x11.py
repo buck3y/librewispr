@@ -50,7 +50,7 @@ def keycode(d, name: str) -> int:
 
 class KeyWatcher(threading.Thread):
     """Calls on_key("down" | "up" | "other" | "escape" | "click", time) from its own thread."""
-    REPLY = "Alt"
+    REPLY, LAST = "Alt", "Alt + Shift + Z"
 
     def __init__(self, hotkey: str, on_key: Callable[[str, float], None]):
         super().__init__(name="sotto-keys", daemon=True)
@@ -69,6 +69,7 @@ class KeyWatcher(threading.Thread):
         self._muted_until = 0.0
         self._want_escape = False
         self._has_escape = False
+        self._want_last = self._has_last = False
         self._holding = False  # the reply key is down, and the keyboard is ours
         self._wake_r, self._wake_w = os.pipe()
         self._running = True
@@ -90,6 +91,10 @@ class KeyWatcher(threading.Thread):
     def capture_escape(self, on: bool) -> None:
         """While recording, Escape cancels the dictation and must not also reach the focused app."""
         self._want_escape = on
+        self._poke()
+
+    def set_last(self, on: bool) -> None:
+        self._want_last = on
         self._poke()
 
     def stop(self) -> None:
@@ -132,6 +137,16 @@ class KeyWatcher(threading.Thread):
                 self._own.next_event()
         return self._holding
 
+    def _sync_last(self) -> None:
+        if self._want_last != self._has_last:
+            self._has_last, code = self._want_last, self.d.keysym_to_keycode(XK.XK_z)
+            for lock in (0, X.LockMask, X.Mod2Mask, X.LockMask | X.Mod2Mask):
+                if self._has_last:
+                    self.root.grab_key(code, X.Mod1Mask | X.ShiftMask | lock, False, X.GrabModeAsync, X.GrabModeAsync, onerror=_ignore)
+                else:
+                    self.root.ungrab_key(code, X.Mod1Mask | X.ShiftMask | lock, onerror=_ignore)
+            self.d.sync()
+
     def _pressed(self, codes: set[int]) -> bool:
         keys = self.d.query_keymap()
         return any(keys[c // 8] & (1 << (c % 8)) for c in codes)
@@ -142,6 +157,8 @@ class KeyWatcher(threading.Thread):
         digits = {self.d.keysym_to_keycode(key + n): str(n) for key in (XK.XK_0, XK.XK_KP_0) for n in range(1, 10)}
         alts = {keycode(self.d, "Alt_R"), self.d.keysym_to_keycode(XK.XK_Alt_L)} - {0}
         shifts = {self.d.keysym_to_keycode(k) for k in (XK.XK_Shift_L, XK.XK_Shift_R)}
+        controls = {self.d.keysym_to_keycode(k) for k in (XK.XK_Control_L, XK.XK_Control_R)}
+        z, z_down = self.d.keysym_to_keycode(XK.XK_z), False
         while self._running:
             if not self.d.pending_events():
                 ready, _, _ = select.select([self.d.fileno(), self._wake_r], [], [], 0.3 if self._holding else None)
@@ -150,6 +167,7 @@ class KeyWatcher(threading.Thread):
                 if self._wake_r in ready:
                     os.read(self._wake_r, 64)
                     self._sync_escape()
+                    self._sync_last()
                     continue
             if not self.d.pending_events():
                 continue
@@ -158,12 +176,20 @@ class KeyWatcher(threading.Thread):
             if kind == _RAW_BUTTON:
                 self.on_key("click", time.monotonic())
                 continue
+            if ev.type == X.KeyRelease and ev.detail == z and not self._pressed({z}):  # raw events don't tell when a key that is kept from other apps comes up. Holding it down says so again and again
+                z_down = False
             if kind not in (_RAW_PRESS, _RAW_RELEASE):
                 continue
             code = struct.unpack("=HII", bytes(ev._data["data"])[:10])[2]
             now = time.monotonic()
             if code in shifts:
                 shifted = kind == _RAW_PRESS
+            if code == z:
+                again, z_down = z_down, kind == _RAW_PRESS
+                if z_down and self._has_last and self._pressed(alts) and self._pressed(shifts) and not self._pressed(controls):
+                    if not again:
+                        self.on_key("last", now)
+                    continue
             if code == self.code:
                 down = kind == _RAW_PRESS
                 if down != self._down:  # raw events can repeat while held

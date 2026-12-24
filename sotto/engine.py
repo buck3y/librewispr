@@ -213,6 +213,7 @@ class Engine(QObject):
     raisePill = Signal()
     pressed = Signal(str)  # a key or mouse button went down somewhere while the pill's menu was open
     chooseMicrophone = Signal()  # open that menu at the list of microphones
+    tryAgain = Signal(int)  # a dictation in the history that failed: transcribe it now, and paste it
     longRecording = Signal()  # the dictation key plus Space
     takeNotes = Signal(bool)  # the dictation key plus N: write down the window in front. With Shift as well: choose one
     escaped = Signal()        # Escape, with no dictation to cancel
@@ -271,6 +272,7 @@ class Engine(QObject):
         QGuiApplication.clipboard().dataChanged.connect(lambda: setattr(self, "_copied", None))
         self.keys = KeyWatcher(config["hotkey"], self._key.emit)
         self.keys.set_letter(config["notes_key"])
+        self.keys.set_last(config["paste_key"])
         self.keys.start()
         if hasattr(self.desktop, "prepare"):
             self.desktop.prepare(config["paste_token"], lambda t: config.set("paste_token", t))
@@ -291,6 +293,7 @@ class Engine(QObject):
     action = Property(str, lambda s: s._action, notify=changed)
     buttons = Property(bool, lambda s: s._free or bool(getattr(s.keys, "label", "")), notify=changed)  # the pill's own cancel and stop
     hotkeyLabel = Property(str, lambda s: getattr(s.keys, "label", "") or HOTKEYS.get(s.config["hotkey"], s.config["hotkey"]), notify=changed)
+    lastLabel = Property(str, lambda s: s.keys.LAST, notify=changed)  # the keys that paste the last dictation again, "" where that isn't possible
     replyLabel = Property(str, lambda s: f"{s.keys.REPLY} + {s.hotkeyLabel}" if s.keys.REPLY else "", notify=changed)  # "" where there is no such key
     idlePill = Property(bool, lambda s: s.config["idle_pill"] and not s._hidden.isActive(), notify=changed)
     hiddenUntil = Property(str, lambda s: time.strftime("%I:%M %p", time.localtime(time.time() + s._hidden.remainingTime() / 1000)).lstrip("0") if s._hidden.isActive() else "", notify=changed)
@@ -417,6 +420,10 @@ class Engine(QObject):
                 self.cancel()
             else:
                 self.escaped.emit()
+        elif what == "last":
+            if active and not self._free and at - self._pressed_at < SHORTCUT_S:  # the dictation key was one of the keys for it
+                self.cancel(silent=True)
+            self.pasteLast()
         elif what == "space":
             self.cancel(silent=True)
             self.longRecording.emit()
@@ -710,9 +717,13 @@ class Engine(QObject):
 
     @Slot()
     def pasteLast(self) -> None:
-        """Type the last dictation again, for when it landed in the wrong place."""
+        """Type the last dictation again, for when it landed in the wrong place. If it failed, try it again first."""
         if self._pasting or self._typing:  # the text before this is still on its way in
             return QTimer.singleShot(50, self.pasteLast)
+        newest = next(iter(self.store.history(limit=1)), None)
+        if newest and newest["failed"] and newest["audio"] and Path(newest["audio"]).exists() and not self.recorder and not self.pending:
+            self._set("processing")
+            return self.tryAgain.emit(newest["id"])
         last = self._last_text or next((h["text"] for h in self.store.history(limit=20) if h["text"]), "")
         target = self.desktop.focused()
         if not last:
@@ -977,6 +988,7 @@ class Engine(QObject):
     def apply_config(self) -> None:
         self.keys.set_hotkey(self.config["hotkey"])
         self.keys.set_letter(self.config["notes_key"])
+        self.keys.set_last(self.config["paste_key"])
         self.changed.emit()
 
     def shutdown(self) -> None:

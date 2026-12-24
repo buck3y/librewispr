@@ -5,6 +5,8 @@ from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QAccessible
 
 from sotto import system
+from sotto.audio import wav_bytes
+from sotto.client import ServerError
 
 UI = Path(system.__file__).parent / "ui"
 
@@ -356,3 +358,30 @@ def test_speakers_are_named_where_they_start_and_with_one_click(window):
     w.notes.dataChanged.emit()
     w.wait()
     assert w.find("Anna and Priya") and any("Priya sends it" in str(c.property("text")) for c in w.items()) and not w.complaints
+
+
+def test_the_last_dictation_again(window, tmp_path, monkeypatch):
+    w, pasted = window(), []
+    monkeypatch.setattr(w.engine.desktop.__class__, "focused", lambda s: {"class": "notes"}, raising=False)
+    monkeypatch.setattr(w.engine, "_paste", lambda words, target: pasted.append(words))
+    w.store.add("the plywood is here", "The plywood is here.", "", 3, 500, True, True)
+    w.engine._on_key("last", 0)
+    assert pasted == ["The plywood is here."]
+
+    sound = tmp_path / "failed.wav"
+    sound.write_bytes(wav_bytes(bytes(32000)))
+    failed = w.store.add_failed("", 1, "The server didn't answer", str(sound))
+    monkeypatch.setattr(w.client, "transcribe", lambda pcm: "and the paint")
+    monkeypatch.setattr(w.client, "clean", lambda raw, *a, **k: ("And the paint.", False))
+    w.engine._on_key("last", 0)
+    assert w.wait(lambda: len(pasted) == 2, 3) and pasted[1] == "And the paint."
+    assert not sound.exists() and w.store.entry(failed)["text"] == "And the paint."
+
+    sound.write_bytes(wav_bytes(bytes(32000)))  # it fails once more: say so, and lose nothing
+    failed = w.store.add_failed("", 1, "The server didn't answer", str(sound))
+
+    def no(pcm):
+        raise ServerError("The server still doesn't answer")
+    monkeypatch.setattr(w.client, "transcribe", no)
+    w.engine._on_key("last", 0)
+    assert w.wait(lambda: w.engine.notice == "The server still doesn't answer", 3) and len(pasted) == 2 and sound.exists()
