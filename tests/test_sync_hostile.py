@@ -195,6 +195,27 @@ def test_a_new_device_notices_what_is_missing(two, between, tmp_path):
     assert any("left out 1 thing" in n for n in new.notices)
 
 
+def test_a_new_device_notices_that_the_list_is_missing(two, between, tmp_path, monkeypatch):
+    laptop, _ = two
+    monkeypatch.setattr(sync, "AGAIN_S", 0)
+    gone = b64(next(iter(laptop.sync.items.marks())))
+
+    def hide(who, method, path, answer):
+        if path == "/v1/inventory":
+            answer["list"] = ""
+        if (method, path) == ("GET", "/v1/items"):
+            answer.update(items=[i for i in answer["items"] if i["id"] != gone], receipts=[])
+    between.meddle = hide
+    new = Device(tmp_path, "New")
+    let_in(laptop, new)
+    new.round()
+    assert any("left out the list" in n for n in new.notices)
+    between.meddle = None
+    new.notices.clear()
+    new.round()
+    assert new.sync.items.marks() == laptop.sync.items.marks() and not new.notices, "once the server behaves, it's put right by itself"
+
+
 def test_a_removed_device_and_the_server_together(two, server, tmp_path):
     """The thief has the old key and the server does what the thief wants."""
     laptop, phone = two

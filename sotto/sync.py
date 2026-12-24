@@ -272,6 +272,8 @@ class Sync:
     def _survey(self, server: Server, page: sealed.Page, keys: dict[int, bytes]) -> tuple[dict, int]:
         """The marks of everything on the server that is really ours, without keeping any of it yet."""
         listed, marks, after = self._get_list(server, page), {}, 0
+        if listed is None:
+            raise Trouble("The server left out the list of what should be there. Nothing was changed")
         while True:
             got = server.call("GET", "/v1/items", after=after)
             for id_, version, epoch, seq, envelope in self._read(got, after):
@@ -333,9 +335,15 @@ class Sync:
         return pages
 
     @staticmethod
-    def _get_list(server: Server, page: sealed.Page) -> dict[bytes, tuple[int, bytes]]:
-        raw = unb64(server.call("GET", "/v1/inventory").get("list"))
-        return sealed.read_inventory(raw) if H(raw) == page.inventory else {}
+    def _get_list(server: Server, page: sealed.Page) -> dict[bytes, tuple[int, bytes]] | None:
+        """What was on the server when this page was written. None if the server shows something else instead."""
+        got = server.call("GET", "/v1/inventory")
+        raw, n = unb64(got.get("list")), got.get("page")
+        if H(raw) == page.inventory:
+            return sealed.read_inventory(raw)
+        if type(n) is int and n > page.n:  # somebody wrote another page just now
+            raise Trouble(SAYS["busy"], "busy")
+        return None
 
     def _turn_pages(self) -> None:
         """Reads the pages that others have added."""
@@ -360,8 +368,8 @@ class Sync:
     def _fetch_list(self) -> None:
         listed = self._get_list(self.server, self.page)
         with self.items as i:
-            i.set("listed", sealed.inventory(listed))
-            i.set("listed_page", self.page.n)
+            i.set("listed", sealed.inventory(listed or {}))
+            i.set("listed_page", 0 if listed is None else self.page.n)  # 0: _compare says so, and the next round asks again
             i.set("check_list", 1)
 
     def _post_page(self, server: Server, page: sealed.Page, marks: dict | None, seq: int) -> bool:
@@ -530,7 +538,9 @@ class Sync:
     def _compare(self, got: dict, whole: bool) -> None:
         """Do the others see what this device sees?"""
         i, mine, wrong = self.items, None, ""
-        if i.get("check_list"):
+        if i.get("check_list") and not int(i.get("listed_page", 0)):
+            wrong = "The server left out the list of what should be there"
+        elif i.get("check_list"):
             marks = i.marks()
             missing = sum(1 for id_, listed in sealed.read_inventory(i.get("listed", b"")).items() if marks.get(id_) != listed and marks.get(id_, (0,))[0] <= listed[0])
             if missing:
@@ -540,7 +550,7 @@ class Sync:
                     i.set("check_list", 0)
         for wire in got["receipts"] if isinstance(got.get("receipts"), list) else []:
             r = sealed.read_receipt(wire, self.account)
-            if r["device"] not in self.page.devices or not r["page"]:
+            if r["device"] not in self.page.devices or r["device"] == self.me.sign or not r["page"]:  # what this device saw before doesn't matter
                 continue
             self.seen[b64(r["device"])] = max(r["at"], self.seen.get(b64(r["device"]), 0))
             if r["page"] <= self.page.n and self.pages[r["page"] - 1].hash != r["page_hash"]:
