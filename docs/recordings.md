@@ -69,7 +69,7 @@ In a call, only the shared screen or document is kept. Faces, the chat and the a
 
 | | Linux with X11 | Windows | macOS | Linux with Wayland |
 | --- | --- | --- | --- | --- |
-| Only the app's own sound | Yes, with PulseAudio or PipeWire | Windows 10 version 2004 and later | Yes | No, everything the computer plays |
+| Only the app's own sound | Yes, with PulseAudio or PipeWire | Yes on Windows 11. Windows 10 may give everything the computer plays | Yes | No, everything the computer plays |
 | Slides | Yes | Yes | Yes | No |
 | Outline | Yes | Yes | Yes | No |
 

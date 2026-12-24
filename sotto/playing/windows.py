@@ -1,4 +1,5 @@
-"""Windows: WASAPI loopback, through plain ctypes. One app and everything it started since Windows 10 version 2004, otherwise what the speakers get.
+"""Windows: WASAPI loopback, through plain ctypes. One app and everything it started where Windows can do that, otherwise what the speakers get.
+Microsoft promises it from build 20348 on, and others have found it working since Windows 10 version 2004.
 
 After Microsoft's own sample, "Application loopback audio capture": the app's sound comes from a virtual device that is activated with its
 process number. It hands over silence as nothing at all, which Mixed fills in."""
