@@ -14,7 +14,7 @@ It goes through a server that you run yourself, for example on a Raspberry Pi. [
 | Snippets | Always |
 | Formal or casual, and your own wishes for each kind of app and for notes | Always |
 | History | Only if you switch it on |
-| Recordings: text and notes | Only if you switch it on |
+| Recordings: text, notes and who said what | Only if you switch it on |
 | Sound, and pictures of slides | Never. They stay where they were recorded |
 | API keys, server addresses for models, the microphone, the dictation key and other settings | Never |
 
