@@ -85,9 +85,10 @@ class Devices(QObject):
         self._jobs.put(asked)
 
     def _tell(self, state: dict) -> None:
-        done = state.pop("done")
+        done, before = state.pop("done"), self._state
         self._state = {**self._state, **state, "busy": done < self._asked}
-        self.changed.emit()
+        if self._state != before:
+            self.changed.emit()
         if not self._state["busy"]:
             after, self._after = self._after, []
             for do in after:
@@ -151,7 +152,8 @@ class Devices(QObject):
         def job():
             if self._meeting:
                 self._meeting.no()
-            self._meeting = LetIn(self.sync, byLink)
+            self._meeting = m = LetIn(self.sync, byLink)
+            self._qr = segno.make(m.link, error="m").png_data_uri(scale=6, border=3, dark="#1a1a1a", light="#ffffff") if m.link else ""
         self._ask(job)
 
     @Slot(bool)
@@ -327,5 +329,5 @@ class Devices(QObject):
             now |= {"guest": isinstance(m, ComeIn), "number": f"{m.number[:3]} {m.number[3:]}" if m.stage == "check" else "", "stage": "waiting" if m.stage == "meeting" else m.stage,
                     "agreed": m.agreed}
             if isinstance(m, LetIn):
-                now |= {"link": m.link, "code": "" if m.link else m.code, "qr": segno.make(m.link, error="m").png_data_uri(scale=6, border=3, dark="#1a1a1a", light="#ffffff") if m.link else ""}
+                now |= {"link": m.link, "code": "" if m.link else m.code, "qr": self._qr}
         self._told.emit(now)
