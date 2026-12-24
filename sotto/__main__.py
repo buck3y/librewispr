@@ -11,7 +11,9 @@ USAGE = """usage: sotto [command]
   cancel           throw away the current dictation
   listen           speak, press Enter, and print the text: claude "$(sotto listen)"
   recap [N]        print what you said in this project's last session: claude "$(sotto recap)"
-  mcp              let coding agents use Sotto: claude mcp add sotto -- sotto mcp
+  connect          plug Sotto into the coding agents on this computer: Claude Code, Codex, Antigravity, OpenCode, Pi and more
+  disconnect       take it out of them again
+  mcp, hook AGENT  what those agents run
   transcribe FILE  print the text of a 16 kHz mono WAV file, using the running app
   show             open the window
   quit             stop the app
@@ -57,11 +59,12 @@ def main() -> int:
         from . import __version__
         print(__version__)
         return 0
-    if cmd in ("listen", "recap", "mcp"):
+    if cmd in ("listen", "recap", "mcp", "hook"):
         from . import agent
-        if cmd == "recap":
-            return agent.recap(args[1:])
-        return agent.listen(args[1:]) if cmd == "listen" else agent.mcp()
+        return getattr(agent, cmd)(args[1:])
+    if cmd in ("connect", "disconnect"):
+        from . import connect
+        return getattr(connect, cmd)(args[1:])
     if cmd in COMMANDS and sys.platform.startswith("linux"):
         if quick(cmd):
             return 0

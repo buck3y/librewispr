@@ -21,8 +21,10 @@ _CODE = {".py", ".js", ".ts", ".tsx", ".jsx", ".go", ".rs", ".java", ".kt", ".sw
 _SHELLS = {"bash", "zsh", "fish", "nu", "sh", "dash", "pwsh", "elvish", "xonsh"}
 
 
-def folder_of(pid: int) -> Path | None:
-    """The folder of the newest foreground program under a terminal's process (Linux)."""
+def front(pid: int) -> int:
+    """The newest foreground program under a terminal's process (Linux). 0 when there is none."""
+    if not os.path.isdir("/proc"):
+        return 0
     kids: dict[int, list[int]] = {}
     info: dict[int, tuple[int, int, int, int]] = {}  # start time, its group, its terminal's foreground group, its terminal
     for p in os.listdir("/proc"):
@@ -45,10 +47,59 @@ def folder_of(pid: int) -> Path | None:
             except OSError:
                 typed = 0.0
             best = max(best or (0.0, 0, 0), (typed, start, here))
+    return best[2] if best else 0
+
+
+def folder_of(pid: int) -> Path | None:
+    """The folder that the program in front of a terminal is in (Linux)."""
     try:
-        return Path(os.readlink(f"/proc/{best[2]}/cwd")) if best else None
+        return Path(os.readlink(f"/proc/{front(pid)}/cwd"))
     except OSError:
         return None
+
+
+@dataclass
+class Told:
+    """A coding agent's session that said where it is, through `sotto hook`."""
+    folder: Path
+    terminal: str
+    at: float
+    names: "Project | None" = None  # of a session on another computer
+
+    def used(self) -> float:
+        """When something last happened there. Agents ask terminals to say when they come to the front, which counts as input too."""
+        try:
+            return max(self.at, os.stat(self.terminal).st_atime) if self.terminal else self.at
+        except OSError:
+            return self.at
+
+
+_told: dict[str, Told] = {}
+
+
+def tell(session: str, folder: str, terminal: str = "", names: dict | None = None, ended: bool = False) -> None:
+    if ended or not folder:
+        _told.pop(session, None)
+        return
+    there = Project(files={str(k): dict(v) for k, v in names["files"].items()}, names=dict(names["names"]), folder=str(names["folder"])) if names else None
+    _told[session] = Told(Path(folder), terminal if terminal.startswith("/dev/") else "", time.time(), there)
+    for old in sorted(_told, key=lambda s: _told[s].at)[:-50]:
+        del _told[old]
+
+
+def of_session(remote: bool = False) -> Project | None:
+    """The project of the session that was used last: for desktops that don't say which folder the window in front is in."""
+    now = [t for t in _told.values() if time.time() - t.used() < 12 * 3600 and (t.names or not remote and (not t.terminal or os.path.exists(t.terminal)))]
+    if not now:
+        return None
+    last = max(now, key=Told.used)
+    return last.names or of_folder(last.folder)
+
+
+def names(folder: str) -> dict:
+    """What `fix` needs, for a Sotto on another computer. Names of files, functions and classes, never what is in them."""
+    p = of_folder(Path(folder)) or Project()
+    return {"files": p.files, "names": p.names, "folder": p.folder}
 
 
 def _top(folder: Path) -> Path | None:
@@ -186,10 +237,17 @@ def of_folder(folder: Path) -> Project | None:
         return None
 
 
-def of_terminal(pid: int) -> Project | None:
-    """The project open in the terminal with this process id."""
+def of_terminal(pid: int, told: bool = False) -> Project | None:
+    """The project open in the terminal with this process id. `told`: agents may say it instead, where the process doesn't."""
     try:
-        folder = folder_of(pid) if pid else None
-        return _read(folder, int(time.time() // 60)) if folder else None
+        here = front(pid) if pid else 0
+        if not here:
+            return of_session() if told else None
+        program = Path(f"/proc/{here}/comm").read_text().strip()
+        if program in ("ssh", "mosh-client", "et"):
+            return of_session(remote=True)
+        if program in ("tmux: client", "herdr", "zellij", "screen") and (found := of_session()):  # what they show runs elsewhere
+            return found
+        return _read(Path(os.readlink(f"/proc/{here}/cwd")), int(time.time() // 60))
     except Exception:  # only ever a bonus: it must never get in the way of a dictation
         return None

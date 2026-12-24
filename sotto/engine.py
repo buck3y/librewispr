@@ -54,6 +54,7 @@ class Session(threading.Thread):
         self.selection = ""  # what the instruction is about; filled in once `selected` is set
         self.selected = threading.Event()
         self.project: project.Project | None = None  # the code project open in the terminal being dictated into
+        self.guess = False  # the project may not be what the words are for
         self.reply = None  # called with the text instead of pasting it, for `sotto listen` and agents
         self.spool: Path | None = None  # the sound so far, on disk while recording
         self.remark = ""  # shown after the text arrives
@@ -92,8 +93,12 @@ class Session(threading.Thread):
         pending = ""
         enter = False
         try:
-            if self.category == "prompts" and self.client.config["project_names"] and not self.project:
-                self.project = project.of_terminal(self.target.get("pid", 0))
+            if self.client.config["project_names"] and not self.project:
+                window = self.target.get("class", "")
+                if self.category == "prompts":
+                    self.project = project.of_terminal(self.target.get("pid", 0), told=text.categorize(window, "") == "prompts")
+                elif not window:  # Wayland doesn't say what is in front. Names can only help, but this may be an email: don't keep it with the project
+                    self.project, self.guess = project.of_session(), True
             self.client.check(warm=True)
             last = False
             while not last:
@@ -454,7 +459,7 @@ class Engine(QObject):
             session.reply({"error": result["error"]} if "error" in result else {"text": result["text"].strip()})
             if "error" not in result and result["text"].strip():
                 self.store.add(result["raw"], result["text"], "", session.seconds, 0, result["polished"], self.config["history"],
-                               session.project.folder if session.project else "")
+                               session.project.folder if session.project and not session.guess else "")
                 self.delivered.emit()
             return show("idle")
         if "error" in result:
@@ -474,7 +479,7 @@ class Engine(QObject):
         latency = round((time.monotonic() - session.released) * 1000)
         edit = result.get("edit", False)
         self.store.add(result["raw"], out, (target or {}).get("class", ""), session.seconds, latency,
-                       result["polished"], self.config["history"], session.project.folder if session.project else "")
+                       result["polished"], self.config["history"], session.project.folder if session.project and not session.guess else "")
         if self.config["learn"] and not edit:
             self.store.learn_use(out)
         self.delivered.emit()
