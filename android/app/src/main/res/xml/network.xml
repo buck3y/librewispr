@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Models and versions only ever come over https: their addresses are in the code. A person's own sync server may be a computer in their
+  house without a certificate, or with one from their own authority. Android can't be told "only in the house", so checkAddress in
+  core/…/sync/Server.kt refuses http for any other address. What syncs is locked before it goes out, whatever it goes through.
+-->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config
+        cleartextTrafficPermitted="true"
+        tools:ignore="InsecureBaseConfiguration">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates
+                src="user"
+                tools:ignore="AcceptsUserCertificates" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

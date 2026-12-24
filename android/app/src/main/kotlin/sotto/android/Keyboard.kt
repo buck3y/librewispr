@@ -87,6 +87,7 @@ class Keyboard : InputMethodService(), Place, Panel.Keys {
         }
         show()
         greet()
+        app.devices.open(60_000)
     }
 
     /** Which of the two we are is in res/xml/keyboard.xml. */

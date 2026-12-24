@@ -23,6 +23,7 @@ import sotto.android.Phone.shell
 import sotto.android.Phone.tap
 import sotto.android.Phone.textIn
 import sotto.android.Phone.until
+import sotto.core.Entry
 import sotto.core.Finisher
 import java.io.File
 

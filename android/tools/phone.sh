@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# phone.sh [setup|store|keyboard|screens|models|writer]...
+# phone.sh [setup|store|keyboard|screens|devices|models|writer]...
 # Installs the app afresh on a running emulator and runs the tests that need a phone, the way a new user meets it: the
 # set-up first, without any permission, and with the real download. Build first:
 #
 #     ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
 #
+# "devices" lets the phone meet a real Sotto and a sync server on this computer, see desktop_for_phone.py. PYTHON is one that can run them.
 # OTHER is the ID of another keyboard, already installed, whose microphone key to try. Pictures of the screens end up in build/pictures, or in PICTURES. PHONE names the emulator, and REUSE=1 keeps the app and its model.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -34,16 +35,25 @@ fails=0
 run() {
   echo "== $1"
   local out
-  out=$(timeout 600 adb -s "$phone" shell am instrument -w ${OTHER:+-e other "'$OTHER'"} ${KEY:+-e key "'$KEY'"} -e class "$1" "$id.test/androidx.test.runner.AndroidJUnitRunner" | tee /dev/stderr) || true
+  out=$(timeout 600 adb -s "$phone" shell am instrument -w ${OTHER:+-e other "'$OTHER'"} ${KEY:+-e key "'$KEY'"} ${LAPTOP:+-e laptop "'$LAPTOP'"} -e class "$1" "$id.test/androidx.test.runner.AndroidJUnitRunner" | tee /dev/stderr) || true
   grep -q '^OK (' <<<"$out" || fails=1
 }
 [ $# -gt 0 ] || set -- setup store keyboard screens
 for part in "$@"; do
   case $part in
     setup) run sotto.android.SetUpTest ;;
-    store) run sotto.android.StoreTest,sotto.core.CleanTest,sotto.core.LearnTest,sotto.core.ListenTest,sotto.core.ParityTest ;;
+    store) run sotto.android.StoreTest,sotto.core.CleanTest,sotto.core.LearnTest,sotto.core.ListenTest,sotto.core.ParityTest,sotto.core.sync.VectorsTest ;;
     keyboard) run sotto.android.KeyboardTest ;;
     screens) run sotto.android.ScreensTest ;;
+    devices)
+      port=$(mktemp)
+      ${PYTHON:-python3} tools/desktop_for_phone.py "$port" &
+      other=$!
+      trap 'kill $other 2>/dev/null; wait $other 2>/dev/null; rm -f "$port"' EXIT
+      for _ in {1..150}; do [ -s "$port" ] && break; sleep 0.4; done
+      on reverse "tcp:$(cat "$port")" "tcp:$(cat "$port")" >/dev/null
+      LAPTOP=http://127.0.0.1:$(cat "$port") run sotto.android.DevicesTest
+      ;;
     models) run sotto.android.BigModelsTest ;;
     writer) run sotto.android.WriterTest ;;
     *) run "sotto.android.$part" ;;

@@ -38,10 +38,10 @@ import kotlinx.coroutines.withContext
 import sotto.android.BuildConfig
 import sotto.android.Glyphs
 import sotto.android.MainActivity
-import sotto.android.Word
 import sotto.android.app
 import sotto.android.appName
 import sotto.core.Snippet
+import sotto.core.Word
 
 // --- dictionary --------------------------------------------------------------------------------------------------------
 
@@ -82,7 +82,7 @@ private fun ColumnScope.Words(activity: MainActivity, scroll: ScrollState) {
         Btn("Add word", Modifier.align(Alignment.End), primary = true, enabled = word.text.isNotBlank(), onClick = add)
     }
     if (words != null && words.isEmpty()) Note("Add your family's names, the places you go and the words of your trade: whatever a stranger would misspell.", Modifier.padding(top = 18.dp))
-    for ((source, title) in listOf("you" to "Added by you", "fixed" to "Learned from your corrections", "used" to "Learned from how you talk")) {
+    for ((source, title) in listOf("you" to "Added by you", "fixed" to "Learned from your corrections", "notes" to "Learned from your notes", "used" to "Learned from how you talk")) {
         val some = words.orEmpty().filter { it.source == source }
         if (some.isEmpty()) continue
         Caption(title, Modifier.padding(top = 26.dp, bottom = 4.dp))
@@ -178,7 +178,7 @@ fun SnippetsPage(activity: MainActivity) = Page("Snippets", "Say a short phrase 
 // --- settings ----------------------------------------------------------------------------------------------------------
 
 @Composable
-fun SettingsPage(activity: MainActivity, onLicences: () -> Unit) = Page("Settings") {
+fun SettingsPage(activity: MainActivity, onOpen: (Sub) -> Unit) = Page("Settings") {
     val app = activity.app
     val prefs = app.prefs
     val name = activity.appName
@@ -196,10 +196,22 @@ fun SettingsPage(activity: MainActivity, onLicences: () -> Unit) = Page("Setting
     Heading("Text")
     ToggleRow("Clean-up", "Drops \"um\" and repeated words, and writes numbers the way you'd type them, in English. Other languages stay as they are.", prefs.tidy) { prefs.tidy = it }
     if (prefs.tidy && activity.app.canWrite) ToggleRow("Take in corrections", "\"Friday, no wait, Thursday\" becomes \"Thursday\". Uses the clean-up model from the Models page, and takes a moment longer.", prefs.writer) { prefs.writer = it }
-    ToggleRow("Learn from what I say", "Unusual words you use three times go into your dictionary.", prefs.learn, last = true) { prefs.learn = it }
+    ToggleRow("Learn from what I say", "Unusual words you use three times go into your dictionary.", prefs.learn) { prefs.learn = it }
+
+    SettingRow("Style", "How your words are written in each kind of app.", last = true) { Btn("Choose") { onOpen(Sub.STYLE) } }
+
+    Heading("Devices")
+    val devices = app.devices.state
+    SettingRow(
+        "Your other devices", when {
+            !devices.on -> "Use the same words, snippets and styles on all of them, and your history if you like."
+            devices.error.isNotEmpty() -> devices.error
+            else -> "Synced with ${devices.devices.filterNot { it.here }.joinToString { it.name }.ifEmpty { "nobody yet" }}."
+        }, last = true,
+    ) { Btn(if (devices.on) "Open" else "Connect") { onOpen(Sub.DEVICES) } }
 
     Heading("History")
-    ToggleRow("Keep a history", "On this phone only. If a dictation fails, its sound is kept too, so you can try again.", prefs.history) { prefs.history = it }
+    ToggleRow("Keep a history", (if (devices.history) "On this phone and your other devices." else "On this phone only.") + " If a dictation fails, its sound is kept too, so you can try again.", prefs.history) { prefs.history = it }
     SettingRow("Delete after", below = true) {
         Segments(listOf(0 to "Never", 30 to "30 days", 7 to "7 days"), prefs.keepDays) {
             prefs.keepDays = it
@@ -213,7 +225,8 @@ fun SettingsPage(activity: MainActivity, onLicences: () -> Unit) = Page("Setting
 
     Heading("Privacy")
     Note(
-        "Your voice becomes text on this phone. There is no account, and nothing is measured or reported. $name uses the internet only to download a model when you ask for one, and to look for a new version if you turn that on. " +
+        "Your voice becomes text on this phone. There is no account, and nothing is measured or reported. $name uses the internet only to download a model when you ask for one, to look for a new version if you turn that on, " +
+            "and to sync with your other devices if you connect them: through a server that you choose, and locked so that the server can't read it. Without that, nothing you say or write ever leaves this phone. " +
             "The microphone is on only while you dictate, and never in password fields. Your history is left out of Android's backups.",
         size = 15,
     )
@@ -222,7 +235,7 @@ fun SettingsPage(activity: MainActivity, onLicences: () -> Unit) = Page("Setting
     if (prefs.updates && prefs.newer.isNotEmpty() && prefs.newer != BuildConfig.VERSION_NAME) SettingRow("$name ${prefs.newer} is out", "You have ${BuildConfig.VERSION_NAME}.") {
         Btn("Get it", primary = true) { activity.startActivity(Intent(Intent.ACTION_VIEW, prefs.newerPage.toUri())) }
     }
-    SettingRow("$name ${BuildConfig.VERSION_NAME}", "Free software, under the GNU General Public License, version 3 or later.") { Btn("Licences", onClick = onLicences) }
+    SettingRow("$name ${BuildConfig.VERSION_NAME}", "Free software, under the GNU General Public License, version 3 or later.") { Btn("Licences") { onOpen(Sub.LICENCES) } }
     ToggleRow("Tell me about new versions", "Asks GitHub once a day, when you open this app. Off, $name never looks.", prefs.updates) {
         prefs.updates = it
         app.updates.look()
@@ -262,6 +275,8 @@ fun LicencesPage(onBack: () -> Unit) = Page("Licences", "What this app is made o
 private val LICENCES = listOf(
     Triple("This app", "GPL-3.0-or-later. Source: github.com/${BuildConfig.REPOSITORY}", "licences/GPL-3.0.txt"),
     Triple("sherpa-onnx", "The k2-fsa project. Apache-2.0. Runs the speech models.", "licences/Apache-2.0.txt"),
+    Triple("libsodium", "Frank Denis and contributors. ISC. Locks what syncs.", "licences/ISC-libsodium.txt"),
+    Triple("ZXing", "The ZXing authors. Apache-2.0, as above. Reads QR codes.", ""),
     Triple("llama.cpp", "Georgi Gerganov and contributors. MIT. Runs the clean-up model.", "licences/MIT-llama.cpp.txt"),
     Triple("ONNX Runtime", "Microsoft. MIT. Part of sherpa-onnx.", "licences/MIT-onnxruntime.txt"),
     Triple("Kotlin and Jetpack Compose", "JetBrains and Google. Apache-2.0, as above.", ""),

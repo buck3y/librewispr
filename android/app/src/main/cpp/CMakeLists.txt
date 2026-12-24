@@ -25,6 +25,8 @@ set(GGML_CPU_ALL_VARIANTS ON)
 add_subdirectory(${LLAMA} llama)
 
 if(ANDROID)
+    # The cryptography for sync, a library of its own.
+    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../../../core/src/main/cpp sodium)
     add_library(writer SHARED writer.cpp jni.cpp)
     target_link_options(writer PRIVATE -Wl,--gc-sections)
 else()

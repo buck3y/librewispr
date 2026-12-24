@@ -32,6 +32,16 @@ dependencyResolutionManagement {
             }
             filter { includeGroup("ggml-org") }
         }
+        // And that of libsodium, as released by its author.
+        exclusiveContent {
+            forRepository {
+                ivy("https://github.com/jedisct1/libsodium/releases/download") {
+                    patternLayout { artifact("[revision]-RELEASE/[module]-[revision].[ext]") }
+                    metadataSources { artifact() }
+                }
+            }
+            filter { includeGroup("jedisct1") }
+        }
     }
 }
 

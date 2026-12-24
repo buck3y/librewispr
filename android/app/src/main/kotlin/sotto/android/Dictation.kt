@@ -11,6 +11,7 @@ import sotto.core.Draft
 import sotto.core.Finisher
 import sotto.core.Model
 import sotto.core.Question
+import sotto.core.kindOf
 import sotto.core.seconds
 import sotto.core.split
 import java.io.File
@@ -29,7 +30,7 @@ class Typist(private val app: App) {
 
     /** [into]: the app it is for. [budget]: how long the clean-up model may take, in ms. After that, the rules do it alone. */
     fun finisher(into: String = "", budget: () -> Long = { patience }) = Finisher(
-        app.store.personal(), app.store.snippets(), app.prefs.tidy, tools = TECHNICAL.containsMatchIn(into),
+        app.store.personal(), app.store.snippets(), app.prefs.tidy, tools = kindOf(into) == "prompts", category = kindOf(into), style = app.store.style(kindOf(into)),
         ask = if (writes) { q -> app.writer.write(q, budget()) } else null,
     )
 
@@ -62,8 +63,6 @@ class Typist(private val app: App) {
     companion object {
         const val NO_MODEL = "There's no speech model yet"
         const val NO_WORDS = "Couldn't make out any words"
-        /** Terminals, code and AI chats, by their application ID: there, "engine x" is nginx. Anywhere else it may be an engine. */
-        private val TECHNICAL = Regex("termux|connectbot|juicessh|termius|openai|anthropic|claude|chatgpt|bard|gemini|copilot|perplexity|deepseek|mistral|github|gitlab|acode|\\.spck")
         /** Waiting longer than this for finished text is worse than correcting it by hand, in ms. */
         @VisibleForTesting
         var patience = 3000L
@@ -167,6 +166,8 @@ class Dictation(private val app: App) {
         var remark = "" // shown after the text arrives
         var keptAs = 0L // the history entry that holds the sound after a failure
         @Volatile var abandoned = false
+        /** The clean-up model did all of it. */
+        @Volatile var polished = false
         /** Nobody is waiting yet while they are still talking. */
         @Volatile private var ending = false
         private val draft by lazy { // the worker's
@@ -200,6 +201,7 @@ class Dictation(private val app: App) {
                 val why = error
                 val raw = if (why == null && !abandoned) draft.raw else ""
                 val text = if (why == null && !abandoned) draft.text else ""
+                polished = text.isNotEmpty() && draft.byModel
                 main.post { arrived(this, raw, text, why) }
             }
         }
@@ -425,7 +427,7 @@ class Dictation(private val app: App) {
         val put = if (here != null && here.same(s.field)) place?.insert(text) else null
         if (BuildConfig.DEBUG) Log.d("sotto", "%.1f s of sound, text %d ms after release".format(s.seconds, waited)) // never what was said
         app.background.execute {
-            app.store.add(raw, text, s.seconds, waited, keeps)
+            app.store.add(raw, text, s.seconds, waited, keeps, s.field.app, s.polished)
             if (app.prefs.learn && !s.field.private) app.store.learnUse(text)
             app.store.prune(app.prefs.keepDays)
         }

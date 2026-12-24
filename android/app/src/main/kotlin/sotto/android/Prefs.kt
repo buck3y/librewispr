@@ -45,6 +45,8 @@ class Prefs(context: Context) {
     /** system, light or dark */
     var theme by Kept("theme", "system")
     var setUp by Kept("set_up", false)
+    /** In the background, sync only where data costs nothing. */
+    var syncOnWifi by Kept("sync_on_wifi", true)
     /** Look for a new version once a day. */
     var updates by Kept("updates", false)
     var lookedAt by Kept("looked_at", 0L)

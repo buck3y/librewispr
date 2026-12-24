@@ -15,7 +15,9 @@ import java.util.concurrent.Executors
 /** What the keyboard and the app's own screens share. */
 class App : Application() {
     val prefs by lazy { Prefs(this) }
-    val store by lazy { Store(this, File(noBackupFilesDir, "sound")) }
+    val database by lazy { Database(this) }
+    val store by lazy { PhoneStore(database, File(noBackupFilesDir, "sound")) { devices.nudge() } }
+    val devices by lazy { Devices(this) }
     val models by lazy { ModelStore(File(noBackupFilesDir, "models")) }
     val recognizer by lazy { Recognizer(this, models) }
     val writer by lazy { Writer(this, models) }

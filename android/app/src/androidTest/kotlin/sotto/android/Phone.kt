@@ -180,6 +180,12 @@ object Phone {
         device.wait(Until.gone(By.res(app.packageName, "panel_talk")), 3000)
     }
 
+    /** Whichever keyboard is up. */
+    fun hideAnyKeyboard() {
+        if ("mInputShown=true" in shell("dumpsys input_method")) device.pressBack()
+        SystemClock.sleep(600)
+    }
+
     fun findKey(name: String): UiObject2? = device.findObject(By.res(app.packageName, "panel_$name"))
     fun key(name: String): UiObject2 = device.wait(Until.findObject(By.res(app.packageName, "panel_$name")), 8000) ?: error("no key $name")
 

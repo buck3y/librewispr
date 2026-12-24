@@ -43,12 +43,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import sotto.android.Entry
 import sotto.android.Glyphs
 import sotto.android.MainActivity
 import sotto.android.Typist
 import sotto.android.app
 import sotto.android.appName
+import sotto.core.Entry
+import sotto.core.Totals
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -59,7 +60,7 @@ import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-private fun dayName(day: LocalDate): String {
+internal fun dayName(day: LocalDate): String {
     val today = LocalDate.now()
     return when (day) {
         today -> "Today"
@@ -76,7 +77,7 @@ fun HomePage(activity: MainActivity, onModels: () -> Unit) {
     val search = rememberTextFieldState()
     val query = search.text.toString()
     val entries = stored(activity, null as List<Entry>?, query) { app.store.history(query) }
-    val totals = stored(activity, null as sotto.android.Totals?) { app.store.totals() }
+    val totals = stored(activity, null as Totals?) { app.store.totals() }
     val hasModel = stored(activity, true, app.prefs.model, app.downloads.jobs.size) { app.model() != null }
     var open by rememberSaveable { mutableStateOf(0L) }
     var fixing by remember { mutableStateOf<Entry?>(null) }
@@ -88,6 +89,7 @@ fun HomePage(activity: MainActivity, onModels: () -> Unit) {
         item {
             Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().statusBarsPadding().padding(top = 26.dp), Arrangement.spacedBy(16.dp)) {
                 Title(when (LocalTime.now().hour) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; else -> "Good evening" })
+                for (text in app.devices.state.notices) Banner(text, "OK") { app.devices.noticed() }
                 when {
                     !ready.microphone -> Banner("$name may not use the microphone yet.", "Allow") { activity.allowMicrophone() }
                     !ready.enabled -> Banner("The $name keyboard is off.", "Turn on") { activity.enableKeyboard() }
@@ -101,7 +103,7 @@ fun HomePage(activity: MainActivity, onModels: () -> Unit) {
         if (entries != null && entries.isEmpty()) item {
             Column(Modifier.padding(top = 44.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
                 Title(if (query.isEmpty()) "Nothing here yet" else "Not found", size = 25)
-                if (query.isEmpty()) Note(if (app.prefs.history) "What you dictate will show up here, on this phone only." else "History is off. You can turn it on in Settings.")
+                if (query.isEmpty()) Note(if (app.devices.state.history) "What you dictate will show up here and on your other devices." else if (app.prefs.history) "What you dictate will show up here, on this phone only." else "History is off. You can turn it on in Settings.")
             }
         }
         val zone = ZoneId.systemDefault()
@@ -147,7 +149,7 @@ private fun Said(activity: MainActivity, e: Entry, open: Boolean, onOpen: () -> 
     ) {
         Row(Modifier.padding(start = 12.dp, top = 10.dp, bottom = if (open) 0.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-                Text(time, size = 12, color = look.faint)
+                Text(if (e.from.isEmpty()) time else "$time, ${e.from}", size = 12, color = look.faint)
                 if (e.failed.isNotEmpty()) Text("${e.failed}. Your ${max(1, e.seconds.roundToInt())} seconds are saved.", size = 16, color = look.bad)
                 else Text(if (heard) e.raw else e.text, size = 16, color = if (heard) look.soft else look.ink, italic = heard)
             }

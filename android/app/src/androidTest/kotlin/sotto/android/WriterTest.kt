@@ -18,6 +18,7 @@ import sotto.android.Phone.hold
 import sotto.android.Phone.shell
 import sotto.android.Phone.textIn
 import sotto.android.Phone.until
+import sotto.core.Entry
 import sotto.core.Finisher
 import sotto.core.Models
 import sotto.core.Personal

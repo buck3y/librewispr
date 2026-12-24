@@ -81,28 +81,33 @@ fun Screens(activity: MainActivity) {
     }
 }
 
+/** Pages behind a button in Settings. */
+enum class Sub { DEVICES, STYLE, LICENCES }
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Main(activity: MainActivity) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
-    var licences by rememberSaveable { mutableStateOf(false) }
+    var sub by rememberSaveable { mutableStateOf<Sub?>(null) }
     val kept = rememberSaveableStateHolder()
     LaunchedEffect(activity.app.shared) { if (activity.app.shared.isNotEmpty()) tab = Tab.WORDS }
-    BackHandler(tab != Tab.HOME || licences) { if (licences) licences = false else tab = Tab.HOME }
+    BackHandler(tab != Tab.HOME || sub != null) { if (sub != null) sub = null else tab = Tab.HOME }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.TopCenter) {
-            kept.SaveableStateProvider(if (licences) "licences" else tab.name) {
+            kept.SaveableStateProvider(sub?.name ?: tab.name) {
                 when {
-                    licences -> LicencesPage { licences = false }
+                    sub == Sub.LICENCES -> LicencesPage { sub = null }
+                    sub == Sub.DEVICES -> DevicesPage(activity) { sub = null }
+                    sub == Sub.STYLE -> StylePage(activity) { sub = null }
                     tab == Tab.HOME -> HomePage(activity) { tab = Tab.MODELS }
                     tab == Tab.WORDS -> WordsPage(activity)
                     tab == Tab.SNIPPETS -> SnippetsPage(activity)
                     tab == Tab.MODELS -> ModelsPage(activity)
-                    else -> SettingsPage(activity) { licences = true }
+                    else -> SettingsPage(activity) { sub = it }
                 }
             }
         }
-        if (!WindowInsets.isImeVisible) Tabs(tab) { licences = false; tab = it }
+        if (!WindowInsets.isImeVisible) Tabs(tab) { sub = null; tab = it }
     }
 }
 

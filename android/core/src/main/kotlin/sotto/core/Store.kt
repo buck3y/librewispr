@@ -1,149 +1,103 @@
-package sotto.android
+package sotto.core
 
-import android.content.ContentValues
-import android.content.Context
-import android.database.Cursor
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
-import org.json.JSONObject
-import sotto.core.Common
-import sotto.core.Found
-import sotto.core.Personal
-import sotto.core.Snippet
-import sotto.core.Term
-import sotto.core.WORD
-import sotto.core.alike
-import sotto.core.corrections
-import sotto.core.each
-import sotto.core.ordinary
-import sotto.core.seconds
-import sotto.core.sound
-import sotto.core.take
-import sotto.core.unusual
+import sotto.core.sync.Db
+import sotto.core.sync.Json
+import sotto.core.sync.asObject
+import sotto.core.sync.deleting
 import java.io.File
 
-/** [failed]: why it couldn't be turned into text. Its sound is then kept in [sound]. */
-data class Entry(val id: Long, val at: Long, val raw: String, val text: String, val seconds: Double, val waitedMs: Int, val failed: String, val sound: String)
+/**
+ * [failed]: why it couldn't be turned into text. Its sound is then kept in [sound]. [from]: the name of the device where it was said, empty: here.
+ */
+data class Entry(val id: Long, val at: Long, val raw: String, val text: String, val seconds: Double, val waitedMs: Int, val failed: String, val sound: String, val from: String = "")
 
-/** [source]: "you" added it, "fixed" came from a correction, "used" was picked up from dictations. */
+/** [source]: "you" added it, "fixed" came from a correction, "notes" from the user's own writing on a computer, "used" was picked up from dictations. */
 data class Word(val id: Long, val word: String, val sounds: String, val source: String, val uses: Int)
 
 class Totals(val words: Int, val perMinute: Int)
 
-/** History and dictionary in a local SQLite file, after sotto/store.py. Reads and writes files: not for the main thread. */
-class Store(context: Context, private val sounds: File, name: String? = "sotto.db") {
-    private val helper = object : SQLiteOpenHelper(context, name, null, 2) {
-        init {
-            setWriteAheadLoggingEnabled(true)
-        }
-
-        override fun onCreate(db: SQLiteDatabase) {
-            db.execSQL(
-                "CREATE TABLE history(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, raw TEXT NOT NULL, text TEXT NOT NULL, seconds REAL NOT NULL," +
-                    " waited_ms INTEGER NOT NULL DEFAULT 0, failed TEXT NOT NULL DEFAULT '', sound TEXT NOT NULL DEFAULT '')",
-            )
-            db.execSQL("CREATE INDEX history_at ON history(at)")
-            db.execSQL(
-                "CREATE TABLE dictionary(id INTEGER PRIMARY KEY, word TEXT NOT NULL UNIQUE, sounds TEXT NOT NULL DEFAULT ''," +
-                    " source TEXT NOT NULL DEFAULT 'you', uses INTEGER NOT NULL DEFAULT 0, near TEXT NOT NULL DEFAULT '{}')",
-            )
-            // What was heard, what it should have been, and how often. Negative: the user undid our correction.
-            db.execSQL("CREATE TABLE confusions(heard TEXT NOT NULL, typed TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(heard, typed))")
-            db.execSQL("CREATE TABLE seen(word TEXT PRIMARY KEY, n INTEGER NOT NULL)") // unusual words, on their way to being learned
-            db.execSQL("CREATE TABLE ignored(word TEXT PRIMARY KEY)") // deleted by the user: don't learn these again
-            // Totals survive deleting history, and work when history is switched off.
-            db.execSQL("CREATE TABLE totals(id INTEGER PRIMARY KEY CHECK(id=1), words INTEGER NOT NULL, seconds REAL NOT NULL)")
-            db.execSQL("INSERT INTO totals VALUES(1,0,0)")
-            snippets(db)
-        }
-
-        private fun snippets(db: SQLiteDatabase) = db.execSQL("CREATE TABLE snippets(id INTEGER PRIMARY KEY, trigger TEXT NOT NULL UNIQUE, text TEXT NOT NULL)")
-
-        override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
-            if (old < 2) snippets(db)
-        }
-    }
-    private val db get() = helper.writableDatabase
-
-    /** Goes up with every change, so that screens know to look again. */
-    var version by mutableIntStateOf(0)
-        private set
+/** History, dictionary, snippets and styles in a local SQLite file, after sotto/store.py. Reads and writes files: not for the main thread. */
+open class Store(private val db: Db, private val sounds: File) {
+    /** Something in here is different now. */
+    protected open fun changed() {}
 
     @Volatile private var known: Personal? = null
+    @Volatile private var says: List<Snippet>? = null
 
+    /** Somebody else wrote to the database: another device, through sync. */
     @Synchronized
-    private fun <T> change(job: SQLiteDatabase.() -> T): T {
-        val db = db
-        db.beginTransaction()
-        try {
-            return db.job().also { db.setTransactionSuccessful() }
-        } finally {
-            db.endTransaction()
-            version++
-        }
+    fun reread() {
+        known = null
+        says = null
+        changed()
     }
 
-    private fun <T> all(sql: String, vararg args: Any, row: (Cursor) -> T): List<T> =
-        db.rawQuery(sql, args.map(Any::toString).toTypedArray()).use { c -> List(c.count) { c.moveToPosition(it); row(c) } }
+    @Synchronized
+    private fun <T> change(job: () -> T): T = try {
+        db.together(job)
+    } finally {
+        changed()
+    }
 
-    private fun SQLiteDatabase.write(sql: String, vararg args: Any?) = execSQL(sql, args)
+    private fun write(sql: String, vararg args: Any?) = db.run(sql, *args)
 
-    private fun entryOf(c: Cursor) = Entry(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getDouble(4), c.getInt(5), c.getString(6), c.getString(7))
+    private fun entryOf(r: Db.Row) =
+        Entry(r.whole(0), Math.round(r.real(1) * 1000), r.text(2), r.text(3), r.real(4), r.whole(5).toInt(), r.text(6), r.text(7), r.text(8))
 
     // --- history ---------------------------------------------------------------------------------------------
 
-    fun add(raw: String, text: String, seconds: Double, waitedMs: Int, keep: Boolean) = change {
+    /** [app]: where it went. [polished]: the clean-up model did all of it. */
+    fun add(raw: String, text: String, seconds: Double, waitedMs: Int, keep: Boolean, app: String = "", polished: Boolean = false) = change {
         val words = text.split(Regex("\\s+")).count(String::isNotEmpty)
         write("UPDATE totals SET words=words+?, seconds=seconds+?", words, seconds)
         if (keep) {
-            write("INSERT INTO history(at,raw,text,seconds,waited_ms) VALUES(?,?,?,?,?)", System.currentTimeMillis(), raw, text, seconds, waitedMs)
+            write(
+                "INSERT INTO history(ts,raw,text,app,words,speech_s,latency_ms,polished) VALUES(?,?,?,?,?,?,?,?)", System.currentTimeMillis() / 1000.0, raw, text, app, words, seconds, waitedMs, if (polished) 1 else 0,
+            )
         }
     }
 
     private fun addFailed(at: Long, seconds: Double, why: String, sound: File): Long = change {
-        insertOrThrow("history", null, ContentValues().apply {
-            put("at", at)
-            put("raw", "")
-            put("text", "")
-            put("seconds", seconds)
-            put("failed", why)
-            put("sound", sound.name)
-        })
+        db.insert("INSERT INTO history(ts,raw,text,speech_s,failed,sound) VALUES(?,'','',?,?,?)", at / 1000.0, seconds, why, sound.name)
     }
 
+    /** What was said here or on another device. */
     fun history(query: String = "", limit: Int = 300): List<Entry> {
         val like = "%" + query.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        return all("SELECT id,at,raw,text,seconds,waited_ms,failed,sound FROM history WHERE text LIKE ? ESCAPE '\\' ORDER BY at DESC, id DESC LIMIT ?", like, limit, row = ::entryOf)
+        return db.all("$ENTRY WHERE text LIKE ? ESCAPE '\\' ORDER BY ts DESC, h.id DESC LIMIT ?", like, limit, row = ::entryOf)
     }
 
-    fun entry(id: Long) = all("SELECT id,at,raw,text,seconds,waited_ms,failed,sound FROM history WHERE id=?", id, row = ::entryOf).firstOrNull()
+    fun entry(id: Long) = db.all("$ENTRY WHERE h.id=?", id, row = ::entryOf).firstOrNull()
 
     /** A failed dictation worked after all. */
     fun recovered(id: Long, raw: String, text: String) {
         val sound = entry(id)?.sound.orEmpty()
-        change { write("UPDATE history SET raw=?, text=?, failed='', sound='' WHERE id=?", raw, text, id) }
+        change { write("UPDATE history SET raw=?, text=?, words=?, failed='', sound='' WHERE id=?", raw, text, text.split(Regex("\\s+")).count(String::isNotEmpty), id) }
         if (sound.isNotEmpty()) File(sounds, sound).delete()
     }
 
     fun stillFailed(id: Long, why: String) = change { write("UPDATE history SET failed=? WHERE id=? AND failed<>''", why, id) }
 
-    /** One entry, or all of them. */
+    /** One entry, or all of them: the user wants them gone, on every device that has them. */
     fun forget(id: Long? = null) {
-        change { if (id == null) execSQL("DELETE FROM history") else write("DELETE FROM history WHERE id=?", id) }
+        change {
+            db.deleting("history", id?.let(::listOf))
+            if (id == null) write("DELETE FROM history") else write("DELETE FROM history WHERE id=?", id)
+        }
         sweep()
     }
 
+    /** What came from another device is only too old for this one: that device has its own rule. */
     fun prune(days: Int) {
         if (days <= 0) return
-        change { write("DELETE FROM history WHERE at<?", System.currentTimeMillis() - days * 86_400_000L) }
+        val before = System.currentTimeMillis() / 1000.0 - days * 86_400
+        if (db.all("SELECT 1 FROM history WHERE ts<? LIMIT 1", before) {}.isEmpty()) return
+        change { write("DELETE FROM history WHERE ts<?", before) }
         sweep()
     }
 
-    fun totals(): Totals = all("SELECT words, seconds FROM totals") { c ->
-        Totals(c.getInt(0), if (c.getDouble(1) > 5) Math.round(c.getInt(0) / (c.getDouble(1) / 60)).toInt() else 0)
+    fun totals(): Totals = db.all("SELECT words, seconds FROM totals") { r ->
+        Totals(r.whole(0).toInt(), if (r.real(1) > 5) Math.round(r.whole(0) / (r.real(1) / 60)).toInt() else 0)
     }.first()
 
     // --- sound ----------------------------------------------------------------------------------------------------
@@ -175,21 +129,21 @@ class Store(context: Context, private val sounds: File, name: String? = "sotto.d
             val at = f.name.removePrefix("live-").substringBefore('-').toLongOrNull() ?: 0
             if (at >= started) continue // from just now
             val to = File(sounds, f.name.removePrefix("live-"))
-            if (keep && f.length() > sotto.core.BYTES_PER_SECOND && f.renameTo(to)) addFailed(at, seconds(to.length().toInt()), why, to) else f.delete()
+            if (keep && f.length() > BYTES_PER_SECOND && f.renameTo(to)) addFailed(at, seconds(to.length().toInt()), why, to) else f.delete()
         }
         sweep()
     }
 
     /** Sound without an entry has no use. */
     private fun sweep() {
-        val wanted = all("SELECT sound FROM history WHERE sound<>''") { it.getString(0) }.toSet()
+        val wanted = db.all("SELECT sound FROM history WHERE sound<>''") { it.text(0) }.toSet()
         sounds.listFiles { f -> !f.name.startsWith("live-") && f.name !in wanted }?.forEach(File::delete)
     }
 
     // --- dictionary ---------------------------------------------------------------------------------------------
 
-    fun words(): List<Word> = all("SELECT id, word, sounds, source, uses FROM dictionary ORDER BY word COLLATE NOCASE") { c ->
-        Word(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4))
+    fun words(): List<Word> = db.all("SELECT id, word, sounds, source, uses FROM dictionary ORDER BY word COLLATE NOCASE") {
+        Word(it.whole(0), it.text(1), it.text(2), it.text(3), it.whole(4).toInt())
     }
 
     fun addWord(word: String, sounds: String = "") {
@@ -212,18 +166,18 @@ class Store(context: Context, private val sounds: File, name: String? = "sotto.d
 
     // --- snippets -------------------------------------------------------------------------------------------------
 
-    @Volatile private var says: List<Snippet>? = null
-
     fun snippets(): List<Snippet> = says ?: synchronized(this) {
-        says ?: all("SELECT trigger, text, id FROM snippets ORDER BY trigger COLLATE NOCASE") { c -> Snippet(c.getString(0), c.getString(1), c.getLong(2)) }.also { says = it }
+        says ?: db.all("SELECT trigger, text, id FROM snippets ORDER BY trigger COLLATE NOCASE") { Snippet(it.text(0), it.text(1), it.whole(2)) }.also { says = it }
     }
 
     /** [id]: the one being changed, or 0. */
     fun saveSnippet(trigger: String, text: String, id: Long = 0) {
         if (trigger.isBlank() || text.isBlank()) return
-        change {
-            write("DELETE FROM snippets WHERE id=? OR trigger=?", id, trigger.trim())
-            write("INSERT INTO snippets(trigger,text) VALUES(?,?)", trigger.trim(), text)
+        change { // it stays the same row, so that other devices see a change and not another one
+            if (id != 0L) write("DELETE FROM snippets WHERE trigger=? AND id<>?", trigger.trim(), id)
+            if (write("UPDATE snippets SET trigger=?, text=? WHERE ${if (id != 0L) "id" else "trigger"}=?", trigger.trim(), text, if (id != 0L) id else trigger.trim()) == 0) {
+                write("INSERT INTO snippets(trigger,text) VALUES(?,?)", trigger.trim(), text)
+            }
             says = null
         }
     }
@@ -245,7 +199,8 @@ class Store(context: Context, private val sounds: File, name: String? = "sotto.d
                 val new = parts(sounds).filter { s -> known.none { it.equals(s, ignoreCase = true) } }
                 if (old == null || new.isNotEmpty() || old.source != "you") addWord(old?.word ?: word, (known + new).joinToString(", "))
             }
-            for (s in got.snippets) saveSnippet(s.trigger, s.text)
+            val there = snippets().map { it.trigger.lowercase() }.toSet()
+            for (s in got.snippets) if (s.trigger.lowercase() !in there) saveSnippet(s.trigger, s.text)
         }
         return got
     }
@@ -258,17 +213,16 @@ class Store(context: Context, private val sounds: File, name: String? = "sotto.d
     /** Everything known about how this person talks. */
     fun personal(): Personal = known ?: synchronized(this) {
         known ?: Personal(
-            all("SELECT word, sounds, uses, near, source FROM dictionary") { c ->
-                val near = JSONObject(c.getString(3))
-                Term(c.getString(0), c.getString(1).split(",").map(String::trim).filter(String::isNotEmpty), c.getInt(2), near.keys().asSequence().associateWith(near::getInt), c.getString(4) != "used")
+            db.all("SELECT word, sounds, uses, near, source FROM dictionary") {
+                Term(it.text(0), it.text(1).split(",").map(String::trim).filter(String::isNotEmpty), it.whole(2).toInt(), asObject(Json.read(it.text(3))).mapValues { (_, n) -> (n as Long).toInt() }, it.text(4) != "used")
             },
-            all("SELECT heard, typed, n FROM confusions") { c -> (c.getString(0) to c.getString(1)) to c.getInt(2) }.toMap(),
+            db.all("SELECT heard, typed, n FROM confusions") { (it.text(0) to it.text(1)) to it.whole(2).toInt() }.toMap(),
         ).also { known = it }
     }
 
-    private fun number(sql: String, vararg args: String): Int = db.rawQuery(sql, args).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+    private fun number(sql: String, vararg args: String): Int = db.all(sql, *args) { it.whole(0).toInt() }.firstOrNull() ?: 0
 
-    private fun SQLiteDatabase.learnWord(word: String, source: String, uses: Int): Boolean {
+    private fun learnWord(word: String, source: String, uses: Int): Boolean {
         if (number("SELECT COUNT(*) FROM ignored WHERE word=?", word.lowercase()) > 0) return false
         if (number("SELECT COUNT(*) FROM dictionary WHERE word=? COLLATE NOCASE", word) > 0) return false
         write("INSERT INTO dictionary(word,source,uses) VALUES(?,?,?)", word, source, uses)
@@ -291,7 +245,7 @@ class Store(context: Context, private val sounds: File, name: String? = "sotto.d
                         .filter { (Common.rank[it] ?: 0) > 100 }.forEach { near[it] = (near[it] ?: 0) + 1 }
                 }
                 val top = near.entries.sortedByDescending { it.value }.take(30).associate { it.key to it.value }
-                write("UPDATE dictionary SET uses=uses+?, near=? WHERE word=?", at.size, JSONObject(top).toString(), t.word)
+                write("UPDATE dictionary SET uses=uses+?, near=? WHERE word=?", at.size, Json.write(top), t.word)
             }
             for (w in unusual(text).toSet()) {
                 write("INSERT OR IGNORE INTO seen VALUES(?,0)", w)
@@ -336,5 +290,24 @@ class Store(context: Context, private val sounds: File, name: String? = "sotto.d
         return learned
     }
 
-    fun close() = helper.close()
+    // --- styles -----------------------------------------------------------------------------------------------------
+
+    /** How to write in each kind of app, also where nothing was changed. */
+    fun styles(): List<Style> {
+        val mine = db.all("SELECT category, style, note FROM styles") { Style(it.text(0), it.text(1), it.text(2)) }.associateBy { it.category }
+        return Style.defaults.map { (category, style) -> mine[category] ?: Style(category, style) }
+    }
+
+    fun style(category: String) = styles().firstOrNull { it.category == category }?.style ?: "formal"
+
+    /** The user's wishes in their own words stay: they are for computers with a larger model. */
+    fun setStyle(category: String, style: String) = change {
+        val new = Style(category, style, styles().first { it.category == category }.note)
+        if (new.plain) write("DELETE FROM styles WHERE category=?", category)
+        else if (write("UPDATE styles SET style=? WHERE category=?", style, category) == 0) write("INSERT INTO styles(category, style) VALUES(?,?)", category, style)
+    }
+
+    private companion object {
+        const val ENTRY = "SELECT h.id, ts, raw, text, speech_s, latency_ms, failed, sound, COALESCE(d.name, '') FROM history h LEFT JOIN devices d ON d.id=h.device AND h.device<>''"
+    }
 }

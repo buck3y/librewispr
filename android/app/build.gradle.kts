@@ -25,7 +25,7 @@ android {
         externalNativeBuild {
             cmake {
                 // Always optimised: without that, a model takes minutes.
-                arguments += listOf("-DLLAMA=${layout.buildDirectory.dir("llama").get().asFile}", "-DCMAKE_BUILD_TYPE=Release", "-DANDROID_STL=c++_shared")
+                arguments += listOf("-DLLAMA=${layout.buildDirectory.dir("llama").get().asFile}", "-DSODIUM=${project(":core").layout.buildDirectory.dir("sodium").get().asFile}", "-DCMAKE_BUILD_TYPE=Release", "-DANDROID_STL=c++_shared")
             }
         }
     }
@@ -103,7 +103,7 @@ val unpackLlama = tasks.register<Sync>("unpackLlama") {
     }
     into(layout.buildDirectory.dir("llama"))
 }
-tasks.matching { it.name.startsWith("configureCMake") }.configureEach { dependsOn(unpackLlama) }
+tasks.matching { it.name.startsWith("configureCMake") }.configureEach { dependsOn(unpackLlama, ":core:unpackSodium") }
 
 dependencies {
     llama("ggml-org:llama.cpp:${libs.versions.llama.get()}@tar.gz")
@@ -112,6 +112,7 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.foundation)
     implementation(libs.activity.compose)
+    implementation(libs.zxing) // reads the QR code for sync
 
     androidTestImplementation(libs.test.runner)
     androidTestImplementation(libs.test.junit)

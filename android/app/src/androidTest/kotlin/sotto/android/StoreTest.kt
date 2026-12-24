@@ -12,6 +12,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import sotto.core.BYTES_PER_SECOND
+import sotto.core.kindOf
 import java.io.File
 
 /** History and dictionary, with the cases of tests/test_store.py that apply here. */
@@ -19,14 +20,16 @@ import java.io.File
 class StoreTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val sounds = File(context.cacheDir, "test-sounds")
-    private lateinit var store: Store
+    private lateinit var database: Database
+    private lateinit var store: PhoneStore
 
     @Before fun open() {
         sounds.deleteRecursively()
-        store = Store(context, sounds, null)
+        database = Database(context, null)
+        store = PhoneStore(database, sounds)
     }
 
-    @After fun close() = store.close()
+    @After fun close() = database.close()
 
     @Test fun historyCanBeSearchedAndDeleted() {
         store.add("um one", "One 100% sure", 2.0, 100, keep = true)
@@ -92,7 +95,7 @@ class StoreTest {
         assertEquals("1 word and 2 snippets", store.bring("heard,typed\ncuban eighties,kubernetes\nCooper Netties,Kubernetes\nbtw,by the way\nmy mail,sam@example.com\n").toString())
         assertEquals("cooper netties, cuban eighties", store.words().single().sounds)
         assertEquals("Kubernetes", store.words().single().word)
-        assertEquals(listOf("btw" to "by the way", "my mail" to "sam@example.com", "sign off" to "Best,\nSam"), store.snippets().map { it.trigger to it.text })
+        assertEquals("what is there already stays", listOf("btw" to "by the by", "my mail" to "sam@example.com", "sign off" to "Best,\nSam"), store.snippets().map { it.trigger to it.text })
         val mine = store.list()
         store.saveSnippet("by the way", "x", store.snippets().first().id)
         assertEquals(3, store.snippets().size)
@@ -101,6 +104,46 @@ class StoreTest {
         store.bring(mine)
         assertEquals(3 to 1, store.snippets().size to store.words().size)
         assertEquals(0, store.bring("nothing usable is in this rather long sentence").words.size)
+    }
+
+    /** A phone that had an earlier version. */
+    @Test fun anOlderDatabaseIsBroughtUpToDate() {
+        val name = "old.db"
+        context.deleteDatabase(name)
+        context.openOrCreateDatabase(name, 0, null).use { db ->
+            for (sql in listOf(
+                "CREATE TABLE history(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, raw TEXT NOT NULL, text TEXT NOT NULL, seconds REAL NOT NULL, waited_ms INTEGER NOT NULL DEFAULT 0, failed TEXT NOT NULL DEFAULT '', sound TEXT NOT NULL DEFAULT '')",
+                "CREATE INDEX history_at ON history(at)", "INSERT INTO history VALUES(7, 1766570000123, 'um hello there', 'Hello there', 1.5, 300, '', '')", "INSERT INTO history VALUES(8, 1766570000200, '', '', 4.0, 0, 'It broke', 'x.pcm')",
+                "CREATE TABLE dictionary(id INTEGER PRIMARY KEY, word TEXT NOT NULL UNIQUE, sounds TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'you', uses INTEGER NOT NULL DEFAULT 0, near TEXT NOT NULL DEFAULT '{}')",
+                "INSERT INTO dictionary(word) VALUES('Zorblax')", "CREATE TABLE totals(id INTEGER PRIMARY KEY CHECK(id=1), words INTEGER NOT NULL, seconds REAL NOT NULL)", "INSERT INTO totals VALUES(1,12,30.0)",
+                "CREATE TABLE snippets(id INTEGER PRIMARY KEY, trigger TEXT NOT NULL UNIQUE, text TEXT NOT NULL)", "INSERT INTO snippets(trigger, text) VALUES('btw', 'by the way')",
+            )) db.execSQL(sql)
+            db.version = 2
+        }
+        val old = Database(context, name)
+        try {
+            val s = PhoneStore(old, sounds)
+            assertEquals(listOf(1766570000200L to "It broke", 1766570000123L to ""), s.history().map { it.at to it.failed })
+            assertEquals("Hello there" to 1.5, s.entry(7)!!.let { it.text to it.seconds })
+            assertEquals(listOf(0L, 2L), old.all("SELECT words FROM history ORDER BY words") { it.whole(0) })
+            assertEquals("Zorblax" to "by the way", s.words().single().word to s.snippets().single().text)
+            s.setStyle("email", "casual")
+            assertEquals("casual", s.style("email"))
+            assertEquals(12, s.totals().words)
+        } finally {
+            old.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test fun stylesForEachKindOfApp() {
+        assertEquals(listOf("casual", "casual", "formal", "casual", "formal"), store.styles().map { it.style })
+        store.setStyle("chat", "very_casual")
+        assertEquals("very_casual", store.style(kindOf("com.whatsapp")))
+        store.setStyle("chat", "casual")
+        assertEquals(0, database.all("SELECT 1 FROM styles") {}.size)
+        val kinds = listOf("com.termux", "com.openai.chatgpt", "com.Slack", "com.google.android.gm", "com.microsoft.office.outlook", "org.thoughtcrime.securesms", "com.google.android.apps.messaging", "com.android.chrome", "")
+        assertEquals(listOf("prompts", "prompts", "work", "email", "email", "chat", "chat", "other", "other"), kinds.map(::kindOf))
     }
 
     @Test fun aNewVersionIsNoticed() {

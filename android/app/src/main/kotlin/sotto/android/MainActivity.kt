@@ -63,6 +63,16 @@ class MainActivity : ComponentActivity() {
         app.updates.look()
     }
 
+    override fun onStart() {
+        super.onStart()
+        app.devices.watch(true)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        app.devices.watch(false)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         receive(intent)
