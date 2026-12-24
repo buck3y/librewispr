@@ -63,6 +63,13 @@ def test_the_words_are_pasted_when_the_history_is_full(dictated):
     assert answers == [{"text": SAID["text"].strip()}] and "isn't in your history" in w.engine.notice, "the same for a program that asked"
 
 
+def test_without_a_history_nothing_is_missing(dictated):
+    w, done, pasted = dictated
+    w.config.data["history"] = False
+    done(SAID)
+    assert pasted == [SAID["text"]] and not w.engine.notice
+
+
 def test_a_failure_can_still_be_tried_again(dictated, tmp_path):
     w, done, pasted = dictated
     s = done({"error": "Can't reach the speech server " * 200})
