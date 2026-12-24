@@ -545,12 +545,12 @@ class Memory:
         out = []
         # "What does Hetzner cost?" isn't about what else costs something. A passage without the name has to share something rarer: "Lena is getting married", "the wedding is in Porto".
         # Only for names that are said seldom: what everything is about, people leave out.
-        rare = 0.5 * math.log(1 + total)
-        names = {i for i in q.names if q.worth.get(i, 0.0) > 1.4 * rare}
+        rare = 0.6 * math.log(1 + total)
+        names = {i for i in q.names if q.worth.get(i, 0.0) > 0.7 * math.log(1 + total)}
         named = {id_ for id_, ideas_ in fits.items() if ideas_ & names}
         named = named if any(fits[i] - q.names for i in named) else set()
         for r in rows:
-            if r["ref"] in private and r["source"] != "history":
+            if r["ref"] in private and r["source"] != "history" or named and r["id"] not in named and all(q.worth.get(i, 0.0) < rare for i in fits.get(r["id"], ())):
                 continue
             s = scores.get(r["id"], 0.1) * (0.35 + 0.65 * min(1.0, strong.get(r["id"], 0.0) / weights) if weights else 1)
             if q.span and q.span.start <= r["ts"] < q.span.end:
@@ -559,8 +559,6 @@ class Memory:
                 s *= 2.5 if q.there else 1.5
             if r["kind"] in q.kinds:
                 s *= 1.4
-            if named and r["id"] not in named and all(q.worth.get(i, 0.0) < rare for i in fits.get(r["id"], ())):
-                s *= 0.2
             s *= 1 + 0.2 * math.exp((r["ts"] - now) / (120 * 86400))  # when two fit alike, the later one is more likely to hold
             out.append((s, r))
         out.sort(key=lambda x: -x[0])
@@ -589,7 +587,7 @@ class Memory:
         if not ranked:
             return []
         top, taken, of = ranked[0][0], [], Counter()
-        ranked = [x for x in ranked if x[0] >= top * WEAK]
+        ranked = [x for i, x in enumerate(ranked) if i < 4 or x[0] >= top * WEAK]
         good = [x for x in ranked if x[0] >= top * 0.45]
         latest = sorted(good[:80], key=lambda x: -x[1]["ts"])[:max(1, limit // 4)] if not by_time else []
         extra = [x for x in ranked if x[1]["id"] in champions[:max(1, limit // 5)]] if len(ranked) > limit else []

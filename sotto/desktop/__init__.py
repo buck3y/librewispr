@@ -10,6 +10,7 @@ Every backend provides the same names:
         "notes"                 the letter for taking notes of a window, while the dictation key is held (swallowed too). set_letter() says which
         "choose"                the same with Shift: choose a window first
         "shift"                 Shift: with the dictation key it means "edit" rather than "type"
+        "last"                  KeyWatcher.LAST, a shortcut of its own (swallowed): the last dictation again. set_last() switches it on. LAST is "" where that isn't possible
         "escape"                Escape, only while capture_escape(True) (also swallowed)
         "reply"                 the dictation key together with KeyWatcher.REPLY, in either order: the user talks to an agent. REPLY is "" where that isn't possible
         "enter", "1" to "9"     Enter or a digit while the reply key is held (swallowed)

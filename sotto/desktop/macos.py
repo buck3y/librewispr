@@ -42,12 +42,12 @@ def ask_permission() -> None:
 
 
 class KeyWatcher(threading.Thread):
-    REPLY = "Command"
+    REPLY, LAST = "Command", "Control + Command + V"
 
     def __init__(self, hotkey: str, on_key: Callable[[str, float], None]):
         super().__init__(name="sotto-keys", daemon=True)
         self.on_key = on_key
-        self._escape = self._down = self._reply = False
+        self._escape = self._down = self._reply = self._last = False
         self._swallowed: set[int] = set()
         self._running = True
         self._loop = self._tap = None
@@ -72,6 +72,9 @@ class KeyWatcher(threading.Thread):
 
     def capture_escape(self, on: bool) -> None:
         self._escape = on
+
+    def set_last(self, on: bool) -> None:
+        self._last = on
 
     def stop(self) -> None:
         self._running = False
@@ -118,6 +121,10 @@ class KeyWatcher(threading.Thread):
             self._swallowed.add(code)
             note = "choose" if Q.CGEventGetFlags(event) & Q.kCGEventFlagMaskShift else "notes"
             self.on_key("ask" if code == self._ask and not self._reply else {_ESC: "escape", _SPACE: "space", **_WITH_REPLY}.get(code, note), time.monotonic())
+            return True
+        if code == _V and self._last and Q.CGEventGetFlags(event) & _MODS == Q.kCGEventFlagMaskCommand | Q.kCGEventFlagMaskControl:
+            self._swallowed.add(code)
+            self.on_key("last", time.monotonic())
             return True
         self.on_key("other", time.monotonic())
         return False
