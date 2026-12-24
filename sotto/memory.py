@@ -80,10 +80,18 @@ def prepare(db: sqlite3.Connection) -> str:
     return ""
 
 
+def alone(db: sqlite3.Connection) -> None:
+    """Wait for the database before anything is deleted, not in the middle of it. If another program has made the index again, SQLite first has to read up on it, and from then on it
+    doesn't wait for anybody: it says "database is locked" at once."""
+    if not db.in_transaction:
+        db.execute("BEGIN IMMEDIATE")
+
+
 def delete(db: sqlite3.Connection, statement: str, *given) -> int:
-    """Delete something that was said, in a transaction that is open. One by one the words are overwritten in the index, which takes a millisecond each. For many it's faster to
-    take them out and have the index write itself again. Returns how many went.
-    Counting them first has another use: SQLite reads the tables anew if they were made again meanwhile. Finding that out in the middle of deleting makes it say "no such table"."""
+    """Delete something that was said, inside `with db`. One by one the words are overwritten in the index, which takes a millisecond each. For many it's faster to take them out
+    and have the index write itself again. Returns how many went.
+    Counting them first has another use: SQLite notices that the tables were made again. Finding that out in the middle of deleting makes it say "no such table"."""
+    alone(db)
     many = db.execute(statement.replace("DELETE", "SELECT COUNT(*)", 1), given).fetchone()[0] > 500 and db.execute("SELECT 1 FROM sqlite_master WHERE name='said'").fetchone()
     if many and OVERWRITES:
         db.execute("INSERT INTO said(said, rank) VALUES('secure-delete', 0)")

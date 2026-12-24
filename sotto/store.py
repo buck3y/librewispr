@@ -233,6 +233,7 @@ class Store:
 
     def delete_history(self, id_: int | None = None) -> None:
         with self.db:
+            memory.alone(self.db)
             self._everywhere("history", "history", "1" if id_ is None else "id=?", *([] if id_ is None else [id_]))
             if id_ is None:
                 memory.delete(self.db, "DELETE FROM history")
@@ -366,6 +367,7 @@ class Store:
 
     def delete_note(self, note: int) -> None:
         with self.db:
+            memory.alone(self.db)
             self._everywhere("note", "notes", "id=?", note)
             self._everywhere("speakers", "speakers", "started=(SELECT started FROM notes WHERE id=?)", note)
             memory.delete(self.db, "DELETE FROM notes WHERE id=?", note)

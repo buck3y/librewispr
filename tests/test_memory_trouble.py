@@ -7,7 +7,6 @@ import subprocess
 import sys
 import textwrap
 import time
-from contextlib import suppress
 
 import pytest
 
@@ -119,36 +118,9 @@ def test_a_dictation_does_not_wait_until_everything_is_read(tmp_path, monkeypatc
     m.close()
 
 
-@pytest.mark.parametrize("what", ["recording", "dictation", "slide", "too old"])
-def test_deleting_while_another_program_writes(tmp_path, what):
-    """When the tables were made again, SQLite reads up on them in the middle of deleting. If somebody writes in that moment, it used to say "database is locked" at once."""
-    s, m, seen = Store(tmp_path / "sotto.db"), Memory(tmp_path / "sotto.db"), []
-    for _ in range(2):
-        say(s, "The spare key is with Mrs. Halloran", "2025-07-23 08:40")
-        n = record(s, "Tides", "lecture", "2025-09-14 18:00", (0, "Barnacles sit high"))
-        s.set_slide(n, 1, 0, "0001.jpg", "Spring tides")
-    m.refresh()
-    other = sqlite3.connect(tmp_path / "sotto.db", timeout=0, isolation_level=None)
-
-    def meanwhile(statement: str) -> None:
-        if "said_config" in statement:
-            seen.append(statement)
-            with suppress(sqlite3.OperationalError):  # it has to wait
-                other.execute("INSERT INTO inbox VALUES(?, 1)", (len(seen),))
-
-    def delete(n: int) -> None:
-        {"recording": s.delete_note, "dictation": s.delete_history, "slide": lambda n: s.drop_slide(n, 1), "too old": lambda n: s.prune(30)}[what](n)
-    delete(1)
-    m.rebuild()
-    s.db.set_trace_callback(meanwhile)
-    delete(2)
-    s.db.set_trace_callback(None)
-    assert seen
-    m.close()
-
-
 def test_two_programs_at_once(old, tmp_path):
-    """The app, a terminal and the program of an agent: each reads what is new, and one of them makes the index again now and then."""
+    """The app, a terminal and the program of an agent: each reads what is new, and one of them makes the index again now and then. Deleting used to fail at once, "database is
+    locked", when that happened a moment before."""
     s, m = old
     code = textwrap.dedent("""
         import sys, time
