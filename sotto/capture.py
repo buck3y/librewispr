@@ -404,18 +404,14 @@ class Capture(QObject):
         self.config.update({"capture": {**self.config["capture"], self._kind: now}, "capture_folder": "auto" if self._folder == documents() else self._folder,
                             "capture_known": sorted({*self.config["capture_known"], self._kind})})
 
-    def _hear(self, computer: bool = True, voice: bool = True) -> str:
-        """Point the ears at what is chosen. Returns what is wrong, if anything."""
+    def _hear(self, computer: bool = True, voice: bool = True) -> None:
+        """Point the ears at what is chosen."""
         if computer:
             w, one = self._window, not self._everything and self._window.get("area") != "screen"
             self._heard = w.get("id")
             self._ears.hear_computer((playing.Playing(w.get("pid", 0), w.get("app", ""), w.get("sound", w.get("id", 0))) if one else playing.Playing()) if self._sound else None)
         if voice:
-            try:
-                self._mouth.hear_mic(audio.open_source(self.config["mic"], self.config["mic_command"]) if self._voice else None)
-            except (OSError, RuntimeError):
-                return "Can't open the microphone. Taking notes without your voice"
-        return ""
+            self._mouth.hear_mic(audio.Later(lambda: audio.open_source(self.config["mic"], self.config["mic_command"])) if self._voice else None)
 
     @Slot(result=str)
     def go(self) -> str:
@@ -428,7 +424,7 @@ class Capture(QObject):
         self._remember()
         to = self._to or (str(Path(self._folder) / file_name(self._window.get("app", ""), self._window.get("title", ""), self._kind, datetime.now(), self._window.get("area", "").capitalize())) if self._folder else "")
         self._ears, self._mouth = playing.Mixed(), playing.Mixed(lambda why: self.notes.failed.emit(f"{why}. The rest goes on"))
-        trouble = self._hear()
+        self._hear()
         self.notes.start(to, self._kind, self._ears, self._mouth)
         if not self.notes.active:
             self._ears.stop()
@@ -446,9 +442,7 @@ class Capture(QObject):
         w = self._window
         known = "this screen" if w.get("area") == "screen" else "the selection" if w.get("area") else w and call_app(w["app"], w["title"])
         said = f"Taking notes of {known or f'“{self.title}”'}" if w else "Taking notes. Wayland only lets Sotto hear, not see"
-        if trouble:
-            self.engine.tell(trouble)
-        elif self.offersModel:
+        if self.offersModel:
             self.engine.offer(said, "Download", self.needModel.emit, f"To write notes, Sotto needs a model once: {self.modelSize}.")
         else:
             self.engine.tell(said, "Esc in the next 5 seconds throws it away.")
@@ -463,15 +457,13 @@ class Capture(QObject):
             self.notes.watch(now)
         elif not self._screen:
             self.notes.watchWindow(0)
-        trouble = self._hear(computer=bool(self._ears.playing) != self._sound or self._heard != now.get("id"), voice=bool(self._mouth.mic) != self._voice)
+        self._hear(computer=bool(self._ears.playing) != self._sound or self._heard != now.get("id"), voice=bool(self._mouth.mic) != self._voice)
         self.notes.set_kind(self.note, self._kind)
         self.notes.set_voices(self._sound and self._voice, self._kind == "meeting")
         self._gone = 0.0
         self._follow()
         self.changed.emit()
-        if trouble:
-            self.engine.tell(trouble)
-        return trouble
+        return "Changed"
 
     def _escape(self) -> None:
         """Escape leaves pick mode. In the first seconds of a capture, it's as if it had never been started."""

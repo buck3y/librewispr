@@ -91,12 +91,14 @@ class Mixed:
             threading.Thread(target=self._pump, args=(source, self._lane("mic")), name="sotto-voice", daemon=True).start()
 
     def _pump(self, source, lane: Lane) -> None:
+        heard = False
         while chunk := source.read():
             lane.put(chunk)
+            heard = True
         source.close()
         if source is self.mic and not self._stopped.is_set():
             self.mic = None
-            self.on_trouble("The microphone stopped")
+            self.on_trouble("The microphone stopped" if heard else "Can't open the microphone")
 
     def read(self) -> bytes:
         now = time.monotonic()
