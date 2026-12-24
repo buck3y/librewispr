@@ -142,7 +142,13 @@ object Phone {
             for (step in way.split(";")) {
                 if (step == "ask") { // only the first time
                     val end = SystemClock.uptimeMillis() + 4000
-                    while (Tape.open.get() == 0 && SystemClock.uptimeMillis() < end) runCatching { device.findObject(By.text(Pattern.compile("(?i)sotto.*")))?.click() }
+                    while (Tape.open.get() == 0 && SystemClock.uptimeMillis() < end) {
+                        try {
+                            device.findObject(By.text(Pattern.compile("(?i)sotto.*")))?.click()
+                        } catch (e: StaleObjectException) { // the question is gone: it has its answer
+                            break
+                        }
+                    }
                     return
                 }
                 val at = step.split(",", ">").mapNotNull(String::toFloatOrNull).chunked(2).map { (x, y) -> Point((device.displayWidth * x).toInt(), (device.displayHeight * y).toInt()) }
