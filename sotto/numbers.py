@@ -1,7 +1,9 @@
-"""Spoken numbers as people write them, by rule: "eighty dollars" -> "$80", "three thirty pm" -> "3:30 PM", "four oh three" -> "403".
+"""Spoken numbers as people write them, by rule: "eighty dollars" -> "$80", "three thirty pm" -> "3:30 PM", "port eight zero eighty" -> "port 8080".
 
-Large models do this well. Small ones, and Sotto without any model, need the help. English only, and careful: one to nine stay words
-unless something says that they are figures, and whatever can be read in two ways stays as it was said."""
+Large models do this well. Small ones, and Sotto without any model, need the help. English only.
+
+A wrong number is the worst mistake there is, because it looks right: "two eighty milligram pills" must never become 280. So a rule only acts
+where nothing else can be meant, and everything else stays in words, which is never wrong. tests/test_numbers.py has the sentences that taught this."""
 import re
 
 _ONES = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
@@ -9,11 +11,19 @@ _TENS = {w: 10 * i for i, w in enumerate("twenty thirty forty fifty sixty sevent
 _BIG = {"thousand": 1000, "million": 10**6, "billion": 10**9}
 _FIRST = {w: i for i, w in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth".split(), 1)}
 _FIRST |= {"twentieth": 20, "thirtieth": 30}
-_MONTHS = {"january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"}
-_LABEL = {"port", "error", "code", "status", "room", "extension", "pin", "version", "page", "step", "chapter", "section", "gate", "route", "exit", "apartment", "suite", "unit", "flight", "http", "node"}
-_CODES = {"port", "error", "code", "status", "room", "extension", "pin", "number", "flight", "http", "a", "returns", "returned"}  # no comma, and digits read one by one
-_CLOCK = {"at", "around", "by", "until", "till", "before", "after", "about", "it's", "its", "is"}
-_THINGS = {"pixels", "pixel", "px", "errors", "error", "requests", "dollars", "euros", "percent", "people", "users", "rows", "lines", "words", "miles", "pages"}
+_PLURALS = set("ones twos threes fours fives sixes sevens eights nines tens twenties thirties forties fifties sixties seventies eighties nineties hundreds thousands teens somethings something odd".split())
+_MONTHS = set("january february march april may june july august september october november december".split())
+_LABEL = set("port error code room extension version page step chapter section gate route apartment".split())
+_CODES = _LABEL | set("status pin number flight http suite zip".split())  # what follows is read digit by digit, and has no comma
+_IDENTITY = _CODES | set("id order ticket invoice account password case serial confirmation tracking dial digits ending".split())
+_PHONE = set("phone call text reach cell mobile dial fax ring".split())
+_YEAR = set("in since by until from during before after early late mid of year spring summer fall autumn winter".split()) | _MONTHS
+_CLOCK = set("at around by until till before after".split())
+_MEET = set("meet meeting meetings call calls lunch dinner breakfast brunch coffee appointment tomorrow today tonight monday tuesday wednesday thursday friday saturday sunday morning afternoon evening noon flight train bus "
+            "lands landing leave leaves leaving arrive arrives arriving start starts starting join schedule scheduled rescheduled session class lesson standup sync interview pick".split())
+# Words that can follow a finished number. Anything else may belong to it: "the twenty third party", "in twenty thirty minutes".
+_LITTLE = set("of at and or to through for is was will would we i he she they it you in on with the from by as if because but so than then when that which who are were has had should can could may might must before after until "
+              "not no please thanks instead right okay sorry wait".split())
 _TOKEN = re.compile(r"[A-Za-z]+(?:['’][a-z]+)?|\d[\d,]*(?:\.\d+)?|[^\sA-Za-z\d]+|\s+")
 
 
@@ -21,6 +31,7 @@ class _Words:
     """The words of a text, each knowing whether it follows the one before directly (only a space or a hyphen between them)."""
 
     def __init__(self, text: str):
+        self.text = text
         self.at = [(m[0], m.start(), m.end()) for m in _TOKEN.finditer(text) if m[0][0].isalnum()]
         self.low = [w.lower().replace("’", "'") for w, _, _ in self.at]
         self.near = [i > 0 and text[self.at[i - 1][2]:self.at[i][1]] in (" ", "-") for i in range(len(self.at))]
@@ -30,6 +41,16 @@ class _Words:
 
     def get(self, i: int, near: bool = True) -> str:
         return self.low[i] if 0 <= i < len(self.at) and (not near or self.near[i]) else ""
+
+    def prev(self, i: int) -> str:
+        return self.low[i - 1] if i > 0 and self.near[i] else ""
+
+    def free(self, i: int, more: frozenset = frozenset()) -> bool:
+        """Does nothing follow at word i that could belong to the number before it?"""
+        return self.get(i) in _LITTLE | more | {""}
+
+    def around(self, i: int, before: int, after: int = 0) -> set[str]:
+        return set(self.low[max(0, i - before):i + after])
 
 
 def _under_100(w: _Words, i: int, near=True) -> tuple[int, int] | None:
@@ -43,12 +64,17 @@ def _under_100(w: _Words, i: int, near=True) -> tuple[int, int] | None:
 def _cardinal(w: _Words, i: int, near=False) -> tuple[int, int] | None:
     """The whole number that starts at word i, and the word after it."""
     total, end, scale = 0, i, 10**12
-    while part := _under_100(w, end, near or end > i):
-        value, j = part
+    while True:
+        if end == i and w.get(i, near) == "a" and w.get(i + 1) in ("hundred", *_BIG):  # "a hundred and fifty"
+            value, j = 1, i + 1
+        elif part := _under_100(w, end, near or end > i):
+            value, j = part
+        else:
+            break
         if w.get(j) == "hundred" and 0 < value < 100 and value % 10:
             value, j = value * 100, j + 1
             k = j + 1 if w.get(j) == "and" else j
-            if (rest := _under_100(w, k)) and rest[0] > 0 and w.get(rest[1]) != "hundred" and not (k > j and w.get(i - 1, False) in ("between", "from")):
+            if (rest := _under_100(w, k)) and rest[0] > 0 and w.get(rest[1]) != "hundred" and (k == j or w.get(rest[1]) not in _BIG or w.get(k) in _TENS):
                 value, j = value + rest[0], rest[1]
         size = _BIG.get(w.get(j), 1)
         if size >= scale or value == 0 and size > 1:
@@ -56,7 +82,7 @@ def _cardinal(w: _Words, i: int, near=False) -> tuple[int, int] | None:
         total, end, scale = total + value * size, j + (size > 1), size
         if size == 1:
             break
-        if w.get(end) == "and" and (more := _under_100(w, end + 1)) and w.get(more[1]) not in ("hundred", *_BIG) and w.get(i - 1, False) not in ("between", "from"):
+        if w.get(end) == "and" and (more := _under_100(w, end + 1)) and w.get(more[1]) not in ("hundred", *_BIG):
             total, end = total + more[0], more[1]
             break
     return (total, end) if end > i else None
@@ -69,23 +95,15 @@ def _pieces(w: _Words, i: int) -> tuple[list[tuple[int, bool]], int]:
         if out and w.get(j) in ("oh", "o"):
             out.append((0, True))
             j += 1
-        elif got := _cardinal(w, j, near=bool(out)):
+        elif (not out or w.get(j) != "a") and (got := _cardinal(w, j, near=bool(out))):
             out.append((got[0], got[0] < 10))
             j = got[1]
         else:
             return out, j
 
 
-def _comma(n: int) -> str:
-    return f"{n:,}"
-
-
 def _join(pieces) -> str:
     return "".join(str(p[0]) for p in pieces)
-
-
-def _phone(d: str) -> str:
-    return {7: f"{d[:3]}-{d[3:]}", 10: f"{d[:3]}-{d[3:6]}-{d[6:]}", 11: f"{d[0]}-{d[1:4]}-{d[4:7]}-{d[7:]}"}.get(len(d), d)
 
 
 def _suffix(n: int) -> str:
@@ -109,84 +127,148 @@ def _minutes(pieces) -> str:
 
 
 def _ordinal(w: _Words, i: int) -> tuple[str, int] | None:
-    month = w.near[i] and w.get(i - 1, False) in _MONTHS and (w.at[i - 1][0][0].isupper() or w.get(i - 1) not in ("may", "march"))
+    """A day: "May twenty second", "the fifteenth". Not "twenty third parties", "the tenth floor" or "you may first want"."""
+    day = frozenset(("weekend", "morning", "afternoon", "evening", "night", "deadline"))
+    month = w.near[i] and w.get(i - 1, False) in _MONTHS and (w.at[i - 1][0][0].isupper() or w.get(i - 1, False) not in ("may", "march"))
     a, b = w.get(i, False), w.get(i + 1)
-    if a in _TENS and b in _FIRST and _FIRST[b] < 10:
-        dated = month or w.get(i - 1) == "the" and not w.get(i + 2) or w.get(i + 2) == "of"
-        return (_suffix(_TENS[a] + _FIRST[b]), i + 2) if b != "second" or dated else None  # "a twenty second clip"
-    if a in _FIRST and (month or _FIRST[a] >= 10):
+    if a in _TENS and b in _FIRST and _FIRST[b] < 10 and (month or w.prev(i) == "the") and w.free(i + 2, day):
+        return _suffix(_TENS[a] + _FIRST[b]), i + 2
+    if a in _FIRST and (month or w.prev(i) == "the" and _FIRST[a] >= 10) and w.free(i + 1, day):
         return _suffix(_FIRST[a]), i + 1
     return None
 
 
+def _address(w: _Words, i: int) -> tuple[str, int] | None:
+    """"one ninety two dot one sixty eight dot zero dot one" -> 192.168.0.1"""
+    parts, j = [], i
+    while len(parts) < 4:
+        pieces, k = _pieces(w, j)
+        if not pieces or int(_join(pieces)) > 255:
+            return None
+        parts.append(_join(pieces))
+        j = k
+        if len(parts) < 4:
+            if w.get(j) != "dot":
+                return None
+            j += 1
+    return ".".join(parts), j
+
+
+def _range(w: _Words, i: int, first: int, j: int) -> tuple[str, int] | None:
+    """"ten to twenty dollars", "three or four pm". Returns ("", end) for one that is better left in words: "two or three hundred dollars"."""
+    link = w.get(j)
+    if link not in ("to", "or") and not (link == "and" and w.prev(i) == "between"):
+        return None
+    pieces, k = _pieces(w, j + 1)
+    if len(pieces) != 1 or not w.near[j + 1] or w.get(j + 1) == "a":
+        return None
+    second = pieces[0][0]
+    if any(w.low[x] in ("hundred", *_BIG) for x in range(j + 1, k)) and not any(w.low[x] in ("hundred", *_BIG) for x in range(i, j)):
+        return "", k  # is it two, or two hundred?
+    half, after = _half_day(w, k)
+    if half and 1 <= first <= 12 and 1 <= second <= 12:
+        return f"{first} {link} {second} {half}", after
+    if w.get(k) == "percent":
+        return f"{first:,} {link} {second:,}%", k + 1
+    if w.get(k) in ("dollars", "euros"):
+        sign = "$" if w.get(k) == "dollars" else "€"
+        return f"{sign}{first:,} {link} {sign}{second:,}", k + 1
+    if max(first, second) >= 10 and first < second and w.get(k) not in _PLURALS and w.get(k) not in _FIRST:
+        return f"{first:,} {link} {second:,}", k
+    return "", k
+
+
 def _read(w: _Words, i: int) -> tuple[str, int] | None:
-    """How to write what is said at word i, and the word that comes after it. None: leave this as it is."""
+    """How to write what is said at word i, and the word that comes after it. ("", n): words i to n stay as they are. None: this one does."""
     if got := _ordinal(w, i):
         return got
-    prev = w.get(i - 1, False)
-    if w.low[i][0].isdigit():  # already in figures: only what belongs to them is missing
-        figure, j = w.at[i][0], i + 1
-        return _with_unit(w, figure, j)
+    word, prev = w.low[i], w.prev(i)
+    if word[0].isdigit():  # already in figures: only what belongs to them is missing
+        return _with_unit(w, w.at[i][0], i + 1)
+    if word in ("hundred", *_BIG):  # "a couple hundred and fifty"
+        j = i + 1
+        while w.get(j) in _ONES or w.get(j) in _TENS or w.get(j) in ("and", "hundred", *_BIG):
+            j += 1
+        return "", j
     pieces, j = _pieces(w, i)
     if not pieces:
         return None
-    first = pieces[0][0]
-    # 24/7, 50/50
-    if [p[0] for p in pieces] in ([24, 7], [50, 50]):
-        return "/".join(str(p[0]) for p in pieces), j
-    # a decimal: "forty seven point three"
-    if len(pieces) == 1 and w.get(j) == "point":
-        k, digits = j + 1, ""
-        while (d := w.get(k)) in ("oh", "o") or d in _ONES and _ONES[d] < 10:
-            digits, k = digits + str(_ONES.get(d, 0)), k + 1
-        if not digits and (more := _under_100(w, k)):
-            digits, k = str(more[0]), more[1]
-        if digits:
-            return _with_unit(w, f"{first}.{digits}", k) or (f"{first}.{digits}", k)
-    # the time of day
+    if w.at[i][0][0].isupper() and w.text[:w.at[i][1]].rstrip()[-1:].isalnum() and w.at[i][0] != "A":
+        return "", j  # a capital in the middle of a sentence: "Ocean's Eleven", "the Forty Niners"
+    first, a = pieces[0][0], word == "a"
+    if got := _address(w, i):
+        return got
+    if len(pieces) == 1:
+        if a and (j == i + 2 or not (w.free(j) or w.get(j).endswith("s") or w.get(j) in ("percent", "people"))):
+            return "", j  # "a hundred", and "a hundred and fifty pound man", who would lose his "a"
+        if got := _range(w, i, first, j):
+            return got
+        if w.get(j) == "point" and not (first == 1 and prev == "at" and _decimal(w, j)[1] and w.get(_decimal(w, j)[1]) not in ("percent", "k", *_BIG)):  # "at one point five people left"
+            digits, k = _decimal(w, j)
+            if digits:
+                return _with_unit(w, f"{first}.{digits}", k) or (f"{first}.{digits}", k)
     half, after = _half_day(w, j)
     minutes = _minutes(pieces[1:])
-    if 1 <= first <= 12 and (minutes or len(pieces) == 1):
-        if half and (first > 1 or minutes or prev in _CLOCK | {"and", "to", "or", "from"}):
-            return f"{first}{minutes} {half}", after
-        if minutes and prev in _CLOCK and w.get(j) not in _THINGS and w.get(j) != "point":
-            return f"{first}{minutes}", j
-    if len(pieces) == 1:
-        if first < 10 and prev in _LABEL and w.near[i]:
-            return str(first), j
-        if first < 5 and prev == "q" and w.near[i]:
-            return str(first), j
-        plain = str(first) if prev in _LABEL | {"number"} and w.near[i] else _large(w, i, j, first)
-        if unit := _with_unit(w, plain, j):
-            return unit
-        if w.get(j) in _FIRST:  # "a twenty second clip"
-            return None
-        return (plain, j) if first >= 10 else None
-    digits = _join(pieces)
-    if prev == "python" and len(pieces) == 2 and first in (2, 3):
-        return f"{first}.{pieces[1][0]}", j
-    singles = all(p[1] for p in pieces)
-    counting = singles and digits in "123456789"
-    if singles and len(pieces) >= 3:
-        if w.get(j) == "dash" and len((more := _pieces(w, j + 1))[0]) >= 3 and all(p[1] for p in more[0]):
-            return f"{digits}-{_join(more[0])}", more[1]
-        if prev in _CODES or not counting and ("0" in digits or len(pieces) >= 4):
-            return _phone(digits), j
-    if len(pieces) == 2 and first in (19, 20) and (10 <= pieces[1][0] < 100):  # a year
-        return digits, j
-    if len(pieces) == 2 and 1 <= first <= 9 and 10 <= pieces[1][0] < 100 and (pieces[1][0] >= 60 or prev in _CODES or w.get(j) in _THINGS):
-        return _with_unit(w, digits, j) or (digits, j)
-    if len(pieces) >= 3 and 0 in [p[0] for p in pieces] and len(digits) <= 5:  # "eight zero eighty"
-        return digits, j
-    return None
+    if 1 <= first <= 12 and half and (minutes or len(pieces) == 1) and (first > 1 or minutes or prev in _CLOCK | {"and", "to", "or", "from"}):
+        return f"{first}{minutes} {half}", after
+    if 1 <= first <= 12 and minutes and int(minutes[1:]) % 5 == 0 and prev in _CLOCK and w.free(j) and w.around(i, 12, 12) & _MEET:
+        return f"{first}{minutes}", j  # "let's meet at three thirty", but not "bake it at four twenty five"
+    return _single(w, i, j, first, prev) if len(pieces) == 1 else _several(w, i, j, pieces, prev)
 
 
-def _large(w: _Words, i: int, j: int, n: int) -> str:
-    """Round millions keep their word: "40 million"."""
-    for word in ("billion", "million"):
+def _decimal(w: _Words, j: int) -> tuple[str, int]:
+    """The figures after "point" at word j."""
+    k, digits = j + 1, ""
+    while (d := w.get(k)) in ("oh", "o") or d in _ONES and _ONES[d] < 10:
+        digits, k = digits + str(_ONES.get(d, 0)), k + 1
+    if not digits and (more := _under_100(w, k)):
+        digits, k = str(more[0]), more[1]
+    return digits, k
+
+
+def _single(w: _Words, i: int, j: int, n: int, prev: str) -> tuple[str, int] | None:
+    after = w.get(j)
+    if after in _FIRST or after in _PLURALS or after in ("by", "on") and w.get(j + 1) in _PLURALS:  # "a twenty second clip", "the nineteen eighties", "twenty two by fours"
+        return "", j
+    if n < 10 and prev in _LABEL or n < 5 and prev == "q":
+        return str(n), j
+    figure = str(n) if prev in _CODES else f"{n:,}"
+    if 1900 <= n < 2100 and w.low[i + 1:i + 2] == ["thousand"] and prev in _YEAR and w.free(j):
+        figure = str(n)  # "in two thousand and eight"
+    for word in ("billion", "million"):  # round ones keep their word
         if w.get(j - 1) == word and n % _BIG[word] == 0:
-            return f"{_comma(n // _BIG[word])} {word}"
-    return _comma(n)
+            figure = f"{n // _BIG[word]:,} {word}"
+            break
+    return _with_unit(w, figure, j) or ((figure, j) if n >= 10 else None)
+
+
+def _several(w: _Words, i: int, j: int, pieces: list, prev: str) -> tuple[str, int]:
+    """Numbers one after the other are a code, a year or a phone number, or they have nothing to do with each other: "six ninety year old patients"."""
+    values, digits, singles = [p[0] for p in pieces], _join(pieces), all(p[1] for p in pieces)
+    first, after = values[0], w.get(j)
+    if values in ([24, 7], [50, 50]) and w.free(j):
+        return f"{first}/{values[1]}", j
+    if prev == "python" and len(values) == 2 and first in (2, 3):
+        return f"{first}.{values[1]}", j
+    if singles and not (digits[0] == "1" and digits in "1234567890"):  # not somebody counting
+        if w.get(j) == "dash" and len(values) >= 3 and len((more := _pieces(w, j + 1))[0]) >= 3 and all(p[1] for p in more[0]):
+            return f"{digits}-{_join(more[0])}", more[1]
+        near = w.around(i, 8)
+        if len(values) in (7, 10, 11) and not near & (_IDENTITY - {"number", "extension", "dial"}) and (near & _PHONE or len(values) > 7 or "number" in near):
+            d = digits
+            return {7: f"{d[:3]}-{d[3:]}", 10: f"{d[:3]}-{d[3:6]}-{d[6:]}", 11: f"{d[0]}-{d[1:4]}-{d[4:7]}-{d[7:]}"}[len(d)], j
+        if len(values) >= 7 or len(values) >= 3 and near & _IDENTITY:
+            return digits, j
+        if len(values) == 3 and first in (4, 5) and values[1] == 0 and (prev in ("a", "returns", "returned", "gives", "get", "got") or after.startswith("error")):  # "a four oh three"
+            return digits, j
+        return "", j
+    if prev in _CODES and w.free(j):
+        return digits, j
+    if len(values) == 2 and first in (19, 20) and 10 <= values[1] < 100 and prev in _YEAR and w.free(j):
+        return digits, j
+    if len(values) == 2 and 1 <= first <= 9 and (after in ("error", "errors") and 400 <= int(digits) < 600 or after in ("pixels", "pixel", "px") and values[1] > 20 and values[1] % 10):
+        return digits, j
+    return "", j
 
 
 def _with_unit(w: _Words, figure: str, j: int) -> tuple[str, int] | None:
@@ -221,25 +303,26 @@ def said(text: str) -> list[str]:
 
 def write(text: str, keep=()) -> str:
     """The text with its numbers written the way people type them. Names in `keep` ("Sector Seven") stay as they are."""
-    w, out, done, i = _Words(text), [], 0, 0
+    w, out, done, i, left = _Words(text), [], 0, 0, 0
     names = [m.span() for k in keep if re.search(r"[a-z]", k, re.I) for m in re.finditer(rf"(?<!\w){re.escape(k)}(?!\w)", text, re.I)]
     while i < len(w):
         if any(a <= w.at[i][1] < b for a, b in names):
             i += 1
             continue
         got = _read(w, i)
-        if not got:
-            # Pass over the whole run, so that no half of something unclear is changed.
-            _, j = _pieces(w, i) if not w.low[i][0].isdigit() else (0, i + 1)
-            i = max(j, i + 1)
-            continue
-        figure, j = got
-        start, end = w.at[i][1], w.at[j - 1][2]
-        if figure[0] in "$€" and text[max(0, start - 1):start] in ("$", "€"):
-            figure = figure[1:]
-        before = text[done:start]
-        if w.near[i] and w.get(i - 1, False) == "q":  # "Q three"
-            before = before[:-2] + "Q"
-        out += [before, figure]
-        done, i = end, j
+        if got and left and i == left + 1 and w.near[i] and w.get(left) in ("over", "by", "to", "or", "and", "versus"):  # "one forty over ninety": all of it in words, or none
+            got = ("", got[1])
+        figure, j = got or ("", i + 1)
+        if got and not figure:
+            left = j
+        if figure:
+            start, end = w.at[i][1], w.at[j - 1][2]
+            if figure[0] in "$€" and text[max(0, start - 1):start] in ("$", "€"):
+                figure = figure[1:]
+            before = text[done:start]
+            if w.prev(i) == "q":  # "Q three"
+                before = before[:-2] + "Q"
+            out += [before, figure]
+            done = end
+        i = max(j, i + 1)
     return "".join(out) + text[done:]

@@ -181,7 +181,7 @@ class Door(QObject):
         """The same models, dictionary and clean-up as for a dictation. Runs in a thread, so what comes from the database is handed in."""
         self.client.check(warm=True)
         raw = self.client.transcribe(pcm)
-        out = self.client.clean(raw, "prompts", self.config["styles"]["prompts"], personal)[0] if raw else ""
+        out = self.client.clean(raw, "other", "formal", personal)[0] if raw else ""
         return {"text": text.expand_snippets(out, snippets), "raw": raw}
 
     def do_transcribe(self, q: dict, reply: Reply) -> None:

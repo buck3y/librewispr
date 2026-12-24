@@ -24,21 +24,23 @@ def test_only_what_arrives_later_is_given_out_and_only_once(tmp_path):
     (tmp_path / "letter.txt").write_text("x")
     arrive(tmp_path, ".hidden.wav")
     (tmp_path / "empty.wav").write_bytes(b"")
-    assert box.look(str(tmp_path)) == "", "it may still be growing"
-    assert [box.look(str(tmp_path)) for _ in range(3)] == [first, second, ""], "the oldest first"
+    def look(box):
+        return box.take(box.look(str(tmp_path)))
+    assert look(box) == "", "it may still be growing"
+    assert [look(box) for _ in range(3)] == [first, second, ""], "the oldest first"
     again = Inbox(store)
-    assert [again.look(str(tmp_path)) for _ in range(2)] == ["", ""], "not after a restart either"
+    assert [look(again) for _ in range(2)] == ["", ""], "not after a restart either"
 
 
 def test_a_file_that_is_still_arriving_waits(tmp_path):
     box, folder = Inbox(Store(":memory:")), str(tmp_path)
     path = arrive(tmp_path, "zoom.mp4", age=0)
-    assert box.look(folder) == "" and box.look(folder) == "", "changed a moment ago"
+    assert box.look(folder) == [] and box.look(folder) == [], "changed a moment ago"
     with open(path, "ab") as f:
         f.write(b"more")
     os.utime(path, (time.time() - 60,) * 2)
-    assert box.look(folder) == "" and box.look(folder) == path
-    assert box.look(str(tmp_path / "gone")) == ""
+    assert box.look(folder) == [] and [p for p, _ in box.look(folder)] == [path]
+    assert box.look(str(tmp_path / "gone")) == []
 
 
 def test_it_becomes_a_recording_by_itself(window, tmp_path):
@@ -47,6 +49,8 @@ def test_it_becomes_a_recording_by_itself(window, tmp_path):
     w = window(inbox=str(folder))
     arrive(folder, "Boat ideas.wav")
     w.notes._look_in()
+    assert w.wait(lambda: not w.notes._looking, 5)
     w.notes._look_in()
+    assert w.wait(lambda: not w.notes._looking, 5)
     assert [n["name"] for n in w.store.notes()] == ["Boat ideas"]
     assert w.wait(lambda: not w.notes._files, 5)

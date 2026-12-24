@@ -63,6 +63,7 @@ SUMMARY: the main points in two to four plain sentences, using only what the not
 
 Write in the language of the notes."""
 _LINE = re.compile(r"^\s*(?:[-*+]\s+)?(?:\[.?\]\s*)?(\*\*)?(todo|to-do|decided|decision|open)\s*(?(1)(?::\s*\*\*|\*\*\s*:)|:)\s*(.+)$", re.I)
+_LITTLE = set("the and for will with that this from has have are was its into about out not but should also until before after they their them who what when".split())
 _HEAD = re.compile(r"^#{1,6}\s+(.+?)\s*#*$")
 _DAYS = r"(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day"
 _DATES = r"(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}"
@@ -134,7 +135,7 @@ class Draft:
                 self.sections.append((head or KINDS[self.kind][0], text))
         for line in answer.splitlines():
             code ^= line.lstrip().startswith("```")
-            if not code and (m := _LINE.match(line)):  # it was asked for these separately
+            if not code and (m := _LINE.match(line)) and (self.kind == "meeting" or m[2].lower() != "open"):  # it was asked for these separately
                 body.append(f"- {m[3].strip()}")
             elif not code and (m := _HEAD.match(line)):
                 close()
@@ -154,13 +155,20 @@ class Draft:
         return [{"role": "system", "content": _MERGE}, {"role": "user", "content": "\n".join(lines)}]
 
     def merge(self, answer: str) -> None:
-        """Take the tidy list, unless a number or a date got lost on the way."""
+        """Take the tidy list, and put right what the model left out or made up."""
         new: dict[str, list[str]] = {"decided": [], "todo": [], "open": []}
         for mark, item in _marked(answer):
             new["decided" if mark.startswith("deci") else "open" if mark == "open" else "todo"].append(item)
-        had, has = (" ".join(x) for x in ((*self.decided, *self.todo, *self.open), sum(new.values(), [])))
-        if sum(map(len, new.values())) and _numbers(had) - _numbers(has) == set() and all(d in has.lower() for d in _weekdays(had)):
-            self.decided, self.todo, self.open = new["decided"], new["todo"], new["open"]
+        old = {"decided": self.decided, "todo": self.todo, "open": self.open}
+        had = sum(old.values(), [])
+        facts = _facts(" ".join(had))
+        new = {k: [x for x in xs if _facts(x) <= facts and any(_covers(h, x) or _covers(x, h) for h in had)] for k, xs in new.items()}  # nothing made up
+        for k, xs in old.items():
+            for x in xs:  # and nothing left out
+                there = [n for n in sum(new.values(), []) if _covers(n, x)]
+                if not there or _facts(x) and not _facts(" ".join(there)):  # other figures than before: they changed their minds during the meeting
+                    new[k].append(x)
+        self.decided, self.todo, self.open = new["decided"], new["todo"], new["open"]
 
     def top_messages(self) -> list[dict]:
         body = self.body()
@@ -208,6 +216,17 @@ def _marked(answer: str) -> list[tuple[str, str]]:
         if not re.fullmatch(r"\W*(nothing|none|n/a)\W*", item, re.I):
             out.append((mark, re.sub(r"^\[.?\]\s*", "", item)))
     return out
+
+
+def _facts(t: str) -> set[str]:
+    """Figures and days: what may neither get lost nor appear from nowhere."""
+    return _numbers(t) | set(_weekdays(t))
+
+
+def _covers(a: str, b: str) -> bool:
+    """Does a say what b says? Most of b's words that mean something are in it."""
+    x, y = ({w[:5] for w in re.findall(r"[^\W_]{3,}", t.lower())} - _LITTLE for t in (a, b))
+    return len(x & y) >= 0.6 * len(y) if y else True
 
 
 def _same(a: str, b: str) -> bool:

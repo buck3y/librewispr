@@ -407,7 +407,8 @@ class Client:
         if tools:
             fixed = jargon.fix(fixed, named)
         own_way = bool(self.config["style_notes"].get(category))  # they may want their numbers written out
-        if not self.polisher or text.is_tuned(self._polish_model):  # a small model does better with these done
+        rules = not self.polisher or text.is_tuned(self._polish_model)  # small models need the help. Large ones know better than any rule
+        if rules:
             fixed = text.spelled(text.drop_fillers(fixed, not before))
             fixed = fixed if own_way else text.figures(fixed, named)
         if self.polisher:
@@ -416,9 +417,10 @@ class Client:
             else:
                 done = fixed
         out = done if done is not None else text.quick_clean(fixed)
-        if not own_way:
-            out = text.figures(out, named)
-        out = text.drop_fillers(out, not before)
-        if tools:
-            out = jargon.fix(out, named)
+        if rules or done is None:
+            out = out if own_way else text.figures(out, named)
+            out = text.drop_fillers(out, not before)
+            out = jargon.fix(out, named) if tools else out
+        elif not before:
+            out = text.drop_opener(out)
         return personal.fix(out)[0], done is not None

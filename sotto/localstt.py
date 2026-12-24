@@ -203,10 +203,14 @@ class Recognizer:
         self._idle: threading.Timer | None = None
         self._big = None  # llama.cpp's server, for the models it runs
         self._closed = False
+        self._door = None  # where the helper knocks while it's starting
 
     def _start(self) -> None:
+        if self._closed:
+            raise SpeechError("Sotto is closing")
         key = os.urandom(24)
         with Listener(authkey=key) as door:
+            self._door = door.address
             env = {**os.environ, "SOTTO_WORKER": json.dumps([door.address, key.hex(), os.getpid()]), "SOTTO_MODELS": str(root())}
             quiet = {"creationflags": 0x08000000} if WINDOWS else {}
             cmd = [sys.executable, "worker"] if FROZEN else [sys.executable, "-m", "sotto", "worker"]
@@ -221,6 +225,7 @@ class Recognizer:
                 self._end()
                 raise SpeechError("The speech model couldn't start") from None
             finally:
+                self._door = None
                 watch.cancel()
 
     @staticmethod
@@ -249,6 +254,8 @@ class Recognizer:
         self._closed = True
         if proc := self._proc:
             proc.kill()
+        if self._door:  # it's being started right now: stop waiting for it
+            self._unblock(self._door)
         if self._big:
             self._big.close()
         self.stop()

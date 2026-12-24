@@ -55,8 +55,10 @@ user32.GetForegroundWindow.restype = w.HWND
 user32.GetWindowTextW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
 user32.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
 user32.GetWindowThreadProcessId.argtypes = [w.HWND, ctypes.POINTER(w.DWORD)]
-user32.GetAsyncKeyState.restype = user32.GetKeyState.restype = user32.VkKeyScanW.restype = ctypes.c_short
-user32.VkKeyScanW.argtypes = [w.WCHAR]
+user32.GetAsyncKeyState.restype = user32.GetKeyState.restype = user32.VkKeyScanExW.restype = ctypes.c_short
+user32.GetKeyboardLayout.argtypes, user32.GetKeyboardLayout.restype = [w.DWORD], ctypes.c_void_p
+user32.VkKeyScanExW.argtypes = [w.WCHAR, ctypes.c_void_p]
+user32.MapVirtualKeyExW.argtypes, user32.MapVirtualKeyExW.restype = [w.UINT, w.UINT, ctypes.c_void_p], w.UINT
 user32.GetWindowLongPtrW.argtypes = [w.HWND, ctypes.c_int]
 user32.GetWindowLongPtrW.restype = _LRESULT
 user32.SetWindowLongPtrW.argtypes = [w.HWND, ctypes.c_int, _LRESULT]
@@ -249,15 +251,16 @@ class Desktop:
         """Press a key for every character, for windows that refuse a paste. Remote desktops and virtual machines pass on which key it was
         (its scan code), so the real one is used wherever the keyboard has it."""
         shift, control, alt = 0x10, 0x11, 0x12
+        layout = user32.GetKeyboardLayout(user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), None))  # that window's, not ours
         for ch in words.replace("\r\n", "\n"):
             if stopped():
                 break
             if user32.GetKeyState(0x14) & 1 and ch.isalpha():  # Caps Lock is on
-                found = user32.VkKeyScanW(ch.swapcase() if len(ch.swapcase()) == 1 else ch)
+                found = user32.VkKeyScanExW(ch.swapcase() if len(ch.swapcase()) == 1 else ch, layout)
             else:
-                found = user32.VkKeyScanW("\r" if ch == "\n" else ch) if ord(ch) < 0x10000 else -1
+                found = user32.VkKeyScanExW("\r" if ch == "\n" else ch, layout) if ord(ch) < 0x10000 else -1
             events = []
-            if found != -1:
+            if found != -1 and not user32.MapVirtualKeyExW(found & 0xFF, 2, layout) & 0x80000000:  # that bit: a dead key, which would join the next letter
                 key, held = found & 0xFF, [k for bit, k in ((1, shift), (2, control), (4, alt)) if found >> 8 & bit]
                 for vk, up in [*((k, 0) for k in held), (key, 0), (key, 2), *((k, 2) for k in reversed(held))]:
                     events.append(_KeyInput(vk, user32.MapVirtualKeyW(vk, 0), up, 0, _OURS))
