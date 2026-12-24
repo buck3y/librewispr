@@ -121,7 +121,7 @@ Page {
     Empty {
         visible: page.bySession ? hub.sessions.length === 0 : hub.history.count === 0
         text: search.text.trim() ? "You haven't said '" + search.text.trim() + "' yet." : "Nothing here yet"
-        detail: search.text.trim() ? "" : hub.settings.history ? "Your dictations will show up here, on this computer only." : "History is off. You can turn it on in Settings."
+        detail: search.text.trim() ? "" : hub.settings.history ? "Your dictations will show up here" + (devices.state.history ? "." : ", on this computer only.") : "History is off. You can turn it on in Settings."
     }
     Repeater {
         model: page.bySession ? null : hub.history
@@ -145,11 +145,12 @@ Page {
                 font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.faint
             }
             Rectangle {
-                Layout.fillWidth: true; Layout.leftMargin: -14; Layout.rightMargin: -14; implicitHeight: Math.max(46, entry.modelData.failed ? failed.implicitHeight + 14 : words.implicitHeight + (heard.item ? heard.item.implicitHeight + 6 : 0) + 24); radius: 12
+                Layout.fillWidth: true; Layout.leftMargin: -14; Layout.rightMargin: -14; implicitHeight: Math.max(entry.modelData.from ? 60 : 46, entry.modelData.failed ? failed.implicitHeight + 14 : words.implicitHeight + (heard.item ? heard.item.implicitHeight + 6 : 0) + 24); radius: 12
                 color: over.hovered ? Theme.hover : "transparent"
                 Rectangle { visible: entry.here; anchors.fill: parent; radius: 12; color: Theme.lavender; opacity: Theme.dark ? 0.22 : 0.45 }
                 HoverHandler { id: over }
                 Text { x: 14; y: 17; text: entry.modelData.time; font.family: Theme.sans; font.pixelSize: 13; color: Theme.dim(over.hovered) }
+                Text { visible: text !== ""; x: 14; y: 35; width: 72; elide: Text.ElideRight; text: entry.modelData.from; font.family: Theme.sans; font.pixelSize: 11; color: Theme.dim(over.hovered) }
                 Said {
                     id: words
                     x: 90; y: 12; width: parent.width - 90 - 148; readOnly: !entry.editing

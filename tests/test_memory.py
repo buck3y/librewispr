@@ -209,6 +209,21 @@ def test_no_time(question):
     assert when.find(question, NOW) is None
 
 
+@pytest.mark.parametrize("question, text, holds", [
+    ("What did the lecturer say about dolphins?", "The octopus is colour blind, the lecturer said", False),
+    ("When is Jonas getting married?", "So the wedding is in Porto now, not in Lisbon", False),
+    ("When is Lena getting married?", "So the wedding is in Porto now, not in Lisbon", True),   # elsewhere she says so
+    ("What did we decide about an app for the Apple Watch?", "No phone app, the website is enough", False),
+    ("What did we decide about the price?", "Twelve dollars a month", True), ("What does Hetzner cost?", "The box at hats ner is seven euros a month", True), ("Wo ist die Hochzeit?", "The wedding is in Porto", True)])
+def test_what_an_answer_can_come_from(kept, question, text, holds):
+    s, m = kept
+    s.add_word("Hetzner", "hats ner")
+    others = ["Lena is getting married in Lisbon", "The dolphins class is full", "Jonas looks after the payments", "The price is nine dollars", text]
+    for x in others:
+        say(s, x)
+    assert m.find(question, s.personal(), now=NOW).query.holds(text, others) == holds
+
+
 def test_little_words_alone_find_nothing(kept):
     s, m = kept
     say(s, "I'm going to get the bread")
@@ -238,3 +253,25 @@ def test_many_entries_are_quick(tmp_path):
     for _ in range(5):
         assert found(m, s, "Who has the spare key?")[0] == "The spare key is with Mrs. Halloran"
     assert (time.perf_counter() - begun) / 5 < 0.25  # about 0.01 on a laptop; test machines are slow
+
+
+def test_you_and_the_call(kept):
+    """In a captured call the two sides are heard apart, and an answer has to know which is which."""
+    from sotto.recall import Recall, _shown, as_data, excerpt
+    s, m = kept
+    n = record(s, "Call with Harbour", "meeting", "2026-12-18 09:00")
+    s.add_part(n, 0, 0, "x", "When can you deliver?", who="call")
+    s.add_part(n, 1, 9, "x", "The timetables are ready on Friday", who="you")
+    got = m.find("When are the timetables ready?", now=NOW).moments[0]
+    assert (got.who, got.said) == ("You", "You: The timetables are ready on Friday") and excerpt(got).startswith("You: ")
+    text = Recall(None, m).passages([got], set())[0][1]
+    assert text == "Call: When can you deliver? You: The timetables are ready on Friday" and '"You" is the person who asks' in _shown(got)
+    from sotto.recall import Answer
+    assert as_data(Answer("?", sources=[got]))["sources"][0]["who"] == "You"
+
+
+def test_notes_with_the_time_of_day(kept):
+    s, m = kept
+    record(s, "Standup", "meeting", "2026-12-18 14:00", (0, "Hello"), written="Short one.\n\n### Release (2:05 PM)\n\n- Ship on Tuesday")
+    got = next(x for x in m.find("When do we ship the release?", now=NOW).moments if x.source == "notes")
+    assert (got.heading, got.start) == ("Release", 300)

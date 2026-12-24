@@ -49,11 +49,11 @@ CREATE TRIGGER IF NOT EXISTS notes_gone AFTER DELETE ON notes BEGIN
   DELETE FROM moments WHERE source IN ('parts', 'slides', 'notes') AND ref=old.id; DELETE FROM unread WHERE source IN ('parts', 'slides', 'notes') AND ref=old.id; END;
 """
 MANY = 2000  # matches
+SHARE = 0.3    # of a question, that the passages behind an answer need to have. In our tests, right answers had more and most made-up ones less
 LITTLE = 0.25  # what a word counts that is mostly about the asking
 MORE = 0.3   # what a word counts that wasn't in the question
 OVERWRITES = sqlite3.sqlite_version_info >= (3, 42)  # can it take single words out of the file for good?
 FORMAT = 1  # raise it when what goes into the index changes
-SECTION = re.compile(r"(?m)^#{1,6}\s+(.+?)\s*(?:\((\d+(?::\d\d)+)\))?\s*$")
 
 
 def prepare(db: sqlite3.Connection) -> bool:
@@ -111,10 +111,16 @@ class Moment:
     id: int = 0
     score: float = 0.0
     extract: str = ""  # of a long one, the stretch that matters
+    who: str = ""    # You or Call, where the two were heard apart
+    device: str = ""  # the name of the device it came from, if that wasn't this one
 
     @property
     def key(self) -> tuple[str, int, int]:
         return self.source, self.ref, self.n
+
+    @property
+    def said(self) -> str:
+        return f"{self.who}: {self.text}" if self.who else self.text
 
     @property
     def recorded(self) -> bool:
@@ -124,10 +130,6 @@ class Moment:
     def about(self) -> str:
         """Not said, but it helps to find it. The project and the kind aren't in here: a question that names them prefers those moments, see _search()."""
         return f"{self.title} {self.heading}".strip()
-
-
-def seconds(clock: str) -> float:
-    return sum(int(x) * 60 ** i for i, x in enumerate(reversed(clock.split(":"))))
 
 
 class Shelf:
@@ -156,20 +158,24 @@ class Shelf:
                 return []
             asked = r["about"] if "about" in r.keys() else ""
             agent = r["folder"] or asked or categorize(r["app"], "") == "prompts" or r["app"] == "agent"
-            return [Moment("history", ref, 0, r["ts"], "agent" if agent else "dictation", r["text"], re.split(r"[\\/]", r["folder"].rstrip("\\/"))[-1] or r["app"], title=asked)]
+            return [Moment("history", ref, 0, r["ts"], "agent" if agent else "dictation", r["text"], re.split(r"[\\/]", r["folder"].rstrip("\\/"))[-1] or r["app"], title=asked, device=self._device(r["device"]))]
         note = self.db.execute("SELECT * FROM notes WHERE id=?", (ref,)).fetchone()
         if not note:
             return []
         out = []
         for table in (("parts", "slides") if source == "notes" else (source,)):
-            for r in self.db.execute(f"SELECT n, start, text FROM {table} WHERE note=? AND text<>''" + ("" if source == "notes" else " AND n=?") + " ORDER BY n", (ref,) if source == "notes" else (ref, n)):
-                out.append(Moment(table, ref, r["n"], note["started"] + r["start"], note["kind"], r["text"], start=r["start"]))
+            for r in self.db.execute(f"SELECT * FROM {table} WHERE note=? AND text<>''" + ("" if source == "notes" else " AND n=?") + " ORDER BY n", (ref,) if source == "notes" else (ref, n)):
+                out.append(Moment(table, ref, r["n"], note["started"] + r["start"], note["kind"], r["text"], start=r["start"], who={"you": "You", "call": "Call"}.get(r["who"], "") if table == "parts" else ""))
         if source == "notes":
-            for i, (heading, start, body) in enumerate(sections(note["written"])):
+            for i, (heading, start, body) in enumerate(sections(note["written"], note["started"])):
                 out.append(Moment("notes", ref, i, note["started"] + max(0, start), note["kind"], body, heading=heading, start=start))
         for m in out:
-            m.title, m.file = note["title"], note["file"]
+            m.title, m.file, m.device = note["title"], note["file"], self._device(note["device"])
         return out
+
+    def _device(self, id_: str) -> str:
+        found = self.db.execute("SELECT name FROM devices WHERE id=?", (id_,)).fetchone() if id_ else None
+        return found[0] if found else ""
 
     def private(self) -> set[int]:
         """Recordings that are kept from agents."""
@@ -188,16 +194,12 @@ class Shelf:
         return dict(out)
 
 
-def sections(written: str) -> list[tuple[str, float, str]]:
-    """Written notes in parts: (heading, seconds or -1, text)."""
-    out, heading, start, at = [], "", -1.0, 0
-    for m in [*SECTION.finditer(written), None]:
-        body = written[at:m.start() if m else None].strip()
-        if body:
-            out.append((heading, start, body))
-        if m:
-            heading, start, at = m[1].strip("*# "), seconds(m[2]) if m[2] else -1.0, m.end()
-    return out
+def sections(written: str, started: float = 0) -> list[tuple[str, float, str]]:
+    """Written notes in parts: (heading, seconds or -1, text). First what stands before the first topic."""
+    from .sheet import _topics  # which needs the store, which needs this
+    head, topics = _topics(written, started)
+    out = [("", -1.0, head), *((x["title"], float(x["start"]) if x["start"] is not None else -1.0, x["body"]) for x in topics)]
+    return [x for x in out if x[2]]
 
 
 # --- words ------------------------------------------------------------------------------------------------------
@@ -238,7 +240,7 @@ COMMON = {  # words that say nothing about what a question is about, and give it
 }
 COMMON = {lang: frozenset(plain(words).split()) for lang, words in COMMON.items()}
 # Mostly about the asking, but now and then about the matter: "the talk in Copenhagen". They count, a little.
-FAINT = frozenset("say said says tell told talk talked mention mentioned discuss discussed think thing things much many still let lets get got go going want wanted need needed give giving take happen happened use used using long big fast often gesagt gesprochen parle dit dijo hablamos detto parlato".split())
+FAINT = frozenset("say said says tell told talk talked mention mentioned discuss discussed think thing things much many still let lets get got getting make made making do doing go going want wanted need needed give giving take happen happened use used using long big fast often gesagt gesprochen parle dit dijo hablamos detto parlato".split())
 _SMALL_SIGNS = set("的了是在我你他她它们們这那個个有和就不也都很到说說要去会會着看好自己什么甚麼怎哪谁誰吗嗎呢吧啊几幾")
 _KANA = re.compile(r"^[\u3040-\u309f]+$")
 _KOREAN_SMALL = {"무엇", "뭐라", "라고", "했지", "했나", "언제", "어디", "누가", "우리", "하고", "에서", "으로", "하는", "말했", "에게", "대해", "했어"}
@@ -276,15 +278,23 @@ class Query:
     there: bool = False  # the question says that it was said there, rather than only naming it
     lang: str = ""
     worth: dict[int, float] = field(default_factory=dict)  # how much each idea says: the rarer, the more
+    names: set[int] = field(default_factory=set)   # which ideas are names
+    topic: set[int] = field(default_factory=set)   # and which come after "about"
 
-    def share(self, text: str) -> float:
-        """How much of the question is in a text, from 0 to 1. An answer from a passage that has next to nothing of it is made up."""
+    def holds(self, text: str, others: Iterable[str]) -> bool:
+        """Can an answer to this question come from this text? Not if next to nothing of the question is in there, nor what it's about, nor the names. A name may also be
+        missing if it's said together with something else of the question in one of the others: "Lena is getting married", and later only "the wedding is in Porto"."""
         words = plain(text)
-        if self.lang and (lang := language(words)) and lang != self.lang:
-            return 1.0  # who can tell
-        text = f" {words} "
-        have = sum(self.worth.get(i, 0.0) for i, idea in enumerate(self.ideas) if any(f" {p} " in text for p, _ in idea))
-        return have / (sum(self.worth.values()) or 1.0) + 0.15 * sum(f" {p} " in text for p in self.more) if self.worth else 1.0
+        if self.lang and (lang := language(words)) and lang != self.lang or not self.worth:
+            return True  # who can tell
+        have, more = self._in(f" {words} "), 0.15 * sum(f" {p} " in f" {words} " for p in self.more)
+        if sum(self.worth[i] for i in have) / sum(self.worth.values()) + more < SHARE or self.topic and not self.topic & have and more < SHARE:
+            return False
+        matter = set(self.worth) - self.names
+        return all(any(n in (there := self._in(f" {plain(o)} ")) and there & matter for o in others) for n in self.names & set(self.worth) - have)
+
+    def _in(self, text: str) -> set[int]:
+        return {i for i in self.worth if any(f" {p} " in text for p, _ in self.ideas[i])}
 
 
 @dataclass
@@ -298,6 +308,10 @@ _KINDS = {"lecture": "lecture lectures seminar vorlesung vorlesungen college hoo
           "meeting": "meeting meetings call besprechung termin vergadering reunion reuniao riunione spotkanie συσκεψη اجتماع zoom teams meet", "talk": "memo memos voice"}
 _KINDS = {w: k for k, words in _KINDS.items() for w in plain(words).split()}
 _KINDS_ASIAN = {"讲座": "lecture", "講座": "lecture", "講義": "lecture", "授業": "lecture", "강의": "lecture", "会议": "meeting", "會議": "meeting", "会議": "meeting", "회의": "meeting", "bai giang": "lecture", "cuoc hop": "meeting"}
+
+
+_PROJECT = set("project projekt proyecto projet progetto repo agent".split())
+_ABOUT = re.compile(r"\b(?:about|regarding|uber|wegen|over|sur|sobre|su)\b")
 
 
 def quoted(phrase: str) -> str:
@@ -409,6 +423,8 @@ class Memory:
             words = words.replace(f" {plain(q.span.words)} ", " ", 1)
         q.kinds = {_KINDS[w] for w in words.split() if w in _KINDS} | {k for w, k in _KINDS_ASIAN.items() if w in folded}
         q.place, q.there = self._place(words)
+        if q.there:  # that's where to look, not what to look for
+            words = " ".join(["", *(w for w in words.split() if w not in _PROJECT and w not in plain(q.place).split()), ""])
         for t in personal.terms if personal else []:  # names and terms, with everything they get misheard as
             name = plain(t.word)
             if name and f" {name} " in words:
@@ -436,6 +452,14 @@ class Memory:
                 idea += [(x, 0.8) for x in (self._sounds_like(w) if q.lang in ("", "en") else [])] or [(f"{w[:k]} {w[k:]}", 0.9) for k in range(3, len(w) - 2) if self._matches(quoted(f"{w[:k]} {w[k:]}"))][:2]
             idea += [(x, 0.5) for x in _ALSO.get(w, [])]
             q.ideas.append(idea)
+        about = f" {(re.split(_ABOUT, folded, maxsplit=1)[1:] or [''])[-1]} "
+        named = {plain(w) for w in re.findall(r"(?<=[\w,'’] )[A-Z][\w-]+", question)} if q.lang in ("en", "") else set()  # in German every noun has a capital
+        for i, idea in enumerate(q.ideas):
+            word = idea[0][0]
+            if word in named and not when.is_date(word) or personal and any(plain(t.word) == word for t in personal.terms):
+                q.names.add(i)
+            if idea[0][1] > LITTLE and f" {word} " in f" {plain(about)} ":
+                q.topic.add(i)
         have = {p for idea in q.ideas for p, _ in idea} | set(small)
         q.more = [p for p in dict.fromkeys(plain(m) for m in more) if p and p not in have and p not in FAINT][:16]
         return q
@@ -449,7 +473,7 @@ class Memory:
             name = plain(place)
             if project and f" {name} " in words:
                 best = place, False
-            if re.search(rf" (?:project|projekt|proyecto|projet|progetto|repo|agent|in|on|to|via|auf|bei|the) (?:the )?{re.escape(name)} ", words):
+            if re.search(rf" (?:project|projekt|proyecto|projet|progetto|repo|agent|in|on|to|via|auf|bei) (?:the )?{re.escape(name)} ", words):
                 return place, True
             for part in name.split():
                 if len(part) > 2 and re.search(rf" {re.escape(part)} (?:project|projekt|proyecto|projet|progetto|repo|agent) | (?:project|projekt|repo|agent|told|tell) (?:the )?{re.escape(part)} ", words):
@@ -525,7 +549,7 @@ class Memory:
         out.sort(key=lambda x: -x[0])
         if q.span and q.span.sure:  # "what did we say last week" isn't answered by what was said in May, unless there's nothing else
             inside = [x for x in out if q.span.start <= x[1]["ts"] < q.span.end]
-            out = inside or out
+            out = inside if inside and inside[0][0] > 0.3 * out[0][0] else out
         return self._pick(out, limit, champions, by_time=not scores)
 
     def _rows(self, q: Query, scores: dict[int, float], now: float, champions: list[int]) -> list[sqlite3.Row]:

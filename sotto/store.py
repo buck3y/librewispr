@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS clocks(kind TEXT NOT NULL, note INTEGER NOT NULL REFE
 CREATE TABLE IF NOT EXISTS inbox(path TEXT PRIMARY KEY, size INTEGER NOT NULL);  -- files in the watched folder that need nothing more
 -- Totals survive deleting history, and work when history is switched off.
 CREATE TABLE IF NOT EXISTS daily(day TEXT PRIMARY KEY, words INTEGER NOT NULL, speech_s REAL NOT NULL, count INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, name TEXT NOT NULL);  -- the names of synced devices, see sync.py
 """
 
 
@@ -47,6 +48,11 @@ def day_name(day: date, today: date) -> str:
 def clock(seconds: float) -> str:
     s = int(seconds)
     return f"{s // 3600}:{s // 60 % 60:02}:{s % 60:02}" if s >= 3600 else f"{s // 60}:{s % 60:02}"
+
+
+def folder_name(folder: str) -> str:
+    """The last part of a path, which may be from a computer with another system."""
+    return re.split(r"[\\/]", folder.rstrip("\\/"))[-1]
 
 
 def time_of_day(at: float) -> str:
@@ -84,16 +90,19 @@ class Store:
             if col not in have:
                 self.db.execute(f"ALTER TABLE dictionary ADD COLUMN {col} {kind}")
         have = {r["name"] for r in self.db.execute("PRAGMA table_info(history)")}
-        # Why it couldn't be transcribed, where its sound is kept until it can, and the project folder it was said in.
-        # And what an agent had asked, when this is the answer.
-        for col in ("failed", "audio", "folder", "about"):
+        # Why it couldn't be transcribed, where its sound is kept until it can, the project folder it was said in, the device it came from (empty: this one), and what
+        # an agent had asked, when this is the answer.
+        for col in ("failed", "audio", "folder", "device", "about"):
             if col not in have:
                 self.db.execute(f"ALTER TABLE history ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
         have = {r["name"] for r in self.db.execute("PRAGMA table_info(notes)")}
-        # What it is, the notes written from it, the Markdown file it goes to, and the last part that is in there.
-        for col, kind in (("kind", "TEXT NOT NULL DEFAULT 'lecture'"), ("written", "TEXT NOT NULL DEFAULT ''"), ("file", "TEXT NOT NULL DEFAULT ''"), ("filed", "INTEGER NOT NULL DEFAULT -1"), ("private", "INTEGER NOT NULL DEFAULT 0")):  # private: never for agents
+        # What it is, the notes written from it, the Markdown file it goes to, the last part that is in there, whether agents may never have it, and the device it came from.
+        for col, kind in (("kind", "TEXT NOT NULL DEFAULT 'lecture'"), ("written", "TEXT NOT NULL DEFAULT ''"), ("file", "TEXT NOT NULL DEFAULT ''"), ("filed", "INTEGER NOT NULL DEFAULT -1"),
+                          ("private", "INTEGER NOT NULL DEFAULT 0"), ("device", "TEXT NOT NULL DEFAULT ''")):
             if col not in have:
                 self.db.execute(f"ALTER TABLE notes ADD COLUMN {col} {kind}")
+        if "who" not in {r["name"] for r in self.db.execute("PRAGMA table_info(parts)")}:  # you | call, where the two are heard apart
+            self.db.execute("ALTER TABLE parts ADD COLUMN who TEXT NOT NULL DEFAULT ''")
         self.db.execute("PRAGMA secure_delete=ON")  # what is deleted is overwritten, not only unlinked
         self.searchable = memory.prepare(self.db)  # its triggers tell the index what is new, and take out what is deleted
         self._personal: Personal | None = None
@@ -103,6 +112,9 @@ class Store:
 
     def _all(self, q: str, *a) -> list[dict]:
         return [dict(r) for r in self.db.execute(q, a)]
+
+    def _device_names(self) -> dict[str, str]:
+        return {r["id"]: r["name"] for r in self._all("SELECT * FROM devices")}
 
     # history -----------------------------------------------------------------
     def add(self, raw: str, text: str, app: str, speech_s: float, latency_ms: int, polished: bool, keep: bool, folder: str = "", about: str = "") -> None:
@@ -119,21 +131,27 @@ class Store:
 
     def sessions(self, folder: str = "", limit: int = 40, query: str = "") -> list[dict]:
         """What was dictated into one project without a long break, newest first: the prompts of a working session.
-        With a query, only those that mention it, starting with where they do."""
-        rows = self._all("SELECT ts, text, folder FROM history WHERE folder<>'' AND text<>'' AND (?='' OR folder=?) ORDER BY ts", folder, folder)
+        With a query, only those that mention it, starting with where they do.
+
+        On another device the project is in another folder, so what came from there belongs to it if the folder has the same name."""
+        rows = self._all("SELECT ts, text, folder, device FROM history WHERE folder<>'' AND text<>'' ORDER BY ts")
         out: list[dict] = []
-        latest: dict[str, dict] = {}
+        latest: dict[tuple, dict] = {}
+        names = self._device_names()
         for r in rows:
-            s = latest.get(r["folder"])
+            name, where = folder_name(r["folder"]), (r["device"], r["folder"])
+            if folder and r["folder"] != folder and not (r["device"] and name == folder_name(folder)):
+                continue
+            s = latest.get(where)
             if not s or r["ts"] - s["until"] > SESSION_GAP_S:
-                s = latest[r["folder"]] = {"id": r["ts"], "folder": r["folder"], "name": Path(r["folder"]).name, "since": r["ts"], "said": []}
+                s = latest[where] = {"id": r["ts"], "folder": r["folder"], "name": name, "device": names.get(r["device"], ""), "since": r["ts"], "said": []}
                 out.append(s)
             s["until"] = r["ts"]
             s["said"].append({"time": datetime.fromtimestamp(r["ts"]).strftime("%I:%M %p").lstrip("0"), "text": r["text"]})
         today, wanted = date.today(), query.strip().lower()
         out = [s for s in out if wanted in s["name"].lower() or any(wanted in x["text"].lower() for x in s["said"])]
         for s in out:
-            s["when"] = f"{day_name(datetime.fromtimestamp(s['since']).date(), today)}, {s['said'][0]['time']}" + (f" to {s['said'][-1]['time']}" if len(s["said"]) > 1 else "")
+            s["when"] = f"{day_name(datetime.fromtimestamp(s['since']).date(), today)}, {s['said'][0]['time']}" + (f" to {s['said'][-1]['time']}" if len(s["said"]) > 1 else "") + (f" on {s['device']}" if s["device"] else "")
             first = next((x for x in s["said"] if wanted in x["text"].lower()), s["said"][0])
             s["count"], s["preview"] = len(s["said"]), first["text"][:160]
         return sorted(out, key=lambda s: -s["until"])[:limit]
@@ -144,8 +162,10 @@ class Store:
     def recap(self, session: dict) -> str:
         """A session's dictations as a prompt for a new one."""
         said = "\n".join(f"{i}. ({s['time']}) {s['text']}" for i, s in enumerate(session["said"], 1))
-        return ("I was working on this project in an earlier session that has closed. Below is everything I said in it, in order. Use it to understand what I want and where I got to. "
-                f"Check the current state of the files before doing anything, because some of it may be done already.\n\n{said}")
+        there = f" on another device, {session['device']}," if session["device"] else ""
+        elsewhere = " The files on this computer may not have what was done there." if session["device"] else ""
+        return (f"I was working on this project in an earlier session{there} that has closed. Below is everything I said in it, in order. Use it to understand what I want and where I got to. "
+                f"Check the current state of the files before doing anything, because some of it may be done already.{elsewhere}\n\n{said}")
 
     def add_failed(self, app: str, speech_s: float, why: str, audio: str) -> int:
         with self.db:
@@ -167,7 +187,7 @@ class Store:
         like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         rows = self._all("SELECT * FROM history WHERE text LIKE ? ESCAPE '\\' ORDER BY ts DESC LIMIT ?", like, limit) if not around else \
             self._all("SELECT * FROM history WHERE date(ts, 'unixepoch', 'localtime')=(SELECT date(ts, 'unixepoch', 'localtime') FROM history WHERE id=?) ORDER BY ts DESC", around)
-        today = date.today()
+        today, names = date.today(), self._device_names()
         prev = None
         for r in rows:
             d = datetime.fromtimestamp(r["ts"])
@@ -175,6 +195,7 @@ class Store:
             day = d.date()
             r["day"] = day_name(day, today)
             r["first"] = r["day"] != prev
+            r["from"] = names.get(r["device"], "")
             prev = r["day"]
         return rows
 
@@ -197,10 +218,10 @@ class Store:
     def note(self, note: int) -> dict | None:
         return next(iter(self._all("SELECT * FROM notes WHERE id=?", note)), None)
 
-    def add_part(self, note: int, n: int, start: float, raw: str, text: str, clock: float = 0) -> None:
+    def add_part(self, note: int, n: int, start: float, raw: str, text: str, clock: float = 0, who: str = "") -> None:
         with self.db:
             if self.db.execute("SELECT 1 FROM notes WHERE id=?", (note,)).fetchone():  # it may have been deleted meanwhile
-                self.db.execute("INSERT OR REPLACE INTO parts(note, n, start, raw, text) VALUES(?,?,?,?,?)", (note, n, start, raw, text))
+                self.db.execute("INSERT OR REPLACE INTO parts(note, n, start, raw, text, who) VALUES(?,?,?,?,?,?)", (note, n, start, raw, text, who))
                 if clock:
                     self.db.execute("INSERT OR REPLACE INTO clocks VALUES('part',?,?,?)", (note, n, clock))
 
@@ -220,10 +241,10 @@ class Store:
     def notes(self) -> list[dict]:
         rows = self._all("SELECT n.*, (SELECT text FROM parts WHERE note=n.id AND text<>'' ORDER BY n LIMIT 1) AS preview,"
                          " (SELECT COUNT(*) FROM parts WHERE note=n.id AND text<>'') AS parts FROM notes n ORDER BY started DESC")
-        today = date.today()
+        today, names = date.today(), self._device_names()
         for r in rows:
             d = datetime.fromtimestamp(r["started"])
-            r["when"] = f"{day_name(d.date(), today)}, " + d.strftime("%I:%M %p").lstrip("0")
+            r["when"] = f"{day_name(d.date(), today)}, " + d.strftime("%I:%M %p").lstrip("0") + (f", from {names[r['device']]}" if names.get(r["device"]) else "")
             r["length"] = clock(r["seconds"])
             topic = re.search(r"^#+ (.+?)(?: \([\d:]+\))?$", r["written"], re.M)  # the notes' first heading, without its time
             begins = (r["preview"] or "")[:400]
@@ -233,11 +254,19 @@ class Store:
         return rows
 
     def parts(self, note: int) -> list[dict]:
-        return self._timed(note, "part", self._all("SELECT n, start, text FROM parts WHERE note=? AND text<>'' ORDER BY n", note))
+        rows = self._timed(note, "part", self._all("SELECT n, start, text, who FROM parts WHERE note=? AND text<>'' ORDER BY n", note))
+        for r in rows:
+            r["who"] = {"you": "You", "call": "Call"}.get(r["who"], "")
+            r["said"] = f"{r['who']}: {r['text']}" if r["who"] else r["text"]
+        return rows
 
     def _timed(self, note: int, kind: str, rows: list[dict]) -> list[dict]:
         at = {r["n"]: r["at"] for r in self._all("SELECT n, at FROM clocks WHERE kind=? AND note=?", kind, note)} if self.by_the_clock else {}
         return [{**r, "at": time_of_day(at[r["n"]]) if r["n"] in at else clock(r["start"])} for r in rows]
+
+    def set_part(self, note: int, n: int, text: str) -> None:
+        with self.db:
+            self.db.execute("UPDATE parts SET text=? WHERE note=? AND n=?", (text, note, n))
 
     def set_slide(self, note: int, n: int, start: float, picture: str, text: str = "") -> None:
         with self.db:
@@ -267,6 +296,10 @@ class Store:
         before = time.time() - days * 86400
         gone = [r["id"] for r in self._all("SELECT id FROM notes WHERE started<? AND id<>?", before, skip)]
         with self.db:
+            if self.db.execute("SELECT 1 FROM sqlite_master WHERE name='sync_items'").fetchone():
+                # What came from another device is too old for this one only. That device has its own rule, so don't delete it everywhere.
+                for kind, table, at in (("history", "history", "ts"), ("note", "notes", "started")):
+                    self.db.execute(f"UPDATE sync_items SET state='hidden', local=NULL, dirty=0 WHERE kind=? AND local IN (SELECT CAST(id AS TEXT) FROM {table} WHERE {at}<? AND device<>'')", (kind, before))
             old = memory.delete(self.db, "DELETE FROM history WHERE ts<?", before)
             self.db.executemany("DELETE FROM notes WHERE id=?", [(g,) for g in gone])
         if old or gone:

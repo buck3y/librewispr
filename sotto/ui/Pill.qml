@@ -26,7 +26,7 @@ Window {
 
     Rectangle {
         id: pill
-        readonly property int goalWidth: odd(win.note ? noteRow.implicitWidth + 72 : win.open ? hint.implicitWidth + 58
+        readonly property int goalWidth: odd(win.note ? noteRow.implicitWidth + (capture.running ? 98 : 72) : win.open ? hint.implicitWidth + 84
             : win.resting ? (cards.aside ? 37 : 41) : win.mode === "recording" && engine.buttons ? 129 : engine.editing || engine.asking ? 105 : 77)
         readonly property int goalHeight: win.resting && !win.open && !win.note ? 8 : win.tall
         function odd(w) { return 2 * Math.floor(w / 2) + 1 }
@@ -77,6 +77,7 @@ Window {
                 Text { visible: !cards.aside; text: "or click to dictate"; color: "#B9B7A8"; font.family: Theme.sans; font.pixelSize: 13 }
             }
             Round { anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter } color: "#3A3A35"; glyph: "more"; label: "More"; onClicked: menu.toggle() }
+            Round { anchors { right: parent.right; rightMargin: 30; verticalCenter: parent.verticalCenter } color: "#3A3A35"; glyph: "notes"; label: "Take notes of a window"; onClicked: capture.choose() }
         }
         Face {
             on: win.mode === "recording" || win.mode === "processing"
@@ -90,9 +91,10 @@ Window {
         Face {
             on: win.note
             Round { x: 4; anchors.verticalCenter: parent.verticalCenter; color: notes.paused ? "#7A5AA6" : "#3A3A35"; glyph: notes.paused ? "mic" : "pause"; label: notes.paused ? "Resume" : "Pause"; onClicked: notes.pause() }
+            Round { visible: capture.running; anchors { right: parent.right; rightMargin: 30; verticalCenter: parent.verticalCenter } color: "#3A3A35"; glyph: "sliders"; label: "Change what Sotto takes notes of"; onClicked: capture.change() }
             Row {
                 id: noteRow
-                anchors.centerIn: parent; spacing: 10
+                x: 36; anchors.verticalCenter: parent.verticalCenter; spacing: 10
                 Bars { anchors.verticalCenter: parent.verticalCenter; count: 7; maxHeight: 18; bands: notes.bands; live: !notes.paused }
                 Text { anchors.verticalCenter: parent.verticalCenter; text: notes.elapsed; color: notes.paused ? "#9C9A8B" : "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.Medium; font.features: ({ "tnum": 1 }) }
             }
@@ -118,7 +120,7 @@ Window {
         detail: deaf ? "" : engine.detail
         action: deaf ? "" : engine.action
         room: win.width - 12
-        lift: win.gap + (deaf ? win.tall : 8) + 10
+        lift: win.gap + (deaf || win.note ? win.tall : 8) + 10
         onActed: engine.act()
         onClosed: engine.dismiss()
         onHoveredChanged: engine.linger(hovered)

@@ -160,7 +160,7 @@ class Terminal:
         print(self._paint(recall.stamp(m), "1") + (f"\n{m.file}" if m.file else ""))
         for x in shelf.around(m, 3, 5):
             at = recall.clock(x.start) if x.recorded and x.start >= 0 else datetime.fromtimestamp(x.ts).strftime("%H:%M")
-            body = self._fill(" ".join(x.text.split()), " " * 10) if x.source != "notes" else textwrap.indent(x.text, " " * 10)
+            body = self._fill(" ".join(x.said.split()), " " * 10) if x.source != "notes" else textwrap.indent(x.text, " " * 10)
             print("\n" + self._paint(f"{'>' if x.n == m.n else ' '} {at:>7}", "35" if x.n == m.n else "2") + body[9:])
 
     def talk(self, voice: bool, write: bool) -> int:

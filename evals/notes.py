@@ -109,8 +109,8 @@ def parts(transcript: str) -> list[dict]:
 def write(client: Client, kind: str, transcript: str) -> tuple[str, str, writer.Draft]:
     draft = writer.Draft(1, kind)
     for s in writer.stretches(parts(transcript)):
-        notes, tasks = draft.messages(s)
-        draft.add(client.ask(notes, 2500), client.ask(tasks, 600), " ".join(p["text"] for p in s))
+        notes, tasks, *study = draft.messages(s)
+        draft.add(client.ask(notes, 2500), client.ask(tasks, 600), " ".join(p["text"] for p in s), *(client.ask(m, 700) for m in study))
     if ask := draft.merge_messages():
         draft.merge(client.ask(ask, 900))
     return *draft.finish(client.ask(draft.top_messages(), 400)), draft

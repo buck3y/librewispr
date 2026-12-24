@@ -18,14 +18,13 @@ from .memory import COMMON, FAINT, Found, Memory, Moment, language, plain
 from .when import fold
 
 PASSAGES = 10
-SHARE = 0.3        # of the question, that the passages behind an answer have to have. In our tests, right answers had more and made-up ones less
 LONG = 130         # words of one passage. Ten of them take a laptop a few seconds to read
 FOLLOW_S = 600     # for this long, a question can lean on the one before
 NOT_FOUND = "I can't find that."
 _LANGUAGES = {"en": "English", "de": "German", "nl": "Dutch", "fr": "French", "es": "Spanish", "it": "Italian", "pt": "Portuguese", "pl": "Polish", "el": "Greek", "ar": "Arabic", "vi": "Vietnamese", "zh": "Chinese", "ja": "Japanese", "ko": "Korean"}
 
 # One text for all three tasks: whatever begins the same way is only read once, which saves seconds with each question.
-_RULES = """You help someone remember what they said, decided or heard. You get passages from their own dictations and recordings. "You" in an answer is the person who asks. Each message starts with one of three tasks.
+_RULES = """You help someone remember what they said, decided or heard. You get passages from their own dictations and recordings. "You" in an answer is the person who asks, and nobody else. Each message starts with one of three tasks.
 
 # Task ANSWER
 
@@ -84,7 +83,7 @@ Reply: YES
 
 You get a question that will be looked up. Answer with two lines:
 QUESTION: the question, complete by itself. If it leans on the conversation before it, put the name of the thing or person in place of "it", "that", "he", "she", "there". Otherwise repeat it unchanged.
-WORDS: up to 12 single words or short phrases, separated by commas, that could stand in a passage with the answer but aren't in the question: synonyms, other forms, what people say instead. If it says that they speak other languages too, also in those. Never guess names, numbers or dates.
+WORDS: up to 12 single words or short phrases, separated by commas, that could stand in a passage with the answer but aren't in the question: synonyms, other forms, what people say instead. If it says that the passages may be in another language, give half of them in that one. Never guess names, numbers or dates.
 
 Before: When did we switch to the new bakery? You switched to Miller's bakery in May.
 Question: And what does it cost?
@@ -123,13 +122,13 @@ def stamp(m: Moment) -> str:
     d = datetime.fromtimestamp(m.ts)
     day = f"{d:%B} {d.day}" + (f", {d.year}" if d.year != datetime.now().year else "")
     if m.recorded:
-        return f"{m.title or 'Recording'}, {day}" + (f", at {clock(m.start)}" if m.start >= 0 else "")
-    return f"{d:%A}, {day}, {d.strftime('%I:%M %p').lstrip('0')}" + (f", {'in' if m.kind == 'agent' else 'on'} {m.place}" if m.place else "")
+        return f"{m.title or 'Recording'}, {day}" + (f", at {clock(m.start)}" if m.start >= 0 else "") + (f", from {m.device}" if m.device else "")
+    return f"{d:%A}, {day}, {d.strftime('%I:%M %p').lstrip('0')}" + (f", {'in' if m.kind == 'agent' else 'on'} {m.place}" if m.place else "") + (f", from {m.device}" if m.device else "")
 
 
 def excerpt(m: Moment, most: int = 400) -> str:
     """The words themselves, on one line. An answer comes with what an agent had asked."""
-    words = " ".join((f"“{m.title}” " if m.title and not m.recorded else "").split() + (m.extract or m.text).replace("**", "").replace("### ", "").split())
+    words = " ".join((f"“{m.title}” " if m.title and not m.recorded else f"{m.who}: " if m.who else "").split() + (m.extract or m.text).replace("**", "").replace("### ", "").split())
     return words if len(words) <= most else words[:most].rsplit(" ", 1)[0] + " …"
 
 
@@ -144,7 +143,7 @@ def _shown(m: Moment) -> str:
     day = f"{d:%A}, {d:%B} {d.day}, {d.year}, {d:%H:%M}"
     if m.recorded:
         what = {"lecture": "a lecture", "meeting": "a meeting", "talk": "a voice memo"}.get(m.kind, "a recording")
-        return f"{day}, {'notes written from' if m.source == 'notes' else 'a slide in' if m.source == 'slides' else 'recorded in'} {what}" + (f' called "{m.title}"' if m.title else "") + (f', under "{m.heading}"' if m.heading else "")
+        return f"{day}, {'notes written from' if m.source == 'notes' else 'a slide in' if m.source == 'slides' else 'recorded in'} {what}" + (f' called "{m.title}"' if m.title else "") + (f', under "{m.heading}"' if m.heading else "") + (', where "You" is the person who asks and "Call" is everybody else' if m.who else "")
     if m.title:
         return f"{day}, the user's answer to a coding agent" + (f" in the project {m.place}" if m.place else "")
     return f"{day}, dictated" + (f" to a coding agent in the project {m.place}" if m.kind == "agent" else f" in {m.place}" if m.place else "")
@@ -155,8 +154,9 @@ def _task(which: str, given: str) -> list[dict]:
 
 
 def word_messages(question: str, before: Answer | None, languages: list[str]) -> list[dict]:
-    others = [_LANGUAGES[x] for x in languages if x != "en"][:3]
-    return _task("SEARCH", (f"Before: {before.question} {before.text}\n" if before else "") + (f"They also speak {' and '.join(others)}.\n" if others else "") + f"Question: {question}")
+    mine = language(plain(question)) or "en"
+    others = [_LANGUAGES[x] for x in languages if x != mine][:3]
+    return _task("SEARCH", (f"Before: {before.question} {before.text}\n" if before else "") + (f"The passages may be in {' or '.join(others)}.\n" if others else "") + f"Question: {question}")
 
 
 def read_words(answer: str, question: str) -> tuple[str, list[str]]:
@@ -233,6 +233,10 @@ def _dates(moments: Iterable[Moment]) -> set[str]:
 
 # "Priya didn't say anything about that in the passages" isn't an answer either.
 _NOTHING = re.compile(r"\bpassages?\b|\b(?:not|n't|never|no) (?:\w+ )?(?:mention(?:ed)?|say|said|specif(?:y|ied)|stated?|recorded|provided?|indicated?|clear|information|known?)\b", re.I)
+# "How long will the talk be?" "It will be in May." And "when is his birthday?" isn't answered by the day on which somebody said something about it.
+_HOW_MUCH = re.compile(r"^(?:and |so )?(?:how (?:long|much|many|often|old|big|large|far|heavy|tall|fast)|what time|at what time)\b", re.I)
+_MEASURE = re.compile(r"\b(?:once|twice|half|both|none|no|never|always|every|each|daily|weekly|monthly|yearly|forever|midnight|noon|morning|afternoon|evening|night|all|few|several|couple|dozen)\b", re.I)
+_WHEN_IS = re.compile(r"\bwhen (?:is|are|do|does|will|should|can|must|am)\b", re.I)
 _MONEY = re.compile(r"[$€£]\s*[\d.,]*\d|\d[\d.,]*\s*(?:[$€£]|dollars?|euros?|pounds?)")
 
 
@@ -289,12 +293,13 @@ def check(written: str, passages: list[tuple[Moment, str]], question: str) -> li
     out = []
     for words, cited in sentences(written):
         cited = [n - 1 for n in cited if 0 < n <= len(passages)]
-        if not cited or not re.search(r"\w", words) or _NOTHING.search(words):
+        if not cited or not re.search(r"\w", words) or _NOTHING.search(words) or _HOW_MUCH.match(question) and not (numbers(words) or _MEASURE.search(words)):
             continue
         own = [passages[n] for n in cited]
         said = numbers(question).union(*(numbers(f"{t} {m.title}") for m, t in own))
         everywhere = said.union(_dates(m for m, _ in passages), *(numbers(f"{t} {m.title}") for m, t in passages))
-        if {n for n in numbers(words) - said - _dates(m for m, _ in own) if len(n) > 1 or n not in everywhere}:
+        when = set() if _WHEN_IS.search(question) else _dates(m for m, _ in own)
+        if {n for n in numbers(words) - said - when if len(n) > 1 or n not in everywhere}:
             continue
         if {n for sum_ in _MONEY.findall(fold(words)) for n in numbers(sum_)} - said:  # not the 15 of three in the afternoon
             continue
@@ -397,7 +402,8 @@ class Recall:
         if name := plain(found.query.place):  # asked about one project, it likes to answer from another
             kept = [(words, cited) for words, cited in kept if any(near[n][0].place == found.query.place or f" {name} " in f" {plain(near[n][1])} " for n in cited)]
         cited = {n for _, ns in kept for n in ns}
-        if kept and found.query.share(" ".join(f"{near[n][1]} {near[n][0].about} {near[n][0].place}" for n in cited)) < SHARE:
+        words = [f"{text} {m.about} {m.place}" for m, text, _ in near]
+        if kept and not found.query.holds(" ".join(words[n] for n in cited), words):
             return False
         if not kept or not self._holds(a.question, kept, passages):
             return False
@@ -427,15 +433,15 @@ class Recall:
             if m.key in seen:
                 continue
             seen.add(m.key)
-            text, near = cut(m.text, matter, LONG), [m]
+            text, near = cut(m.said, matter, LONG), [m]
             if m.title and not m.recorded:
                 text = f"The agent asked: {m.title[:300]}\nThe user answered: {text}"
             elif m.source == "parts" and len(m.text.split()) < LONG // 2:
                 around = self.memory.shelf.around(m)
                 before, after = [x for x in around if x.n < m.n], [x for x in around if x.n > m.n]
                 room = LONG - len(m.text.split())
-                lead = " ".join(" ".join(x.text for x in before).split()[-room // 3:])
-                text = f"{lead} {m.text} {' '.join(' '.join(x.text for x in after).split()[:room - len(lead.split())])}".strip()
+                lead = " ".join(" ".join(x.said for x in before).split()[-room // 3:])
+                text = f"{lead} {m.said} {' '.join(' '.join(x.said for x in after).split()[:room - len(lead.split())])}".strip()
                 near = around
                 seen |= {x.key for x in after[:1] if len(x.text.split()) < room // 2}  # it's in there whole
             out.append((m, text, near))
@@ -491,7 +497,7 @@ def as_data(a: Answer) -> dict:
     return {"question": a.question, "found": a.found, "answer": a.text if a.found else NOT_FOUND if a.by and not a.trouble or not a.sources else "", "by": a.by, "trouble": a.trouble, "ms": a.ms,
             "sentences": [{"text": words, "sources": [n + 1 for n in cited]} for words, cited in a.marks],
             "sources": [{"n": i, "what": m.kind if not m.recorded else {"parts": "transcript", "slides": "slide", "notes": "notes"}[m.source], "label": stamp(m), "said": datetime.fromtimestamp(m.ts).isoformat(timespec="minutes"), "text": m.text[:1200], "extract": excerpt(m, 300), "asked": "" if m.recorded else m.title,
-                         "place": m.place or m.title if m.recorded else m.place, "at": clock(m.start) if m.start >= 0 else "", "file": m.file, "id": m.ref, "n_in": m.n, "source": m.source} for i, m in enumerate(a.sources, 1)]}
+                         "place": m.place or m.title if m.recorded else m.place, "at": clock(m.start) if m.start >= 0 else "", "file": m.file, "who": m.who, "device": m.device, "id": m.ref, "n_in": m.n, "source": m.source} for i, m in enumerate(a.sources, 1)]}
 
 
 def for_agents(a: Answer) -> str:

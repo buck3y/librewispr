@@ -194,6 +194,14 @@ def test_check():
     assert check("Zwölf Dollar im Monat [1].", m, "Was kostet es?") == [("Zwölf Dollar im Monat.", [0])]
 
 
+def test_check_against_the_question():
+    birthday = [(Moment("history", 1, 0, datetime(2026, 12, 20, 12, 25).timestamp(), "dictation", ""), "Sam, I need to order the cake for your birthday party")]
+    assert not check("Sam's birthday is on December 20 [1].", birthday, "When is Sam's birthday?") and check("You ordered the cake for Sam's birthday on December 20 [1].", birthday, "When did I order the cake?")
+    talk = [(Moment("history", 1, 0, datetime(2026, 12, 4, 15).timestamp(), "dictation", ""), "My talk was accepted, in Copenhagen in May. The pill is twice a day")]
+    assert not check("Your talk in Copenhagen will be in May [1].", talk, "How long will my talk in Copenhagen be?")
+    assert check("Your talk in Copenhagen is in May [1].", talk, "When is my talk?") and check("The pill is twice a day [1].", talk, "How often is the pill?")
+
+
 def test_small_things():
     assert numbers("two thousand four hundred, $1,450.50 and the fifth") >= {"2400", "1450", "5"} and "8" in numbers("half past eight")
     assert read_words("QUESTION: Who has the key?\nWORDS: lock, spare one, lock, neighbour.", "key?") == ("Who has the key?", ["lock", "spare one", "neighbour"]) and read_words("no idea", "key?") == ("key?", [])

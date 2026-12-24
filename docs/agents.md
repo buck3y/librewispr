@@ -81,6 +81,8 @@ claude "$(sotto recap)"
 That starts a new session with everything you said in the last one, in order, and asks the agent to check what's been done already. `sotto recap 2` goes one session further back. A session ends after an hour and a half
 without dictating. You can also open **Home > By project** and press **Copy for a new session**, or just tell an agent that has Sotto to pick up where you left off.
 
+If you [sync your history](sync.md), it also finds the last session that you had on another computer, in a folder with the same name.
+
 It covers what you dictated, not what you typed or what the agent answered. It needs history to be on, and Sotto has to know the project: on Linux with X11 it always does, on Windows and macOS while an [agent is connected](connect.md). On Wayland
 Sotto can't tell which window your words went to, so it doesn't file them under a project.
 
@@ -92,9 +94,9 @@ A recorded call ends with notes, decisions and a to-do list. Give all of it to a
 claude "$(sotto handoff)"
 ```
 
-That's the newest recording; `sotto handoff 2` is the one before. The agent gets a file with the notes and the full text. It's asked to say what it would start with, to do the to-dos it can do from there, and to ask before anything that can't be undone.
+That's the newest recording; `sotto handoff 2` is the one before. In the window, open a recording and press **Start working on this**: it lists the agents that are running in tmux or Herdr, or copies the words for any other. The agent gets a file with the notes and the full text. It's asked to say what it would start with, to do the to-dos it can do from there, and to ask before anything that can't be undone.
 
-**What an agent reads goes to the company behind it**, unless its model runs on your own hardware. If a call has to stay with you, mark the recording as private: no agent gets it through Sotto, by this or any other way. That's a promise about Sotto, not a lock:
+**What an agent reads goes to the company behind it**, unless its model runs on your own hardware. If a call has to stay with you, turn on **Private** on its page: no agent gets it through Sotto, by this or any other way. That's a promise about Sotto, not a lock:
 a program that may read all of your files can still find it.
 
 ## Let agents use Sotto

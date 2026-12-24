@@ -11,8 +11,8 @@ from functools import lru_cache
 # or years (y) from now: -1w is last week. With a # in it, the number is said. A + after the unit means "from then until now".
 _WORDS = {
     "en": ("january february march april may june july august september october november december", "monday tuesday wednesday thursday friday saturday sunday", {
-        "0d": "today|this (?:morning|afternoon|evening)|tonight|earlier today", "-1d": "yesterday|last night", "-2d": "(?:the )?day before yesterday", "0w": "this week", "-1w": "last week|(?:the )?previous week",
-        "0m": "this month", "-1m": "last month|(?:the )?previous month", "0y": "this year", "-1y": "last year", "-#d": "# days? ago", "-#w": "# weeks? ago", "-#m": "# months? ago", "-#y": "# years? ago",
+        "0d": "today|this (?:morning|afternoon|evening)|tonight|earlier today", "-1d": "yesterday|last night", "-2d": "(?:the )?day before yesterday", "0w": "this week(?! of)", "-1w": "last week(?! of)|(?:the )?previous week",
+        "0m": "this month(?! of)", "-1m": "last month(?! of)|(?:the )?previous month", "0y": "this year", "-1y": "last year(?! of)", "-#d": "# days? ago", "-#w": "# weeks? ago", "-#m": "# months? ago", "-#y": "# years? ago",
         "-#d+": "(?:in |over |during |within )?(?:the )?(?:last|past) # days", "-#w+": "(?:in |over |during |within )?(?:the )?(?:last|past) # weeks", "-#m+": "(?:in |over |during |within )?(?:the )?(?:last|past) # months",
         "-7d+": "recently|lately|the other day|(?:in |over )?the last few days"}),
     "de": ("januar februar marz april mai juni juli august september oktober november dezember", "montag dienstag mittwoch donnerstag freitag samstag sonntag", {
@@ -58,6 +58,9 @@ _NUMBERS = {w: n for n, words in enumerate((
     "four vier quatre cuatro quattro quatro cztery τεσσερισ اربعة bon 四 네", "five funf vijf cinq cinco cinque piec πεντε خمسة nam 五 다섯", "six sechs zes seis sei szesc εξι ستة sau 六", "seven sieben zeven sept siete sette sete siedem سبعة bay 七",
     "eight acht huit ocho otto oito osiem ثمانية tam 八", "nine neun negen neuf nueve nove dziewiec تسعة chin 九", "ten zehn tien dix diez dieci dez dziesiec عشرة muoi 十")) for w in words.split()}
 _PAST = re.compile(r"\b(?:did|was|were|said|told|talked|discussed|decided|agreed|mentioned|promised|recorded|dictated|asked|happened|went)\b|'s (?:lecture|class|meeting|call|memo|talk|recording|session|seminar)")
+# With the name of a month or a day, more is needed: "what did we say in August" is about when it was said, "how much did it cost in August" isn't.
+_SAYING = re.compile(r"\b(?:say|said|tell|told|talk(?:ed)?|discuss(?:ed)?|decided?|agreed?|mention(?:ed)?|promised?|record(?:ed)?|dictated?|ask(?:ed)?|gesagt|sagte|gesprochen|besprochen|beschlossen|entschieden|gezegd|besproken|besloten|"
+                     r"dit|parle|decidimos|dije|dijo|dijimos|hablamos|acordamos|detto|parlato|deciso|disse|falamos|powiedzial\w*|mowil\w*)\b|\b(?:lecture|class|meeting|call|memo|talk|recording|session|seminar|vorlesung|besprechung|reunion|riunione|vergadering)\b")
 _SEASONS = {"spring": (3, 5), "summer": (6, 8), "autumn": (9, 11), "fall": (9, 11), "winter": (12, 2)}
 
 
@@ -74,6 +77,11 @@ class Span:
         if a is None:
             return f"before {b + timedelta(days=1):%B} {(b + timedelta(days=1)).day}"
         return f"{a:%B} {a.day}, {a.year}" + ("" if a == b else f" to {b:%B} {b.day}, {b.year}")
+
+
+def is_date(word: str) -> bool:
+    """A month or a day of the week?"""
+    return any(re.fullmatch(k, word) for names in _names() for k in names)
 
 
 def fold(text: str) -> str:
@@ -147,6 +155,7 @@ def find(question: str, now: float) -> Span | None:
         year = int(m[2]) if m[2] else today.year if (today.month >= first) else today.year - 1
         a, b = _month(year, first)[0], _month(year + (last < first), last)[1]
         return Span(_day(a), _day(b), m[0], past)
+    past = bool(_SAYING.search(q))
     found = _date(q, today)
     if not found:
         return None
