@@ -11,21 +11,23 @@ from pathlib import Path
 from PySide6.QtCore import Property, QMimeData, QObject, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
-from . import audio, project, sounds, text
+from . import audio, localstt, project, sounds, text
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, Desktop, KeyWatcher
 from .learn import Personal
 from .store import Store
-from .system import LINUX, WINDOWS
+from .system import LINUX, MAC, WINDOWS
 
 TAP_S = 0.28          # shorter than this is a tap, not a hold
 SHORTCUT_S = 1.0      # another key this soon means a shortcut; later it's a slip, and what was said must not be lost
 QUIET_S = 6           # recording this long without hearing anyone is worth a warning
 DOUBLE_TAP_MS = 380   # wait this long for the second tap
-SHOW_AFTER_MS = 140   # don't flash the pill when the key is merely tapped
+SURE_MS = 140         # held this long, it's no tap: play the sound and let Escape cancel
 TAIL_MS = 130         # people let go during their last syllable
 MAX_MINUTES = 20
+PASTE = "Cmd+V" if MAC else "Ctrl+V"
+CLIPBOARD_S = 2       # how long an app may take to hand over what was copied in it
 BLOCK_WORDS = 30      # long dictations are cleaned up in blocks while the speaker is still talking
 
 
@@ -54,7 +56,9 @@ class Session(threading.Thread):
         self.selection = ""  # what the instruction is about; filled in once `selected` is set
         self.selected = threading.Event()
         self.project: project.Project | None = None  # the code project open in the terminal being dictated into
+        self.guess = False  # the project may not be what the words are for
         self.reply = None  # called with the text instead of pasting it, for `sotto listen` and agents
+        self.folder = ""  # the project the text is about, when that isn't the one in the focused terminal
         self.spool: Path | None = None  # the sound so far, on disk while recording
         self.remark = ""  # shown after the text arrives
         self.kept = 0  # history entry holding this dictation's sound after a failure
@@ -83,7 +87,7 @@ class Session(threading.Thread):
         return text.expand_snippets(out, self.snippets), polished
 
     def _edit(self, instruction: str) -> None:
-        self.selected.wait(3)
+        self.selected.wait(5)
         out = self.client.edit(instruction, self.selection, self.category, self.personal) if instruction else ""
         self.done(self, {"raw": instruction, "text": out, "polished": True, "edit": True})
 
@@ -92,8 +96,16 @@ class Session(threading.Thread):
         pending = ""
         enter = False
         try:
-            if self.category == "prompts" and self.client.config["project_names"] and not self.project:
-                self.project = project.of_terminal(self.target.get("pid", 0))
+            if self.client.config["project_names"] and not self.project:
+                window = self.target.get("class", "")
+                if self.folder:  # an agent told us
+                    self.project = project.of_folder(Path(self.folder))
+                elif self.reply:
+                    pass  # it goes to an agent whose folder isn't known
+                elif self.category == "prompts":
+                    self.project = project.of_terminal(self.target.get("pid", 0), told=text.categorize(window, "") == "prompts")
+                elif not window:  # Wayland doesn't say what is in front. Names can only help, but this may be an email: don't keep it with the project
+                    self.project, self.guess = project.of_session(), True
             self.client.check(warm=True)
             last = False
             while not last:
@@ -146,52 +158,87 @@ class ClipboardText(QMimeData):
         return super().retrieveData(mime, type_)
 
 
+class Copied(threading.Thread):
+    """What the user had on the clipboard, collected while the words are being worked out."""
+
+    def __init__(self, read):
+        super().__init__(name="sotto-clipboard", daemon=True)
+        self.found: dict[str, bytes] = {}
+        self.until = time.monotonic() + CLIPBOARD_S
+        self.read, self.complete = read, False
+        self.start()
+
+    def run(self) -> None:
+        self.complete = self.read(self.found, self.until)
+
+    @property
+    def done(self) -> bool:
+        return not self.is_alive() or time.monotonic() > self.until
+
+    def data(self) -> QMimeData:
+        out = QMimeData()
+        for name, value in dict(self.found).items():
+            out.setText(value.decode("utf-8", "replace")) if name in ("UTF8_STRING", "STRING") or name.startswith("text/plain") else out.setData(name, value)
+        return out
+
+
 class Engine(QObject):
     changed = Signal()
     bandsChanged = Signal()
     delivered = Signal()
     raisePill = Signal()
+    pressed = Signal(str)  # a key or mouse button went down somewhere while the pill's menu was open
+    chooseMicrophone = Signal()  # open that menu at the list of microphones
     longRecording = Signal()  # the dictation key plus Space
     takeNotes = Signal(bool)  # the dictation key plus N: write down the window in front. With Shift as well: choose one
     escaped = Signal()        # Escape, with no dictation to cancel
+    rehearsed = Signal(bool)  # the key was tried before there is a model: was there a voice?
+    unready = Signal()  # someone dictated without a model
     _key = Signal(str, float)
     _done = Signal(object, dict)
-    _level = Signal(list)
-    _micError = Signal(str)
+    _level = Signal(object, list)
+    _micError = Signal(object, str)
+    _allowed = Signal()  # the desktop lets us press the paste keys from now on
 
     def __init__(self, config: Config, store: Store, client: Client):
         super().__init__()
         self.config, self.store, self.client = config, store, client
         self.desktop = Desktop()
         self._state = "idle"  # idle | recording | processing | notice
-        self._armed = False   # microphone on, pill not shown yet
+        self._live = self._sure = False  # sound is coming in; it's more than a tap
         self._free = self._editing = self._quiet = False
-        self._notice = self._action = ""
+        self._notice = self._action = self._detail = ""
         self._bands = [0.0] * audio.BANDS
         self.recorder: audio.Recorder | None = None
         self.session: Session | None = None
-        self.last: Session | None = None  # kept in memory for Undo / Retry
+        self.last: Session | None = None  # kept in memory for Undo and Try again
         self.pending: list[Session] = []
         self.outbox: list[tuple[Session, dict]] = []
         self._pressed_at = self._started = 0.0
         self._caret: tuple | None = None  # (window class, time) of our last paste, while untouched
         self._saved: QMimeData | None = None
+        self._copied: Copied | None = None
         self._ours: ClipboardText | None = None
         self._pasting = self._enter_after = False
         self._last_text = ""
+        self._menu = False  # the pill's menu is open
+        self._rehearsing = False
         self._parts: list[str] = []  # what is left of a long text being pasted in pieces
-        self._question = ""  # asked by an agent, shown above the pill
-        self._offer = None  # what the notice's button does, when it isn't Undo or Retry
+        self.cards = None  # what agents are waiting for: cards.py
+        self._offer = None  # what the notice's button does, when it isn't Undo or Try again
         self._recover()
 
-        self._show = self._timer(SHOW_AFTER_MS, self._reveal)
+        self._certain = self._timer(SURE_MS, self._settle)
         self._tap = self._timer(DOUBLE_TAP_MS, lambda: self.cancel(silent=True))
         self._clear = self._timer(3500, self._dismiss)
+        self._hidden = self._timer(3600_000, self.changed.emit)  # "Hide for an hour" is on while this runs
         self._watch = self._timer(500, self._watchdog, single=False)
         self._key.connect(self._on_key)
         self._done.connect(self._on_done)
-        self._level.connect(self._on_level)
+        self._level.connect(self._on_sound)
         self._micError.connect(self._on_mic_error)
+        self._allowed.connect(lambda: QTimer.singleShot(600, self.pasteLast))  # once the permission window has gone
+        QGuiApplication.clipboard().dataChanged.connect(lambda: setattr(self, "_copied", None))
         self.keys = KeyWatcher(config["hotkey"], self._key.emit)
         self.keys.set_letter(config["notes_key"])
         self.keys.start()
@@ -205,25 +252,29 @@ class Engine(QObject):
 
     # --- what the UI sees ---------------------------------------------------------------------------
     state = Property(str, lambda s: s._state, notify=changed)
+    live = Property(bool, lambda s: s._live, notify=changed)
     quiet = Property(bool, lambda s: s._quiet, notify=changed)
     editing = Property(bool, lambda s: s._editing, notify=changed)
     free = Property(bool, lambda s: s._free, notify=changed)
     notice = Property(str, lambda s: s._notice, notify=changed)
+    detail = Property(str, lambda s: s._detail, notify=changed)
     action = Property(str, lambda s: s._action, notify=changed)
     buttons = Property(bool, lambda s: s._free or bool(getattr(s.keys, "label", "")), notify=changed)  # the pill's own cancel and stop
     hotkeyLabel = Property(str, lambda s: getattr(s.keys, "label", "") or HOTKEYS.get(s.config["hotkey"], s.config["hotkey"]), notify=changed)
-    idlePill = Property(bool, lambda s: s.config["idle_pill"], notify=changed)
+    replyLabel = Property(str, lambda s: f"{s.keys.REPLY} + {s.hotkeyLabel}" if s.keys.REPLY else "", notify=changed)  # "" where there is no such key
+    idlePill = Property(bool, lambda s: s.config["idle_pill"] and not s._hidden.isActive(), notify=changed)
+    hiddenUntil = Property(str, lambda s: time.strftime("%I:%M %p", time.localtime(time.time() + s._hidden.remainingTime() / 1000)).lstrip("0") if s._hidden.isActive() else "", notify=changed)
     bands = Property(list, lambda s: s._bands, notify=bandsChanged)
+    rehearsing = Property(bool, lambda s: s._rehearsing, lambda s, on: setattr(s, "_rehearsing", on), notify=changed)  # only the key and microphone
 
-    def _set(self, state: str, notice: str = "", action: str = "") -> None:
-        self._state, self._notice, self._action = state, notice, action
+    def _set(self, state: str, notice: str = "", action: str = "", detail: str = "") -> None:
+        self._state, self._notice, self._action, self._detail = state, notice, action, detail
         if state != "notice":
             self._offer = None
         log("state", state, notice.partition("“")[0])  # a title from another window is quoted
         self._clear.stop()
         if state == "notice":
-            self._clear.setInterval(6000 if action else 2600)
-            self._clear.start()
+            self._clear.start(8000 if action or detail else 2200 + 45 * len(notice))  # long enough to read
         if state != "idle":
             self.raisePill.emit()
         self.changed.emit()
@@ -231,22 +282,81 @@ class Engine(QObject):
     def _dismiss(self) -> None:
         self._set("processing" if self.pending else "idle")
 
+    @Slot()
+    def dismiss(self) -> None:
+        """A message was closed."""
+        if self._state == "notice":
+            self.last = None
+            self._dismiss()
+
+    @Slot(bool)
+    def menuShown(self, on: bool) -> None:
+        self._menu = on
+        if not self.recorder:
+            self.keys.capture_escape(on)
+
+    @Slot()
+    def hideForAnHour(self) -> None:
+        self._hidden.start()
+        self.offer("Hidden for an hour", "Undo", self.unhide, "You'll still see it while you dictate.")
+
+    @Slot()
+    def unhide(self) -> None:
+        self._hidden.stop()
+        self.changed.emit()
+
+    @Slot(bool)
+    def linger(self, on: bool) -> None:
+        """A message stays for as long as the mouse is on it."""
+        if self._state == "notice":
+            self._clear.stop() if on else self._clear.start(1500)
+
     def _on_level(self, bands: list) -> None:
         self._bands = bands
         self.bandsChanged.emit()
+
+    def _on_sound(self, session: Session, bands: list) -> None:
+        if session is not self.session:
+            return  # the end of the one before
+        self._on_level(bands)
+        if not self._live:
+            self._live = True
+            log("live", round((time.monotonic() - self._started) * 1000), "ms after the key")
+            self.changed.emit()
+            self._chime()
 
     # --- keys -----------------------------------------------------------------------------------------
     def _on_key(self, what: str, at: float) -> None:
         active = self.recorder is not None
         log("key", what, "recording" if active else "")
-        if what == "down":
+        if self._menu:
+            self.pressed.emit(what)
+        if what == "reply" and active and (self._free or self._tap.isActive()):
+            what = "down"
+        if what == "reply":
+            if not self.cards:
+                pass
+            elif not active:
+                self._pressed_at = at
+                self._start(free=False, answering=True)
+            elif at - self._pressed_at < SHORTCUT_S and not self.session.reply:  # the two keys, in the other order
+                self._editing = self.session.editing = False
+                self._to_agent(self.session)
+                self.changed.emit()
+        elif what == "enter":
+            if self.cards:
+                self.cards.allow()
+        elif what.isdigit():
+            if self.cards:
+                self.cards.digit(int(what))
+        elif what == "down":
             if not active:
                 self._pressed_at = at
                 self._start(free=False)
             elif self._tap.isActive():  # second tap
                 self._tap.stop()
                 self._free = True
-                self._reveal()
+                self._settle()
             elif self._free or at - self._pressed_at > SHORTCUT_S:  # the second: a release that never came
                 self.stop()
         elif what == "edit" and not active:
@@ -257,7 +367,7 @@ class Engine(QObject):
         elif what == "up":
             if active and not self._free and not self._tap.isActive():
                 if at - self._pressed_at < TAP_S:
-                    self._show.stop()
+                    self._certain.stop()
                     self._tap.start()
                 else:
                     self.stop()
@@ -266,7 +376,12 @@ class Engine(QObject):
                 self._editing = self.session.editing = True
                 self.changed.emit()
         elif what == "escape":
-            self.cancel() if active else self.escaped.emit()
+            if active and self.session.reply and self.cards and not self.recorder.vad.spoke:
+                self.cards.later()  # nothing was said yet, so this is about the card
+            elif active:
+                self.cancel()
+            else:
+                self.escaped.emit()
         elif what == "space":
             self.cancel(silent=True)
             self.longRecording.emit()
@@ -294,64 +409,71 @@ class Engine(QObject):
             self.keys.set_hotkey(self.config["hotkey"])  # and the watcher must not think it's still held
 
     # --- recording --------------------------------------------------------------------------------------
-    def listen(self, category: str, folder: str, reply, question: str = "") -> bool:
+    def listen(self, folder: str, reply) -> bool:
         """Hands-free dictation whose text goes to `reply` rather than to the focused app. False if the microphone is in use."""
         if self.recorder:
             return False
-        self._question = question
-        self._start(free=True)
-        if not self.recorder:
-            return False
-        s = self.session
-        s.reply, s.category, s.style = reply, category, self.config["styles"].get(category, "formal")
-        if folder and self.config["project_names"]:
-            s.project = project.of_folder(Path(folder))
-        return True
+        self._start(free=True, prepare=lambda s: self._to_agent(s, (reply, folder)))
+        return self.recorder is not None
 
-    question = Property(str, lambda s: s._question if s._state == "recording" else "", notify=changed)
+    def answer_hands_free(self) -> None:
+        """Answer the card in front without holding a key."""
+        if not self.recorder:
+            self._start(free=True, answering=True)
+
+    def _to_agent(self, session: Session, to: tuple | None = None) -> None:
+        """What is said goes to an agent or a program, never to the focused app."""
+        session.reply, session.folder = to or self.cards.begin()
+        session.category, session.style, session.press_enter = "prompts", self.config["styles"]["prompts"], False
 
     def _new_session(self, target: dict | None, editing: bool = False) -> Session:
         return Session(self.client, target, self.store.personal(), self.store.snippets(), self._done.emit, editing)
 
-    def _start(self, free: bool, editing: bool = False) -> None:
+    def _start(self, free: bool, editing: bool = False, answering: bool = False, prepare=lambda session: None) -> None:
         self._free = free
         self._started = time.monotonic()
-        self._editing = editing or not free and self.config["hotkey"] != "Shift_R" and self.desktop.shift_down()
+        self._editing = editing or not free and not answering and self.config["hotkey"] != "Shift_R" and self.desktop.shift_down()
+        self._live = self._sure = False
+        self._on_level([0.0] * audio.BANDS)
+        self._set("recording")  # at once, with dim dots until sound comes in
         session = self._new_session(self.desktop.focused(), self._editing)
+        (self._to_agent if answering else prepare)(session)
         try:
-            source = audio.open_source(self.config["mic"], self.config["mic_command"])
             if self.config["history"] and not self._editing:
                 session.spool = self._untranscribed() / f"live-{time.time_ns()}.pcm"
-            rec = audio.Recorder(source, session.feed, self._level.emit, self._micError.emit, spool=session.spool)
-            rec.start()
-        except (OSError, RuntimeError):
-            self._set("notice", "Can't open the microphone")
-            return
+            rec = audio.Recorder(audio.Later(lambda: audio.open_source(self.config["mic"], self.config["mic_command"])), session.feed,
+                                 lambda bands: self._level.emit(session, bands), lambda why: self._micError.emit(session, why), spool=session.spool)
+        except OSError:
+            self._set("notice", "Can't save the recording", detail="The disk may be full.")
+            return session.reply({"error": "Can't save the recording"}) if session.reply else None
         self.recorder, self.session, self.last = rec, session, None
+        rec.start()
         session.start()
         self._watch.start()
-        if free:
-            self._reveal()
-        else:
-            self._show.start()
+        self._settle() if free else self._certain.start()
 
-    def _reveal(self) -> None:
-        if self.recorder and self._state != "recording":
-            self._on_level([0.0] * audio.BANDS)
-            self._set("recording")
+    def _settle(self) -> None:
+        """This is a dictation, not a tap or a shortcut."""
+        if self.recorder and not self._sure:
+            if self.config["stt_source"] == "builtin" and not self._rehearsing and not localstt.installed(self.config["stt_local"]):
+                self.cancel(silent=True)
+                return self.unready.emit()
+            self._sure = True
             self.keys.capture_escape(True)
+            self._chime()
+        self.changed.emit()
+
+    def _chime(self) -> None:
+        if self._live and self._sure:  # whichever comes last. By then it's safe to talk
             sounds.play("start", self.config["sound"])
-        else:
-            self.changed.emit()
 
     def _end_recording(self) -> tuple[audio.Recorder, Session]:
         rec, session = self.recorder, self.session
         self.recorder = self.session = None
-        self._free = self._editing = self._quiet = False
-        self._question = ""
-        for t in (self._show, self._tap, self._watch):
+        self._free = self._editing = self._quiet = self._live = False
+        for t in (self._certain, self._tap, self._watch):
             t.stop()
-        self.keys.capture_escape(False)
+        self.keys.capture_escape(bool(self.cards and self.cards.sending))
         return rec, session
 
     @Slot()
@@ -363,19 +485,24 @@ class Engine(QObject):
     def stop(self) -> None:
         if not self.recorder:
             return
+        if self._rehearsing:
+            heard = self.recorder.vad.spoke
+            self.cancel(silent=True)
+            return self.rehearsed.emit(heard)
         released = time.monotonic()
         rec, session = self._end_recording()
         self.pending.append(session)
         self._set("processing")
         sounds.play("stop", self.config["sound"])
+        self._look_at_clipboard()
         if session.editing:
             self._read_selection(session)
 
         def finish():
             tail = rec.stop()
-            if rec.muted:
+            if rec.muted or not rec.total:
                 session.abandon()
-                self._done.emit(session, {"error": "Your microphone is muted", "final": True})
+                self._done.emit(session, {"error": "Your microphone is muted" if rec.total else "The microphone wasn't ready yet", "final": True, "mic": rec.total > 0})
             else:
                 session.finish(tail, released)
         QTimer.singleShot(TAIL_MS, lambda: threading.Thread(target=finish, daemon=True).start())
@@ -383,7 +510,7 @@ class Engine(QObject):
     @Slot()
     def cancel(self, silent: bool = False) -> None:
         if not self.recorder:
-            return
+            return self.cards.stop() if self.cards else None
         rec, session = self._end_recording()
         session.abandon()
         if session.reply:
@@ -395,7 +522,7 @@ class Engine(QObject):
             session.pcm.append(rec.stop())
             self._drop_spool(session)
         threading.Thread(target=finish, daemon=True).start()
-        if silent or seconds < 1:
+        if silent or seconds < 1 or self._rehearsing:
             self._dismiss()
         else:
             self.last = session
@@ -404,7 +531,7 @@ class Engine(QObject):
 
     @Slot()
     def act(self) -> None:
-        """The notice's button: Undo a cancel, or Retry after a failure. Both reprocess the audio."""
+        """The notice's button: Undo a cancel, or Try again after a failure. Both reprocess the audio."""
         if self._offer:
             offer, self._offer = self._offer, None
             self._dismiss()
@@ -421,19 +548,28 @@ class Engine(QObject):
         session.finish(b"".join(old.pcm), time.monotonic())
         self._set("processing")
 
-    def _on_mic_error(self, message: str) -> None:
-        if not self.recorder:
+    def _on_mic_error(self, session: Session, message: str) -> None:
+        if session is not self.session:
             return
         rec, session = self._end_recording()
-        if rec.seconds < 1:
+        if short := rec.seconds < 1:
             session.abandon()
-            rec.stop()
-            self._drop_spool(session)
-            return self._set("notice", message)
-        session.remark = f"{message}. This is what it heard"  # keep what was said up to then
-        self.pending.append(session)
-        self._set("processing")
-        session.finish(rec.stop(), time.monotonic())
+            if session.reply:
+                session.reply({"error": message})
+            self._flush()  # what was said before this may have been waiting for it to end
+            self._ask_for_mic(message)
+        else:
+            session.remark = f"{message}. This is what it heard"  # keep what was said up to then
+            self.pending.append(session)
+            self._set("processing")
+
+        def finish():  # letting go of a device that has vanished can take a while
+            tail = rec.stop()
+            self._drop_spool(session) if short else session.finish(tail, time.monotonic())
+        threading.Thread(target=finish, daemon=True).start()
+
+    def _ask_for_mic(self, message: str) -> None:
+        self.offer(message, "Choose a microphone", self.chooseMicrophone.emit)
 
     # --- results ------------------------------------------------------------------------------------------
     def _on_done(self, session: Session, result: dict) -> None:
@@ -457,17 +593,22 @@ class Engine(QObject):
 
         self._drop_spool(session)
         if session.reply:
-            session.reply({"error": result["error"]} if "error" in result else {"text": result["text"].strip()})
-            if "error" not in result and result["text"].strip():
-                self.store.add(result["raw"], result["text"], "", session.seconds, 0, result["polished"], self.config["history"],
-                               session.project.folder if session.project else "")
-                self.delivered.emit()
-            return show("idle")
-        if "error" in result:
-            if not result.get("final"):
-                self.last = session
+            if "error" in result and not result.get("final"):
                 self._keep_failed(session, result["error"])
-            return show("notice", result["error"], "" if result.get("final") else "Retry")
+            elif result.get("text", "").strip():
+                self.store.add(result["raw"], result["text"], "", session.seconds, 0, result["polished"], self.config["history"],
+                               session.project.folder if session.project and not session.guess else "")
+                self.delivered.emit()
+            show("idle")  # first, because the answer may have something to show
+            return session.reply({"error": result["error"]} if "error" in result else {"text": result["text"].strip()})
+        if result.get("mic"):
+            return self._ask_for_mic(result["error"])
+        if "error" in result:
+            if result.get("final"):
+                return show("notice", result["error"])
+            self.last = session
+            self._keep_failed(session, result["error"])
+            return show("notice", result["error"], "Try again", "What you said is in your history." if session.kept else "")
         self._drop_failed(session)
         out = result["text"]
         if not out.strip():
@@ -480,13 +621,12 @@ class Engine(QObject):
         latency = round((time.monotonic() - session.released) * 1000)
         edit = result.get("edit", False)
         self.store.add(result["raw"], out, (target or {}).get("class", ""), session.seconds, latency,
-                       result["polished"], self.config["history"], session.project.folder if session.project else "")
+                       result["polished"], self.config["history"], session.project.folder if session.project and not session.guess else "")
         if self.config["learn"] and not edit:
             self.store.learn_use(out)
         self.delivered.emit()
         if target is None:
-            QGuiApplication.clipboard().setText(out)
-            return show("notice", "No text box in focus. Copied instead")
+            return self._leave(out)
         if self.desktop.clicked():
             self._caret = None
         # Straight after our own text, a space is needed. Where the app can't be known (Wayland), only trust that for a moment.
@@ -495,7 +635,10 @@ class Engine(QObject):
         self._last_text = out
         self._enter_after = result.get("enter", False)
         self._paste(out, target)
-        show("notice", session.remark) if session.remark else show("idle")
+        if session.remark:
+            show("notice", session.remark)
+        elif self._ours:  # otherwise it's still to come
+            show("idle")
 
     def _keep_failed(self, session: Session, why: str) -> None:
         """Nothing said should get lost: keep the sound, so it can be tried again from the history, even tomorrow."""
@@ -537,8 +680,7 @@ class Engine(QObject):
         if not last:
             self.tell("There's nothing to paste yet")
         elif target is None:
-            QGuiApplication.clipboard().setText(last)
-            self.tell("No text box in focus. Copied instead")
+            self._leave(last)
         else:
             self._paste(last.strip(), target)
 
@@ -547,17 +689,34 @@ class Engine(QObject):
             Path(row["audio"]).unlink(missing_ok=True) if row["audio"] else None
             self.store.delete_history(session.kept)
 
-    def _keep_clipboard(self) -> None:
-        """Remember what the user had copied, unless one of our own entries is on the clipboard now."""
-        if self._ours is None:
+    def _look_at_clipboard(self) -> None:
+        known = self._copied and (self._copied.is_alive() or self._copied.complete)
+        if self._ours is None and not known and hasattr(self.desktop, "read_clipboard"):
+            self._copied = Copied(self.desktop.read_clipboard)
+
+    def _keep_clipboard(self, then) -> None:
+        """Remember what the user had copied, unless one of our own entries is on the clipboard now. Then go on."""
+        if self._ours is not None:
+            return then()
+        if not hasattr(self.desktop, "read_clipboard"):
             self._saved = QMimeData()
-            current = QGuiApplication.clipboard().mimeData()
-            for f in (current.formats() if current else []):
-                self._saved.setData(f, current.data(f))
+            current, end = QGuiApplication.clipboard().mimeData(), time.monotonic() + CLIPBOARD_S
+            for f in sorted(current.formats() if current else [], key=lambda f: not f.startswith("text/")):
+                if time.monotonic() < end:
+                    self._saved.setData(f, current.data(f))
+            return then()
+        if not self._copied:
+            self._look_at_clipboard()
+        if not self._copied.done:
+            return QTimer.singleShot(8, lambda: self._keep_clipboard(then))
+        self._saved = self._copied.data()
+        log("clipboard: kept", len(self._copied.found), "kinds")
+        self._copied = None
+        then()
 
     def _read_selection(self, session: Session) -> None:
         """Copy what is highlighted in the focused app, then put the clipboard back."""
-        target, board, begun = self.desktop.focused(), QGuiApplication.clipboard(), time.monotonic()
+        target, board = self.desktop.focused(), QGuiApplication.clipboard()
 
         def finish(value: str) -> None:
             session.selection = value
@@ -571,12 +730,16 @@ class Engine(QObject):
         # On Wayland the app in front is unknown, and Ctrl+C in a terminal stops what is running there.
         if target is None or LINUX and (target["terminal"] or hasattr(self.desktop, "prepare")):
             return finish(primary or "")
-        self._keep_clipboard()
-        self._ours = mark = ClipboardText("sotto")
-        board.setMimeData(mark)
         self._pasting = True
-        sent = 0.0
+        begun = sent = 0.0
         serial = 0
+
+        def copy() -> None:
+            nonlocal begun
+            begun = time.monotonic()
+            self._ours = ClipboardText("sotto")
+            board.setMimeData(self._ours)
+            step()
 
         def step() -> None:
             nonlocal sent, serial
@@ -599,7 +762,7 @@ class Engine(QObject):
             board.setMimeData(saved) if saved.formats() else board.clear()
             finish(value)
             self._flush()
-        step()
+        self._keep_clipboard(copy)
 
     def _paste(self, out: str, target: dict, waited: int = 0) -> None:
         self._pasting = True
@@ -612,18 +775,21 @@ class Engine(QObject):
                 QTimer.singleShot(15, lambda: self._paste(out, target, waited + 15))
                 return
             self._pasting, self._ours, self._saved = False, None, None
-            QGuiApplication.clipboard().setText(out + "".join(self._parts))
+            self._leave(out + "".join(self._parts), f"A key was held down. Copied, so press {PASTE}")
             self._parts = []
-            self.tell("A key was held down. Copied instead")
             return self._flush()
+        self._keep_clipboard(lambda: self._put(out, target))
+
+    def _put(self, out: str, target: dict) -> None:
         log("paste: start", "terminal" if target.get("terminal") else "")
         board = QGuiApplication.clipboard()
-        self._keep_clipboard()
         self._ours = mine = ClipboardText(out)
         board.setMimeData(mine)
         if hasattr(self.desktop, "prepare"):  # Wayland pastes with Shift+Insert, which terminals take from here
             board.setText(out, board.Mode.Selection)
         self._send_keys(mine, target, time.monotonic())
+        if self._state == "processing" and not self.pending:
+            self._set("idle")
 
     def _send_keys(self, mine: ClipboardText, target: dict, since: float) -> None:
         # GTK apps ask what a new clipboard holds as soon as it changes. Until they have the answer they
@@ -637,7 +803,10 @@ class Engine(QObject):
         if self.desktop.paste({**target, "text": mine.text()}) is False:  # not allowed to press keys: leave it ready to paste by hand
             self._pasting, self._ours, self._saved, self._parts = False, None, None, []
             QGuiApplication.clipboard().setText(self._last_text or mine.text())
-            self.tell("Copied. Press Ctrl+V to paste it")
+            if getattr(self.desktop, "may_ask", False):
+                self.offer(f"Copied. Press {PASTE} to paste it", "Paste for me", lambda: self.desktop.ask_soon(self._allowed.emit))
+            else:
+                self.tell(f"Copied. Press {PASTE} to paste it")
             return self._flush()
         log("paste: keys sent")
         now = time.monotonic()
@@ -676,16 +845,21 @@ class Engine(QObject):
                 QTimer.singleShot(60, step)
         QTimer.singleShot(60, step)
 
-    @Slot(str)
-    def tell(self, message: str) -> None:
-        """Show a short message in the pill."""
-        if not self.recorder:
-            self._set("notice", message)
+    def _leave(self, words: str, why: str = f"Copied. Click a text box, then press {PASTE}") -> None:
+        """The words can't be typed now: leave them on the clipboard, and show that they aren't lost."""
+        QGuiApplication.clipboard().setText(words)
+        self.tell(why, words.strip())
 
-    def offer(self, message: str, button: str, do) -> None:
+    @Slot(str)
+    def tell(self, message: str, detail: str = "") -> None:
+        """Show a short message above the pill."""
+        if not self.recorder:
+            self._set("notice", message, detail=detail)
+
+    def offer(self, message: str, button: str, do, detail: str = "") -> None:
         """A message with a button of its own."""
         if not self.recorder:
-            self._set("notice", message, button)
+            self._set("notice", message, button, detail)
             self._offer = do
 
     def paste_text(self, words: str) -> None:
@@ -693,8 +867,7 @@ class Engine(QObject):
             return QTimer.singleShot(50, lambda: self.paste_text(words))
         target = self.desktop.focused()
         if target is None:
-            QGuiApplication.clipboard().setText(words)
-            self.tell("No text box in focus. Copied instead")
+            self._leave(words)
         elif words:
             self._last_text = words
             self._paste(words, target)

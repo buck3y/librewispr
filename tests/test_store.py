@@ -1,7 +1,7 @@
 from sotto.store import Store
 
 
-def test_history_search_stats_and_delete():
+def test_history_search_count_and_delete():
     s = Store(":memory:")
     s.add("um hi there", "Hi there", "Ghostty", 60, 700, True, keep=True)
     s.add("x", "100% done", "Slack", 60, 700, True, keep=True)
@@ -9,9 +9,9 @@ def test_history_search_stats_and_delete():
     assert [h["text"] for h in s.history()] == ["100% done", "Hi there"]
     assert [h["text"] for h in s.history("0%")] == ["100% done"]
     assert s.history()[0]["first"] and not s.history()[1]["first"]
-    assert s.stats() == {"words": 6, "wpm": 2, "streak": 1}
+    assert s.words_said() == 6
     s.delete_history()
-    assert s.history() == [] and s.stats()["words"] == 6
+    assert s.history() == [] and s.words_said() == 6
 
 
 def test_dictionary_and_snippet_upsert():
@@ -81,3 +81,32 @@ def test_the_sounds_are_soft():
             hz = np.fft.rfftfreq(len(x), 1 / 48000)
             assert (power * hz).sum() / power.sum() < 520, "low pitched"
             assert np.abs(x).max() < 0.1 and abs(x[0]) < 1e-3 and abs(x[-1]) < 1e-3 and len(x) < 0.45 * 48000, "quiet, short, no clicks"
+
+
+def test_a_list_from_another_app_joins_what_is_there():
+    s = Store(":memory:")
+    s.add_word("Kubernetes", "cuban eighties")
+    got = s.bring("cooper netties -> Kubernetes\nPriya\nbtw -> by the way")
+    assert str(got) == "2 words and 1 snippet"
+    assert [(w["word"], w["sounds"]) for w in s.words()] == [("Kubernetes", "cuban eighties, cooper netties"), ("Priya", "")]
+    assert s.personal().fix("ask pria about cooper netties")[0] == "ask Priya about Kubernetes"
+    s.bring("cooper netties -> Kubernetes\nPriya\nbtw -> by the way")
+    assert len(s.words()) == 2 and s.words()[0]["sounds"] == "cuban eighties, cooper netties", "bringing it twice changes nothing"
+
+
+def test_a_recording_is_named_after_what_it_is_about():
+    from sotto.store import opening
+    assert opening("Notes for the shed. We need two more sheets of plywood.") == ("Notes for the shed", "We need two more sheets of plywood.")
+    assert opening("Okay, today is about sedimentary rock and how you can read it.") == ("Okay, today is about sedimentary rock and\u2026", "how you can read it.")
+    assert opening("Okay. So what is a river? It's water.") == ("Okay. So what is a river?", "It's water.")  # one word is no name
+    assert opening("Call the plumber") == ("Call the plumber", "") and opening("") == ("", "")
+    s = Store(":memory:")
+    said = "Okay, today is about sedimentary rock and how you can read a river's history from it."
+    n = s.new_note()
+    s.add_part(n, 0, 0, said, said)
+    first = s.notes()[0]
+    assert first["name"] == "Okay, today is about sedimentary rock and\u2026" and first["preview"].startswith("how you can read")
+    s.set_note(n, written="Fast water carries big grains.\n\n### Reading a river's history (0:00)\n\n- Big grains need fast water.")
+    assert s.notes()[0]["name"] == "Reading a river's history" and s.notes()[0]["preview"] == said
+    s.set_note(n, title="Geology 3")
+    assert s.notes()[0]["name"] == "Geology 3" and s.notes()[0]["preview"] == said

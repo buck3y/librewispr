@@ -12,7 +12,6 @@ Window {
     color: "transparent"
     flags: Qt.Window | Qt.FramelessWindowHint
     property int page: 0
-    Component.onCompleted: if (!hub.settings.setup_done) page = 5  // once: a binding would jump back whenever a setting changed
     onActiveChanged: if (active) hub.lookAtTheme()
     property int recording: 0
     readonly property var pages: [["home", "Home", "HomePage"], ["wave", "Recordings", "RecordingsPage"], ["book", "Dictionary", "DictionaryPage"], ["zap", "Snippets", "SnippetsPage"], ["type", "Style", "StylePage"], ["cpu", "Models", "ModelsPage"], ["sliders", "Settings", "SettingsPage"]]
@@ -20,9 +19,13 @@ Window {
     Connections { target: hub; function onOpenPage(name) { win.page = win.pages.findIndex(p => p[0] === name) } function onOpenRecording(id) { win.recording = id; win.page = win.pages.findIndex(p => p[0] === "recordings") } }
     readonly property bool maxed: visibility === Window.Maximized
     Binding { target: Theme; property: "dark"; value: hub.dark }
+    Binding { target: Theme; property: "still"; value: hub.still }
     onPageChanged: stack.currentItemFade()
 
-    Shortcut { sequences: ["Ctrl+W", "Escape"]; onActivated: win.close() }
+    Shortcut { sequence: "Ctrl+W"; onActivated: win.close() }
+    // One step back at a time: a page undoes, clears or leaves something first, and only then does the window close.
+    Shortcut { sequence: "Escape"; onActivated: if (!content.item.back()) win.close() }
+    Shortcut { sequence: "Ctrl+F"; onActivated: { win.page = 0; content.item.find() } }
     Repeater { model: win.pageCount; Item { required property int index; Shortcut { sequence: "Ctrl+" + (index + 1); onActivated: win.page = index } } }
 
     Rectangle {
@@ -53,6 +56,7 @@ Window {
                     readonly property bool here: win.page === index
                     Layout.fillWidth: true; implicitHeight: 40
                     onClicked: win.page = index
+                    Keys.onReturnPressed: click()
                     Accessible.name: modelData[1]
                     background: Rectangle {
                         radius: 11; color: nav.here ? Theme.paper : nav.hovered ? Theme.hover : "transparent"
@@ -69,23 +73,27 @@ Window {
             }
             Item { Layout.fillHeight: true }
             Rectangle {
-                Layout.fillWidth: true; radius: 13; color: Theme.paper; border.color: Theme.line; implicitHeight: st.implicitHeight + 26
+                id: status
+                readonly property bool starting: !hub.settings.setup_done && !hub.server.ok  // nothing is wrong yet, there's just nothing there
+                readonly property string fault: starting ? hub.setup.trouble : hub.permission ? "Needs permission" : hub.server.ok ? "" : "Not ready"
+                Layout.fillWidth: true; radius: 13; color: Theme.paper; border.color: Theme.line; implicitHeight: st.implicitHeight + 22
                 Column {
                     id: st
                     x: 14; y: 13; width: parent.width - 28; spacing: 4
                     Row {
                         spacing: 8
-                        Rectangle { width: 8; height: 8; radius: 4; anchors.verticalCenter: parent.verticalCenter; color: hub.permission || !hub.server.ok ? Theme.bad : Theme.good }
-                        Text { text: hub.permission ? "Needs permission" : hub.server.ok ? "Ready" : "Not ready"; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.ink }
+                        Rectangle { width: 8; height: 8; radius: 4; anchors.verticalCenter: parent.verticalCenter; color: status.fault ? Theme.bad : status.starting ? Theme.faint : Theme.good }
+                        Text { text: status.starting ? "Setting up" : status.fault || "Ready"; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.ink }
                     }
                     Text {
                         width: parent.width; wrapMode: Text.Wrap; font.family: Theme.sans; font.pixelSize: 13; lineHeight: 1.3; color: Theme.soft
-                        text: !hub.server.ok ? hub.server.message
+                        text: status.starting ? status.fault || (hub.setup.busy ? "Downloading, " + Math.floor(hub.setup.share * 100) + "%" : "Press Download to start")
+                            : !hub.server.ok ? hub.server.message
                             : (hub.settings.stt_source === "builtin" ? "Listening on this computer" : "Listening through your server")
                               + ({ "": ", with clean-up", "off": ", basic clean-up", "none": ", basic clean-up", "standby": ". Your server is away, so this computer cleans up", "unloaded": ". The clean-up model isn't loaded, so clean-up is basic" }[hub.server.clean] ?? ". Clean-up is basic: can't use the model")
                     }
                 }
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.page = 5 }
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.page = status.starting ? 0 : 5 }
             }
         }
 
@@ -98,8 +106,8 @@ Window {
                 id: stack
                 anchors { fill: parent; margins: 1; topMargin: 46 }
                 function currentItemFade() { fade.restart() }
-                NumberAnimation { id: fade; target: stack; property: "opacity"; from: 0; to: 1; duration: 180; easing.type: Easing.OutCubic }
-                Loader { anchors.fill: parent; source: win.pages[win.page][2] + ".qml" }
+                NumberAnimation { id: fade; target: stack; property: "opacity"; from: 0; to: 1; duration: Theme.ms(180); easing.type: Easing.OutCubic }
+                Loader { id: content; anchors.fill: parent; source: (win.page === 0 && !hub.settings.setup_done ? "WelcomePage" : win.pages[win.page][2]) + ".qml" }
             }
             Row {
                 anchors { right: parent.right; top: parent.top; margins: 9 } spacing: 2
@@ -111,13 +119,16 @@ Window {
                 id: toast
                 property string message
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 22 }
-                width: toastText.implicitWidth + 32; height: 36; radius: 18; color: "#161614"; opacity: 0; visible: opacity > 0
+                width: toastText.implicitWidth + 32; height: 36; radius: 18; color: "#161614"; opacity: 0; visible: opacity > 0; transform: Translate { id: rise }
                 Text { id: toastText; anchors.centerIn: parent; text: toast.message; color: "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 14 }
                 SequentialAnimation {
                     id: toastAnim
-                    NumberAnimation { target: toast; property: "opacity"; to: 1; duration: 120 }
+                    ParallelAnimation {
+                        NumberAnimation { target: toast; property: "opacity"; to: 1; duration: Theme.ms(120) }
+                        NumberAnimation { target: rise; property: "y"; from: 6; to: 0; duration: Theme.ms(120); easing.type: Easing.OutCubic }
+                    }
                     PauseAnimation { duration: 1300 }
-                    NumberAnimation { target: toast; property: "opacity"; to: 0; duration: 220 }
+                    NumberAnimation { target: toast; property: "opacity"; to: 0; duration: Theme.ms(220) }
                 }
                 Connections { target: hub; function onToast(m) { toast.message = m; toastAnim.restart() } }
             }

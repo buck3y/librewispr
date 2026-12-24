@@ -438,9 +438,9 @@ class Capture(QObject):
         if trouble:
             self.engine.tell(trouble)
         elif self.offersModel:
-            self.engine.offer(f"Written notes need a model, {self.modelSize}", "Download", self.needModel.emit)
+            self.engine.offer(said, "Download", self.needModel.emit, f"To write notes, Sotto needs a model once: {self.modelSize}.")
         else:
-            self.engine.tell(f"{said}. Esc to undo" if self._window else said)
+            self.engine.tell(said, "Esc in the next 5 seconds throws it away.")
         info = self.notes.store.note(self.note)
         return said + (f", into {info['file']}" if info["file"] else "")
 
@@ -594,7 +594,7 @@ class Capture(QObject):
     def _offer_call(self, window: dict) -> None:
         if window["id"] not in self._asked and not self.notes.active and not self.engine.recorder:
             self._asked.add(window["id"])  # once for each call
-            self.engine.offer("Take notes of this call?", "Take notes", lambda: self.begin(window["id"]))
+            self.engine.offer("Take notes of this call?", "Take notes", lambda: self.begin(window["id"]), "The others aren't told. Ask them first.")
 
     def shutdown(self) -> None:
         self._calls.stop()

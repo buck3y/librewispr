@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 from urllib.parse import quote
 
-LISTS = ("Decided", "To do", "For the exam", "Key terms")
 _TIME = re.compile(r"\s*[(\[]((?:\d+:)?\d{1,2}:\d{2})[)\]]\s*$")
 
 

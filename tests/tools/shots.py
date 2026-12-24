@@ -1,4 +1,4 @@
-"""Renders every page to PNGs with sample data. Run on a throwaway display: python shots.py OUTDIR"""
+"""Renders every page to PNGs with sample data. Run on a throwaway display: python shots.py OUTDIR [WIDTH ...]"""
 import os
 import sys
 import tempfile
@@ -9,12 +9,14 @@ for v in ("CONFIG", "DATA", "CACHE"):
     os.environ[f"XDG_{v}_HOME"] = f"{tmp}/{v.lower()}"
 out = Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)
+widths = [int(w) for w in sys.argv[2:]] or [1080]
 
-from PySide6.QtCore import QTimer  # noqa: E402
+from PySide6.QtCore import QObject, QTimer  # noqa: E402
 
 from sotto import app  # noqa: E402
 
 app.Client.check = lambda self, warm=False: {"ok": True, "llm": True, "message": "", "clean": ""}
+app.microphones = lambda: [{"value": v, "label": v or "System default"} for v in ("", "Built-in microphone", "USB headset")]
 a = app.App(sys.argv[:1])
 s = a.store
 for raw, t, cls in [
@@ -74,16 +76,31 @@ s.add_part(m, 0, 0, "x", "Notes for the shed. We need two more sheets of plywood
 s.set_note(m, seconds=212)
 s.db.execute("UPDATE notes SET started=started-90000 WHERE id=?", (n,))
 a.hub.poll.stop()
-a.config.data.update(name="Sam", setup_done=False, stt_source="builtin", llm_url="", llm_model="")
+a.config.data.update(name="Sam", setup_done=True, stt_source="builtin", llm_url="", llm_model="")
 a.hub.configChanged.emit()
 a.hub.dataChanged.emit()
+
+
+
+def welcome(on):
+    def go():
+        a.config.data["setup_done"] = not on
+        a.hub._server = {"ok": not on, "llm": not on, "message": "The speech model isn't downloaded yet" if on else "", "clean": "none" if on else ""}
+        a.hub.configChanged.emit()
+        a.hub.statusChanged.emit()
+        a.window.setProperty("page", 0)
+    return go
+
 
 steps = []
 for theme in ("light", "dark"):
     steps.append(lambda th=theme: a.hub.set("theme", th))
-    for i, name in enumerate(("home", "recordings", "dictionary", "snippets", "style", "models", "settings")):
-        steps.append(lambda i=i: a.window.setProperty("page", i))
-        steps.append(lambda n=f"{theme}-{name}": a.window.grabWindow().save(str(out / f"{n}.png")))
+    for width in widths:
+        steps.append(lambda w=width: a.window.setWidth(w))
+        for i, name in enumerate(("home", "recordings", "dictionary", "snippets", "style", "models", "settings")):
+            steps.append(lambda i=i: a.window.setProperty("page", i))
+            steps.append(lambda n=f"{theme}-{name}" + f"-{width}" * (len(widths) > 1): a.window.grabWindow().save(str(out / f"{n}.png")))
+        steps += [welcome(True), lambda: None, lambda n=f"{theme}-welcome" + f"-{width}" * (len(widths) > 1): a.window.grabWindow().save(str(out / f"{n}.png")), welcome(False)]
 
 
 a.hub.set("theme", "light")
@@ -93,21 +110,27 @@ steps += [lambda: a.window.setProperty("recording", n), lambda: a.window.setProp
 steps[-9:-9] = [lambda: a.hub.set("theme", "light")]
 
 
-def pill(state, free=False, notice="", action="", bands=(0.95, 0.7, 0.85, 0.5, 0.6, 0.3, 0.2)):
+def pill(state, free=False, notice="", action="", detail="", live=True, quiet=False, bands=(0.95, 0.7, 0.85, 0.5, 0.6, 0.3, 0.2)):
     def go():
-        a.engine._free = free
-        a.engine._set(state, notice, action)
+        a.engine._free, a.engine._live, a.engine._quiet = free, live, quiet
+        a.engine._set(state, notice, action, detail)
         a.engine._on_level(list(bands))
     return go
 
 
-for name, st in {"idle": pill("idle"), "hold": pill("recording"), "free": pill("recording", True), "processing": pill("processing"),
-                 "cancelled": pill("notice", notice="Cancelled", action="Undo"), "error": pill("notice", notice="Didn't catch that")}.items():
+menu = a.pill.findChild(QObject, "menu")
+for name, st in {"idle": pill("idle"), "starting": pill("recording", live=False), "hold": pill("recording"), "free": pill("recording", True), "processing": pill("processing"),
+                 "quiet": pill("recording", quiet=True, bands=(0, 0, 0, 0, 0, 0, 0)),
+                 "cancelled": pill("notice", notice="Cancelled", action="Undo"), "error": pill("notice", notice="Didn't catch that"),
+                 "failed": pill("notice", notice="Can't reach the speech server", action="Try again", detail="What you said is in your history."),
+                 "copied": pill("notice", notice="Copied. Click a text box, then press Ctrl+V", detail="So I looked at the table saw and the blade was completely dull. I ordered a new one, it should be here Friday."),
+                 "menu": lambda: (a.engine._set("idle"), menu.open("")), "microphones": lambda: menu.open("mics")}.items():
     steps += [st, lambda: None, lambda n=name: a.pill.grabWindow().save(str(out / f"pill-{n}.png"))]
 
 
 def note_pill(paused=False):
     def go():
+        menu.close()
         a.engine._set("idle")
         a.notes._recorder = type("R", (), {"seconds": 754.0, "stop": lambda self: b""})()
         a.notes._paused = paused
@@ -118,6 +141,91 @@ def note_pill(paused=False):
 
 
 steps += [note_pill(), lambda: None, lambda: a.pill.grabWindow().save(str(out / "pill-note.png")), lambda: setattr(a.notes, "_recorder", None)]
+
+
+# --- cards, as they look above the pill on a light and on a dark desktop ---
+from types import SimpleNamespace  # noqa: E402
+
+from PySide6.QtCore import QPointF, QRectF  # noqa: E402
+from PySide6.QtGui import QColor, QCursor, QImage, QPainter  # noqa: E402
+
+from sotto import cards, consent, route  # noqa: E402
+
+cards.LOOK_S, cards.STOP_MS = -1, 1500
+api, docs = (route.Agent(n, "claude", f"/home/sam/{n}", f"tmux:s:{n}", False, "tmux") for n in ("api", "docs"))
+route.agents = lambda: [api, docs]  # never the ones that are really open
+QUESTION = {"event": "asks", "questions": [{"text": "The orders table still has the old price column. Drop it now, or keep it for one more release?", "options": ["Drop it", "Keep it"]}]}
+OPEN = {"event": "asks", "questions": [{"text": "What should the new endpoint be called?"}]}
+
+
+def runs(text):
+    return {"event": "permission", "does": "run", "text": text}
+
+
+def show(*waiting, then=lambda c: None, key="Alt"):
+    def go():
+        c = a.cards
+        c._stop.stop()
+        a.notes._recorder = None
+        a.notes.changed.emit()
+        c._cards, c._aside, c._ask, c._outgoing, c._open, a.engine.session = [], [], None, None, set(), None
+        a.engine._set("idle")
+        a.engine.keys = SimpleNamespace(REPLY=key, label="", capture_escape=lambda on: None, set_hotkey=lambda k: None, ignore_for=lambda s: None, stop=lambda: None)
+        for name, news in zip(("api", "docs", "tests", "web"), waiting):
+            c.news({"name": name, "pane": f"tmux:s:{name}", "session": name, "ask": "1", **news}, lambda got: None)
+        c.view
+        then(c)
+        c.changed.emit()
+        a.engine.changed.emit()
+    return go
+
+
+def talk(c):
+    reply, _ = c.begin()
+    c._found(c._mine, [api, docs])
+    a.engine.session = SimpleNamespace(reply=reply)
+    a.engine._set("recording")
+    a.engine._on_level([0.95, 0.7, 0.85, 0.5, 0.6, 0.3, 0.2])
+
+
+def moved_on(c):
+    talk(c)
+    c._cards.clear()
+
+
+def aside(c):
+    c.later()
+    a.engine._set("idle")
+
+
+def desktop(name):
+    """What the pill and the card cover of a screen, put together here because the test display can't show anything through them."""
+    pill, over = a.pill.grabWindow(), a.card.grabWindow() if a.card.isVisible() else None
+    for tone, ground in (("light", "#E9E7E1"), ("dark", "#20242B")):
+        image = QImage(520, 420, QImage.Format.Format_RGB32)
+        image.fill(QColor(ground))
+        p = QPainter(image)
+        p.drawImage(QPointF((520 - pill.width()) / 2, 420 - pill.height()), pill)
+        if over:
+            p.drawImage(QRectF(40, 420 - 64 - a.card.height() + 6, a.card.width(), a.card.height()), over)
+        p.end()
+        image.save(str(out / f"card-{name}-{tone}.png"))
+
+
+longest = "rsync " + " ".join(f"--exclude build/{'x' * 24}{n:02}" for n in range(20))
+while not consent.fits(longest):
+    longest = longest.rpartition(" ")[0]
+for name, state in {
+        "question": show(OPEN), "choices": show(QUESTION, OPEN), "several-waiting": show(QUESTION, OPEN, OPEN, OPEN), "yes-or-no": show(runs("npm test")),
+        "needs-enter": show(runs("git push --force origin main && rm -rf build/old-assets && npm publish --access public")), "longest-command": show(runs(longest)),
+        "edit": show({"event": "permission", "does": "Edit", "text": "file_path: engine.py\nold_string: TAP_S = 0.28\nnew_string: TAP_S = 0.25"}),
+        "too-long": show({"event": "permission", "does": "Write", "text": "file_path: engine.py\ncontent: " + "x = 1  # and so on\n" * 60}),
+        "listening": show(QUESTION, then=talk), "moved-on": show(OPEN, then=moved_on), "say-a-name": show(then=talk), "sending": show(then=lambda c: c._soon(api, "Run the tests again, and only the failing ones.")),
+        "who-is-it-for": show(then=lambda c: (c._found(c._mine, [api, docs]), c._address("Kubernetes, run the tests again."))),
+        "send-anyway": show(then=lambda c: c._soon(route.Agent("shop", "codex", "/home/sam/shop", "tmux:s:shop", None, "tmux"), "Run the tests again.")),
+        "set-aside": show(OPEN, then=aside), "no-reply-key-question": show(QUESTION, key=""), "no-reply-key-command": show(runs("git push"), key="")}.items():
+    steps += [state, lambda: None, lambda: None, lambda n=name: desktop(n)]
+steps += [show(OPEN, then=aside), lambda: QCursor.setPos(a.pill.x() + a.pill.width() // 2, a.pill.y() + a.pill.height() - 18), lambda: None, lambda: None, lambda: desktop("set-aside-hover"), lambda: QCursor.setPos(5, 5)]
 
 
 def tick():

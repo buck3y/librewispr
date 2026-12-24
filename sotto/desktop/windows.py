@@ -17,7 +17,8 @@ HOTKEYS = {
 }
 _VK = {"Control_R": 0xA3, "Alt_R": 0xA5, "Shift_R": 0xA1, "Menu": 0x5D, "Pause": 0x13, "Insert": 0x2D, "Scroll_Lock": 0x91,
        **{f"F{n}": 0x6F + n for n in range(1, 25)}}
-_ESC, _SPACE = 0x1B, 0x20
+_ESC, _SPACE, _ALTS = 0x1B, 0x20, (0xA4, 0xA5)
+_WITH_REPLY = {0x0D: "enter", **{first + n: str(n) for first in (0x30, 0x60) for n in range(1, 10)}}  # both rows of digits
 _OURS = 0x50770  # marks our own synthetic keys, so they aren't taken for the user typing
 _LRESULT = ctypes.c_ssize_t
 _ULONG_PTR = ctypes.c_size_t
@@ -86,10 +87,12 @@ def send_keys(events: list[tuple[int, bool]], tag: int = _OURS) -> None:
 
 
 class KeyWatcher(threading.Thread):
+    REPLY = "Alt"
+
     def __init__(self, hotkey: str, on_key: Callable[[str, float], None]):
         super().__init__(name="sotto-keys", daemon=True)
         self.on_key = on_key
-        self._escape = self._down = False
+        self._escape = self._down = self._reply = False
         self._swallowed: set[int] = set()  # keys whose release must be swallowed too
         self._thread_id = 0
         self._ready = threading.Event()
@@ -123,7 +126,8 @@ class KeyWatcher(threading.Thread):
         if k.vk == self.code:
             if down != self._down:  # holding a key repeats it
                 self._down = down
-                self.on_key("down" if down else "up", now)
+                self._reply = down and any(user32.GetAsyncKeyState(vk) & 0x8000 for vk in _ALTS if vk != self.code)
+                self.on_key("reply" if self._reply else "down" if down else "up", now)
             return False
         if not down:
             swallow = k.vk in self._swallowed
@@ -131,10 +135,15 @@ class KeyWatcher(threading.Thread):
             return swallow
         if k.vk in self._swallowed:
             return True
-        if k.vk == _ESC and self._escape or k.vk in (_SPACE, self._letter) and self._down:
+        if k.vk == _ESC and self._escape or k.vk in (_SPACE, self._letter) and self._down and not self._reply or k.vk in _WITH_REPLY and self._reply:
             self._swallowed.add(k.vk)
-            self.on_key("escape" if k.vk == _ESC else "space" if k.vk == _SPACE else "choose" if user32.GetAsyncKeyState(0x10) & 0x8000 else "notes", now)
+            note = "choose" if user32.GetAsyncKeyState(0x10) & 0x8000 else "notes"
+            self.on_key({_ESC: "escape", _SPACE: "space", **_WITH_REPLY}.get(k.vk, note), now)
             return True
+        if k.vk in _ALTS and self._down:
+            self._reply = True
+            self.on_key("reply", now)
+            return False
         self.on_key("shift" if k.vk in (0x10, 0xA0, 0xA1) else "other", now)
         return False
 

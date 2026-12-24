@@ -29,6 +29,8 @@ _now: dict = {"keys": None, "desktop": None}  # the running watcher and desktop,
 
 
 class KeyWatcher:
+    REPLY = ""  # nothing can be kept from reaching other apps here, so cards have a button instead
+
     def __init__(self, hotkey: str, on_key: Callable[[str, float], None]):
         self.on_key = on_key
         self.reader = evdev.Reader(hotkey, on_key) if evdev.readable() else None
@@ -151,6 +153,17 @@ class Desktop(x11.Desktop):
             with self._lock:
                 self.can_type = self._remote.open()
 
+    @property
+    def may_ask(self) -> bool:
+        return self._remote is not None and not self.can_type
+
+    def ask_soon(self, allowed: Callable[[], None] = lambda: None) -> None:
+        def work():
+            self.ask()
+            if self.can_type:
+                allowed()
+        threading.Thread(target=work, daemon=True).start()
+
     def _press(self, keys: list[str]) -> bool:
         if self._keyboard:
             return self._keyboard.press(keys)
@@ -221,7 +234,7 @@ def permission() -> str:
     if keys and keys.state == "refused":
         return "Choose the keys for dictation. Your desktop opens a window for it."
     if desktop and not desktop.can_type and desktop._remote:
-        return "Let Sotto press the paste keys for you. Your desktop asks once, and calls it remote control."
+        return "Let Sotto type into your other apps. Your computer will ask once, and calls it remote control."
     return ""
 
 
@@ -230,4 +243,4 @@ def ask_permission() -> None:
     if keys and keys.state != "ready":
         keys.ask()
     elif desktop:
-        threading.Thread(target=desktop.ask, daemon=True).start()
+        desktop.ask_soon()

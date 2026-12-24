@@ -31,13 +31,33 @@ Rules for every task:
 _SECTIONS = """Task: write the notes for this stretch, in Markdown.
 - One heading for each topic, written as "### Topic (12:34)" with the time at which it starts. Start a new one only when the topic really changes; a stretch usually has one to four.
 - Under it, short bullets. Put key terms in **bold**. Use a table to compare things, but only when the speaker compared them, and a code block for code. Write formulas as plain text, without LaTeX or dollar signs.{last}"""
+_SECTIONS_MEETING = """Task: write what somebody who missed this stretch needs to know, in Markdown. Someone busy reads it once, so make it short and plain.
+- One heading for each subject that really mattered, written as "### Subject (12:34)" with the time at which it starts. None for greetings, introductions, recaps or next steps.
+- Under it at most four short bullets: what it's about, what it came to, and the reason. When something was turned around, write only where it ended and why, not the way there.
+- Everyday words. No "the team discussed", no "it was noted". No tables. Put only the few words that matter most in **bold**.
+- The transcript doesn't say who is speaking. Name a person only where the words themselves make it certain, otherwise leave the name out.
+- Who has to do what, dates to be somewhere, and formal decisions are listed separately, so don't repeat them here.{last}"""
 _TASKS = """Task: list everything in this stretch that somebody has to do or be at, and every deadline, due date, exam and changed time.
 One per line, starting with "TODO:", saying what, when and, if it was said, who. Only what was really agreed, assigned or announced, not what was merely suggested or put off.{more}"""
 _DECIDED = """
-Then list what was decided, one per line, starting with "DECIDED:". Something one person will do is a TODO instead. Something left open is neither."""
+Then list what was decided, one per line, starting with "DECIDED:": the final state in one short sentence each, and never the same thing twice. Something one person will do is a TODO instead.
+Then list what was left open, one per line, starting with "OPEN:": the question, who has to settle it if that was said, and by when. Nothing that was settled later in the stretch."""
 _STUDY = """
 Then list the key terms that this stretch explains, one per line, as "TERM: the term: what it means", in the speaker's own words and in one short sentence. Leave out terms that are only mentioned.
 Then list what the speaker says will be on an exam or a test, or tells people to know by heart, one per line, starting with "EXAM:". If the speaker says nothing of the kind, list nothing."""
+_MERGE = """These lines were collected from different parts of one meeting. Put them in order for somebody who wasn't there.
+
+- Lines that say the same become one. When a later line changes an earlier one, keep only the later state.
+- What was settled in the end isn't open any more.
+- Keep every name, number, date and time. Short, plain sentences. Start a TODO with the person if it's known: "Dana: send the logo, today".
+- Add nothing. Answer with the lines only, each starting with DECIDED:, TODO: or OPEN: as before, most important first."""
+_TOP_MEETING = """These are notes from a meeting or call.
+
+Give them a title and a summary. Answer with exactly two lines:
+TITLE: what it was about, in at most seven everyday words, without the word "notes" or "meeting"
+SUMMARY: at most three short sentences for somebody who has ten seconds. First what it came to, with the numbers and dates that matter. Then what happens next. No "the team discussed", no list of everything.
+
+Write in the language of the notes."""
 _TOP = """These are notes from {kind}.
 
 Give them a title and a summary. Answer with exactly two lines:
@@ -45,7 +65,7 @@ TITLE: what it was about, in at most eight words, without the word "notes"
 SUMMARY: the main points in two to four plain sentences, using only what the notes say
 
 Write in the language of the notes."""
-_LINE = re.compile(r"^\s*(?:[-*+]\s+)?(?:\[.?\]\s*)?(\*\*)?(todo|to-do|decided|decision|term|exam)\s*(?(1)(?::\s*\*\*|\*\*\s*:)|:)\s*(.+)$", re.I)
+_LINE = re.compile(r"^\s*(?:[-*+]\s+)?(?:\[.?\]\s*)?(\*\*)?(todo|to-do|decided|decision|open|term|exam)\s*(?(1)(?::\s*\*\*|\*\*\s*:)|:)\s*(.+)$", re.I)
 _HEAD = re.compile(r"^#{1,6}\s+(.+?)\s*#*$")
 _DAYS = r"(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day"
 _DATES = r"(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}"
@@ -77,6 +97,7 @@ class Draft:
         self.sections: list[tuple[str, str]] = []  # heading, body
         self.todo: list[str] = []
         self.decided: list[str] = []
+        self.open: list[str] = []
         self.terms: dict[str, str] = {}  # what they mean, by the term in small letters: "**Term**: meaning"
         self.exam: list[str] = []
         self.dropped = False
@@ -95,25 +116,20 @@ class Draft:
             ask = f"Paragraphs that begin with \"You:\" were said by the reader, and those with \"Call:\" by the others. Their names aren't known: never guess who of them spoke.\n\n{ask}"
         last = f'\n- The last heading so far is "### {self.sections[-1][0]}". If this stretch carries on with that topic, begin with the same heading.' if self.sections else ""
         return tuple([{"role": "system", "content": system}, {"role": "user", "content": f"{ask}\n\n{task}"}] for task in (
-            _SECTIONS.format(last=last), _TASKS.format(more={"meeting": _DECIDED, "lecture": _STUDY}.get(self.kind, ""))))
+            (_SECTIONS_MEETING if self.kind == "meeting" else _SECTIONS).format(last=last), _TASKS.format(more={"meeting": _DECIDED, "lecture": _STUDY}.get(self.kind, ""))))
 
     def add(self, answer: str, tasks: str = "", said: str = "") -> None:
         """Take in what the model wrote about one stretch. `said` is its transcript, to check dates against."""
         self.done += 1
         if said:
             answer, tasks = _said_days(answer, said), _said_days(tasks, said)
-        for line in tasks.splitlines():
-            if (m := _LINE.match(line)) and not re.fullmatch(r"\W*(nothing|none|n/a)\W*", m[3], re.I):
-                what, item = m[2].lower(), m[3].strip()
-                if what == "term":
-                    name, _, means = (t.strip(" *") for t in item.partition(":"))
-                    if means and (not said or _plain(name) in _plain(said)) and len(name) < 60:  # it has to have been said or shown
-                        self.terms.setdefault(_plain(name), f"**{name}**: {means}")
-                elif what == "exam":
-                    if not said or _heard(item, said):
-                        _add_new(self.exam, item)
-                else:
-                    _add_new(self.decided if what.startswith("deci") else self.todo, item)
+        for mark, item in _marked(tasks):
+            if mark == "term":
+                name, _, means = (t.strip(" *") for t in item.partition(":"))
+                if means and (not said or _plain(name) in _plain(said)) and len(name) < 60:  # it has to have been said or shown
+                    self.terms.setdefault(_plain(name), f"**{name}**: {means}")
+            elif mark != "exam" or not said or _heard(item, said):
+                _add_new(self._list(mark), item)
         answer = re.sub(r"(?s)^\s*```(?:markdown|md)?\n(.*?)\n```\s*$", r"\1", answer.strip())
         if re.fullmatch(r"\W*nothing\W*", answer, re.I):
             return
@@ -130,7 +146,7 @@ class Draft:
                 self.sections.append((head or KINDS[self.kind][0], text))
         for line in answer.splitlines():
             code ^= line.lstrip().startswith("```")
-            if not code and (m := _LINE.match(line)) and m[2].lower() not in ("term", "exam"):  # it was asked for these separately
+            if not code and (m := _LINE.match(line)) and m[2].lower() not in ("open", "term", "exam"):  # it was asked for these separately
                 body.append(f"- {m[3].strip()}")
             elif not code and (m := _HEAD.match(line)):
                 close()
@@ -139,12 +155,34 @@ class Draft:
                 body.append(line.rstrip())
         close()
 
+    def _list(self, mark: str) -> list[str]:
+        return {"open": self.open, "exam": self.exam}.get(mark.lower(), self.decided if mark.lower().startswith("deci") else self.todo)
+
+    def merge_messages(self) -> list[dict] | None:
+        """For meetings: one tidy list instead of what several stretches found."""
+        if self.kind != "meeting" or len(self.decided) + len(self.todo) + len(self.open) < 4:
+            return None
+        lines = [f"{mark}: {x}" for mark, xs in (("DECIDED", self.decided), ("TODO", self.todo), ("OPEN", self.open)) for x in xs]
+        return [{"role": "system", "content": _MERGE}, {"role": "user", "content": "\n".join(lines)}]
+
+    def merge(self, answer: str) -> None:
+        """Take the tidy list, unless a number or a date got lost on the way."""
+        new: dict[str, list[str]] = {"decided": [], "todo": [], "open": []}
+        for mark, item in _marked(answer):
+            new["decided" if mark.startswith("deci") else "open" if mark == "open" else "todo"].append(item)
+        had, has = (" ".join(x) for x in ((*self.decided, *self.todo, *self.open), sum(new.values(), [])))
+        if sum(map(len, new.values())) and _numbers(had) - _numbers(has) == set() and all(d in has.lower() for d in _weekdays(had)):
+            self.decided, self.todo, self.open = new["decided"], new["todo"], new["open"]
+
     def top_messages(self) -> list[dict]:
         body = self.body()
         words = body.split(" ")
         if len(words) > 7000:  # the start of every section says what it is about
             share = 7000 // len(self.sections)
             body = "\n\n".join(f"### {h}\n" + " ".join(b.split(" ")[:share]) for h, b in self.sections)
+        if self.kind == "meeting":
+            lists = "\n".join([*(f"Decided: {x}" for x in self.decided), *(f"To do: {x}" for x in self.todo), *(f"Still open: {x}" for x in self.open)])
+            return [{"role": "system", "content": _TOP_MEETING}, {"role": "user", "content": f"<notes>\n{lists}\n\n{body}\n</notes>"}]
         return [{"role": "system", "content": _TOP.format(kind=KINDS[self.kind][1])}, {"role": "user", "content": f"<notes>\n{body}\n</notes>"}]
 
     def body(self) -> str:
@@ -159,6 +197,8 @@ class Draft:
             tops.append("**Decided**\n\n" + "\n".join(f"- {d}" for d in self.decided))
         if self.todo:
             tops.append("**To do**\n\n" + "\n".join(f"- [ ] {t}" for t in self.todo))
+        if self.open:
+            tops.append("**Still open**\n\n" + "\n".join(f"- {o}" for o in self.open))
         if self.exam:
             tops.append("**For the exam**\n\n" + "\n".join(f"- {t}" for t in self.exam))
         if self.terms:
@@ -166,10 +206,24 @@ class Draft:
         return title[1].strip(' *".')[:80] if title else "", "\n\n".join([*tops, self.body()]).strip()
 
 
-def _same(a: str, b: str) -> bool:
-    def plain(h):
-        return re.sub(r"\W+", " ", re.sub(r"(?i)\bcontinued\b", "", _TIME.sub("", h))).strip().lower()
-    return plain(a) == plain(b)
+def _marked(answer: str) -> list[tuple[str, str]]:
+    """The lines of a list, with what they are. Models write "TODO: call Tom" as asked, or a heading "**TODO:**" with bullets below it."""
+    out, under = [], ""
+    for line in answer.splitlines():
+        if m := _LINE.match(line):
+            mark, item = m[2].lower(), m[3].strip()
+        elif h := re.fullmatch(r"\W*(todo|to-do|to do|decided|decisions?|open|still open|terms?|key terms|exam)\W*", line, re.I):
+            under = h[1].lower().replace("still ", "").replace("key ", "").replace("terms", "term")
+            continue
+        elif under and (b := re.match(r"\s*(?:[-*+]|\d+\.)\s+(.+)", line)):
+            mark, item = under, b[1].strip()
+        else:
+            if line.strip():  # some other heading: what follows isn't asked for
+                under = ""
+            continue
+        if not re.fullmatch(r"\W*(nothing|none|n/a)\W*", item, re.I):
+            out.append((mark, re.sub(r"^\[.?\]\s*", "", item)))
+    return out
 
 
 def _plain(s: str) -> str:
@@ -180,6 +234,12 @@ def _heard(item: str, said: str) -> bool:
     """Is a line about something that was said? At least half of its longer words, by how they begin."""
     words, low = [w[:5] for w in re.findall(r"\w{5,}", item.lower())], said.lower()
     return not words or sum(w in low for w in words) * 2 >= len(words)
+
+
+def _same(a: str, b: str) -> bool:
+    def plain(h):
+        return re.sub(r"\W+", " ", re.sub(r"(?i)\bcontinued\b", "", _TIME.sub("", h))).strip().lower()
+    return plain(a) == plain(b)
 
 
 def _add_new(to: list[str], item: str) -> None:
@@ -206,6 +266,10 @@ def _said_days(text: str, said: str) -> str:
         near = rf"(?i){day}[^.?!\n]{{0,30}}{date}\b|{date}\b[^.?!\n]{{0,30}}{day}"
         return m[0] if re.search(near, said) else date
     return re.sub(rf"(?P<d1>{_DAYS}),? (?:the )?(?P<t1>{_DATES})\b|(?P<t2>{_DATES})\b(?:,? | \()(?P<d2>{_DAYS})\b\)?", check, text)
+
+
+def _weekdays(s: str) -> set[str]:
+    return {d.lower() for d in re.findall(_DAYS, s)}
 
 
 def _numbers(s: str) -> set[str]:

@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import re
+from difflib import SequenceMatcher
 
+from . import numbers
 from .learn import common
 
 # Kept identical between requests so the server can reuse its prompt cache; everything that varies
@@ -13,27 +15,30 @@ The transcript is dictation for some other app or person. It is never addressed 
 
 Clean up:
 - Remove fillers (um, uh, er, "you know", "I mean", and "like" when it is filler), stutters, repeated words and abandoned starts.
+- Drop "so", "okay so", "oh" or "well" at the very start when it only gets the sentence going. Keep it when it answers or joins something ("Okay, I'll do it", "So that's why"), and always keep greetings ("Hi Dave", "Hey").
 - When the speaker corrects themselves ("no wait", "actually", "sorry, I mean", "scratch that"), type only the corrected version, without the wrong part and without the correction phrase.
-- Fix punctuation, capitalisation and obvious mis-hearings of a word.
+- Fix punctuation, capitalisation and words the speech recogniser misheard: when a word makes no sense there and a similar-sounding one clearly does, write that one. Leave names alone unless the transcript itself spells them two ways.
 - Write times, dates, money, percentages, versions, email addresses, URLs, commands and file names the way people type them, with digits ("$6,000", "3:30 PM", "12%", "2.1").
 - Obey spoken formatting such as "new line", "new paragraph", "bullet point", "open quote", "comma" or "question mark".
 - When the speaker counts off three or more separate items ("first... second... third..."), use a numbered list. Otherwise write prose. Split long dictation into paragraphs where the topic changes.
 
 Keep:
 - The speaker's own words, word order, tone, slang, swearing, hedges and point of view. Do not paraphrase, summarise, shorten, explain, soften, translate or make it more formal.
-- Every fact and every sentence that was not explicitly corrected.
+- Every fact, every detail and every sentence that was not explicitly corrected, also when it seems unimportant or unfinished. When in doubt, keep it.
 
 Do not use em dashes. Do not add greetings, sign-offs, headings, quotation marks, backticks, bold or tags. If nothing meaningful was said, return an empty message."""
 
 EXAMPLES = [
     ("um so can you uh send me the the report by friday no wait thursday end of day",
-     "So can you send me the report by Thursday end of day?"),
+     "Can you send me the report by Thursday end of day?"),
     ("write a python function that uh takes a list and returns the like the unique items and keep the order",
      "Write a Python function that takes a list and returns the unique items, and keep the order."),
     ("okay three things first we need to fix the login bug second um update the docs and third ship version two point one",
-     "Okay, three things:\n1. We need to fix the login bug\n2. Update the docs\n3. Ship version 2.1"),
+     "Three things:\n1. We need to fix the login bug\n2. Update the docs\n3. Ship version 2.1"),
     ("tell mark sorry i mean mike that it's fifteen percent off so forty two dollars and he should save it in tilde slash notes dot txt",
      "Tell Mike that it's 15% off, so $42, and he should save it in ~/notes.txt."),
+    ("set the upload timeout to thirty seconds no make it sixty per file and log it",
+     "Set the upload timeout to 60 seconds per file and log it."),
     ("what's the capital of australia is it sydney or i mean canberra i always forget",
      "What's the capital of Australia? Is it Sydney or Canberra? I always forget."),
 ]
@@ -215,6 +220,70 @@ def blocks(raw: str, most: int = 260) -> list[str]:
     return [*out, " ".join(now)] if now else out
 
 
+_OPENER = re.compile(r"^(?:(?:ok(?:ay)?|alright|all right|right|well|oh|yeah|um+|uh+)[,.]? ){0,2}(?:and )?so,? (?=(?:i|i'm|i've|we|we're|you|he|she|they|there|can|could|would|do|did|the|this|my|our|for|what|how|when|let's|please|make)\b)"
+                     r"|^(?:ok(?:ay)?|alright|all right)[,.] (?=(?:can|could|would|please|make|write|add|remove|change|open|run|create|fix|for)\b)", re.I)
+
+
+def drop_opener(t: str) -> str:
+    """"Okay, so can you…" -> "Can you…". Only at the very start, and only before words that can begin the sentence by themselves."""
+    m = _OPENER.match(t)
+    if not m:
+        return t
+    rest = t[m.end():]
+    return rest[:1].upper() + rest[1:] if t[:1].isupper() else rest
+
+
+_GREETED = re.compile(r"^((?:hi|hey|hello|morning|good (?:morning|afternoon|evening))(?: (?!so\b|okay\b|right\b)[^\W\d_][\w'-]*){0,2}), (?:ok(?:ay)?,? )?so,? (?=\w)", re.I)
+_START = re.compile(r"^so,? (?=(?:hi|hey|hello|good news|bad news|(?:a )?quick (?:update|note|question|one|heads)|meeting notes|regarding|first|today|tomorrow|yesterday|just|[A-Z][a-z]+,)\b)", re.I)
+_EDGE = r"(?:(?<=^)|(?<=[.!?:] )|(?<=\n))"  # where a sentence starts
+_TALK = re.compile(_EDGE + r"(?:(?:ok(?:ay)?|right|alright|yeah|oh|well),? (?:ok(?:ay)?,? )?so,? |so,? (?:ok(?:ay)?|right|yeah),? |oh,? and |(?:and )?oh,? right,? )(?=\w)", re.I)
+_LIKE = re.compile(r"\b(?P<a>is|was|are|were|it's|that's|be|been|for|at|in|by|to|up|takes?|took|got|have|has|had|need|than|and|after|only|with|costs?|spent|gives? me|gets?)(?P<c>,?) like,? "
+                   r"(?=(?:\d|\$|maybe\b|about\b|around\b|under\b|over\b|really\b|super\b|at least\b|(?:one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|a (?:hundred|thousand|million|couple|few|bit))\b))"
+                   r"|, like,? (?=(?:\d|\$|maybe|about|around|after|before|under|over|only|really|super|at least|probably|literally|i can|it's|it was)\b)", re.I)
+_YEAH = re.compile(r"(?:, so,? yeah| so yeah)(?=[.!?]?\s*$)|(?<=\w), so,? yeah(?=, \w)", re.I)
+_MEAN = re.compile(r"\b(and|but|so|because),? i mean,? (?=\w)", re.I)
+_AND_OH = re.compile(r"\b(and|but),? oh,?(?: right,?)? (?=\w)", re.I)
+
+
+def drop_fillers(t: str, start: bool = True) -> str:
+    """What people say to get going, or while they think: "Okay, so", "oh and", "for like three months". Only where it can't mean anything."""
+    if not _english(t):
+        return t
+
+    def big(m, rest: str) -> str:
+        return rest[:1].upper() + rest[1:] if m[0][:1].isupper() else rest
+    if start:
+        t = drop_opener(t)
+        if m := _GREETED.match(t):
+            t = f"{m[1]}, {t[m.end():]}"
+        if (m := _START.match(t)) and not (m[0][:1].islower() and re.match(r"[a-z]+,", t[m.end():])):
+            t = big(m, t[m.end():])
+    out, done = [], 0
+    for m in _TALK.finditer(t):
+        if m.start() == 0 and not start:
+            continue
+        out.append(t[done:m.start()])
+        done = m.end()
+        if m[0][:1].isupper():
+            out.append(t[done].upper())
+            done += 1
+    t = "".join(out) + t[done:]
+    t = _LIKE.sub(lambda m: f"{m['a']}{m['c']} " if m["a"] else ", ", t)
+    t = _MEAN.sub(lambda m: f"{m[1]} ", _AND_OH.sub(lambda m: f"{m[1]} ", t))
+    return _YEAH.sub(lambda m: ", so" if m.end() < len(t) and t[m.end()] == "," else "", t).replace(", so, ", ", so ")
+
+
+_NAMED = r"(?:py|js|ts|tsx|jsx|json|csv|md|txt|ya?ml|toml|pdf|html|css|sh|xlsx|docx|png|jpe?g|svg|go|rs|java|rb|php|cpp|log|env|lock|cfg|ini|sql|xml|com|org|net|io|dev|app|ai|co)"
+
+
+def spelled(t: str) -> str:
+    """File names as they are said: "guest underscore list dot csv" -> guest_list.csv. Small models lose the underscore."""
+    if not _english(t):
+        return t
+    t = re.sub(r"(?<![\w-])(?!(?:to|will|would|should|must|can|could|may|might|and|not|i|we|they|you|that|which)\b)(\w+)((?: underscore \w+)+)\b", lambda m: m[1] + m[2].replace(" underscore ", "_"), t, flags=re.I)
+    return re.sub(rf"\b(\w[\w-]*) dot ({_NAMED})\b(?! dot\b)", lambda m: f"{m[1]}.{m[2].lower()}", t, flags=re.I)
+
+
 def quick_clean(raw: str) -> str:
     """Fillers and stutters only. Used when the LLM is off, unavailable or too slow."""
     if not _english(raw):  # "um" is a word in Portuguese and German, and French says "nous nous"
@@ -223,6 +292,11 @@ def quick_clean(raw: str) -> str:
     t = _REPEAT.sub(lambda m: m[0] if m[1].lower() in _KEEP_DOUBLE or m[1].isdigit() else m[1], t)
     t = re.sub(r"\s+([,.?!])", r"\1", re.sub(r"[ \t]+", " ", t)).strip(" ,")
     return t[:1].upper() + t[1:]
+
+
+def figures(t: str, words=()) -> str:
+    """Spoken numbers as people type them, in English."""
+    return numbers.write(t, words) if _english(t) else t
 
 
 def needs_llm(raw: str, style: str) -> bool:
@@ -286,6 +360,79 @@ def plausible(raw: str, clean: str, vocabulary: list[str] = ()) -> bool:
     joined = "".join(r)
     new = [w for w in c if w not in known and w not in joined and not _NUM.match(w)]
     return len(new) <= max(2, len(c) * 0.3)
+
+
+_CHANGED_MIND = re.compile(r"\b(no|nope|wait|actually|sorry|scratch|make (?:it|that)|rather|instead|correction|i mean|or (?:maybe|no)|let me|never ?mind)\b", re.I)
+_EMPTY = set("about actually again alright also basically been could does doing guess have honestly just kind kinda know like literally mean maybe okay please pretty probably really right should some something "
+             "sort stuff that their them then there these they thing things think this those very want well were what when where which will with would yeah your".split())
+
+
+def lost(raw: str, clean: str) -> list[str]:
+    """Words with a meaning that were said and are gone, although the speaker didn't change their mind around there."""
+    said, typed = _norm(raw), _norm(clean)
+    kept, joined = {w[:5] for w in typed}, "".join(typed)
+    turns = {i for m in _CHANGED_MIND.finditer(raw) for i in [len(_norm(raw[:m.start()]))]}
+    out = []
+    for i, w in enumerate(said):
+        if len(w) < 4 or not w.isalpha() or w in _EMPTY or _NUM.match(w) or w[:5] in kept or w in joined or any(t - 12 <= i <= t + 4 for t in turns):
+            continue
+        out.append(w)
+    return out
+
+
+_ROUGHLY = re.compile(r"\b(half|quarter|dozen|noon|midnight|hundred|thousand|grand|k|million|billion|double|triple|twice|\w+(?:ties|teens)|percent)\b", re.I)
+
+
+def invented(raw: str, clean: str) -> list[str]:
+    """Numbers of two digits or more that were typed but not said. The worst mistake there is: it looks right, and nobody checks it."""
+    typed = numbers.write(raw)
+    if not _english(raw) or _ROUGHLY.search(typed):  # "half past three", "a dozen": there's too much to work out
+        return []
+    row = "".join(numbers.said(typed))
+    out = []
+    for n in re.findall(r"\d[\d,.:]*", clean):
+        d = re.sub(r"\D", "", n.removesuffix(":00"))
+        if len(d) > 1 and d not in row:
+            out.append(n.rstrip(".,:"))
+    return out
+
+
+_TURN = re.compile(r"\b(?:no wait|wait no|no|scratch that|strike that|delete that|never ?mind|i mean|actually|sorry|or rather|make that)\b")
+_SPOKEN_MARKS = re.compile(r"\b(?:comma|full stop|period|question mark|exclamation (?:mark|point)|colon|semicolon|new (?:line|paragraph)|(?:open|close) quotes?|bullet point)\b")
+
+
+def dropped(raw: str, clean: str) -> list[tuple[int, int]] | None:
+    """Which stretches of what was heard, as (start, end), didn't make it into the clean text: ums, repeats, and what the speaker took back.
+    A word that was only written differently isn't one of them: "two thirty" became 2:30. None if fewer than half of the words made it, because
+    then there's nothing left to compare."""
+    spots = list(re.finditer(r"\S+", raw))
+    heard, typed = ([re.sub(r"[^\w]", "", w.lower()) for w in t.split()] for t in (raw, clean))
+    gone = [False] * len(heard)
+    for op, a, b, _, _ in SequenceMatcher(None, heard, typed, autojunk=False).get_opcodes():
+        if op == "delete":
+            gone[a:b] = [True] * (b - a)
+        elif op == "replace":
+            # Rewritten, except for the ums, and whatever comes before the speaker changes their mind.
+            said, ends = "", []
+            for w in heard[a:b]:
+                said += w + " "
+                ends.append(len(said) - 1)
+            turn = max((m.end() for m in _TURN.finditer(said) if m.end() < len(said) - 1), default=0)
+            gone[a:b] = [end <= turn or bool(_FILLER.fullmatch(w)) for end, w in zip(ends, heard[a:b])]
+        if op in ("delete", "replace"):  # "comma" became one
+            said, at = " ".join(heard[a:b]), 0
+            marks = [m.span() for m in _SPOKEN_MARKS.finditer(said)]
+            for i in range(a, b):
+                if any(s <= at < e for s, e in marks):
+                    gone[i] = False
+                at += len(heard[i]) + 1
+    if not heard or gone.count(True) * 2 > len(heard):
+        return None
+    out: list[tuple[int, int]] = []
+    for i, spot in enumerate(spots):
+        if gone[i]:
+            out.append((out.pop()[0] if i and gone[i - 1] else spot.start(), spot.end()))
+    return out
 
 
 def tidy(clean: str, style: str = "formal") -> str:

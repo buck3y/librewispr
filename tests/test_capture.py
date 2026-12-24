@@ -132,11 +132,11 @@ def made(qt, tmp_path, monkeypatch):
             self.desktop, self.said, self.offers = Desktop(), [], []
             self.keys = type("Keys", (), {"capture_escape": lambda *a: None})()
 
-        def tell(self, what):
+        def tell(self, what, detail=""):
             self.said.append(what)
 
-        def offer(self, what, button, do):
-            self.offers.append((what, button, do))
+        def offer(self, what, button, do, detail=""):
+            self.offers.append((what, button, detail))
 
     class Client:
         writer = "server"
@@ -183,7 +183,7 @@ def test_at_once_or_the_card_first(made):
     c.go()
     c.toggle()
     c.toggle()
-    assert notes.active and not c.isOpen and engine.said[-1] == "Taking notes of Zoom. Esc to undo", "from then on it starts at once"
+    assert notes.active and not c.isOpen and engine.said[-1] == "Taking notes of Zoom", "from then on it starts at once"
 
 
 def test_escape_in_the_first_seconds(made):
@@ -284,7 +284,7 @@ def test_a_model_is_offered_at_the_start(made, monkeypatch):
     notes.client.writer = ""
     monkeypatch.setattr(capture.locallm, "available", lambda: True)
     c.toggle()
-    assert notes.active and engine.offers[-1][:2] == ("Written notes need a model, 3.4 GB", "Download")
+    assert notes.active and engine.offers[-1] == ("Taking notes of “CPU scheduling”", "Download", "To write notes, Sotto needs a model once: 3.4 GB.")
 
 
 def test_the_sentence_for_the_chat_is_true(made):

@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -18,13 +19,17 @@ from pathlib import Path
 import httpx
 import numpy as np
 
+from . import audio
 from .config import DATA_DIR
-from .system import FROZEN, WINDOWS
+from .system import FROZEN, MAC, WINDOWS, memory_gb
 
 # Pinned to exact versions: "files" are fetched one by one from a fixed Hugging Face commit, "archive" is one .tar.bz2.
 MODELS = {
+    "cohere-2b": {
+        "label": "Cohere Transcribe, full size", "detail": "The most accurate by far. 14 languages. For Macs with Apple silicon, and computers with a graphics chip and 16 GB of memory.",
+        "mb": 2266, "engine": "llama"},  # its files are listed in locallm.py, whose engine runs it
     "cohere": {
-        "label": "Cohere Transcribe", "detail": "Most accurate. 14 languages. Best on a fairly recent computer.", "mb": 954,
+        "label": "Cohere Transcribe", "detail": "Accurate, and runs on any fairly recent computer. 14 languages.", "mb": 954,
         "folder": "sherpa-onnx-cohere-transcribe-2.0-nano-int8",
         "base": "https://huggingface.co/csukuangfj/sherpa-onnx-cohere-transcribe-2.0-nano-int8/resolve/e8087fbfca7657daa7b26e19b91f4c4ce4f366ac/",
         "files": {"cohere-encoder.int8.onnx": "7625f9d004119645e2060e4838ac89eeece62b7908d69b210a4d33af56723104",
@@ -74,20 +79,34 @@ def folder(name: str) -> Path:
 
 def available() -> list[str]:
     """Models that can run here. ONNX Runtime no longer supports Intel Macs, which rules Cohere out there."""
-    return [m for m in MODELS if (m != "cohere" or find_spec("onnxruntime")) and (not MODELS[m].get("retired") or installed(m))]
+    from . import locallm
+    return [m for m in MODELS if (m != "cohere" or find_spec("onnxruntime")) and (not _llama(m) or locallm.available(m))
+            and (not MODELS[m].get("retired") or installed(m))]
+
+
+def _llama(name: str) -> bool:
+    return MODELS.get(name, {}).get("engine") == "llama"
 
 
 def installed(name: str) -> bool:
+    if _llama(name):
+        from . import locallm
+        return locallm.installed(name)
     return name in MODELS and (folder(name) / "tokens.txt").exists()
 
 
 def remove(name: str) -> None:
+    if _llama(name):
+        from . import locallm
+        return locallm.remove(name)
     shutil.rmtree(folder(name), ignore_errors=True)
 
 
 def recommended() -> str:
     """The best fit for this computer and the language it is set to."""
     from PySide6.QtCore import QLocale
+    if MAC and platform.machine() == "arm64" and memory_gb() >= 15 and "cohere-2b" in available():
+        return "cohere-2b"
     if "cohere" in available() and (os.cpu_count() or 0) >= 8:
         return "cohere"
     return "parakeet-en" if QLocale.system().language() in (QLocale.Language.English, QLocale.Language.C) else "ribbon"
@@ -127,6 +146,9 @@ def _fetch(url: str, to: Path, sha256: str, step: Callable[[int], None], stopped
 def download(name: str, progress: Callable[[float, str], None], stopped: Callable[[], bool] = lambda: False) -> None:
     """Fetch, verify and put a model in place."""
     m = MODELS[name]
+    if _llama(name):
+        from . import locallm
+        return locallm.download(name, progress, stopped)
     root().mkdir(parents=True, exist_ok=True)
     if shutil.disk_usage(root()).free < m["mb"] * 3_000_000:
         raise DownloadError(f"Not enough disk space. This needs about {m['mb'] * 3 // 1000 + 1} GB free")
@@ -179,6 +201,8 @@ class Recognizer:
         self._proc: subprocess.Popen | None = None
         self._pipe = None
         self._idle: threading.Timer | None = None
+        self._big = None  # llama.cpp's server, for the models it runs
+        self._closed = False
 
     def _start(self) -> None:
         key = os.urandom(24)
@@ -217,6 +241,45 @@ class Recognizer:
     def stop(self) -> None:
         with self._lock:
             self._end()
+        if self._big:
+            self._big.stop()
+
+    def close(self) -> None:
+        """Sotto is quitting. Whatever is being listened to is still on disk, so don't wait for it."""
+        self._closed = True
+        if proc := self._proc:
+            proc.kill()
+        if self._big:
+            self._big.close()
+        self.stop()
+
+    def _server(self, name: str):
+        from . import locallm
+        if not self._big:
+            self._big = locallm.LocalServer(IDLE_S)
+        if self._proc:  # the smaller model isn't needed next to it
+            with self._lock:
+                self._end()
+        if not self._big.ensure(name):
+            raise SpeechError("The speech model couldn't start")
+        return self._big
+
+    def _listen(self, name: str, pcm: bytes, language: str) -> str:
+        out = []
+        for piece in audio.short(pcm):
+            for attempt in (1, 2):
+                s = self._server(name)
+                try:
+                    r = httpx.post(f"{s.url}/audio/transcriptions", headers={"Authorization": f"Bearer {s.key}"}, files={"file": ("speech.wav", audio.wav_bytes(piece), "audio/wav")},
+                                   data={"model": name, "response_format": "json", "temperature": "0", **({"language": language} if language else {})}, timeout=httpx.Timeout(120, connect=5))
+                    r.raise_for_status()
+                    out.append(str(r.json()["text"]).strip())
+                    break
+                except (httpx.HTTPError, ValueError, KeyError):
+                    s.stop()
+                    if attempt == 2 or self._closed:
+                        raise SpeechError("The speech model stopped working") from None
+        return " ".join(filter(None, out))
 
     def _ask(self, request: dict, pcm: bytes) -> str:
         with self._lock:
@@ -236,7 +299,7 @@ class Recognizer:
                         break
                     except (OSError, EOFError):
                         self._end()
-                        if attempt == 2:
+                        if attempt == 2 or self._closed:
                             raise SpeechError("The speech model stopped working") from None
             finally:
                 self._idle = threading.Timer(IDLE_S, self.stop)
@@ -247,9 +310,14 @@ class Recognizer:
         return answer["text"]
 
     def load(self, name: str) -> None:
-        self._ask({"model": name}, b"")
+        if _llama(name):
+            self._server(name)
+        else:
+            self._ask({"model": name}, b"")
 
     def transcribe(self, name: str, pcm: bytes, language: str = "", clean: bool = False) -> str:
+        if _llama(name):
+            return self._listen(name, pcm, language)
         return self._ask({"model": name, "language": language, "clean": clean}, pcm)
 
 

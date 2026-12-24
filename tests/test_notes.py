@@ -3,7 +3,7 @@ import sys
 import time
 
 import pytest
-from PySide6.QtCore import QCoreApplication
+from PySide6.QtWidgets import QApplication
 
 from sotto import notes as notes_module
 from sotto.client import ServerError
@@ -34,7 +34,7 @@ class FakeClient:
 
 @pytest.fixture(scope="module")
 def qt():
-    return QCoreApplication.instance() or QCoreApplication([])
+    return QApplication.instance() or QApplication([])
 
 
 def spin(qt, until, seconds=8):
@@ -117,7 +117,7 @@ def test_old_things_are_deleted_only_when_asked():
     assert s.prune(30) == [] and s.prune(7, skip=old) == [] and len(s.notes()) == 2
     s.new_note()
     assert s.prune(7) == [old] and [n["id"] for n in s.notes()].count(new) == 1
-    assert s.db.execute("SELECT COUNT(*) FROM parts").fetchone()[0] == 0 and s.history() == [] and s.stats()["words"] == 1
+    assert s.db.execute("SELECT COUNT(*) FROM parts").fetchone()[0] == 0 and s.history() == [] and s.words_said() == 1
 
 
 def test_a_file_becomes_a_recording(qt, tmp_path):
@@ -146,6 +146,20 @@ def test_long_sound_is_cut_without_losing_any():
     parts = audio.split(pcm)
     assert b"".join(parts) == pcm and len(parts) >= 3 and max(map(len, parts)) <= 61 * 32000
     assert audio.split(pcm[:32000]) == [pcm[:32000]]
+
+    class Source:
+        def __init__(self):
+            self.rest = pcm + bytes(-len(pcm) % audio.CHUNK)
+
+        def read(self):
+            out, self.rest = self.rest[:audio.CHUNK], self.rest[audio.CHUNK:]
+            return out
+
+        def close(self):
+            self.rest = None
+    got = list(audio.pieces(Source()))
+    assert b"".join(p for _, p in got).startswith(pcm) and len(got) >= 3 and max(len(p) for _, p in got) <= 61 * 32000
+    assert [round(at * 32000) for at, _ in got] == [sum(len(p) for _, p in got[:i]) for i in range(len(got))], "each one knows when it began"
 
 
 # --- the Markdown file, and written notes ---------------------------------------------------------------------

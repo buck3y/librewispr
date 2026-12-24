@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 
 import pytest
@@ -32,3 +33,22 @@ def test_servers_left_by_a_crash_are_ended_and_others_are_not(tmp_path, monkeypa
     finally:
         for p in (left, mine, other, unrelated):
             p.kill()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="uses a script as the server")
+def test_quitting_does_not_wait_for_a_model_that_is_still_loading(tmp_path, monkeypatch):
+    engine = tmp_path / "llama-server"
+    engine.write_text(f"#!{sys.executable}\nimport time; time.sleep(60)")
+    engine.chmod(0o755)
+    for name, fake in (("root", lambda: tmp_path), ("_engine", lambda since=0: engine), ("installed", lambda name: True)):
+        monkeypatch.setattr(locallm, name, fake)
+    server, got = locallm.LocalServer(), []
+    loading = threading.Thread(target=lambda: got.append(server.ensure("text-edit-0.8b")))
+    loading.start()
+    while not server.running:
+        time.sleep(0.01)
+    t = time.monotonic()
+    server.close()
+    loading.join(5)
+    assert time.monotonic() - t < 2 and got == [False] and not server.running
+    assert not server.ensure("text-edit-0.8b"), "and it doesn't start again"

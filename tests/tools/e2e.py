@@ -133,7 +133,7 @@ try:
         shot("cancelled")
         expect("report" not in box.read_text(), "Escape cancels")
         geo = d.screen()
-        xtest.fake_input(d, X.MotionNotify, x=geo.width_in_pixels // 2 + 35, y=geo.height_in_pixels - 34)
+        xtest.fake_input(d, X.MotionNotify, x=geo.width_in_pixels // 2 + 35, y=geo.height_in_pixels - 55)
         xtest.fake_input(d, X.ButtonPress, 1)
         xtest.fake_input(d, X.ButtonRelease, 1)
         d.sync()
