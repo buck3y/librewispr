@@ -68,7 +68,8 @@ class SetUpTest {
 
         seen("Try it")
         press("Choose ${app.appName}")
-        press(app.appName)
+        // In the system's window. The app's own page has its name on it too.
+        Phone.device.wait(Until.findObject(By.text(app.appName).pkg(Pattern.compile("android|com\\.android\\..*"))), 10_000).click()
         until("it is chosen") { shell("settings get secure default_input_method") == Phone.keyboard }
         press("Your words will appear here")
         until("the model is ready") { app.recognizer.process != 0 }

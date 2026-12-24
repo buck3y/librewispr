@@ -1,7 +1,7 @@
 name: Android
 on:
   push:
-    branches: [main, android]
+    branches: [main]
     paths: &paths
       - "android/**"
       - ".github/workflows/android.yml"
@@ -61,8 +61,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "9, the oldest", image: "system-images;android-28;default;x86_64" }
-          - { name: "17", image: "system-images;android-37.0;default;x86_64" }
+          - { name: "9, the oldest", image: "system-images;android-28;default;x86_64", gpu: swiftshader_indirect }
+          - { name: "15", image: "system-images;android-35;default;x86_64", gpu: swiftshader_indirect }
+          - { name: "17", image: "system-images;android-37.0;default;x86_64", gpu: swangle_indirect }
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -80,7 +81,7 @@ jobs:
           yes | $tools/sdkmanager emulator platform-tools "${{ matrix.image }}" > /dev/null
           echo no | $tools/avdmanager create avd -n phone -k "${{ matrix.image }}" -d pixel_6
           nohup $ANDROID_HOME/emulator/emulator -avd phone -port 5554 -memory 3072 -cores 4 \
-            -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect > emulator.log 2>&1 &
+            -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics -gpu ${{ matrix.gpu }} > emulator.log 2>&1 &
           timeout 400 bash -c 'until [ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done'
       - name: Set it up, dictate, look at every screen
         run: android/tools/phone.sh
