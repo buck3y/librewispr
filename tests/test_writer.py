@@ -46,5 +46,21 @@ def test_lists_are_understood_in_both_ways_models_write_them():
     d.merge("DECIDED: Budget is 12,000, no blog\nTODO: Sam: new quote, Wednesday\nOPEN: Who writes the texts?")
     assert d.decided == ["Budget is 12,000, no blog"]
     d.merge("DECIDED: Budget agreed\nTODO: Sam: new quote, Wednesday\nOPEN: Who writes the texts?")
-    assert d.decided == ["Budget is 12,000, no blog"], "a tidy list that lost a number isn't used"
+    assert "Budget is 12,000, no blog" in d.decided, "what the tidy list lost is put back"
     assert "**Still open**\n\n- Who writes the texts?" in d.finish("TITLE: x\nSUMMARY: y")[1]
+
+
+def test_a_tidy_list_can_neither_lose_nor_invent_anything():
+    d = writer.Draft(1, "meeting")
+    todo = ["Dana: send the logo", "Sam: write the quote by Wednesday", "Marcus: open the Square account", "Priya: pick five photos", "Dana: decide on the texts"]
+    d.todo, d.decided = list(todo), ["The site stays with Square"]
+    d.merge("TODO: Dana: send the logo by May 12 for $400")
+    assert d.todo == todo and d.decided == ["The site stays with Square"]
+    d.merge("DECIDED: The site stays with Square\nTODO: Dana: send the logo and decide on the texts\nTODO: Sam: write the quote by Wednesday\nTODO: Marcus: open the Square account\nTODO: Priya: pick five photos\nTODO: Buy a yacht")
+    assert d.todo == ["Dana: send the logo and decide on the texts", "Sam: write the quote by Wednesday", "Marcus: open the Square account", "Priya: pick five photos"]
+
+
+def test_only_meetings_have_open_questions():
+    d = writer.Draft(1, "lecture")
+    d.add("### Channels (0:10)\n- **Open**: ions flow through\n- **Closed**: nothing does", "NOTHING")
+    assert "**Open**: ions flow through" in d.body()

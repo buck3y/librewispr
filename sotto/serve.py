@@ -15,6 +15,7 @@ import socket
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import httpx
@@ -35,8 +36,8 @@ def form(kind: str, body: bytes) -> dict[str, bytes]:
         return out
     for part in (b"\r\n" + body).split(b"\r\n--" + m[1].encode())[1:-1]:
         head, _, value = part.partition(b"\r\n\r\n")
-        if name := re.search(rb'\bname="([^"]*)"', head):
-            out[name[1].decode("utf-8", "replace")] = value
+        if name := re.search(rb'\bname=(?:"([^"]*)"|([^\s;]+))', head):
+            out[(name[1] or name[2] or b"").decode("utf-8", "replace")] = value
     return out
 
 
@@ -45,6 +46,7 @@ class Models:
 
     def __init__(self):
         self.speech, self.small, self.big = localstt.Recognizer(), locallm.LocalServer(), locallm.LocalServer()
+        self.busy = {self.small: threading.Lock(), self.big: threading.Lock()}  # each answers one after the other: a second model would end the first one mid-sentence
 
     @staticmethod
     def listening() -> list[str]:
@@ -61,9 +63,11 @@ class Models:
                 out.append({"start": round(start, 2), "end": round(start + len(pcm) / (audio.RATE * 2), 2), "text": words})
         return out
 
-    def writer(self, model: str) -> locallm.LocalServer | None:
+    @contextmanager
+    def writer(self, model: str):
         server = self.big if model in locallm.NOTES_MODELS else self.small
-        return server if server.ensure(model) else None
+        with self.busy[server]:
+            yield server if server.ensure(model) else None
 
     def close(self) -> None:
         for m in (self.speech, self.small, self.big):
@@ -177,11 +181,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._no(400, "Send JSON with a model")
         if model not in self.models.writing():
             return self._no(404, f"That model isn't downloaded here. There is: {', '.join(self.models.writing()) or 'none'}")
-        if not (s := self.models.writer(model)):
-            return self._no(503, "The model couldn't start")
+        with self.models.writer(model) as s:
+            return self._pass_on(s, body) if s else self._no(503, "The model couldn't start")
+
+    def _pass_on(self, s: locallm.LocalServer, body: bytes) -> None:
+        begun = False
         try:
             with httpx.stream("POST", f"{s.url}/chat/completions", content=body, headers={"Authorization": f"Bearer {s.key}", "Content-Type": "application/json"}, timeout=httpx.Timeout(300, connect=5)) as r:
-                self.close_connection = True  # its end is the end of the answer
+                self.close_connection = begun = True  # its end is the end of the answer
                 self.send_response(r.status_code)
                 self.send_header("Content-Type", r.headers.get("content-type", "application/json"))
                 self.send_header("Connection", "close")
@@ -190,12 +197,13 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.write(chunk)
                     self.wfile.flush()
         except httpx.HTTPError:
-            self.close_connection = True
-        return None
+            if not begun:
+                self._no(502, "The model stopped working")
 
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    allow_reuse_address = os.name != "nt"  # on Windows that would let two programs share the port
 
     def handle_error(self, request, client_address) -> None:
         if not isinstance(sys.exc_info()[1], (OSError, TimeoutError)):  # somebody hung up
