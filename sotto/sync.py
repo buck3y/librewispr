@@ -24,7 +24,7 @@ import httpx
 from . import __version__, sealed
 from .items import GROUPS, Items, Styles
 from .sealed import BIGGEST, Broken, H, Keys, b64, unb64
-from .system import LINUX, MAC
+from .system import HERE, LINUX, MAC
 
 TOO_SLOW_S = 60          # for one request, however slowly the answer trickles in
 ANSWER = 12_000_000      # bytes in one answer
@@ -97,7 +97,7 @@ class Server:
     def _fresh(self) -> None:
         trust = ssl.create_default_context(cafile=certifi.where())
         trust.load_default_certs()  # also the system's, for people who run their own certificate authority
-        self.http = httpx.Client(verify=trust, timeout=httpx.Timeout(20, connect=8), headers={"User-Agent": f"Sotto/{__version__}"})
+        self.http = httpx.Client(mounts=HERE, verify=trust, timeout=httpx.Timeout(20, connect=8), headers={"User-Agent": f"Sotto/{__version__}"})
 
     def call(self, method: str, path: str, body: dict | None = None, **query) -> dict:
         got: queue.Queue = queue.Queue()

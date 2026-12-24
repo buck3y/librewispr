@@ -15,6 +15,8 @@ WINDOWS = sys.platform == "win32"
 LINUX = not MAC and not WINDOWS
 FROZEN = getattr(sys, "frozen", False)
 _HOME = Path.home()
+# For httpx: a proxy that is set for the network has no business with what goes from one program to another on this computer, and couldn't reach it.
+HERE = {f"all://{host}": None for host in ("127.0.0.1", "localhost", "[::1]")}
 _QUIET = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
 if WINDOWS:
     _QUIET["creationflags"] = 0x08000000  # CREATE_NO_WINDOW
