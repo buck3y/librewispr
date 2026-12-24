@@ -166,7 +166,7 @@ class Draft:
         for k, xs in old.items():
             for x in xs:  # and nothing left out
                 there = [n for n in sum(new.values(), []) if _covers(n, x)]
-                if not there or not _facts(x) <= _facts(" ".join(there)):
+                if not there or _facts(x) and not _facts(" ".join(there)):  # other figures than before: they changed their minds during the meeting
                     new[k].append(x)
         self.decided, self.todo, self.open = new["decided"], new["todo"], new["open"]
 

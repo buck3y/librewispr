@@ -60,6 +60,16 @@ def test_a_tidy_list_can_neither_lose_nor_invent_anything():
     assert d.todo == ["Dana: send the logo and decide on the texts", "Sam: write the quote by Wednesday", "Marcus: open the Square account", "Priya: pick five photos"]
 
 
+def test_what_was_decided_later_replaces_what_was_said_first():
+    d = writer.Draft(1, "meeting")
+    d.decided, d.todo = ["The launch date is March 1", "The budget is 12,000"], ["Dana: send the logo", "Sam: write the quote"]
+    d.merge("DECIDED: The launch date is March 10\nDECIDED: The budget is agreed\nTODO: Dana: send the logo\nTODO: Sam: write the quote")
+    assert "The launch date is March 1" in d.decided, "March 10 was never found, so it was made up"
+    d.decided = ["The launch date is March 1", "The launch date moves to March 10", "The budget is 12,000"]
+    d.merge("DECIDED: The launch date moves to March 10\nDECIDED: The budget is agreed\nTODO: Dana: send the logo\nTODO: Sam: write the quote")
+    assert d.decided == ["The launch date moves to March 10", "The budget is 12,000"]
+
+
 def test_only_meetings_have_open_questions():
     d = writer.Draft(1, "lecture")
     d.add("### Channels (0:10)\n- **Open**: ions flow through\n- **Closed**: nothing does", "NOTHING")
