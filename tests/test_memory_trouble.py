@@ -7,6 +7,7 @@ import subprocess
 import sys
 import textwrap
 import time
+from contextlib import suppress
 
 import pytest
 
@@ -118,6 +119,34 @@ def test_a_dictation_does_not_wait_until_everything_is_read(tmp_path, monkeypatc
     m.close()
 
 
+@pytest.mark.parametrize("what", ["recording", "dictation", "slide", "too old"])
+def test_deleting_while_another_program_writes(tmp_path, what):
+    """When the tables were made again, SQLite reads up on them in the middle of deleting. If somebody writes in that moment, it used to say "database is locked" at once."""
+    s, m, seen = Store(tmp_path / "sotto.db"), Memory(tmp_path / "sotto.db"), []
+    for _ in range(2):
+        say(s, "The spare key is with Mrs. Halloran", "2025-07-23 08:40")
+        n = record(s, "Tides", "lecture", "2025-09-14 18:00", (0, "Barnacles sit high"))
+        s.set_slide(n, 1, 0, "0001.jpg", "Spring tides")
+    m.refresh()
+    other = sqlite3.connect(tmp_path / "sotto.db", timeout=0, isolation_level=None)
+
+    def meanwhile(statement: str) -> None:
+        if "said_config" in statement:
+            seen.append(statement)
+            with suppress(sqlite3.OperationalError):  # it has to wait
+                other.execute("INSERT INTO inbox VALUES(?, 1)", (len(seen),))
+
+    def delete(n: int) -> None:
+        {"recording": s.delete_note, "dictation": s.delete_history, "slide": lambda n: s.drop_slide(n, 1), "too old": lambda n: s.prune(30)}[what](n)
+    delete(1)
+    m.rebuild()
+    s.db.set_trace_callback(meanwhile)
+    delete(2)
+    s.db.set_trace_callback(None)
+    assert seen
+    m.close()
+
+
 def test_two_programs_at_once(old, tmp_path):
     """The app, a terminal and the program of an agent: each reads what is new, and one of them makes the index again now and then."""
     s, m = old
@@ -136,9 +165,13 @@ def test_two_programs_at_once(old, tmp_path):
     others = [subprocess.Popen([sys.executable, "-c", code, str(tmp_path / "sotto.db"), str(i)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for i in range(3)]
     n = 0
     while any(p.poll() is None for p in others):
-        say(s, f"The walrus number {n} is on the beach", "2026-08-01 08:40")
-        if n % 5 == 4:
-            s.delete_history(s.history()[0]["id"])
+        began = time.monotonic()
+        try:
+            say(s, f"The walrus number {n} is on the beach", "2026-08-01 08:40")
+            if n % 5 == 4:
+                s.delete_history(s.history()[0]["id"])
+        except sqlite3.Error as e:
+            raise AssertionError(f"round {n}, after {time.monotonic() - began:.2f} s: {e.sqlite_errorname}") from e
         n += 1
         time.sleep(0.02)
     said = [p.communicate() for p in others]
