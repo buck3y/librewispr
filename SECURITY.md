@@ -10,6 +10,7 @@ Fixes go into the next release, so please check first that the problem is still 
 
 ## Good to know
 
+- [Sync](docs/sync.md) is new and hasn't been independently audited. Its design and its known limits are [written down](docs/sync-protocol.md), and a hole in it is exactly what we'd like to hear about.
 - What Sotto stores, sends and hears is described in [Privacy](docs/privacy.md). If the app does anything else, that's a security problem, so please report it.
 - History and API keys aren't encrypted on disk. That is a known limit, explained on the same page along with ways to keep keys elsewhere.
 - Problems in a model, or in a program such as Ollama, are best reported to the project that makes it.

@@ -98,7 +98,7 @@ A device accepts the next page only if all of this is true:
 
 1. It's signed by a device or a way in on the page before.
 2. Account, number and `before` fit, and the epoch is the same or one higher.
-3. If a device or a way in is gone, the epoch is one higher.
+3. If a device or a way in is gone, the epoch is one higher. A device that stays keeps its keys.
 4. Each new way in has signed too (`proofs`).
 
 Where the first page comes from: the first device made it. A joining device gets the hash of the newest page from the device that lets it in. Someone with the phrase trusts the page that carries a proof by that phrase, and checks every page after it.

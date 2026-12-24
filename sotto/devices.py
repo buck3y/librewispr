@@ -274,15 +274,13 @@ class Devices(QObject):
                     self._error = ""
                 if asked or self.sync.on or self._meeting:
                     job()
-            except Trouble as e:
-                self._error, self._halted = str(e), e.why == "forged"
-                if not self._halted:
-                    self._wait = min(AT_MOST_S, max(EVERY_S, self._wait * 2))
             except Exception as e:  # never leave the interface waiting
-                self._error = f"Something went wrong: {type(e).__name__}"
-                self._wait = AT_MOST_S
-            if self._error and job == self._look_there:
-                self._meeting = None
+                known = isinstance(e, Trouble)
+                self._error, self._halted = str(e) if known else f"Something went wrong: {type(e).__name__}", known and e.why == "forged"
+                if not self._halted:
+                    self._wait = min(AT_MOST_S, max(EVERY_S, self._wait * 2)) if known else AT_MOST_S
+                if job == self._look_there:
+                    self._meeting = None
 
     def _round(self) -> None:
         self._halted, self._looked = False, time.monotonic()
@@ -298,8 +296,8 @@ class Devices(QObject):
             kept.touched, kept.notes_gone, self.sync.items.clashes = set(), [], []
 
     def _look_here(self) -> None:
-        """Something changed on this device."""
-        if self.sync.items.waiting() and not self._halted and not self._wait:
+        """Something changed on this device. This comes a moment later, and sync may have been stopped by then."""
+        if self.sync.on and self.sync.items.waiting() and not self._halted and not self._wait:
             self._round()
 
     def _look_there(self) -> None:

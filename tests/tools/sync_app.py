@@ -223,6 +223,7 @@ tablet.store.add_word("FromTablet")
 tablet.round()
 host = LetIn(tablet.sync)
 s.join(host.link, "", "Laptop")
+s._jobs.put(s._look_here)  # a change from just before it was stopped is only looked at now
 until(lambda: (host.look() if host.stage != "check" else None, s.state["stage"] == "check")[1])
 shot("guest-check")
 s.answer(True)
