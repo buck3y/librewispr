@@ -46,6 +46,12 @@ class KeyWatcher:
 
     def ask(self) -> None:
         """Set up the desktop's shortcuts. The first time, that opens a system dialog."""
+        if self.state == "unset":  # KDE doesn't open it twice, but its settings list the shortcuts
+            try:
+                subprocess.Popen(["systemsettings", "kcm_keys"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            except OSError:
+                pass
+            return
         if self.reader or self.state == "ready" or not portal.available():
             return
         self.state = "asking"
@@ -226,6 +232,8 @@ def permission() -> str:
                 "and one that runs `sotto release` when it comes up. The install guide shows how.")
     if keys and keys.state == "refused":
         return "Choose the keys for dictation. Your desktop opens a window for it."
+    if keys and keys.state == "unset":
+        return "Dictation has no keys yet. Choose them in System Settings, under Keyboard, Shortcuts, Sotto."
     if desktop and not desktop.can_type and desktop._remote:
         return "Let Sotto press the paste keys for you. Your desktop asks once, and calls it remote control."
     return ""
