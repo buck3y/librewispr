@@ -257,6 +257,18 @@ def test_a_deletion_that_was_about_to_be_sent(two):
     assert desktop.said() == []
 
 
+def test_nothing_without_content_is_sent_again(two):
+    laptop, desktop = two
+    laptop.say("Something")
+    settle(laptop, desktop)
+    id_ = laptop.sync.items.db.execute("SELECT id FROM sync_items WHERE kind='history'").fetchone()["id"]
+    laptop.store.db.execute("UPDATE history SET text=''")  # as if it hadn't been transcribed yet
+    laptop.store.db.commit()
+    laptop.sync.items.again(id_)
+    settle(laptop, desktop)
+    assert desktop.said() == ["Something"] and not laptop.notices + desktop.notices
+
+
 def test_something_that_was_about_to_be_sent_again(two):
     """The same content, because the server lost it or there's a new key."""
     laptop, desktop = two

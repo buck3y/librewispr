@@ -283,7 +283,7 @@ class Items:
                     else:
                         data = self.kept.read(r["kind"], r["local"])
                         news = changed(json.loads(r["base"]), data) if data else set()
-                        if not news and r["dirty"] < 2:
+                        if not data or not news and r["dirty"] < 2:
                             self.db.execute(clean, (id_,))
                             continue
                         if r["kind"] == "word" and r["version"] and news <= QUIET and r["dirty"] < 2:
