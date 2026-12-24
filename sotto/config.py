@@ -96,6 +96,10 @@ def migrate(stored: dict) -> dict:
     return stored
 
 
+KEPT = "config.kept.json"  # the same once more, for when an older version has written config.json
+SECRETS = {"stt_key", "llm_key", "paste_token"}  # those are in one place only
+
+
 class Config:
     def __init__(self, path: Path | None = None):
         self.path = path or CONFIG_DIR / "config.json"
@@ -105,9 +109,20 @@ class Config:
             stored = migrate(json.loads(self.path.read_text(encoding="utf-8")))
         except FileNotFoundError:
             stored = {}
+        if stored:
+            stored = {**self._dropped(set(stored)), **stored}
         styles = {**DEFAULTS["styles"], **stored.pop("styles", {})}
         self.data.update({k: v for k, v in stored.items() if k in DEFAULTS})
         self.data["styles"] = styles
+        self._others = {k: v for k, v in stored.items() if k not in DEFAULTS}  # of a newer version. They are kept
+
+    def _dropped(self, there: set[str]) -> dict:
+        """Settings that an older version didn't know and so left out when it wrote the file. This one writes all of them, so a missing one was dropped."""
+        try:
+            kept = json.loads(self.path.with_name(KEPT).read_text(encoding="utf-8"))
+            return {k: v for k, v in kept.items() if k in DEFAULTS and k not in there}
+        except (OSError, ValueError, AttributeError):
+            return {}
 
     def __getitem__(self, key: str):
         return self.data[key]
@@ -125,11 +140,12 @@ class Config:
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(self.data, f, indent=2)
-        tmp.replace(self.path)
+        for path, what in ((self.path, {**self._others, **self.data}), (self.path.with_name(KEPT), {k: v for k, v in self.data.items() if k not in SECRETS})):
+            tmp = path.with_suffix(".tmp")
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(what, f, indent=2)
+            tmp.replace(path)
 
     def secret(self, name: str) -> str:
         """The value of stt_key or llm_key, looked up once."""

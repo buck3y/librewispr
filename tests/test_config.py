@@ -95,3 +95,30 @@ def test_a_key_command_that_hangs_doesnt_stop_a_dictation(tmp_path, monkeypatch)
     assert c.secret("llm_key") == ""
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout="abc\n"))
     assert c.secret("llm_key") == "abc"  # it asks again next time
+
+
+def test_an_older_version_may_write_the_file_in_between(tmp_path):
+    """It leaves out the settings it doesn't know."""
+    import json
+
+    from sotto.config import DEFAULTS, KEPT, Config
+    path = tmp_path / "config.json"
+    c = Config(path)
+    c.update({"fix_key": "g", "overnight": True, "sound": "wood", "llm_key": "secret"})
+    assert "secret" not in (tmp_path / KEPT).read_text()
+    older = {k: v for k, v in json.loads(path.read_text()).items() if k not in ("fix_key", "overnight", "ask_key")}
+    path.write_text(json.dumps({**older, "sound": "drop"}))
+    c = Config(path)
+    assert (c["fix_key"], c["overnight"], c["sound"], c["ask_key"], c["llm_key"]) == ("g", True, "drop", DEFAULTS["ask_key"], "secret")
+    path.unlink()  # somebody starts over
+    assert Config(path)["fix_key"] == DEFAULTS["fix_key"]
+
+
+def test_settings_of_a_newer_version_are_kept(tmp_path):
+    import json
+
+    from sotto.config import Config
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"sound": "drop", "from_the_future": [1, 2]}))
+    Config(path).set("sound", "wood")
+    assert json.loads(path.read_text())["from_the_future"] == [1, 2]
