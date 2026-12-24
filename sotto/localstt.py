@@ -64,11 +64,11 @@ MODELS = {
 }
 # Not for speech: tells voices apart in long recordings. What runs it is in speakers.py.
 SPEAKERS = {"speakers": {
-    "label": "Tell speakers apart", "detail": "Shows who said what in long recordings, on this computer. For up to eight people.", "mb": 121,
-    "folder": "nemotron-3-diarization-int8",
+    "label": "Tell speakers apart", "detail": "Shows who said what in long recordings, on this computer. For up to eight people.", "mb": 83,
+    "folder": "nemotron-3-diarization-q4",
     "base": "https://huggingface.co/onnx-community/Nemotron-3-Diarization-ONNX/resolve/353b6f8ad2cac3580e982d7fbdf0a010786b0406/onnx/",
-    "files": {"model_quantized.onnx_data": "002d7483e1c865c35c82220fdb378f185ff213c6d35922b38ae421c8ec72c338",
-              "model_quantized.onnx": "fff7d18c7439c9fdc1c6c4dfec924cb42d3344264ca879780dfaf7ee886e6c1e"}}}
+    "files": {"model_q4.onnx_data": "4513ed877d7cb83944bcb27c747221a7180e03f790d1c703e50af01792b7b8f4",
+              "model_q4.onnx": "3e5e93dfd8289770343c402079d36034faa4a2eac260f66115f85ba9a2de41b2"}}}
 IDLE_S = 1800  # give the memory back after half an hour of quiet; loading again takes a second or two
 
 

@@ -1,4 +1,6 @@
 """Telling voices apart: what comes after the model, with made-up answers from it."""
+import json
+
 import numpy as np
 
 from sotto import speakers
@@ -40,6 +42,7 @@ def test_every_sample_is_in_one_stretch_whatever_the_model_says():
         p = np.repeat(rng.choice([0.01, 0.3, 0.99], (n // 30 + 1, VOICES), p=[0.7, 0.1, 0.2]), 30, 0)[:n].astype(np.float32)
         x = rng.normal(0, 0.1, n * 160 + int(rng.integers(0, 1279))).astype(np.float32)
         got = cut(x, p, int(rng.integers(0, VOICES)))
+        assert json.loads(json.dumps(got)) == [list(g) for g in got], "it is sent to another process"
         assert got[0][0] == 0 and got[-1][1] == len(x) and all(b == c for (_, b, _), (c, _, _) in zip(got, got[1:]))
         assert all(b - a > 400 for a, b, _ in got) or len(got) == 1, "none is empty"
 

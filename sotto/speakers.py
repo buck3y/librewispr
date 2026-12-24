@@ -123,7 +123,7 @@ def turns(probs: np.ndarray, last: int = 0) -> list[tuple[int, int, int]]:
     for c in reversed(came):
         path.append(int(c[path[-1]]))
     path = np.array(path[::-1])
-    ends = [*(np.flatnonzero(np.diff(path)) + 1), len(path)]
+    ends = [*(np.flatnonzero(np.diff(path)) + 1).tolist(), len(path)]
     return [(a * 4, b * 4 if b < len(path) else len(probs), int(path[a])) for a, b in zip([0, *ends], ends)]
 
 

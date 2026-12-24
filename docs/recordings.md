@@ -30,7 +30,7 @@ This needs a general language model. Download **Qwen 3.5 4B** on the Models page
 
 ## Who said what
 
-When several people talk, Sotto can tell them apart. Press **Download** next to **Tell speakers apart** under **Options** on the Recordings page (121 MB). From then on, a conversation is split up by speaker:
+When several people talk, Sotto can tell them apart. Press **Download** next to **Tell speakers apart** under **Options** on the Recordings page (83 MB). From then on, a conversation is split up by speaker:
 
 > **Speaker 1** Can you send the budget by Thursday?
 >
