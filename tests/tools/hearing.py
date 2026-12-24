@@ -43,12 +43,18 @@ begun = time.monotonic()
 while time.monotonic() - begun < 15:
     heard.append(source.read())
 source.stop()
-if sys.platform == "win32":  # the way for older versions, which can't tell apps apart
-    got, until = [], time.monotonic() + 4
-    playing.windows._ole.CoInitializeEx(None, 0)
-    playing.windows._record(playing.windows._speaker_client(), got.append, lambda: time.monotonic() < until)
-    x = np.frombuffer(b"".join(got), "<i2").astype(float)
-    print("speakers:", len(x) / playing.RATE, "s, loudest", float(np.abs(x).max(initial=0)), flush=True)
+if sys.platform == "win32":  # each way by itself. The last one is for older versions, which can't tell apps apart
+    win = playing.windows
+    win._ole.CoInitializeEx(None, 0)
+    for name, client in (("all but another program", lambda: win._process_client(win._us, True)), ("all but the lecture", lambda: win._process_client(mine.pid, True)),
+                         ("all but the system", lambda: win._process_client(4, True)), ("only the music", lambda: win._process_client(other.pid, False)), ("speakers", win._speaker_client)):
+        got, until = [], time.monotonic() + 3
+        try:
+            win._record(client(), got.append, lambda: time.monotonic() < until)
+        except OSError as e:
+            print(f"{name}: {e}")
+        x = np.frombuffer(b"".join(got), "<i2").astype(float)
+        print(f"{name}: {len(x) / playing.RATE:.1f} s, loudest {np.abs(x).max(initial=0):.0f}", flush=True)
 other.kill()
 mine.kill()
 
