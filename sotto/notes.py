@@ -555,7 +555,7 @@ class Notes(QObject):
         """The notes as they stand in the file: with the slides that have been put next to it."""
         folder = Path(info["file"]).with_name(f"{Path(info['file']).stem} slides")
         shown = [s for s in self.store.slides(info["id"]) if (folder / sheet.picture(s)).exists()]
-        return f"## Notes\n\n{sheet.with_pictures(written, shown, folder.name, info["started"])}\n"
+        return f"## Notes\n\n{sheet.with_pictures(written, shown, folder.name, info['started'])}\n"
 
     def _insert(self, note: int, old: str, new: str) -> None:
         """Put the finished notes above the transcript, in place of an earlier version if that is still as we wrote it."""
