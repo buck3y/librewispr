@@ -566,6 +566,32 @@ def test_what_another_device_deletes_is_gone_from_the_index_at_once(three):
         m.close()
 
 
+def test_what_is_too_old_for_one_device_leaves_its_files_and_index(three):
+    """Also when it came from another one, which still has it."""
+    from sotto.memory import Memory
+    laptop, desktop, _, _ = three
+    for d in (laptop, desktop):
+        d.sync.switch("history", True)
+        d.sync.switch("recordings", True)
+    laptop.say("The zeppelin leaves at nine")
+    n = laptop.store.new_note("meeting")
+    laptop.store.add_part(n, 1000, 0, "x", "Tune the balalaika first")
+    laptop.store.set_note(n, title="Orchestra", seconds=60, written="### Order\n\nXylophone")
+    with laptop.store.db:
+        laptop.store.db.execute("UPDATE history SET ts=ts-864000")
+        laptop.store.db.execute("UPDATE notes SET started=started-864000")
+    settle(laptop, desktop)
+    m = Memory(desktop.folder / "sotto.db")
+    assert m.find("zeppelin").moments and m.find("balalaika").moments
+    desktop.store.prune(5)
+
+    def held(d) -> list:
+        files = b"".join(f.read_bytes().lower() for f in d.folder.glob("sotto.db*"))
+        return [w for w in (b"zeppelin", b"balalaika", b"xylophone", b"orchestra") if w in files]
+    assert held(desktop) == [] and len(held(laptop)) == 4 and not m.db.execute("SELECT 1 FROM moments").fetchone()
+    m.close()
+
+
 def test_who_said_what_travels_along_and_an_older_sotto_leaves_it_alone(three):
     laptop, desktop, phone, _ = three
     for d in three[:3]:

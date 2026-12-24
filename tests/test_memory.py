@@ -139,6 +139,24 @@ def test_private_can_be_switched_again_and_again(kept):
         assert for_an_agent() != bool(count % 2), count
 
 
+def test_what_was_changed_is_gone_too(tmp_path):
+    """A name that was wrong, and a sentence that was corrected."""
+    s, m = Store(tmp_path / "sotto.db"), Memory(tmp_path / "sotto.db")
+    n = record(s, "Orchestra", "meeting", "2026-12-01 09:00")
+    s.add_part(n, 1000, 0, "x", "Tune the balalaika first, it takes half an hour in the cold", who="s1")
+    s.add_part(n, 2000, 9, "x", "And then the xylophone, which nobody has touched since the summer", who="s2")
+    s.name_speaker(n, "s2", "Theodora")
+    assert m.find("Theodora", now=NOW).moments and m.find("balalaika", now=NOW).moments
+    s.name_speaker(n, "s2", "Dana")
+    s.set_part(n, 1000, "Tune the banjo first, it takes half an hour in the cold")
+    assert m.find("banjo", now=NOW).moments and not m.find("Theodora", now=NOW).moments
+    assert not m.db.execute("SELECT 1 FROM vocabulary WHERE term IN ('theodora', 'balalaika')").fetchone()
+    memory.wipe(s.db)
+    files = b"".join(f.read_bytes().lower() for f in tmp_path.iterdir())
+    assert b"theodora" not in files and b"balalaika" not in files
+    m.close()
+
+
 def test_deleting_right_after_the_index_was_made_again(tmp_path):
     """Another connection has thrown the tables away and made them again. SQLite notices that only while it deletes, and used to say "no such table: notes"."""
     s = Store(tmp_path / "sotto.db")
