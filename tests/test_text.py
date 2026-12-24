@@ -87,3 +87,14 @@ def test_long_transcripts_are_cleaned_in_parts():
     parts = text.blocks(long)
     assert " ".join(parts) == long and len(parts) > 3 and all(len(p.split()) <= 260 for p in parts)
     assert " ".join(text.blocks("word " * 900)).split() == ["word"] * 900
+
+
+def test_openers_go_and_words_that_mean_something_stay():
+    from sotto.text import drop_opener
+    for said, typed in (("Okay, so can you send it?", "Can you send it?"), ("So I was thinking we wait.", "I was thinking we wait."), ("okay so we need chairs", "we need chairs"),
+                        ("Alright, so the invoice is late.", "The invoice is late."), ("Okay, can you look at this?", "Can you look at this?"), ("Well, so what if we stop?", "What if we stop?"),
+                        ("Okay, open the file.", "Open the file.")):
+        assert drop_opener(said) == typed
+    for kept in ("Okay, I'll do it.", "So that's why it failed.", "So much for that.", "Okay, let's go.", "Well done!", "Oh no, not again.", "Okay.", "So far so good.", "Some people left.", "Sofia can do it.",
+                 "Yeah, that works.", "So long, and thanks.", "Also the door squeaks."):
+        assert drop_opener(kept) == kept

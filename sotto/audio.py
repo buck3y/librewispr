@@ -94,6 +94,18 @@ class DeviceSource:
         self._stream.close()
 
 
+def short(pcm: bytes, most: float = 27, least: float = 15) -> list[bytes]:
+    """For models that hear half a minute at a time: pieces of at most `most` seconds, cut at the quietest tenth of a second."""
+    out, tenth = [], RATE // 10
+    while len(pcm) > most * RATE * 2:
+        a = np.frombuffer(pcm, "<i2", int(most * RATE)).astype(np.float32)[int(least * RATE):]
+        quiet = int(np.square(a[:len(a) // tenth * tenth].reshape(-1, tenth)).mean(1).argmin())
+        cut = (int(least * RATE) + quiet * tenth + tenth // 2) * 2
+        out.append(pcm[:cut])
+        pcm = pcm[cut:]
+    return [*out, pcm]
+
+
 def split(pcm: bytes) -> list[bytes]:
     """Cut a long stretch of sound at its pauses, the way a live recording is cut. Speech models lose words when given minutes at once."""
     if len(pcm) <= 45 * RATE * 2:

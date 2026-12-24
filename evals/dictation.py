@@ -6,6 +6,7 @@ The clips are CC BY-NC 4.0 and not part of Sotto. Never tune or train on them: t
   dictation.py FOLDER judge MODEL-NAME       what would still have to be fixed? Asks JUDGE_MODEL on the same server with the benchmark's own prompt
 The benchmark takes the majority of five large models. One judge of our own is a guide, not the same score."""
 import ast
+import difflib
 import json
 import os
 import re
@@ -80,7 +81,21 @@ else:
         def norm(t):  # what the benchmark leaves out as well: punctuation around words, capitals, spaces
             words = re.sub(r"[^\w@./:$%#+=<>_'’-]+", " ", unicodedata.normalize("NFKC", t).casefold().replace("’", "'")).split()
             return [w for w in (w.strip(".,:;!?'-") for w in words) if w]
-        return norm(a) == norm(b)
+        x, y = norm(a), norm(b)
+        return all(op == "equal" or allowed(" ".join(x[i1:i2]), " ".join(y[j1:j2]))
+                   for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, x, y, autojunk=False).get_opcodes())
+
+    def allowed(had: str, wants: str) -> bool:
+        """Edits that the benchmark's own prompt rules out, and that small judges make all the same: openers put back in, articles, one or many,
+        contractions, list numbers, "number 12" for "#12", and the same words joined or apart. Nothing with code signs in it, and nothing that changes a word."""
+        if not had and re.fullmatch(r"((so|okay|ok|oh|well|and|honestly|actually|alright|like|the|a|an|\d) ?)+", wants):
+            return True
+        if had.replace("number ", "#") == wants or {had, wants} in ({"everyone", "everybody"}, {"gonna", "going to"}, {"kinda", "kind of"}, {"one on one", "1:1"}, {"ok", "okay"}):
+            return True
+        if re.search(r"[_./#@:$=<>]", had + wants) or not had:
+            return False
+        plain = [re.sub(r"\b(a|an|the)\b", "", re.sub(r"'(s|d|ve|re|ll|m)\b", "", t)).split() for t in (had, wants)]
+        return ["".join(w.removesuffix("s") for w in p).replace("-", "") for p in plain][0] == "".join(w.removesuffix("s") for w in plain[1]).replace("-", "")
 
     def ask(r, model=os.environ["JUDGE_MODEL"]):
         d = drafts[r["clip"]]["text"]
