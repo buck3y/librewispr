@@ -11,13 +11,15 @@ Window {
     title: "Sotto"
     color: "transparent"
     flags: Qt.Window | Qt.FramelessWindowHint
-    property int page: hub.settings.setup_done ? 0 : 5
+    property int page: 0
+    Component.onCompleted: if (!hub.settings.setup_done) page = 5  // once: a binding would jump back whenever a setting changed
+    onActiveChanged: if (active) hub.lookAtTheme()
     property int recording: 0
     readonly property var pages: [["home", "Home", "HomePage"], ["wave", "Recordings", "RecordingsPage"], ["book", "Dictionary", "DictionaryPage"], ["zap", "Snippets", "SnippetsPage"], ["type", "Style", "StylePage"], ["cpu", "Models", "ModelsPage"], ["sliders", "Settings", "SettingsPage"]]
     readonly property int pageCount: pages.length
     Connections { target: hub; function onOpenPage(name) { win.page = win.pages.findIndex(p => p[0] === name) } }
     readonly property bool maxed: visibility === Window.Maximized
-    Binding { target: Theme; property: "dark"; value: hub.settings.appearance === "dark" }
+    Binding { target: Theme; property: "dark"; value: hub.dark }
     onPageChanged: stack.currentItemFade()
 
     Shortcut { sequences: ["Ctrl+W", "Escape"]; onActivated: win.close() }
@@ -80,7 +82,7 @@ Window {
                         width: parent.width; wrapMode: Text.Wrap; font.family: Theme.sans; font.pixelSize: 13; lineHeight: 1.3; color: Theme.soft
                         text: !hub.server.ok ? hub.server.message
                             : (hub.settings.stt_source === "builtin" ? "Listening on this computer" : "Listening through your server")
-                              + ({ "": ", with clean-up", "off": ", basic clean-up", "none": ", basic clean-up", "unloaded": ". The clean-up model isn't loaded, so clean-up is basic" }[hub.server.clean] ?? ". Clean-up is basic: can't use the model")
+                              + ({ "": ", with clean-up", "off": ", basic clean-up", "none": ", basic clean-up", "standby": ". Your server is away, so this computer cleans up", "unloaded": ". The clean-up model isn't loaded, so clean-up is basic" }[hub.server.clean] ?? ". Clean-up is basic: can't use the model")
                     }
                 }
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.page = 5 }
@@ -101,6 +103,7 @@ Window {
             }
             Row {
                 anchors { right: parent.right; top: parent.top; margins: 9 } spacing: 2
+                IconBtn { glyph: Theme.dark ? "sun" : "moon"; text: Theme.dark ? "Light mode" : "Dark mode"; onClicked: hub.set("theme", Theme.dark ? "light" : "dark") }
                 IconBtn { glyph: "minus"; text: "Minimise"; onClicked: win.showMinimized() }
                 IconBtn { glyph: "x"; text: "Close (Sotto keeps running)"; onClicked: win.close() }
             }

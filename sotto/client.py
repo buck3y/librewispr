@@ -7,12 +7,13 @@ import re
 import shlex
 import subprocess
 import tempfile
+import threading
 import time
 from urllib.parse import urlsplit
 
 import httpx
 
-from . import audio, localstt, providers, text
+from . import audio, locallm, localstt, providers, text
 from .config import Config
 from .learn import Personal
 
@@ -28,7 +29,9 @@ class Client:
         self.config = config
         self.http = httpx.Client(timeout=httpx.Timeout(60, connect=3), limits=httpx.Limits(keepalive_expiry=120), follow_redirects=True)
         self.local = localstt.Recognizer()
-        self.llm_ready = config.can_polish
+        self.local_llm = locallm.LocalServer()
+        self.llm_ready = False   # the clean-up model on a server can be used right now
+        self._warmed = 0.0
         self.away = False  # the speech server couldn't be reached at the last check
         self._plain: set[tuple[str, str]] = set()  # models that reject our optional settings
 
@@ -37,6 +40,24 @@ class Client:
 
     def _url(self, which: str, path: str) -> str:
         return self.config[f"{which}_url"].rstrip("/") + path
+
+    @property
+    def has_server_llm(self) -> bool:
+        return bool(self.config["llm_url"] and self.config["llm_model"])
+
+    @property
+    def polisher(self) -> str:
+        """Who cleans up at this moment: "builtin", "server" or "" (basic rules only)."""
+        c = self.config
+        if not c["cleanup"]:
+            return ""
+        if c["llm_source"] == "server" and self.has_server_llm and self.llm_ready:
+            return "server"
+        return "builtin" if self._built_in() else ""  # chosen, or standing in for a server that is away
+
+    def _built_in(self) -> str:
+        c = self.config
+        return next((m for m in dict.fromkeys((c["llm_local"], *locallm.MODELS)) if locallm.installed(m)), "")
 
     # --- status -----------------------------------------------------------------------------------------
     def _probe(self, which: str) -> str:
@@ -76,21 +97,35 @@ class Client:
             speech = self._probe("stt") if c["stt_url"] else "No speech server is set up"
             self.away = speech == "Can't reach it"
             speech = {"Can't reach it": "Can't reach the speech server", "It rejected the API key": "The speech server rejected the API key"}.get(speech, speech)
-        clean = ""
+        clean, self.llm_ready = "", False
         if not c["cleanup"]:
             clean = "off"
-        elif not (c["llm_url"] and c["llm_model"]):
+        elif c["llm_source"] == "server":
+            if not self.has_server_llm:
+                clean = "none"
+            elif c["llm_guard"]:
+                clean = "" if self._guard_ok() else "unloaded"
+            elif c["stt_source"] == "server" and c["llm_url"] == c["stt_url"]:
+                clean = speech
+            else:
+                clean = self._probe("llm")
+            self.llm_ready = clean == ""
+            if clean and self._built_in():
+                clean = "standby"
+        elif not self._built_in():
             clean = "none"
-        elif c["llm_guard"]:
-            clean = "" if self._guard_ok() else "unloaded"
-        elif c["stt_source"] == "server" and c["llm_url"] == c["stt_url"]:
-            clean = speech
-        else:
-            clean = self._probe("llm")
-        self.llm_ready = clean == ""
-        if warm and self.llm_ready and urlsplit(c["llm_url"]).port == 11434:
+        if warm and self.polisher == "builtin":
+            threading.Thread(target=self.warm_up, daemon=True).start()
+        elif warm and self.llm_ready and urlsplit(c["llm_url"]).port == 11434:
             self._wake_ollama()
-        return {"ok": not speech, "message": speech, "llm": self.llm_ready, "clean": clean}
+        return {"ok": not speech, "message": speech, "llm": bool(self.polisher), "clean": clean}
+
+    def warm_up(self) -> None:
+        """Get the built-in model into memory, and its fixed instructions read, while the user is still talking."""
+        if self.local_llm.ensure(self._built_in()) and time.monotonic() - self._warmed > 120:
+            self._warmed = time.monotonic()
+            msgs = text.tuned_messages("", "other", "formal", [])
+            self._stream({"model": "local", "messages": msgs, "stream": True, "max_tokens": 1, "temperature": 0}, 1, builtin=True)
 
     def _wake_ollama(self) -> None:
         """Ollama drops idle models after five minutes; have it load ours while the user is talking."""
@@ -129,7 +164,7 @@ class Client:
     def _local(self, model: str, pcm: bytes) -> str:
         try:
             # Cohere can leave out ums by itself. With a clean-up model on hand, let that decide instead.
-            return self.local.transcribe(model, pcm, self.config["language"], clean=self.config["cleanup"] and not self.llm_ready)
+            return self.local.transcribe(model, pcm, self.config["language"], clean=self.config["cleanup"] and not self.polisher)
         except localstt.SpeechError as e:
             raise ServerError(str(e)) from None
 
@@ -182,8 +217,7 @@ class Client:
             os.unlink(path)
 
     # --- clean-up ----------------------------------------------------------------------------------------
-    def _body(self, messages: list[dict], limit: int, plain: bool) -> dict:
-        url, model = self.config["llm_url"], self.config["llm_model"]
+    def _body(self, messages: list[dict], limit: int, plain: bool, url: str, model: str) -> dict:
         body = {"model": model, "messages": messages, "stream": True}
         if plain:
             return body
@@ -194,13 +228,21 @@ class Client:
 
     def polish(self, raw: str, category: str, style: str, words: list[str], before: str = "", hints=()) -> str | None:
         """Cleaned text, or None when the model is unavailable, slow or produced something suspicious."""
+        builtin = self.polisher == "builtin"
         url, model = self.config["llm_url"], self.config["llm_model"]
+        if builtin:
+            url, model = "http://127.0.0.1", self._built_in()
+            if not self.local_llm.ready(model, FIRST_TOKEN_S):
+                return None
         limit = len(raw.split()) * 3 + 80
-        msgs = text.messages(raw, category, style, words, before, hints, self.config["style_notes"].get(category, ""))
+        if text.is_tuned(model):
+            msgs = text.tuned_messages(raw, category, style, words, hints)
+        else:
+            msgs = text.messages(raw, category, style, words, before, hints, self.config["style_notes"].get(category, ""))
         # Current Claude and OpenAI reasoning models refuse a temperature or max_tokens. Learn that once.
         plain = (url, model) in self._plain or urlsplit(url).hostname == "api.anthropic.com"
         for attempt in (1, 2):
-            status, out = self._stream(self._body(msgs, limit, plain), limit)
+            status, out = self._stream(self._body(msgs, limit, plain, url, model), limit, builtin=builtin)
             if status == 400 and not plain:
                 plain = True
                 self._plain.add((url, model))
@@ -213,29 +255,37 @@ class Client:
 
     def edit(self, instruction: str, selection: str, category: str, personal: Personal) -> str:
         """Carry out a spoken instruction on the selected text, or write something new."""
-        if not self.config.can_polish:
-            raise ServerError("Editing by voice needs a clean-up model")
-        if not self.llm_ready:
-            raise ServerError("The clean-up model isn't available right now")
+        # The built-in model only knows how to tidy dictation. Instructions need a general one.
+        if not self.has_server_llm:
+            raise ServerError("Editing by voice needs a larger model. Add one on the Models page")
+        if not self.llm_ready and (self.config["llm_source"] == "server" or not self._editor_up()):
+            raise ServerError("The model for editing isn't available right now")
         if len(selection) > text.EDIT_LIMIT:
             raise ServerError("That's too much text to edit at once")
         url, model = self.config["llm_url"], self.config["llm_model"]
         limit = len(selection) // 2 + 900
         msgs = text.edit_messages(personal.fix(instruction)[0], selection, category, personal.relevant(instruction, 20))
         plain = (url, model) in self._plain or urlsplit(url).hostname == "api.anthropic.com"
-        status, out = self._stream(self._body(msgs, limit, plain), limit, first=20)
+        status, out = self._stream(self._body(msgs, limit, plain, url, model), limit, first=20)
         if status == 400 and not plain:
             self._plain.add((url, model))
-            status, out = self._stream(self._body(msgs, limit, True), limit, first=20)
+            status, out = self._stream(self._body(msgs, limit, True, url, model), limit, first=20)
         if not out or not out.strip():
             raise ServerError("The model didn't come up with anything")
         return text.tidy_edit(out, selection)
 
-    def _stream(self, body: dict, limit: int, first: float = FIRST_TOKEN_S) -> tuple[int, str | None]:
+    def _editor_up(self) -> bool:
+        return self._guard_ok() if self.config["llm_guard"] else self._probe("llm") == ""
+
+    def _stream(self, body: dict, limit: int, first: float = FIRST_TOKEN_S, builtin: bool = False) -> tuple[int, str | None]:
+        if builtin:
+            url, headers = self.local_llm.url + "/chat/completions", {"Authorization": f"Bearer {self.local_llm.key}"}
+        else:
+            url, headers = self._url("llm", "/chat/completions"), self._headers("llm")
         out: list[str] = []
         deadline = time.monotonic() + first + 2 + limit / 25
         try:
-            with self.http.stream("POST", self._url("llm", "/chat/completions"), headers=self._headers("llm"), json=body,
+            with self.http.stream("POST", url, headers=headers, json=body,
                                   timeout=httpx.Timeout(first, connect=2)) as r:
                 if not r.is_success:
                     return r.status_code, None
@@ -256,7 +306,7 @@ class Client:
         """Personal vocabulary, then the model or basic rules. Returns the text and whether the model did it."""
         fixed, hints = personal.fix(raw)
         done = None
-        if self.config.can_polish and self.llm_ready:
+        if self.polisher:
             if hints or self.config["style_notes"].get(category) or text.needs_llm(fixed, style):
                 done = self.polish(fixed, category, style, personal.relevant(fixed), before, hints)
             else:

@@ -11,7 +11,7 @@ AbstractButton {
     opacity: enabled ? 1 : 0.4
     background: Rectangle {
         radius: 11
-        color: root.primary ? (root.hovered ? Qt.darker(Theme.lavender, 1.05) : Theme.lavender) : (root.hovered ? Theme.hover : Theme.raised)
+        color: root.primary ? (root.hovered ? Qt.darker(Theme.lavender, 1.05) : Theme.lavender) : (root.hovered ? (Theme.dark ? Qt.lighter(Theme.control, 1.18) : Theme.hover) : Theme.control)
         border.width: root.visualFocus ? 2 : 1
         border.color: root.visualFocus ? Theme.ink : root.primary ? Qt.darker(Theme.lavender, 1.12) : Theme.line
         scale: root.down ? 0.97 : 1

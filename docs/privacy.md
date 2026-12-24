@@ -4,12 +4,12 @@ Sotto has no account, no analytics and no server of its own. What leaves your co
 
 | You choose | What is sent, and where |
 | --- | --- |
-| Built-in speech model | Nothing |
+| Built-in speech and clean-up models | Nothing |
 | Ollama or LM Studio | Nothing |
 | Your own server | Audio or text, to that address only |
 | An API key (OpenAI, Groq, Anthropic, OpenRouter) | Speech: your audio. Clean-up: the transcript, the kind of app you're typing in (such as "an email"), and up to 40 words from your dictionary |
 
-The built-in model is downloaded once, from Hugging Face or GitHub.
+The built-in models, and the engine for clean-up, are downloaded once, from Hugging Face and GitHub.
 
 **On your computer** Sotto keeps your settings (with any API keys) and one database with your history, recordings, dictionary and snippets.
 Both can be read only by your user account. They aren't encrypted, so use disk encryption if others can get at the computer. API

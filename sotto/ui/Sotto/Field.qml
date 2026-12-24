@@ -11,7 +11,7 @@ TextField {
     selectionColor: Theme.lavender; selectedTextColor: Theme.lavenderInk
     selectByMouse: true
     background: Rectangle {
-        radius: 11; color: Theme.raised; border.width: 1
+        radius: 11; color: Theme.well; border.width: 1
         border.color: root.activeFocus ? Theme.ink : Theme.line
         Behavior on border.color { ColorAnimation { duration: Theme.quick } }
         Icon { visible: root.icon !== ""; name: root.icon; size: 16; color: Theme.faint; x: 13; anchors.verticalCenter: parent.verticalCenter }

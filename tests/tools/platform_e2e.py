@@ -59,7 +59,7 @@ mic = f"{sys.executable} {here / 'fake_mic.py'} {pcm}"
 (tmp / "sotto").mkdir()
 (tmp / "sotto/config.json").write_text(json.dumps({
     "setup_done": True, "sounds": False, "mic_command": mic, "stt_source": "builtin" if len(sys.argv) > 1 else "server", "stt_local": os.environ.get("SOTTO_TEST_MODEL", "parakeet-small"),
-    "stt_url": url, "stt_model": "x", "llm_url": url, "llm_model": "x"}))
+    "stt_url": url, "stt_model": "x", "llm_source": "server", "llm_url": url, "llm_model": "x"}))
 
 from PySide6.QtGui import QGuiApplication  # noqa: E402
 from PySide6.QtWidgets import QPlainTextEdit  # noqa: E402

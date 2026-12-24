@@ -43,6 +43,27 @@ def first_name() -> str:
     return name[:1].upper() + name[1:]
 
 
+def prefers_dark() -> bool:
+    """Is this computer set to dark?"""
+    if not LINUX:
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QGuiApplication
+        return QGuiApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark
+
+    def ask(*cmd: str) -> str:
+        try:
+            return subprocess.run(cmd, capture_output=True, text=True, timeout=1).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+    said = ask("gdbus", "call", "--session", "--dest", "org.freedesktop.portal.Desktop", "--object-path", "/org/freedesktop/portal/desktop",
+               "--method", "org.freedesktop.portal.Settings.ReadOne", "org.freedesktop.appearance", "color-scheme")
+    if "uint32 1" in said or "uint32 2" in said:
+        return "uint32 1" in said
+    # No preference stated: go by the name of the desktop's theme.
+    desktop = "org.cinnamon.desktop.interface" if "cinnamon" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower() else "org.gnome.desktop.interface"
+    return "dark" in ask("gsettings", "get", desktop, "gtk-theme").lower()
+
+
 def play(path: Path) -> None:
     try:
         if WINDOWS:

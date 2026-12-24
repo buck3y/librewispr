@@ -21,7 +21,7 @@ Page {
     SettingRow { last: true; title: "Always show the pill"; detail: "Off hides it until you start dictating."; Toggle { checked: page.s.idle_pill; onClicked: hub.set("idle_pill", checked) } }
 
     Heading { text: "App" }
-    SettingRow { title: "Dark appearance"; Toggle { checked: page.s.appearance === "dark"; onClicked: hub.set("appearance", checked ? "dark" : "light") } }
+    SettingRow { title: "Appearance"; Segments { value: page.s.theme; options: [{ value: "system", label: "Match my system" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]; onPicked: v => hub.set("theme", v) } }
     SettingRow { title: "Start when I log in"; Toggle { checked: page.s.autostart; onClicked: hub.set("autostart", checked) } }
 
     Heading { text: "History" }

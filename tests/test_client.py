@@ -51,7 +51,7 @@ def client(tmp_path):
     Fake.seen, Fake.picky, Fake.reply = [], False, "Send it by Thursday."
     c = Config(tmp_path / "c.json")
     url = f"http://127.0.0.1:{srv.server_port}/v1"
-    c.update({"stt_source": "server", "stt_url": url, "stt_key": "sk", "stt_model": "m", "llm_url": url, "llm_key": "lk", "llm_model": "q"})
+    c.update({"stt_source": "server", "stt_url": url, "stt_key": "sk", "stt_model": "m", "llm_source": "server", "llm_url": url, "llm_key": "lk", "llm_model": "q"})
     yield Client(c)
     srv.shutdown()
 
@@ -69,6 +69,20 @@ def test_models_that_refuse_settings_are_asked_again_plainly(client):
     assert client.polish("send it by friday no wait thursday", "other", "formal", []) == "Send it by Thursday."
     client.polish("send it by friday no wait thursday", "other", "formal", [])
     assert ["temperature" in s[2] for s in Fake.seen] == [True, False, False], "it should only learn this once"
+
+
+def test_the_built_in_model_stands_in_when_the_server_is_away(client, monkeypatch):
+    from sotto import locallm
+    client.config.set("llm_guard", "big-model")  # which this server doesn't have loaded
+    assert client.check()["clean"] == "unloaded" and client.polisher == ""
+    monkeypatch.setattr(locallm, "installed", lambda n: n == "text-edit-0.8b")
+    assert client.check()["clean"] == "standby" and client.polisher == "builtin"
+    monkeypatch.setattr(client.local_llm, "ready", lambda name, wait: name == "text-edit-0.8b")
+    client.local_llm.url, client.local_llm.key = client.config["llm_url"], "local"
+    assert client.clean("send it by friday no wait thursday", "chat", "casual", Personal([Term("Qwen", uses=1)])) == ("Send it by Thursday", True)
+    _, key, body = Fake.seen[-1]
+    assert key == "Bearer local" and body["messages"][1]["content"] == "<transcript>\nsend it by friday no wait thursday\n</transcript>"
+    assert "Qwen" in body["messages"][0]["content"] and "personal chat" in body["messages"][0]["content"]
 
 
 def test_an_answer_instead_of_a_cleanup_is_rejected(client):
@@ -92,6 +106,7 @@ def test_unreachable_server_falls_back_to_the_built_in_model(client, monkeypatch
 
 
 def test_personal_words_reach_the_model_as_hints(client):
+    client.check()
     me = Personal([Term("SilverBullet", uses=3), Term("Qwen", uses=3)])
     Fake.reply = "Put the Qwen notes in SilverBullet."
     assert client.clean("um put the quen notes in silver bullet", "other", "formal", me)[0] == "Put the Qwen notes in SilverBullet."

@@ -13,7 +13,7 @@ ComboBox {
     onCountChanged: sync()
     Component.onCompleted: sync()
     onActivated: picked(currentValue)
-    background: Rectangle { radius: 11; color: root.hovered ? Theme.hover : Theme.raised; border.width: 1; border.color: root.visualFocus || root.popup.visible ? Theme.ink : Theme.line }
+    background: Rectangle { radius: 11; color: root.hovered ? (Theme.dark ? Qt.lighter(Theme.control, 1.18) : Theme.hover) : Theme.control; border.width: 1; border.color: root.visualFocus || root.popup.visible ? Theme.ink : Theme.line }
     contentItem: Text {
         leftPadding: 14; rightPadding: 34; text: root.currentIndex < 0 ? (root.value || "Choose") : root.displayText; font: root.font; color: Theme.ink
         elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter

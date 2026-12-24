@@ -38,8 +38,13 @@ MODELS = {
                   "decoder.int8.onnx": "a5e223392c90e75f8144cdb5eb95af7625db389e39edef2bd1a9c872b3298fe6",
                   "joiner.int8.onnx": "869f43f7d24595c55581ad3bf249a935fb8a71389fbdaa7504b9f46f93140f8a",
                   "tokens.txt": "dc0b4584ab2e4ddbf888425c076c61b736e7356a015250db7d307e6f1a8188ff"}},
+    "ribbon": {
+        "label": "Ribbon 1", "detail": "25 European languages, picked up automatically. Good with technical words.", "mb": 508,
+        "folder": "sherpa-onnx-ribbon-1-int8",
+        "archive": "https://huggingface.co/OpenWhispr/ribbon-1/resolve/54e728bc1eaa755c71c825240fd751088f534d08/onnx/sherpa-onnx-ribbon-1-int8.tar.bz2",
+        "sha256": "fddc7856f0d0bba14ce162963c0cb56001d0f1358c6fb56eb475161bf5e1c39c"},
     "parakeet-v3": {
-        "label": "Parakeet v3", "detail": "25 European languages, picked up automatically.", "mb": 672,
+        "label": "Parakeet v3", "detail": "An earlier choice for the same languages.", "mb": 672, "retired": True,
         "folder": "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
         "base": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/",
         "files": {"encoder.int8.onnx": "269c3819b33395c9a85b68afa6378d76cb52ccb2f38cb9e657285c23e0a1ebe8",
@@ -69,7 +74,7 @@ def folder(name: str) -> Path:
 
 def available() -> list[str]:
     """Models that can run here. ONNX Runtime no longer supports Intel Macs, which rules Cohere out there."""
-    return [m for m in MODELS if m != "cohere" or find_spec("onnxruntime")]
+    return [m for m in MODELS if (m != "cohere" or find_spec("onnxruntime")) and (not MODELS[m].get("retired") or installed(m))]
 
 
 def installed(name: str) -> bool:
@@ -85,7 +90,7 @@ def recommended() -> str:
     from PySide6.QtCore import QLocale
     if "cohere" in available() and (os.cpu_count() or 0) >= 8:
         return "cohere"
-    return "parakeet-en" if QLocale.system().language() in (QLocale.Language.English, QLocale.Language.C) else "parakeet-v3"
+    return "parakeet-en" if QLocale.system().language() in (QLocale.Language.English, QLocale.Language.C) else "ribbon"
 
 
 class _Stopped(Exception):

@@ -21,6 +21,8 @@ DEFAULTS: dict = {
     "stt_model": "",
     # Clean-up: any OpenAI-compatible chat API. Without one, Sotto only removes fillers and stutters.
     "cleanup": True,
+    "llm_source": "builtin",  # "builtin" runs a small model on this computer, "server" uses the address below
+    "llm_local": "text-edit-2b",
     "llm_url": "",
     "llm_key": "",
     "llm_model": "",
@@ -41,7 +43,7 @@ DEFAULTS: dict = {
     "keep_days": 0,        # delete history and recordings after this many days; 0 = keep forever
     "computer_sound": False,  # long recordings also hear what the computer plays (Linux)
     "keep_audio": False,   # keep the sound of long recordings, not just their text
-    "appearance": "light",  # light | dark
+    "theme": "system",  # system | light | dark
     "name": "",
     "setup_done": False,
     "style_notes": {},     # the user's own instructions for each kind of app
@@ -55,6 +57,10 @@ def migrate(stored: dict) -> dict:
         url, key = stored.pop("server_url"), stored.pop("api_key", "")
         stored = {"stt_source": "server", "stt_url": url, "stt_key": key, "llm_url": url, "llm_key": key,
                   "stt_model": "stt", "setup_done": True, **stored}
+    if stored.get("llm_url"):  # up to 0.3 there was no built-in clean-up
+        stored.setdefault("llm_source", "server")
+    if stored.pop("appearance", "") == "dark":  # up to 0.3, "light" was only ever the default
+        stored.setdefault("theme", "dark")
     return stored
 
 
@@ -107,7 +113,3 @@ class Config:
     def forget_secrets(self) -> None:
         """Look keys up again next time (one may have been rotated)."""
         self._keys.clear()
-
-    @property
-    def can_polish(self) -> bool:
-        return bool(self.data["cleanup"] and self.data["llm_url"] and self.data["llm_model"])

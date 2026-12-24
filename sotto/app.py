@@ -18,7 +18,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
-from . import __version__, audio, localstt, providers, text
+from . import __version__, audio, locallm, localstt, providers, text
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, ask_permission
@@ -27,7 +27,7 @@ from .engine import Engine
 from .learn import study
 from .notes import Notes
 from .store import Store
-from .system import LINUX, MAC, first_name, microphones, start_at_login, starts_at_login
+from .system import LINUX, MAC, first_name, microphones, prefers_dark, start_at_login, starts_at_login
 
 UI = Path(__file__).parent / "ui"
 SOCKET = f"sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '')}"  # one instance per display
@@ -59,6 +59,8 @@ class Hub(QObject):
     statusChanged = Signal()
     modelsChanged = Signal()
     toast = Signal(str)
+    themeChanged = Signal()
+    _scheme = Signal(bool)
     openPage = Signal(str)
     _status = Signal(dict)
     _found = Signal(dict)
@@ -74,6 +76,8 @@ class Hub(QObject):
         super().__init__()
         self.config, self.store, self.client, self.engine, self.notes = config, store, client, engine, notes
         self._query = ""
+        self._dark = prefers_dark() if config["theme"] == "system" else False
+        self._scheme.connect(self._set_scheme)
         self._server = {"ok": True, "message": "", "llm": True, "clean": ""}
         self._local: dict = {}
         self._lists: dict = {"stt": [], "llm": [], "stt_error": "", "llm_error": ""}
@@ -276,6 +280,20 @@ class Hub(QObject):
     # --- settings -----------------------------------------------------------------------------------------
     settings = Property(dict, lambda s: {**s.config.data, "stt_key": "", "llm_key": "", "has_stt_key": bool(s.config["stt_key"]),
                                          "has_llm_key": bool(s.config["llm_key"]), "autostart": starts_at_login()}, notify=configChanged)
+    dark = Property(bool, lambda s: s._dark if s.config["theme"] == "system" else s.config["theme"] == "dark", notify=themeChanged)
+
+    @Slot()
+    def lookAtTheme(self) -> None:
+        """The system may have switched between light and dark."""
+        def work():
+            self._scheme.emit(prefers_dark())
+        if self.config["theme"] == "system":
+            work() if not LINUX else self._run(work)
+
+    def _set_scheme(self, dark: bool) -> None:
+        self._dark = dark
+        self.themeChanged.emit()
+
     hotkeys = Property(list, lambda s: [{"value": k, "label": v} for k, v in HOTKEYS.items()], constant=True)
     version = Property(str, lambda s: __version__, constant=True)
 
@@ -300,6 +318,9 @@ class Hub(QObject):
             self._trial = {}
             self.modelsChanged.emit()
             self.checkServer()
+        if "theme" in values:
+            self.themeChanged.emit()
+            self.lookAtTheme()
         if "keep_days" in values:
             self.prune()
 
@@ -325,6 +346,9 @@ class Hub(QObject):
     jobs = Property(dict, lambda s: s._jobs, notify=modelsChanged)
     localModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "best": k == localstt.recommended(), "installed": localstt.installed(k)}
                                             for k, m in localstt.MODELS.items() if k in localstt.available()], notify=modelsChanged)
+
+    cleanupModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "installed": locallm.installed(k)}
+                                              for k, m in locallm.MODELS.items()] if locallm.available() else [], notify=modelsChanged)
 
     @Slot()
     def checkServer(self) -> None:
@@ -353,7 +377,11 @@ class Hub(QObject):
 
         def work():
             try:
-                localstt.download(name, lambda p, stage: self._progress.emit(name, p, stage), lambda: name in self._stop)
+                kind = locallm if name in locallm.MODELS else localstt
+                kind.download(name, lambda p, stage: self._progress.emit(name, p, stage), lambda: name in self._stop)
+                if kind is locallm:  # the first start prepares the graphics chip, which takes a while: do that now, not mid-sentence
+                    self._progress.emit(name, 0.99, "Getting ready")
+                    self.client.warm_up()
                 self._finished.emit(name, "")
             except localstt.DownloadError as e:
                 self._finished.emit(name, str(e))
@@ -367,7 +395,11 @@ class Hub(QObject):
 
     @Slot(str)
     def removeModel(self, name: str) -> None:
-        localstt.remove(name)
+        if name in locallm.MODELS:
+            self.client.local_llm.stop()
+            locallm.remove(name)
+        else:
+            localstt.remove(name)
         self.modelsChanged.emit()
         self.checkServer()
 
@@ -431,6 +463,8 @@ class Hub(QObject):
 class App:
     def __init__(self, argv: list[str], hidden: bool = False):
         QQuickStyle.setStyle("Basic")
+        # Colour-fringed text only works on opaque windows. On ours it came and went as things were redrawn, like a shadow.
+        os.environ["QSG_DISTANCEFIELD_ANTIALIASING"] = "gray"
         self.qt = QApplication(argv)
         self.qt.setApplicationName("sotto")
         self.qt.setApplicationDisplayName("Sotto")
@@ -585,12 +619,14 @@ class App:
         self.window.show()
         self.window.raise_()
         self.window.requestActivate()
+        self.hub.lookAtTheme()
 
     def run(self) -> int:
         code = self.qt.exec()
         self.notes.shutdown()
         self.engine.shutdown()
         self.client.local.stop()
+        self.client.local_llm.stop()
         self.tray.hide()
         # Tear the interface down before the objects it is bound to.
         del self.qml
