@@ -20,15 +20,25 @@ app = QApplication(sys.argv)
 print("permission:", playing.permission() or "none needed", "| microphone in use:", playing.mic_in_use(), flush=True)
 
 
+class ByTheSystem:
+    """A program that macOS itself starts. Everything started from here counts as one and the same app there."""
+    stdout = None
+
+    def __init__(self, *command):
+        subprocess.run(["launchctl", "submit", "-l", "sotto.test.tone", "--", *command], check=True)
+
+    def kill(self):
+        subprocess.run(["launchctl", "remove", "sotto.test.tone"])
+
+
 def another_app(tone):
-    """On a Mac, two Python programs are one app: somebody else has to play the music."""
     path = str(Path(tempfile.mkdtemp()) / "tone.wav")
     with wave.open(path, "wb") as f:
         f.setnchannels(1)
         f.setsampwidth(2)
         f.setframerate(48000)
         f.writeframes((np.sin(2 * np.pi * tone * np.arange(48000 * 90) / 48000) * 9830).astype("<i2").tobytes())
-    return subprocess.Popen(["afplay", path])
+    return ByTheSystem("/usr/bin/afplay", path)
 
 
 def player(tone, wait, title):
