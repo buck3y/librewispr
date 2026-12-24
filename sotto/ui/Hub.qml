@@ -6,7 +6,8 @@ import Sotto
 
 Window {
     id: win
-    width: 1080; height: 740; minimumWidth: 820; minimumHeight: 560
+    width: Math.min(1080, Screen.desktopAvailableWidth - 40); height: Math.min(740, Screen.desktopAvailableHeight - 40)
+    minimumWidth: Math.min(820, width); minimumHeight: Math.min(560, height)
     title: "Sotto"
     color: "transparent"
     flags: Qt.Window | Qt.FramelessWindowHint

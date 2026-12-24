@@ -71,6 +71,8 @@ Page {
             id: entry
             required property var modelData
             property bool showRaw: false
+            property bool editing: false
+            function save() { editing = false; if (words.text.trim() && words.text !== modelData.text) hub.editEntry(modelData.id, words.text) }
             Layout.fillWidth: true; spacing: 0
             Text {
                 visible: entry.modelData.first; text: entry.modelData.day; Layout.topMargin: 20; Layout.bottomMargin: 8
@@ -81,16 +83,21 @@ Page {
                 color: over.hovered ? Theme.hover : "transparent"
                 HoverHandler { id: over }
                 Text { x: 14; y: 15; text: entry.modelData.time; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
-                Text {
+                TextEdit {
                     id: words
-                    x: 104; y: 13; width: parent.width - 104 - 116; wrapMode: Text.Wrap; textFormat: Text.PlainText; lineHeight: 1.3
+                    x: 104; y: 13; width: parent.width - 104 - 148; wrapMode: TextEdit.Wrap; textFormat: TextEdit.PlainText
+                    readOnly: !entry.editing; selectByMouse: true; selectionColor: Theme.lavender; selectedTextColor: Theme.lavenderInk
                     text: entry.showRaw ? entry.modelData.raw : entry.modelData.text
                     font.family: Theme.sans; font.pixelSize: 15; font.italic: entry.showRaw; color: entry.showRaw ? Theme.soft : Theme.ink
+                    Keys.onReturnPressed: e => { if (e.modifiers & Qt.ShiftModifier) e.accepted = false; else entry.save() }
+                    Keys.onEscapePressed: { entry.editing = false; text = entry.modelData.text }
+                    Rectangle { visible: entry.editing; z: -1; anchors { fill: parent; margins: -8 } radius: 9; color: Theme.raised; border.color: Theme.ink }
                 }
                 Row {
-                    anchors { right: parent.right; rightMargin: 8; top: parent.top; topMargin: 7 } opacity: over.hovered ? 1 : 0
+                    anchors { right: parent.right; rightMargin: 8; top: parent.top; topMargin: 7 } opacity: over.hovered || entry.editing ? 1 : 0
                     Behavior on opacity { NumberAnimation { duration: 100 } }
-                    IconBtn { glyph: "mic"; text: entry.showRaw ? "Show cleaned text" : "Show what was heard"; onClicked: entry.showRaw = !entry.showRaw }
+                    IconBtn { visible: !entry.showRaw; glyph: entry.editing ? "check" : "pen"; text: entry.editing ? "Save, and learn from it" : "Fix a word"; onClicked: { if (entry.editing) entry.save(); else { entry.editing = true; words.forceActiveFocus(); words.cursorPosition = words.length } } }
+                    IconBtn { visible: !entry.editing; glyph: "mic"; text: entry.showRaw ? "Show cleaned text" : "Show what was heard"; onClicked: entry.showRaw = !entry.showRaw }
                     IconBtn { glyph: "copy"; text: "Copy"; onClicked: hub.copy(words.text) }
                     IconBtn { glyph: "trash"; text: "Delete"; onClicked: hub.deleteEntry(entry.modelData.id) }
                 }

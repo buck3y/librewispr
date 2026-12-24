@@ -21,14 +21,19 @@ Page {
 
     Heading { text: "History" }
     SettingRow { title: "Save what I dictate"; detail: "Text only, stored on this computer."; Toggle { checked: page.s.history; onClicked: hub.set("history", checked) } }
+    SettingRow { title: "Learn the words I use"; detail: "From finished dictations and your corrections in the history. Never from your keyboard."; Toggle { checked: page.s.learn; onClicked: hub.set("learn", checked) } }
     SettingRow {
         title: "Keep for"; detail: "Older dictations and recordings are deleted automatically."
         Dropdown { width: 200; model: [{ value: 0, label: "Forever" }, { value: 1, label: "1 day" }, { value: 7, label: "1 week" }, { value: 30, label: "30 days" }, { value: 90, label: "90 days" }, { value: 365, label: "1 year" }]; value: page.s.keep_days; onPicked: v => hub.set("keep_days", v) }
     }
     SettingRow { title: "Keep the sound of long recordings"; detail: "Off deletes each piece of audio once it's been turned into text. On uses about 115 MB an hour."; Toggle { checked: page.s.keep_audio; onClicked: hub.set("keep_audio", checked) } }
     SettingRow {
-        last: true; title: "Delete history"; detail: "Removes every dictation. Long recordings, your word count and streak stay."
+        title: "Delete history"; detail: "Removes every dictation. Long recordings, your word count and streak stay."
         Btn { property bool sure: false; danger: true; text: sure ? "Really delete everything" : "Delete history"; onClicked: { if (sure) hub.clearHistory(); sure = !sure } }
+    }
+    SettingRow {
+        last: true; title: "Forget what you've learned"; detail: "Keeps only the dictionary words you added yourself."
+        Btn { property bool sure: false; danger: true; text: sure ? "Really forget" : "Forget"; onClicked: { if (sure) hub.forgetLearned(); sure = !sure } }
     }
     Text { Layout.topMargin: 26; text: "Sotto " + hub.version + ", free software under the GNU GPL"; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
 }

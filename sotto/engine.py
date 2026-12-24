@@ -14,6 +14,7 @@ from . import audio, sounds, text
 from .client import Client, ServerError
 from .config import Config
 from .desktop import HOTKEYS, Desktop, KeyWatcher
+from .learn import Personal
 from .store import Store
 from .system import WINDOWS
 
@@ -37,11 +38,11 @@ def log(*what) -> None:
 class Session(threading.Thread):
     """Transcribes and cleans one dictation, starting while it is still being spoken."""
 
-    def __init__(self, client: Client, target: dict | None, words: list[dict], snippets: list[dict], done):
+    def __init__(self, client: Client, target: dict | None, personal: Personal, snippets: list[dict], done):
         super().__init__(name="sotto-session", daemon=True)
         cfg = client.config
         self.client, self.done = client, done
-        self.entries, self.snippets = words, snippets
+        self.personal, self.snippets = personal, snippets
         self.target = target or {}
         self.category = text.categorize(self.target.get("class", ""), self.target.get("title", ""))
         self.style = cfg["styles"].get(self.category, "formal")
@@ -66,7 +67,7 @@ class Session(threading.Thread):
         self._q.put((b"", True))
 
     def _clean(self, raw: str, before: str) -> tuple[str, bool]:
-        out, polished = self.client.clean(raw, self.category, self.style, self.entries, before)
+        out, polished = self.client.clean(raw, self.category, self.style, self.personal, before)
         return text.expand_snippets(out, self.snippets), polished
 
     def run(self) -> None:
@@ -231,7 +232,7 @@ class Engine(QObject):
 
     # --- recording --------------------------------------------------------------------------------------
     def _new_session(self, target: dict | None) -> Session:
-        return Session(self.client, target, self.store.words(), self.store.snippets(), self._done.emit)
+        return Session(self.client, target, self.store.personal(), self.store.snippets(), self._done.emit)
 
     def _start(self, free: bool) -> None:
         self._free = free
@@ -363,6 +364,8 @@ class Engine(QObject):
         latency = round((time.monotonic() - session.released) * 1000)
         self.store.add(result["raw"], out, (target or {}).get("class", ""), session.seconds, latency,
                        result["polished"], self.config["history"])
+        if self.config["learn"]:
+            self.store.learn_use(out)
         self.delivered.emit()
         if target is None:
             QGuiApplication.clipboard().setText(out)

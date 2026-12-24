@@ -42,7 +42,7 @@ class Notes(QObject):
         self._paused = False
         self._waiting = 0   # pieces recorded but not transcribed yet
         self._trouble = ""  # why transcription is held up
-        self._entries: list[dict] = []
+        self._personal = store.personal()
         self._jobs: queue.Queue = queue.Queue()
         self._closing = threading.Event()
         self._count = threading.Lock()
@@ -76,7 +76,7 @@ class Notes(QObject):
         self.current = self.store.new_note()
         self._n = self._bytes = 0
         self._paused = False
-        self._entries = self.store.words()
+        self._personal = self.store.personal()
         self._recorder = audio.Recorder(source, self._segment, lambda _: None, self._micError.emit, lambda: self._paused)
         self._recorder.start()
         self._awake = StayAwake()
@@ -140,7 +140,7 @@ class Notes(QObject):
 
     def _recover(self) -> None:
         """Transcribe pieces left behind by a crash, or by quitting while the server was away."""
-        self._entries = self.store.words()
+        self._personal = self.store.personal()
         for d in sorted(self.folder.glob("*")) if self.folder.exists() else []:
             if not d.name.isdigit() or not self.store.has_note(int(d.name)):
                 continue
@@ -167,7 +167,7 @@ class Notes(QObject):
                         pcm = f.readframes(f.getnframes())
                     self.client.check(warm=True)
                     raw = self.client.transcribe(pcm)
-                    out = self.client.clean(raw, "other", "formal", self._entries, before.get(note, ""))[0] if raw else ""
+                    out = self.client.clean(raw, "other", "formal", self._personal, before.get(note, ""))[0] if raw else ""
                     before[note] = (before.get(note, "") + " " + out)[-400:]
                     self._part.emit(note, n, start, raw, out, str(path))
                     break
@@ -185,6 +185,9 @@ class Notes(QObject):
         self._trouble = ""
         if path:
             self.store.add_part(note, n, start, raw, out)
+            if out and self.config["learn"]:
+                self.store.learn_use(out)
+                self._personal = self.store.personal()
             if not self.config["keep_audio"]:
                 Path(path).unlink(missing_ok=True)
                 try:

@@ -10,11 +10,6 @@ def test_fillers_inside_words_survive():
     assert text.quick_clean("Summer umbrellas hum") == "Summer umbrellas hum"
 
 
-def test_dictionary_replaces_sounds_like_and_fixes_case():
-    d = [{"word": "Cloudflare", "sounds": "cloud flare, cloud flair"}, {"word": "llama-swap", "sounds": "llama swap"}]
-    assert text.apply_dictionary("the cloud flair and CLOUDFLARE and Llama Swap", d) == "the Cloudflare and Cloudflare and llama-swap"
-
-
 def test_snippets_ignore_punctuation_and_case():
     s = [{"trigger": "my calendar link", "text": "https://cal.example/me"}]
     assert text.expand_snippets("My calendar link.", s) == "https://cal.example/me"

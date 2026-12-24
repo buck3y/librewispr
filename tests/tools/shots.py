@@ -26,6 +26,11 @@ for raw, t, cls in [
 s.db.execute("UPDATE history SET ts=ts-86400 WHERE id=1")
 for w, m in [("Cloudflare", "cloud flare, cloud flair"), ("llama-swap", "lama swap"), ("Qwen", "quen"), ("SilverBullet", "")]:
     s.add_word(w, m)
+s.learn_correction("ask cloud code about it", "ask Claude Code about it")
+s._learn_word("Anoushka", "used", 5)
+s._learn_word("Tailscale", "notes", 12)
+s._personal = None
+s.db.commit()
 s.add_snippet("my calendar link", "https://cal.example.com/sam/30min")
 s.add_snippet("review prompt", "Review this diff for correctness bugs only. For each one, give the file, the line, and an input that triggers it.")
 n = s.new_note()

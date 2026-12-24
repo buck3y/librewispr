@@ -22,6 +22,7 @@ from .config import Config
 from .desktop import HOTKEYS, ask_permission
 from .desktop import permission as permission_needed
 from .engine import Engine
+from .learn import study
 from .notes import Notes
 from .store import Store
 from .system import LINUX, MAC, first_name, microphones, start_at_login, starts_at_login
@@ -63,6 +64,7 @@ class Hub(QObject):
     _progress = Signal(str, float, str)
     _finished = Signal(str, str)
     _tried = Signal(dict)
+    _studied = Signal(list)
 
     def __init__(self, config: Config, store: Store, client: Client, engine: Engine, notes: Notes):
         super().__init__()
@@ -80,6 +82,7 @@ class Hub(QObject):
         self._progress.connect(self._set_progress)
         self._finished.connect(self._set_finished)
         self._tried.connect(self._set_tried)
+        self._studied.connect(self._set_studied)
         engine.delivered.connect(self.dataChanged)
         notes.dataChanged.connect(self.dataChanged)
         self.poll = QTimer(self, interval=30000)
@@ -119,6 +122,40 @@ class Hub(QObject):
     def deleteEntry(self, id_: int) -> None:
         self.store.delete_history(id_)
         self.dataChanged.emit()
+
+    @Slot(int, str)
+    def editEntry(self, id_: int, value: str) -> None:
+        """The user corrected a transcript: keep the new text, and learn from the difference."""
+        learned = self.store.edit_history(id_, value.strip(), learn=self.config["learn"])
+        self.dataChanged.emit()
+        self.toast.emit("Learned " + ", ".join(learned) if learned else "Saved")
+
+    @Slot()
+    def forgetLearned(self) -> None:
+        self.store.forget_learned()
+        self.dataChanged.emit()
+        self.toast.emit("Forgotten")
+
+    @Slot()
+    def studyFolder(self) -> None:
+        """Learn names and terms from a folder of the user's own notes. Nothing but the words is kept."""
+        folder = QFileDialog.getExistingDirectory(None, "Choose a folder of your notes or documents", str(Path.home()))
+        if not folder:
+            return
+        self._set_progress("study", 0.0, "Reading your notes")
+
+        def work():
+            try:
+                self._studied.emit(study(Path(folder)))
+            except Exception as e:
+                self._finished.emit("study", f"Couldn't read that folder: {type(e).__name__}")
+        self._run(work)
+
+    def _set_studied(self, found: list) -> None:
+        n = self.store.learn_words([(w, c) for w, c in found])
+        self._set_finished("study", "")
+        self.dataChanged.emit()
+        self.toast.emit(f"Learned {n} words from your notes" if n else "Nothing new in there")
 
     @Slot()
     def clearHistory(self) -> None:

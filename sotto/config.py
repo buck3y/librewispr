@@ -35,6 +35,7 @@ DEFAULTS: dict = {
     "sounds": True,
     "idle_pill": True,
     "history": True,
+    "learn": True,         # pick up the user's words from their dictations and corrections
     "keep_days": 0,        # delete history and recordings after this many days; 0 = keep forever
     "keep_audio": False,   # keep the sound of long recordings, not just their text
     "appearance": "light",  # light | dark

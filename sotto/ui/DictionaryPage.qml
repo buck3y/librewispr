@@ -4,7 +4,7 @@ import Sotto
 
 Page {
     title: "Dictionary"
-    subtitle: "Names and terms Sotto should always spell your way. If one keeps coming out wrong, add what it gets misheard as."
+    subtitle: "Your names and terms. Sotto fixes anything that sounds like one of them, and picks up new ones as you talk."
     RowLayout {
         Layout.fillWidth: true; Layout.bottomMargin: 18; spacing: 10
         function add() { if (word.text.trim()) { hub.addWord(word.text, sounds.text); word.clear(); sounds.clear(); word.forceActiveFocus() } }
@@ -14,19 +14,43 @@ Page {
         Btn { text: "Add word"; primary: true; enabled: word.text.trim() !== ""; onClicked: form.add() }
     }
     Text { visible: hub.words.length === 0; Layout.topMargin: 30; Layout.alignment: Qt.AlignHCenter; text: "Add your first word above"; font.family: Theme.serif; font.pixelSize: 23; color: Theme.soft }
-    Repeater {
-        model: hub.words
-        Rectangle {
-            id: row
-            required property var modelData
-            Layout.fillWidth: true; implicitHeight: 48; radius: 12; color: over.hovered ? Theme.hover : "transparent"
-            HoverHandler { id: over }
-            RowLayout {
-                anchors { fill: parent; leftMargin: 14; rightMargin: 8 } spacing: 12
-                Text { text: row.modelData.word; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.Medium; color: Theme.ink }
-                Text { text: row.modelData.sounds; font.family: Theme.sans; font.pixelSize: 14; color: Theme.faint; elide: Text.ElideRight; Layout.fillWidth: true }
-                IconBtn { opacity: over.hovered || visualFocus ? 1 : 0; glyph: "trash"; text: "Delete"; onClicked: hub.deleteWord(row.modelData.id) }
+    component Words: ColumnLayout {
+        id: group
+        property string heading
+        property var words: []
+        visible: words.length > 0; Layout.fillWidth: true; Layout.bottomMargin: 18; spacing: 0
+        Text { text: group.heading; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.faint; Layout.bottomMargin: 6 }
+        Repeater {
+            model: group.words
+            Rectangle {
+                id: row
+                required property var modelData
+                Layout.fillWidth: true; implicitHeight: 44; radius: 12; color: over.hovered ? Theme.hover : "transparent"
+                HoverHandler { id: over }
+                RowLayout {
+                    anchors { fill: parent; leftMargin: 14; rightMargin: 8 } spacing: 12
+                    Text { text: row.modelData.word; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.Medium; color: Theme.ink }
+                    Text { text: row.modelData.sounds; font.family: Theme.sans; font.pixelSize: 14; color: Theme.faint; elide: Text.ElideRight; Layout.fillWidth: true }
+                    Text { visible: row.modelData.uses > 0 && row.modelData.source !== "notes"; text: "said " + row.modelData.uses + (row.modelData.uses === 1 ? " time" : " times"); font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
+                    IconBtn { opacity: over.hovered || visualFocus ? 1 : 0; glyph: "trash"; text: row.modelData.source === "you" ? "Delete" : "Delete, and don't learn it again"; onClicked: hub.deleteWord(row.modelData.id) }
+                }
             }
+        }
+    }
+    Words { heading: "Added by you"; words: hub.words.filter(w => w.source === "you") }
+    Words { heading: "Learned from your corrections"; words: hub.words.filter(w => w.source === "fixed") }
+    Words { heading: "Learned from how you talk"; words: hub.words.filter(w => w.source === "used") }
+    Words { heading: "Learned from your notes"; words: hub.words.filter(w => w.source === "notes") }
+    Card {
+        Layout.topMargin: 6
+        RowLayout {
+            spacing: 14
+            ColumnLayout {
+                spacing: 3
+                Text { text: "Learn from your notes"; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
+                Text { Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft; text: hub.jobs.study && hub.jobs.study.error ? hub.jobs.study.error : "Choose a folder of your own writing and Sotto picks out the names and jargon you use. It's read on this computer, and only the words are kept." }
+            }
+            Btn { text: hub.jobs.study && !hub.jobs.study.error ? "Reading" : "Choose folder"; enabled: text !== "Reading"; onClicked: hub.studyFolder() }
         }
     }
 }

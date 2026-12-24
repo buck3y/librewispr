@@ -9,7 +9,7 @@ root = os.path.dirname(SPECPATH)
 version = re.search(r'"(.+)"', open(os.path.join(root, "sotto/__init__.py")).read())[1]
 icon = os.path.join(root, "build/icon.png")
 datas, binaries, hidden = collect_all("sherpa_onnx")
-datas += [(os.path.join(root, "sotto/ui"), "sotto/ui"), (os.path.join(root, "LICENSE"), ".")]
+datas += [(os.path.join(root, "sotto/ui"), "sotto/ui"), (os.path.join(root, "sotto/data"), "sotto/data"), (os.path.join(root, "LICENSE"), ".")]
 hidden += ["PySide6.QtSvg"] + (["sotto.desktop.macos", "Quartz", "ApplicationServices", "AppKit"] if sys.platform == "darwin"
                                else ["sotto.desktop.windows"] if sys.platform == "win32" else ["sotto.desktop.x11"])
 

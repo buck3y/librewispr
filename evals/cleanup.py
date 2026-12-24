@@ -6,11 +6,11 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from sotto import text
 from sotto.client import Client
 from sotto.config import Config
+from sotto.learn import Personal, Term
 
-W = ["Cloudflare", "llama-swap", "Ghostty", "Qwen", "SilverBullet", "Parakeet", "Jellyfin"]
+ME = Personal([Term(w, uses=3) for w in ["Cloudflare", "llama-swap", "Ghostty", "Qwen", "SilverBullet", "Parakeet", "Jellyfin"]])
 # name, category, style, transcript, must match, must not match
 CASES = [
     ("fix-day", "chat", "casual", "um so I was thinking we could uh meet on Tuesday no wait actually Wednesday at three PM", [r"Wednesday at 3"], [r"Tuesday", r"\bum\b", "actually"]),
@@ -54,7 +54,8 @@ print(client.check())
 def run(c):
     name, cat, style, raw, must, mustnot = c
     t = time.monotonic()
-    out = client.polish(text.apply_dictionary(raw, []), cat, style, W)
+    out, done = client.clean(raw, cat, style, ME)
+    out = out if done else None
     ms = round((time.monotonic() - t) * 1000)
     bad = ["fell back"] if out is None else [f"missing {m}" for m in must if not re.search(m, out)] + [f"has {m}" for m in mustnot if re.search(m, out)]
     return name, ms, out, bad

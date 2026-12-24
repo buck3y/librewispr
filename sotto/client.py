@@ -14,6 +14,7 @@ import httpx
 
 from . import audio, localstt, providers, text
 from .config import Config
+from .learn import Personal
 
 FIRST_TOKEN_S = 5  # a busy or cold model: after this long, basic clean-up is the better answer
 
@@ -179,11 +180,11 @@ class Client:
             body |= {"reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": False}}
         return body
 
-    def polish(self, raw: str, category: str, style: str, words: list[str], before: str = "") -> str | None:
+    def polish(self, raw: str, category: str, style: str, words: list[str], before: str = "", hints=()) -> str | None:
         """Cleaned text, or None when the model is unavailable, slow or produced something suspicious."""
         url, model = self.config["llm_url"], self.config["llm_model"]
         limit = len(raw.split()) * 3 + 80
-        msgs = text.messages(raw, category, style, words, before)
+        msgs = text.messages(raw, category, style, words, before, hints)
         # Current Claude and OpenAI reasoning models refuse a temperature or max_tokens. Learn that once.
         plain = (url, model) in self._plain or urlsplit(url).hostname == "api.anthropic.com"
         for attempt in (1, 2):
@@ -196,7 +197,7 @@ class Client:
         if out is None:
             return None
         clean = text.tidy(out, style)
-        return clean if text.plausible(raw, clean, words) else None
+        return clean if text.plausible(raw, clean, [*words, *(h.word for h in hints)]) else None
 
     def _stream(self, body: dict, limit: int) -> tuple[int, str | None]:
         out: list[str] = []
@@ -219,11 +220,14 @@ class Client:
             return 0, None
         return 200, re.sub(r"(?s)^\s*<think>.*?</think>", "", "".join(out))
 
-    def clean(self, raw: str, category: str, style: str, entries: list[dict], before: str = "") -> tuple[str, bool]:
-        """Dictionary, then the model or basic rules. Returns the text and whether the model did it."""
-        fixed = text.apply_dictionary(raw, entries)
+    def clean(self, raw: str, category: str, style: str, personal: Personal, before: str = "") -> tuple[str, bool]:
+        """Personal vocabulary, then the model or basic rules. Returns the text and whether the model did it."""
+        fixed, hints = personal.fix(raw)
         done = None
         if self.config.can_polish and self.llm_ready:
-            done = self.polish(fixed, category, style, [e["word"] for e in entries], before) if text.needs_llm(fixed, style) else fixed
+            if hints or text.needs_llm(fixed, style):
+                done = self.polish(fixed, category, style, personal.relevant(fixed), before, hints)
+            else:
+                done = fixed
         out = done if done is not None else text.quick_clean(fixed)
-        return text.apply_dictionary(out, entries), done is not None
+        return personal.fix(out)[0], done is not None

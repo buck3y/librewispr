@@ -75,7 +75,7 @@ def categorize(wm_class: str, title: str) -> str:
     return "other"
 
 
-def messages(raw: str, category: str, style: str, words: list[str], before: str = "") -> list[dict]:
+def messages(raw: str, category: str, style: str, words: list[str], before: str = "", hints=()) -> list[dict]:
     out = [{"role": "system", "content": SYSTEM}]
     for heard, typed in EXAMPLES:
         out += [{"role": "user", "content": f"<transcript>{heard}</transcript>"}, {"role": "assistant", "content": typed}]
@@ -83,6 +83,9 @@ def messages(raw: str, category: str, style: str, words: list[str], before: str 
     if words:
         notes.append("The speaker's vocabulary. Use these spellings when the transcript has something that sounds like them, "
                      "and ignore the rest: " + ", ".join(words[:200]))
+    if hints:
+        notes.append("Possible mis-hearings of that vocabulary. Correct each one only if it makes sense in the sentence: "
+                     + ", ".join(f'"{h.heard}" may be {h.word}' for h in hints[:12]))
     if before:
         notes.append(f"This continues text already typed, which must not be repeated: \"...{before[-240:]}\"")
     notes.append(f"<transcript>{raw}</transcript>")
@@ -110,15 +113,6 @@ def needs_llm(raw: str, style: str) -> bool:
     if style != "formal" or len(raw.split()) > 4:
         return True
     return bool(_FILLER.search(raw) or re.search(r"\b(wait|actually|scratch|sorry|mean|new|line|paragraph|comma|dot|slash|at)\b|\d", raw, re.I))
-
-
-def apply_dictionary(text: str, entries: list[dict]) -> str:
-    """Exact, case-insensitive fixes: "sounds like" phrases, then the word's own capitalisation."""
-    for e in entries:
-        for heard in [*[s.strip() for s in e["sounds"].split(",")], e["word"]]:
-            if heard:
-                text = re.sub(rf"(?<!\w){re.escape(heard)}(?!\w)", lambda _: e["word"], text, flags=re.I)
-    return text
 
 
 def expand_snippets(text: str, snippets: list[dict]) -> str:

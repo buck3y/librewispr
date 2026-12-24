@@ -8,6 +8,7 @@ import pytest
 from sotto import localstt
 from sotto.client import Client, ServerError
 from sotto.config import Config
+from sotto.learn import Personal, Term
 
 PCM = b"\0\0" * 16000
 
@@ -59,7 +60,7 @@ def test_speech_then_cleanup(client):
     assert client.check()["ok"] and client.llm_ready
     heard = client.transcribe(PCM)
     assert heard == "send it by friday no wait thursday"
-    assert client.clean(heard, "other", "formal", []) == ("Send it by Thursday.", True)
+    assert client.clean(heard, "other", "formal", Personal()) == ("Send it by Thursday.", True)
     assert [s[:2] for s in Fake.seen] == [("stt", "Bearer sk"), ("chat", "Bearer lk")]
 
 
@@ -72,7 +73,7 @@ def test_models_that_refuse_settings_are_asked_again_plainly(client):
 
 def test_an_answer_instead_of_a_cleanup_is_rejected(client):
     Fake.reply = "Paris is the capital of France, famous for the Eiffel Tower, the Louvre and its wonderful food."
-    assert client.clean("what's um the capital of france", "other", "formal", []) == ("What's the capital of france", False)
+    assert client.clean("what's um the capital of france", "other", "formal", Personal()) == ("What's the capital of france", False)
 
 
 def test_model_names_are_listed(client):
@@ -88,3 +89,11 @@ def test_unreachable_server_falls_back_to_the_built_in_model(client, monkeypatch
     monkeypatch.setattr(localstt, "installed", lambda n: n == "parakeet-small")
     monkeypatch.setattr(client.local, "transcribe", lambda name, pcm: f"heard by {name}")
     assert client.transcribe(PCM) == "heard by parakeet-small"
+
+
+def test_personal_words_reach_the_model_as_hints(client):
+    me = Personal([Term("SilverBullet", uses=3), Term("Qwen", uses=3)])
+    Fake.reply = "Put the Qwen notes in SilverBullet."
+    assert client.clean("um put the quen notes in silver bullet", "other", "formal", me)[0] == "Put the Qwen notes in SilverBullet."
+    asked = Fake.seen[-1][2]["messages"][-1]["content"]
+    assert "Qwen notes" in asked and '"silver bullet" may be SilverBullet' in asked

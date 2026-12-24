@@ -1,12 +1,15 @@
 """History, long recordings, dictionary and snippets in a local SQLite file."""
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
+from collections import Counter
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from .config import DATA_DIR
+from .learn import WORD, Personal, Term, alike, common, corrections, ordinary, sound, unusual
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS history(
@@ -15,6 +18,10 @@ CREATE TABLE IF NOT EXISTS history(
   polished INTEGER NOT NULL DEFAULT 1);
 CREATE INDEX IF NOT EXISTS history_ts ON history(ts);
 CREATE TABLE IF NOT EXISTS dictionary(id INTEGER PRIMARY KEY, word TEXT NOT NULL UNIQUE, sounds TEXT NOT NULL DEFAULT '');
+-- What was heard, what it should have been, and how often. Negative: the user undid our correction.
+CREATE TABLE IF NOT EXISTS confusions(heard TEXT NOT NULL, typed TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(heard, typed));
+CREATE TABLE IF NOT EXISTS seen(word TEXT PRIMARY KEY, n INTEGER NOT NULL);  -- unusual words, on their way to being learned
+CREATE TABLE IF NOT EXISTS ignored(word TEXT PRIMARY KEY);                   -- deleted by the user: don't learn these again
 CREATE TABLE IF NOT EXISTS snippets(id INTEGER PRIMARY KEY, trigger TEXT NOT NULL UNIQUE, text TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, started REAL NOT NULL, title TEXT NOT NULL DEFAULT '', seconds REAL NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS parts(note INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, n INTEGER NOT NULL, start REAL NOT NULL,
@@ -46,6 +53,11 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.executescript(SCHEMA)
+        have = {r["name"] for r in self.db.execute("PRAGMA table_info(dictionary)")}
+        for col, kind in (("source", "TEXT NOT NULL DEFAULT 'you'"), ("uses", "INTEGER NOT NULL DEFAULT 0"), ("near", "TEXT NOT NULL DEFAULT '{}'")):
+            if col not in have:
+                self.db.execute(f"ALTER TABLE dictionary ADD COLUMN {col} {kind}")
+        self._personal: Personal | None = None
         if str(path) != ":memory:":
             self.db.execute("PRAGMA journal_mode=WAL")
             Path(path).chmod(0o600)
@@ -153,17 +165,105 @@ class Store:
 
     # dictionary and snippets --------------------------------------------------
     def words(self) -> list[dict]:
-        return self._all("SELECT * FROM dictionary ORDER BY word COLLATE NOCASE")
+        return self._all("SELECT id, word, sounds, source, uses FROM dictionary ORDER BY word COLLATE NOCASE")
 
     def add_word(self, word: str, sounds: str = "") -> None:
         if word.strip():
             with self.db:
-                self.db.execute("INSERT INTO dictionary(word,sounds) VALUES(?,?) ON CONFLICT(word) DO UPDATE SET sounds=excluded.sounds",
+                self.db.execute("INSERT INTO dictionary(word,sounds) VALUES(?,?) ON CONFLICT(word) DO UPDATE SET sounds=excluded.sounds, source='you'",
                                 (word.strip(), sounds.strip()))
+                self.db.execute("DELETE FROM ignored WHERE word=?", (word.strip().lower(),))
+            self._personal = None
 
     def delete_word(self, id_: int) -> None:
         with self.db:
+            self.db.execute("INSERT OR IGNORE INTO ignored SELECT lower(word) FROM dictionary WHERE id=?", (id_,))
+            self.db.execute("DELETE FROM confusions WHERE typed=(SELECT word FROM dictionary WHERE id=?)", (id_,))
             self.db.execute("DELETE FROM dictionary WHERE id=?", (id_,))
+        self._personal = None
+
+    # learning ---------------------------------------------------------------------
+    def personal(self) -> Personal:
+        """Everything known about how this person talks, as a snapshot for the worker threads."""
+        if self._personal is None:
+            self._personal = Personal(
+                [Term(r["word"], [s.strip() for s in r["sounds"].split(",") if s.strip()], r["uses"], json.loads(r["near"]), r["source"] != "used")
+                 for r in self._all("SELECT * FROM dictionary")],
+                {(r["heard"], r["typed"]): r["n"] for r in self._all("SELECT * FROM confusions")})
+        return self._personal
+
+    def _learn_word(self, word: str, source: str, uses: int = 0) -> bool:
+        if self.db.execute("SELECT 1 FROM ignored WHERE word=?", (word.lower(),)).fetchone():
+            return False
+        if self.db.execute("SELECT 1 FROM dictionary WHERE word=? COLLATE NOCASE", (word,)).fetchone():
+            return False
+        self.db.execute("INSERT INTO dictionary(word,source,uses) VALUES(?,?,?)", (word, source, uses))
+        return True
+
+    def learn_use(self, text: str) -> None:
+        """After a dictation: which of their words did they use, near what, and is there a new one?"""
+        words = WORD.findall(text)
+        low = [w.lower() for w in words]
+        with self.db:
+            for t in self.personal().terms:
+                n = len(t.word.split())
+                at = [i for i in range(len(words) - n + 1) if " ".join(words[i:i + n]) == t.word]
+                if not at:
+                    continue
+                near = Counter(t.near)
+                for i in at:
+                    near.update({w for w in low[max(0, i - 8):i] + low[i + n:i + n + 8] if 100 < common().get(w, 0)})
+                self.db.execute("UPDATE dictionary SET uses=uses+?, near=? WHERE word=?", (len(at), json.dumps(dict(near.most_common(30))), t.word))
+            known = [t.sound for t in self.personal().terms]
+            for w in set(unusual(text)):
+                self.db.execute("INSERT INTO seen VALUES(?,1) ON CONFLICT(word) DO UPDATE SET n=n+1", (w,))
+                n = self.db.execute("SELECT n FROM seen WHERE word=?", (w,)).fetchone()[0]
+                # Something that sounds like a word we know is more likely that word, misheard again.
+                if n >= 3 and not any(alike(sound(w), k) > 0.8 for k in known):
+                    self._learn_word(w, "used", n)
+        self._personal = None
+
+    def learn_correction(self, before: str, after: str) -> list[str]:
+        """The user edited a transcript. Returns the words learned from it."""
+        learned = []
+        mine = {t.word.lower(): t.word for t in self.personal().terms}
+        with self.db:
+            for heard, typed in corrections(before, after):
+                if heard in mine and all(ordinary(w) for w in typed.split()):  # they undid a correction of ours
+                    self.db.execute("INSERT INTO confusions VALUES(?,?,-1) ON CONFLICT(heard,typed) DO UPDATE SET n=n-1", (typed.lower(), mine[heard]))
+                    continue
+                if all(ordinary(w) and w in (w.lower(), w.capitalize()) for w in typed.split()) and not (" " in typed and typed == typed.title()):
+                    continue  # there/their: ordinary words, nothing personal
+                self.db.execute("INSERT INTO confusions VALUES(?,?,1) ON CONFLICT(heard,typed) DO UPDATE SET n=max(n,0)+1", (heard, typed))
+                self.db.execute("DELETE FROM dictionary WHERE source='used' AND lower(word)=?", (heard,))  # we had learned the mistake
+                self.db.execute("DELETE FROM ignored WHERE word=?", (typed.lower(),))
+                if not self._learn_word(typed, "fixed", 1):
+                    self.db.execute("UPDATE dictionary SET word=?, source=CASE source WHEN 'used' THEN 'fixed' ELSE source END WHERE word=? COLLATE NOCASE", (typed, typed))
+                learned.append(typed)
+        self._personal = None
+        return learned
+
+    def learn_words(self, found: list[tuple[str, int]]) -> int:
+        """Words found in the user's own writing."""
+        with self.db:
+            n = sum(self._learn_word(w, "notes", min(20, n)) for w, n in found)
+        self._personal = None
+        return n
+
+    def forget_learned(self) -> None:
+        with self.db:
+            self.db.execute("DELETE FROM dictionary WHERE source<>'you'")
+            for t in ("confusions", "seen", "ignored"):
+                self.db.execute(f"DELETE FROM {t}")
+        self._personal = None
+
+    def edit_history(self, id_: int, text: str, learn: bool = True) -> list[str]:
+        row = self.db.execute("SELECT text FROM history WHERE id=?", (id_,)).fetchone()
+        if not row or not text.strip() or row["text"] == text:
+            return []
+        with self.db:
+            self.db.execute("UPDATE history SET text=? WHERE id=?", (text, id_))
+        return self.learn_correction(row["text"], text) if learn else []
 
     def snippets(self) -> list[dict]:
         return self._all("SELECT * FROM snippets ORDER BY trigger COLLATE NOCASE")

@@ -57,7 +57,13 @@ def run(args: list[str]) -> int:
             return next(filter(None, map(shutil.which, ("parecord", "pw-record"))), None) or "no recorder installed"
         return __import__("sounddevice").get_portaudio_version()[1]
 
+    def learning():
+        from .learn import Personal, Term
+        fixed = Personal([Term("Qwen", uses=3)]).fix("why is Quen slow")[0]
+        assert fixed == "why is Qwen slow", fixed
+
     step("sound", sound)
+    step("learning", learning)
     step("engine", lambda: __import__("sherpa_onnx").__version__)
     if args:
         step("speech", speech)
