@@ -21,6 +21,11 @@ We asked 118 questions about half a year of a made-up person. Qwen 3.5 4B got ab
 
 ## Better
 
+- **The words are there when you let go.** With a speech model on your computer, Sotto now listens along at every short pause while you're still speaking, so only the end is left when you let go. On a laptop with the larger Cohere model,
+  412 words were in the terminal 0.45 seconds after the key went up, the first of them after 0.08. A dictation of 3 to 18 seconds takes about 0.6 seconds instead of 1. Your words still never leave the computer for this
+- **Long dictations in a terminal** begin to appear the moment you let go, while the last sentence is still being heard
+- **Notes of a window keep each slide once.** Subtitles, a player's buttons and a speaker in front of the slide don't make it a new one, and of a web page only the video is kept
+- **All sound, or only this app's:** a choice on the card for taking notes, remembered for lectures and for meetings. The pictures always come from the one window you chose
 - What you delete on one computer is now also overwritten in the files of your others, not only taken out
 - Something you copy in Sotto soon after a dictation stays on the clipboard
 - xterm gets the dictation, not whatever was highlighted last
