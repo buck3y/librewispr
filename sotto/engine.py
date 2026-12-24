@@ -56,6 +56,7 @@ class Session(threading.Thread):
         self.project: project.Project | None = None  # the code project open in the terminal being dictated into
         self.guess = False  # the project may not be what the words are for
         self.reply = None  # called with the text instead of pasting it, for `sotto listen` and agents
+        self.asking = False  # it's a question about what was said earlier: not something to keep
         self.folder = ""  # the project the text is about, when that isn't the one in the focused terminal
         self.spool: Path | None = None  # the sound so far, on disk while recording
         self.remark = ""  # shown after the text arrives
@@ -190,6 +191,7 @@ class Engine(QObject):
         self._last_text = ""
         self._parts: list[str] = []  # what is left of a long text being pasted in pieces
         self.cards = None  # what agents are waiting for: cards.py
+        self.asked = None  # called with what is said after the key for asking: asking.py
         self._offer = None  # what the notice's button does, when it isn't Undo or Retry
         self._recover()
 
@@ -203,6 +205,7 @@ class Engine(QObject):
         self._micError.connect(self._on_mic_error)
         self._allowed.connect(lambda: QTimer.singleShot(600, self.pasteLast))  # once the permission window has gone
         self.keys = KeyWatcher(config["hotkey"], self._key.emit)
+        self.keys.set_ask(config["ask_key"])
         self.keys.start()
         if hasattr(self.desktop, "prepare"):
             self.desktop.prepare(config["paste_token"], lambda t: config.set("paste_token", t))
@@ -216,12 +219,14 @@ class Engine(QObject):
     state = Property(str, lambda s: s._state, notify=changed)
     quiet = Property(bool, lambda s: s._quiet, notify=changed)
     editing = Property(bool, lambda s: s._editing, notify=changed)
+    asking = Property(bool, lambda s: bool(s.session and s.session.asking), notify=changed)
     free = Property(bool, lambda s: s._free, notify=changed)
     notice = Property(str, lambda s: s._notice, notify=changed)
     action = Property(str, lambda s: s._action, notify=changed)
     buttons = Property(bool, lambda s: s._free or bool(getattr(s.keys, "label", "")), notify=changed)  # the pill's own cancel and stop
     hotkeyLabel = Property(str, lambda s: getattr(s.keys, "label", "") or HOTKEYS.get(s.config["hotkey"], s.config["hotkey"]), notify=changed)
     replyLabel = Property(str, lambda s: f"{s.keys.REPLY} + {s.hotkeyLabel}" if s.keys.REPLY else "", notify=changed)  # "" where there is no such key
+    askLabel = Property(str, lambda s: s.keys.ask_label if hasattr(s.keys, "ask_label") else f"{s.hotkeyLabel} + {s.config['ask_key'].upper()}" if s.config["ask_key"] else "", notify=changed)  # "" where there is none
     idlePill = Property(bool, lambda s: s.config["idle_pill"], notify=changed)
     bands = Property(list, lambda s: s._bands, notify=bandsChanged)
 
@@ -280,6 +285,15 @@ class Engine(QObject):
         elif what == "edit" and not active:
             self._pressed_at = at
             self._start(free=False, editing=True)
+        elif what == "ask":
+            if not self.asked:
+                pass
+            elif not active:
+                self._pressed_at = at
+                self._start(free=False, asking=True)
+            elif not self._free and not self.session.reply and (at - self._pressed_at < SHORTCUT_S or not self.recorder.vad.spoke):  # later it's a slip
+                self._to_memory(self.session)
+                self._reveal()
         elif what == "record":
             self.longRecording.emit()
         elif what == "up":
@@ -290,7 +304,7 @@ class Engine(QObject):
                 else:
                     self.stop()
         elif what == "shift":
-            if active and not self._free and not self._tap.isActive() and at - self._pressed_at < 0.6:
+            if active and not self._free and not self._tap.isActive() and at - self._pressed_at < 0.6 and not self.session.asking:  # Shift may be on the way to the ?
                 self._editing = self.session.editing = True
                 self.changed.emit()
         elif what == "escape":
@@ -322,11 +336,14 @@ class Engine(QObject):
             self.keys.set_hotkey(self.config["hotkey"])  # and the watcher must not think it's still held
 
     # --- recording --------------------------------------------------------------------------------------
-    def listen(self, folder: str, reply) -> bool:
-        """Hands-free dictation whose text goes to `reply` rather than to the focused app. False if the microphone is in use."""
+    def listen(self, folder: str, reply, asking: bool = False) -> bool:
+        """Hands-free dictation whose text goes to `reply` rather than to the focused app. False if the microphone is in use.
+        With `asking`, it's a question about what was said before."""
         if self.recorder:
             return False
         self._start(free=True, to=(reply, folder))
+        if self.session and asking:
+            self.session.asking, self.session.category, self.session.style = True, "other", "formal"
         return self.recorder is not None
 
     def answer_hands_free(self) -> None:
@@ -339,10 +356,20 @@ class Engine(QObject):
         session.reply, session.folder = to or self.cards.begin()
         session.category, session.style, session.press_enter = "prompts", self.config["styles"]["prompts"], False
 
+    def ask_hands_free(self) -> None:
+        """Ask about what was said, without holding a key."""
+        if not self.recorder:
+            self._start(free=True, asking=True)
+
+    def _to_memory(self, session: Session) -> None:
+        """What is said is a question about what was said before."""
+        self._editing = session.editing = session.press_enter = False
+        session.reply, session.asking, session.category, session.style = self.asked(), True, "other", "formal"
+
     def _new_session(self, target: dict | None, editing: bool = False) -> Session:
         return Session(self.client, target, self.store.personal(), self.store.snippets(), self._done.emit, editing)
 
-    def _start(self, free: bool, editing: bool = False, answering: bool = False, to: tuple | None = None) -> None:
+    def _start(self, free: bool, editing: bool = False, answering: bool = False, asking: bool = False, to: tuple | None = None) -> None:
         self._free = free
         self._started = time.monotonic()
         self._editing = editing or not free and not answering and self.config["hotkey"] != "Shift_R" and self.desktop.shift_down()
@@ -359,6 +386,8 @@ class Engine(QObject):
         self.recorder, self.session, self.last = rec, session, None
         if answering or to:
             self._to_agent(session, to)
+        elif asking:
+            self._to_memory(session)
         session.start()
         self._watch.start()
         if free:
@@ -487,7 +516,9 @@ class Engine(QObject):
 
         self._drop_spool(session)
         if session.reply:
-            if "error" in result and not result.get("final"):
+            if session.asking:
+                pass  # or the next search would find the question
+            elif "error" in result and not result.get("final"):
                 self._keep_failed(session, result["error"])
             elif result.get("text", "").strip():
                 self.store.add(result["raw"], result["text"], "", session.seconds, 0, result["polished"], self.config["history"],
@@ -741,6 +772,7 @@ class Engine(QObject):
 
     def apply_config(self) -> None:
         self.keys.set_hotkey(self.config["hotkey"])
+        self.keys.set_ask(self.config["ask_key"])
         self.changed.emit()
 
     def shutdown(self) -> None:

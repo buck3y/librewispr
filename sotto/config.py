@@ -50,6 +50,13 @@ DEFAULTS: dict = {
     "notes_kind": "lecture",  # lecture | meeting | talk
     "notes_write": True,   # write notes from a long recording, if there's a model that can
     "notes_style": "",     # the user's own instructions for them
+    # Asking about what was said. What is switched off isn't in the index at all.
+    "ask_key": "?",        # with the dictation key: ? | m | a, or empty for none
+    "memory_dictations": True,
+    "memory_recordings": True,
+    "memory_agents": True,  # what was said to coding agents and in terminals
+    "memory_write": True,  # let the general model write an answer from the passages found. Off shows only those
+    "read_aloud": False,   # read answers aloud, with a voice that the system has
     "theme": "system",  # system | light | dark
     "name": "",
     "setup_done": False,

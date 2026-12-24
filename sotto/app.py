@@ -19,7 +19,8 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
-from . import __version__, audio, connect, locallm, localstt, presence, project, providers, sounds, text
+from . import __version__, audio, connect, locallm, localstt, memory, presence, project, providers, recall, sounds, text
+from .asking import Asking
 from .cards import Cards
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
@@ -65,6 +66,8 @@ class Hub(QObject):
     _scheme = Signal(bool)
     openPage = Signal(str)
     openRecording = Signal(int)
+    openMoment = Signal(str, int, int)
+    deleted = Signal()  # something the user said: an answer on the screen may still have it
     _status = Signal(dict)
     _found = Signal(dict)
     _listed = Signal(str, list, str)
@@ -79,6 +82,7 @@ class Hub(QObject):
         super().__init__()
         self.config, self.store, self.client, self.engine, self.notes = config, store, client, engine, notes
         self._query = ""
+        self._around = 0  # the dictation an answer came from: only its day is shown
         self._dark = prefers_dark() if config["theme"] == "system" else False
         self._scheme.connect(self._set_scheme)
         self._server = {"ok": True, "message": "", "llm": True, "clean": ""}
@@ -115,7 +119,9 @@ class Hub(QObject):
         return f"Good {'morning' if 4 < h < 12 else 'afternoon' if 11 < h < 18 else 'evening'}" + (f", {name}" if name else "")
 
     greeting = Property(str, _greeting, notify=dataChanged)
-    history = Property(list, lambda s: s.store.history(s._query), notify=dataChanged)
+    history = Property(list, lambda s: s.store.history(s._query, around=s._around), notify=dataChanged)
+    shownEntry = Property(int, lambda s: s._around, notify=dataChanged)
+    shownDay = Property(str, lambda s: next((h["day"] for h in s.store.history(around=s._around)), "") if s._around else "", notify=dataChanged)
     stats = Property(dict, lambda s: s.store.stats(), notify=dataChanged)
     words = Property(list, lambda s: s.store.words(), notify=dataChanged)
     snippets = Property(list, lambda s: s.store.snippets(), notify=dataChanged)
@@ -126,6 +132,26 @@ class Hub(QObject):
         self._query = q
         self.dataChanged.emit()
 
+    @Slot(str, int, int)
+    def showMoment(self, source: str, ref: int, n: int) -> None:
+        """Open the place an answer came from."""
+        if source == "history":
+            self._query, self._around = "", ref
+            self.dataChanged.emit()
+        self.openMoment.emit(source, ref, n)
+
+    @Slot()
+    def showAll(self) -> None:
+        if self._around:
+            self._around = 0
+            self.dataChanged.emit()
+
+    @Slot(int, int, result=str)
+    def heading(self, note: int, n: int) -> str:
+        """The n-th section of a recording's notes, by its heading."""
+        found = memory.sections((self.store.note(note) or {"written": ""})["written"])
+        return found[n][0] if n < len(found) else ""
+
     @Slot(str)
     def copy(self, value: str) -> None:
         QGuiApplication.clipboard().setText(value)
@@ -134,6 +160,7 @@ class Hub(QObject):
     @Slot(int)
     def deleteEntry(self, id_: int) -> None:
         self.store.delete_history(id_)
+        self.deleted.emit()
         self.prune()
 
     @Slot(int)
@@ -233,6 +260,7 @@ class Hub(QObject):
     @Slot()
     def clearHistory(self) -> None:
         self.store.delete_history()
+        self.deleted.emit()
         self.prune()
         self.toast.emit("History deleted")
 
@@ -240,6 +268,8 @@ class Hub(QObject):
     def prune(self) -> None:
         gone = self.store.prune(int(self.config["keep_days"]), skip=self.notes.current if self.notes.active else 0)
         self.notes.forget_audio(gone)
+        if gone:
+            self.deleted.emit()
         kept = self.store.kept_audio()  # sound whose history entry was deleted
         for f in (DATA_DIR / "untranscribed").glob("*.wav"):
             if str(f) not in kept:
@@ -582,6 +612,14 @@ class App:
         self.notes.finished.connect(self._recorded)
         self.hub = Hub(self.config, self.store, self.client, self.engine, self.notes)
         self.hub.configChanged.connect(self.notes.changed)
+        self._askers: dict[str, recall.Recall] = {}  # agents and terminals that have asked something, each with its own last question
+        self.memory = memory.Memory(DATA_DIR / "sotto.db", lambda: recall.kinds(self.config))
+        self.asking = Asking(self.engine, recall.Recall(self.client, self.memory))
+        self.asking.opened.connect(lambda *where: (self.hub.showMoment(*where), self.show()))
+        self.hub.configChanged.connect(self.asking.apply_config)
+        for signal in (self.hub.deleted, self.notes.deleted):
+            signal.connect(lambda: (self.asking.forget(), self._askers.clear()))
+        self.asking.apply_config()  # in the background: read what is new since the last time
         self.notes.written.connect(lambda note: self.engine.offer("Your notes are ready", "Open", lambda: self._open_recording(note)))
 
         self.qml = QQmlApplicationEngine()
@@ -590,12 +628,14 @@ class App:
         ctx.setContextProperty("hub", self.hub)
         ctx.setContextProperty("notes", self.notes)
         ctx.setContextProperty("cards", self.cards)
+        ctx.setContextProperty("asking", self.asking)
         self.qml.addImportPath(str(UI))
-        for name in ("Cards.qml", "Pill.qml", "Hub.qml"):
+        for name in ("Cards.qml", "AnswerCard.qml", "Pill.qml", "Hub.qml"):
             self.qml.load(QUrl.fromLocalFile(str(UI / name)))
-        if len(self.qml.rootObjects()) != 3:
+        if len(self.qml.rootObjects()) != 4:
             raise SystemExit("The interface failed to load")
-        self.card, self.pill, self.window = self.qml.rootObjects()
+        self.card, self.answer_card, self.pill, self.window = self.qml.rootObjects()
+        self.answer_card.setProperty("under", self.card)
         self.pill.regionChanged.connect(self._region)
         self.engine.raisePill.connect(self._place)
         self.qt.primaryScreenChanged.connect(self._place)
@@ -603,12 +643,13 @@ class App:
             s.availableGeometryChanged.connect(self._place)
         self._place()
         self.pill.show()
-        for w in (self.pill, self.card):
+        for w in (self.pill, self.card, self.answer_card):
             self.engine.desktop.overlay(int(w.winId()))
         self._clickable = False
         self._region()
         if not LINUX:  # no click-through regions there: let the mouse in only while it is over the pill
-            self.engine.desktop.click_through(int(self.card.winId()), False)
+            for w in (self.card, self.answer_card):
+                self.engine.desktop.click_through(int(w.winId()), False)
             self._mouse = QTimer(interval=40)
             self._mouse.timeout.connect(self._follow_mouse)
             self._mouse.start()
@@ -644,9 +685,10 @@ class App:
         w, h = self.pill.width(), self.pill.height()
         self.pill.setGeometry(QRect(a.x() + (a.width() - w) // 2, a.y() + a.height() - h, w, h))
         self.pill.raise_()
-        self.card.setProperty("centre", a.x() + a.width() // 2)
-        self.card.setProperty("base", a.y() + a.height() - 64)
-        self.card.raise_()  # without a compositor, the see-through part of the pill's window is black and would cover it
+        for w in (self.card, self.answer_card):
+            w.setProperty("centre", a.x() + a.width() // 2)
+            w.setProperty("base", a.y() + a.height() - 64)
+            w.raise_()  # without a compositor, the see-through part of the pill's window is black and would cover it
 
     def _follow_mouse(self) -> None:
         r, at = self.pill.property("hot"), QCursor.pos() - self.pill.position()
@@ -775,7 +817,7 @@ class App:
             q = json.loads(body)
             what, engine = q.get("do"), self.engine
             if what == "listen":
-                if not engine.listen(str(q.get("folder", "")), reply):
+                if not engine.listen(str(q.get("folder", "")), reply, asking=bool(q.get("asking"))):
                     reply({"error": "The microphone is already in use"})
             elif what == "hook":
                 if w := q.pop("where", None):
@@ -812,6 +854,8 @@ class App:
                     return reply({"error": f"Recording, but there's no window called \"{q['slides']}\" to read slides from"})
                 info = self.store.note(notes.current) if notes.active else None
                 reply({"text": f"Recording to {info['file']}" if info["file"] else "Recording"} if info else {"error": "Can't open the microphone"})
+            elif what in ("recall", "ask_memory"):
+                self._recall(q, reply)
             elif what in ("stop", "cancel"):
                 engine.stop() if what == "stop" else engine.cancel(silent=True)
                 reply({"text": ""})
@@ -841,6 +885,21 @@ class App:
                 reply({"error": "Sotto doesn't know that request"})
         except (ValueError, KeyError, TypeError):
             reply({"error": "That request wasn't understood"})
+
+    def _recall(self, q: dict, reply) -> None:
+        """`sotto ask` and agents. They get the answer and the passages it comes from, nothing else."""
+        question, who = str(q["question"]).strip()[:500], str(q.get("who", ""))
+        if not question:
+            return reply({"error": "Ask something"})
+        if who not in self._askers and len(self._askers) > 20:
+            self._askers.pop(next(iter(self._askers)))
+        asker, personal = self._askers.setdefault(who, recall.Recall(self.client, self.memory)), self.store.personal()
+
+        def work() -> None:
+            with self.asking.one:
+                a = asker.ask(question, personal, write=q.get("write", True))
+            reply({"text": recall.for_agents(a)} if q["do"] == "ask_memory" else {**recall.as_data(a), "text": recall.as_text(a)})
+        threading.Thread(target=work, daemon=True).start()
 
     def _answer(self, key: int, answer: str) -> None:
         if c := self._asking.pop(key, None):

@@ -24,7 +24,8 @@ WLROOTS = bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") or os.environ.get("
                or any(n in _DESKTOP for n in ("sway", "hyprland", "niri", "river", "wayfire", "labwc", "wlroots")))
 _SHORTCUTS = [("dictate", "Hold to talk, double-tap for hands-free", "CTRL+ALT+space"),
               ("edit", "Hold to say what to do with the selected text", "CTRL+ALT+e"),
-              ("record", "Start or stop a long recording", "CTRL+ALT+r")]
+              ("record", "Start or stop a long recording", "CTRL+ALT+r"),
+              ("ask", "Hold to ask about something you've said", "CTRL+ALT+a")]
 _now: dict = {"keys": None, "desktop": None}  # the running watcher and desktop, for permission()
 
 
@@ -76,7 +77,7 @@ class KeyWatcher:
             if down:
                 self.on_key("record", now)
         else:
-            self.on_key(("edit" if which == "edit" else "down") if down else "up", now)
+            self.on_key(("down" if which == "dictate" else which) if down else "up", now)
 
     def _listen_for_end(self, which: str) -> None:
         while which in self._held and which in self._repeats:
@@ -92,6 +93,14 @@ class KeyWatcher:
     def set_hotkey(self, name: str) -> None:
         if self.reader:
             self.reader.set_hotkey(name)
+
+    @property
+    def ask_label(self) -> str:
+        """The shortcut for asking. With keys read straight from the kernel there is none, because the app in front would get the ? as well."""
+        return self.shortcuts.keys.get("ask", "") if self.shortcuts else ""
+
+    def set_ask(self, sign: str) -> None:
+        pass  # the user chooses that shortcut in the system dialog
 
     def ignore_for(self, seconds: float) -> None:
         pass  # our own keyboard isn't among the ones being read

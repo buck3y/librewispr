@@ -7,7 +7,10 @@ Page {
     id: page
     objectName: "recordingsPage"
     readonly property int openId: Window.window ? Window.window.recording : 0  // kept by the window, so it survives changing pages
-    function show(id) { Window.window.recording = id; contentY = 0; tab = "notes" }
+    function show(id) { Window.window.moment = null; Window.window.recording = id; contentY = 0; tab = "notes" }
+    readonly property var moment: Window.window ? Window.window.moment : null  // where an answer came from
+    onMomentChanged: if (moment) tab = moment.source === "notes" ? "notes" : "text"
+    function bring(item, y) { contentY = Math.max(0, Math.min(contentHeight - height, item.mapToItem(contentItem, 0, y).y - 90)) }
     property string tab: "notes"
     property bool options: hub.recordings.length === 0
     readonly property bool reading: open !== null && open.written !== "" && tab === "notes"  // the written notes are showing, not the transcript
@@ -48,6 +51,11 @@ Page {
             Item { Layout.fillWidth: true }
         }
         TextEdit {
+            id: written
+            // An answer that came from the notes opens them at that heading.
+            function find() { if (page.reading && page.moment && page.moment.source === "notes") { const at = getText(0, length).indexOf(hub.heading(page.openId, page.moment.n)); if (at >= 0) page.bring(written, positionToRectangle(at).y) } }
+            onContentHeightChanged: Qt.callLater(find)
+            Connections { target: page; function onMomentChanged() { Qt.callLater(written.find) } }
             visible: page.reading; readOnly: true; selectByMouse: true; textFormat: TextEdit.RichText; text: page.reading ? hub.laidOut(page.open.written, Theme.line) : ""; wrapMode: TextEdit.Wrap; Layout.fillWidth: true
             font.family: Theme.sans; font.pixelSize: 16; color: Theme.ink; selectionColor: Theme.lavender; selectedTextColor: Theme.lavenderInk
         }
@@ -56,6 +64,10 @@ Page {
             RowLayout {
                 id: part
                 required property var modelData
+                readonly property bool here: page.moment !== null && page.moment.source === (modelData.picture ? "slides" : "parts") && page.moment.n === modelData.n
+                objectName: here ? "moment" : ""
+                onYChanged: if (here) Qt.callLater(page.bring, part, 0)
+                Component.onCompleted: if (here) Qt.callLater(page.bring, part, 0)
                 Layout.fillWidth: true; Layout.bottomMargin: 16; spacing: 18
                 Text { text: part.modelData.at; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint; Layout.alignment: Qt.AlignTop; Layout.topMargin: 3; Layout.preferredWidth: 58 }
                 Rectangle {
@@ -68,6 +80,7 @@ Page {
                 }
                 TextEdit {
                     visible: part.modelData.picture === ""
+                    Rectangle { visible: part.here; z: -1; anchors { fill: parent; margins: -8 } radius: 9; color: Theme.lavender; opacity: Theme.dark ? 0.22 : 0.45 }
                     readOnly: true; selectByMouse: true; textFormat: TextEdit.PlainText; text: part.modelData.text; wrapMode: TextEdit.Wrap; Layout.fillWidth: true
                     font.family: Theme.sans; font.pixelSize: 16; color: Theme.ink; selectionColor: Theme.lavender; selectedTextColor: Theme.lavenderInk
                 }

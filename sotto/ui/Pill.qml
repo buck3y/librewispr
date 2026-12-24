@@ -26,7 +26,7 @@ Window {
             : win.resting ? (cards.aside ? 41 : 46)
             : win.mode === "notice" ? noticeRow.implicitWidth + (engine.action ? 26 : 40)
             : win.mode === "recording" && engine.quiet ? quietText.implicitWidth + (engine.buttons ? 100 : 40)
-            : win.mode === "recording" && engine.buttons ? 168 : win.mode === "recording" && engine.editing ? 146 : 112
+            : win.mode === "recording" && engine.buttons ? 168 : win.mode === "recording" && (engine.editing || engine.asking) ? 146 : 112
         readonly property real goalHeight: win.note ? 40 : win.open ? 36 : win.resting ? (cards.aside ? 8 : 10) : 40
         width: goalWidth; height: goalHeight
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 14 }
@@ -62,12 +62,12 @@ Window {
         Face {
             on: (win.mode === "recording" && !engine.quiet) || win.mode === "processing"
             Bars {
-                anchors { centerIn: parent; horizontalCenterOffset: engine.editing ? 14 : 0 }
+                anchors { centerIn: parent; horizontalCenterOffset: engine.editing || engine.asking && !engine.buttons ? 14 : 0 }
                 bands: engine.bands; thinking: win.mode === "processing"
-                color: thinking || engine.editing ? "#E6CFFB" : "#FDFCF0"
+                color: thinking || engine.editing || engine.asking ? "#E6CFFB" : "#FDFCF0"
                 Behavior on color { ColorAnimation { duration: 200 } }
             }
-            Icon { visible: engine.editing; name: "pen"; size: 16; stroke: 2; color: "#E6CFFB"; x: 16; anchors.verticalCenter: parent.verticalCenter }
+            Icon { visible: engine.editing || engine.asking && !engine.buttons; name: engine.editing ? "pen" : "search"; size: 16; stroke: 2; color: "#E6CFFB"; x: 16; anchors.verticalCenter: parent.verticalCenter }
         }
         MouseArea {
             anchors.fill: parent; cursorShape: Qt.PointingHandCursor

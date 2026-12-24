@@ -55,7 +55,8 @@ user32.GetForegroundWindow.restype = w.HWND
 user32.GetWindowTextW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
 user32.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
 user32.GetWindowThreadProcessId.argtypes = [w.HWND, ctypes.POINTER(w.DWORD)]
-user32.GetAsyncKeyState.restype = ctypes.c_short
+user32.GetAsyncKeyState.restype = user32.VkKeyScanW.restype = ctypes.c_short
+user32.VkKeyScanW.argtypes = [w.WCHAR]
 user32.GetWindowLongPtrW.argtypes = [w.HWND, ctypes.c_int]
 user32.GetWindowLongPtrW.restype = _LRESULT
 user32.SetWindowLongPtrW.argtypes = [w.HWND, ctypes.c_int, _LRESULT]
@@ -95,11 +96,15 @@ class KeyWatcher(threading.Thread):
         self._swallowed: set[int] = set()  # keys whose release must be swallowed too
         self._thread_id = 0
         self._ready = threading.Event()
+        self._ask = 0
         self.set_hotkey(hotkey)
 
     def set_hotkey(self, name: str) -> None:
         self.code = _VK.get(name, _VK["Control_R"])
         self._down = False
+
+    def set_ask(self, sign: str) -> None:
+        self._ask = user32.VkKeyScanW(ord(sign)) & 0xFF if sign else 0  # wherever it is on this keyboard
 
     def ignore_for(self, seconds: float) -> None:
         pass  # our own keys carry a tag instead
@@ -129,9 +134,9 @@ class KeyWatcher(threading.Thread):
             return swallow
         if k.vk in self._swallowed:
             return True
-        if k.vk == _ESC and self._escape or k.vk == _SPACE and self._down and not self._reply or k.vk in _WITH_REPLY and self._reply:
+        if k.vk == _ESC and self._escape or k.vk in (_SPACE, self._ask) and self._down and not self._reply or k.vk in _WITH_REPLY and self._reply:
             self._swallowed.add(k.vk)
-            self.on_key({_ESC: "escape", _SPACE: "space", **_WITH_REPLY}[k.vk], now)
+            self.on_key("ask" if k.vk == self._ask and not self._reply else {_ESC: "escape", _SPACE: "space", **_WITH_REPLY}[k.vk], now)
             return True
         if k.vk in _ALTS and self._down:
             self._reply = True

@@ -304,23 +304,28 @@ class Client:
             return "server"
         return "builtin" if locallm.installed(locallm.NOTES) else ""
 
-    def ask(self, messages: list[dict], limit: int) -> str:
-        """An answer from a general model, however long it takes."""
+    def warm_writer(self) -> None:
+        """Get the general model into memory if it runs here."""
+        if self.writer == "builtin":
+            self.local_big.ensure(locallm.NOTES)
+
+    def ask(self, messages: list[dict], limit: int, cut: bool = False) -> str:
+        """An answer from a general model, however long it takes. With `cut`, one that ran into the limit is fine too."""
         who = self.writer
         if not who:
             raise ServerError("Writing notes needs a larger model. Add one on the Models page")
         if who == "builtin":
-            return self._ask_big(messages, limit)
+            return self._ask_big(messages, limit, cut)
         if not self._editor_up():
             if locallm.installed(locallm.NOTES):
-                return self._ask_big(messages, limit)
+                return self._ask_big(messages, limit, cut)
             raise ServerError("The model for notes isn't available right now")
         url, model = self.config["llm_url"], self.config["llm_model"]
         plain = (url, model) in self._plain or urlsplit(url).hostname == "api.anthropic.com"
-        status, out = self._stream(self._body(messages, limit, plain, url, model), limit, first=120, pace=4)
+        status, out = self._stream(self._body(messages, limit, plain, url, model), limit, first=120, pace=4, cut=cut)
         if status == 400 and not plain:
             self._plain.add((url, model))
-            status, out = self._stream(self._body(messages, limit, True, url, model), limit, first=120, pace=4)
+            status, out = self._stream(self._body(messages, limit, True, url, model), limit, first=120, pace=4, cut=cut)
         if not out or not out.strip():
             raise ServerError("The model didn't answer")
         return out
@@ -341,10 +346,10 @@ class Client:
         except ServerError:
             return None
 
-    def _ask_big(self, messages: list[dict], limit: int) -> str:
+    def _ask_big(self, messages: list[dict], limit: int, cut: bool = False) -> str:
         if not self.local_big.ensure(locallm.NOTES):
             raise ServerError("The notes model couldn't start")
-        _, out = self._stream(self._body(messages, limit, False, "http://127.0.0.1", "local"), limit, first=400, pace=2, local=self.local_big)
+        _, out = self._stream(self._body(messages, limit, False, "http://127.0.0.1", "local"), limit, first=400, pace=2, local=self.local_big, cut=cut)
         if not out or not out.strip():
             raise ServerError("The model didn't answer")
         return out
@@ -352,7 +357,7 @@ class Client:
     def _editor_up(self) -> bool:
         return self._guard_ok() if self.config["llm_guard"] else self._probe("llm") == ""
 
-    def _stream(self, body: dict, limit: int, first: float = FIRST_TOKEN_S, builtin: bool = False, pace: float = 25, local=None) -> tuple[int, str | None]:
+    def _stream(self, body: dict, limit: int, first: float = FIRST_TOKEN_S, builtin: bool = False, pace: float = 25, local=None, cut: bool = False) -> tuple[int, str | None]:
         """first: seconds to wait for the first word; pace: the fewest tokens a second worth waiting for."""
         local = local or (self.local_llm if builtin else None)
         if local:
@@ -373,7 +378,7 @@ class Client:
                         continue
                     choice = (json.loads(line[5:]).get("choices") or [{}])[0]
                     out.append((choice.get("delta") or {}).get("content") or "")
-                    if choice.get("finish_reason") == "length":
+                    if choice.get("finish_reason") == "length" and not cut:
                         return 0, None
         except (httpx.HTTPError, httpx.InvalidURL, ValueError):
             return 0, None

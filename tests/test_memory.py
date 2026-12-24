@@ -1,0 +1,207 @@
+"""Finding: the index follows what is stored, by itself, and forgets what is deleted."""
+import sqlite3
+import time
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+from sotto import memory, when
+from sotto.memory import Memory, plain
+from sotto.store import Store
+
+NOW = datetime(2026, 12, 21, 10).timestamp()  # a Monday
+
+
+@pytest.fixture
+def kept(tmp_path):
+    s = Store(tmp_path / "sotto.db")
+    m = Memory(tmp_path / "sotto.db")
+    yield s, m
+    m.close()
+
+
+def say(s, text, at="2026-12-01 09:00", app="Slack", folder=""):
+    s.add(text, text, app, 3, 1, True, True, folder)
+    with s.db:
+        s.db.execute("UPDATE history SET ts=? WHERE id=(SELECT MAX(id) FROM history)", (datetime.fromisoformat(at).timestamp(),))
+
+
+def record(s, title, kind, at, *parts, written=""):
+    n = s.new_note(kind)
+    for i, (start, text) in enumerate(parts):
+        s.add_part(n, i, start, text, text)
+    s.set_note(n, title=title, written=written)
+    with s.db:
+        s.db.execute("UPDATE notes SET started=? WHERE id=?", (datetime.fromisoformat(at).timestamp(), n))
+    return n
+
+
+def found(m, s, question, **more):
+    return [x.text for x in m.find(question, s.personal(), now=NOW, **more).moments]
+
+
+def test_new_changed_and_deleted_entries(kept):
+    s, m = kept
+    say(s, "The spare key is with Mrs. Halloran")
+    assert found(m, s, "Who has the spare key?") == ["The spare key is with Mrs. Halloran"]
+    s.edit_history(s.history()[0]["id"], "The spare key is under the blue pot", learn=False)
+    assert found(m, s, "key") == ["The spare key is under the blue pot"] and not found(m, s, "Halloran")
+    s.delete_history(s.history()[0]["id"])
+    assert not found(m, s, "key")
+    assert m.db.execute("SELECT COUNT(*) FROM said").fetchone()[0] == 0
+
+
+def test_a_recording_with_its_notes_and_slides(kept):
+    s, m = kept
+    n = record(s, "Kelp forests", "lecture", "2026-09-21 18:00", (0, "Welcome back"), (270, "It holds on with a holdfast"), written="All about kelp.\n\n### Urchins (35:44)\n\n- They eat the forest\n")
+    s.set_slide(n, 1, 300, "/nowhere.jpg", "# Giant kelp\nHalf a metre a day")
+    got = m.find("holdfast", now=NOW).moments[0]
+    assert (got.source, got.ref, got.n, got.start, got.title) == ("parts", n, 1, 270, "Kelp forests")
+    got = m.find("what eats the forest", now=NOW).moments[0]
+    assert (got.source, got.heading, got.start) == ("notes", "Urchins", 35 * 60 + 44)
+    assert m.find("half a metre", now=NOW).moments[0].source == "slides"
+    s.delete_note(n)
+    assert not m.find("kelp", now=NOW).moments
+
+
+def test_deleted_words_are_gone_from_the_files(tmp_path):
+    path = tmp_path / "sotto.db"
+    s, m = Store(path), Memory(path)
+    for i in range(700):
+        say(s, f"Note number {i} about the xylophone", "2026-01-05 09:00")
+    say(s, "The zeppelin leaves at nine", "2026-12-01 09:00")
+    record(s, "Balalaika", "talk", "2026-01-06 09:00", (0, "Tune the balalaika"))
+    m.refresh()
+
+    def there(word):
+        return any(word in f.read_bytes().lower() for f in tmp_path.iterdir())
+    assert there(b"xylophone") and there(b"zeppelin") and there(b"balalaika")
+    s.prune(int((time.time() - datetime(2026, 6, 1).timestamp()) / 86400))  # "delete after N days"
+    assert not there(b"xylophone") and not there(b"balalaika") and there(b"zeppelin")
+    assert found(m, s, "when does the zeppelin leave")
+    s.delete_history(s.history()[0]["id"])
+    assert not there(b"zeppelin")
+
+
+def test_it_can_be_made_again_from_what_is_stored(kept):
+    s, m = kept
+    say(s, "Tyres are 205/55 R16")
+    record(s, "Tides", "lecture", "2026-09-14 18:00", (0, "Neap tides are weak"), written="### Tides (0:10)\n\nSpring and neap")
+    m.refresh()
+    before = m.db.execute("SELECT source, ref, n, ts, kind, place FROM moments ORDER BY 1, 2, 3").fetchall()
+    m.db.execute("DELETE FROM said")  # broken
+    m.rebuild()
+    m.refresh()
+    assert [tuple(r) for r in m.db.execute("SELECT source, ref, n, ts, kind, place FROM moments ORDER BY 1, 2, 3")] == [tuple(r) for r in before] and found(m, s, "neap tides")
+
+
+def test_what_is_switched_off_is_not_in_the_index(tmp_path):
+    kinds = ["dictation", "agent", "recording"]
+    s, m = Store(tmp_path / "sotto.db"), Memory(tmp_path / "sotto.db", lambda: kinds)
+    say(s, "Hetzner costs seven euros")
+    say(s, "Move everything to Hetzner", app="ghostty", folder="/code/api")
+    record(s, "Servers", "meeting", "2026-09-01 10:00", (0, "Hetzner is cheaper"))
+    assert len(found(m, s, "Hetzner")) == 3
+    kinds.remove("agent")
+    assert found(m, s, "Hetzner") and "Move everything to Hetzner" not in found(m, s, "Hetzner")
+    kinds[:] = ["agent"]
+    assert found(m, s, "Hetzner") == ["Move everything to Hetzner"]
+    assert m.db.execute("SELECT COUNT(*) FROM said").fetchone()[0] == 1
+    kinds[:] = []
+    assert not found(m, s, "Hetzner") and len(s.history()) == 2
+
+
+def test_an_older_sotto_can_go_on_writing(kept):
+    """It knows nothing of the index, but the triggers are in the database."""
+    s, m = kept
+    m.refresh()
+    with sqlite3.connect(m.db.execute("PRAGMA database_list").fetchone()["file"]) as old:
+        old.execute("INSERT INTO history(ts,raw,text,app,words,speech_s,latency_ms) VALUES(?,?,?,?,1,1,1)", (NOW - 60, "x", "Buy lemons", "Slack"))
+    assert found(m, s, "lemons") == ["Buy lemons"]
+    with sqlite3.connect(m.db.execute("PRAGMA database_list").fetchone()["file"]) as old:
+        old.execute("DELETE FROM history")
+    assert not found(m, s, "lemons")
+
+
+def test_mishearings_are_the_same_word(kept):
+    s, m = kept
+    s.add_word("Hetzner", "hats ner")
+    say(s, "The server at hats ner gets a second disk")
+    assert found(m, s, "How big is the disk at Hetzner?") and found(m, s, "the disk at hats ner")
+    say(s, "Prianka wants the statements")  # not in the dictionary, and spelled another way
+    assert "Prianka wants the statements" in found(m, s, "What does Priyanka want?")
+
+
+def test_time_place_and_kind(kept):
+    s, m = kept
+    for at, text in (("2026-12-20 18:00", "The launch went well"), ("2026-12-09 09:00", "The launch is on the way"), ("2026-06-01 09:00", "A launch in summer")):
+        say(s, text, at)
+    say(s, "Sessions last 14 days", "2026-10-28 09:00", "ghostty", "/code/tidepool-api")
+    say(s, "Two sessions of yoga", "2026-10-29 09:00")
+    record(s, "Light in the deep sea", "lecture", "2026-12-20 18:00", (0, "Animals make their own light"))
+    record(s, "Budget", "meeting", "2026-12-20 11:00", (0, "We have to save"))
+    assert found(m, s, "What did I say about the launch yesterday?") == ["The launch went well"]
+    assert found(m, s, "What did I say about the launch in June?")[0] == "A launch in summer"
+    assert found(m, s, "What was yesterday's lecture about?") == ["Animals make their own light"]
+    assert found(m, s, "What did I tell the api project about sessions?")[0] == "Sessions last 14 days"
+
+
+@pytest.mark.parametrize("said, question", [
+    ("Wir haben den Preis auf zwölf Euro festgelegt", "Was war mit den Preisen?"), ("我们决定把价格定在十二美元", "价格是多少"), ("会議は金曜日に変更されました", "会議はいつですか"), ("회의는 금요일로 옮겼습니다", "회의 언제야"),
+    ("الاجتماع يوم الجمعة في المكتب", "متى الاجتماع؟"), ("La réunion est déplacée à vendredi", "C'est quand, les réunions ?"), ("Η συνάντηση είναι την Παρασκευή", "Πότε είναι η συνάντηση;"), ("Cuộc họp chuyển sang thứ sáu", "Khi nào họp?"),
+    ("Spotkanie przeniesione na piątek", "Kiedy jest spotkanie?"), ("A reunião foi mudada para sexta", "Quando é a reunião?"), ("La riunione è spostata a venerdì", "Quando è la riunione?"), ("De vergadering is op vrijdag", "Wanneer is de vergadering?"),
+    ("El médico cambió la cita al viernes", "¿Cuándo es la cita?"), ("Fix the readSelection function", "read selection")])
+def test_every_language(kept, said, question):
+    s, m = kept
+    say(s, "Something else entirely about bicycles")
+    say(s, said)
+    assert found(m, s, question)[0] == said
+
+
+def test_later_statements_are_among_the_found(kept):
+    s, m = kept
+    for i in range(40):
+        say(s, f"The price, the price, what about the price of plan {i}", f"2026-07-{i % 28 + 1:02} 09:00")
+    say(s, "Okay, the price is twelve from now on", "2026-12-02 09:00")
+    assert "Okay, the price is twelve from now on" in found(m, s, "What is the price?")
+
+
+@pytest.mark.parametrize("question, first, last, sure", [
+    ("What was yesterday's lecture about?", "2026-12-20", "2026-12-20", True), ("What did we decide last week?", "2026-12-13", "2026-12-20", True), ("what did we say in March", "2026-03-01", "2026-03-31", True),
+    ("What is due on Friday?", "2026-12-18", "2026-12-18", False), ("three days ago", "2026-12-18", "2026-12-18", True), ("What did I say on October 3?", "2026-10-03", "2026-10-03", True), ("vor zwei Wochen", "2026-12-06", "2026-12-13", True),
+    ("im März", "2026-03-01", "2026-03-31", False), ("il y a trois jours", "2026-12-18", "2026-12-18", True), ("昨天说了什么", "2026-12-20", "2026-12-20", True), ("3月の会議", "2026-03-01", "2026-03-31", False), ("지난주", "2026-12-13", "2026-12-20", True),
+    ("wczoraj", "2026-12-20", "2026-12-20", True), ("χθες", "2026-12-20", "2026-12-20", True), ("أمس", "2026-12-20", "2026-12-20", True), ("tuần trước", "2026-12-13", "2026-12-20", True), ("What did I say in the last two weeks?", "2026-12-06", "2026-12-21", True)])
+def test_when(question, first, last, sure):
+    s = when.find(question, NOW)
+    assert (f"{datetime.fromtimestamp(s.start):%Y-%m-%d}", f"{datetime.fromtimestamp(s.end - 1):%Y-%m-%d}", s.sure) == (first, last, sure)
+
+
+@pytest.mark.parametrize("question", ["May I ask who has the key?", "the major problem", "What are we going to do?", "goal for the summer", "when does it start"])
+def test_no_time(question):
+    assert when.find(question, NOW) is None
+
+
+def test_plain():
+    assert plain("Fröhliche Straße, $1,450!") == "frohliche strasse dollar 1 450" and plain("read_selection readSelection") == "read selection readselection read selection" and plain("价格12元") == "价 格 12 元"
+
+
+def test_without_full_text_search(monkeypatch, tmp_path):
+    monkeypatch.setattr(memory, "SCHEMA", "CREATE VIRTUAL TABLE IF NOT EXISTS said USING nothing(words)")
+    s = Store(tmp_path / "sotto.db")
+    say(s, "Still here")
+    assert s.history() and not s.searchable and Memory(tmp_path / "sotto.db").find("here").moments == []
+    s.delete_history()
+
+
+def test_many_entries_are_quick(tmp_path):
+    s, m = Store(tmp_path / "sotto.db"), Memory(tmp_path / "sotto.db")
+    words = (Path(memory.__file__).parent / "data/common-en.txt").read_text().split()
+    with s.db:
+        s.db.executemany("INSERT INTO history(ts,raw,text,app,words,speech_s,latency_ms) VALUES(?,'',?,'Slack',1,1,1)", ((NOW - i * 900, " ".join(words[(i * 7 + k * k * 13) % 9000] for k in range(25))) for i in range(20000)))
+    say(s, "The spare key is with Mrs. Halloran")
+    m.refresh()
+    begun = time.perf_counter()
+    for _ in range(5):
+        assert found(m, s, "Who has the spare key?")[0] == "The spare key is with Mrs. Halloran"
+    assert (time.perf_counter() - begun) / 5 < 0.25  # about 0.01 on a laptop; test machines are slow

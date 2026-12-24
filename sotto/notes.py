@@ -42,6 +42,7 @@ def stamp(started: float) -> str:
 
 
 class Notes(QObject):
+    deleted = Signal()       # a recording and all of its text
     changed = Signal()       # started, stopped, paused, clock
     dataChanged = Signal()   # a recording or its text changed
     failed = Signal(str)
@@ -584,6 +585,7 @@ class Notes(QObject):
         self._ended.pop(note, None)
         self.store.delete_note(note)
         self.forget_audio([note])
+        self.deleted.emit()
         self.dataChanged.emit()
 
     def forget_audio(self, notes: list[int]) -> None:

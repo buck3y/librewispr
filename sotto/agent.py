@@ -199,6 +199,9 @@ TOOLS = [
      {"question": {**_TEXT, "description": "One short question"}}, ["question"]),
     ("recall_session", "Everything the user dictated in this project's last working session, in order. Use it when they ask to pick up where they left off, or say that a session "
      "closed or crashed.", {"back": {**_INT, "description": "1 for the latest session, 2 for the one before it, and so on"}}, []),
+    ("ask_memory", "Ask what the user said, decided or was told: in dictations to you and other agents, in meetings and in lectures. Returns a short answer with the passages it comes from and their dates, or says "
+     "that it can't be found. Use it before asking the user about something they may have settled already, such as why a library was chosen or what a price should be. Later statements win over earlier ones.",
+     {"question": {**_TEXT, "description": "One question, complete by itself, such as: What did the user decide about session length in the api project?"}}, ["question"]),
     ("search_dictations", "Search the text the user has dictated with Sotto, newest first.",
      {"query": {**_TEXT, "description": "Words to look for. Leave out to get the latest"}, "limit": {**_INT, "description": "At most this many, 20 by default"}}, []),
     ("list_recordings", "List the user's long recordings: lectures, meetings and voice notes, newest first.", {}, []),
@@ -220,8 +223,13 @@ def _call(name: str, a: dict, id_=None) -> tuple[str, bool]:
         if name == "ask_by_voice":
             from . import route
             request |= {"name": route.my_name(os.getcwd()), "pane": ""}  # it has no prompt open in its terminal
-        got = ask(request, 600 if name == "ask_by_voice" else 30, lambda c: _waiting.update({id_: c}))
+        if name == "ask_memory":
+            request["who"] = f"agent {os.getpid()}"
+        got = ask(request, {"ask_by_voice": 600, "ask_memory": 300}.get(name, 30), lambda c: _waiting.update({id_: c}))
     except NotRunning:
+        if name == "ask_memory" and str(a.get("question", "")).strip():  # this needs no app
+            from .ask import for_agent
+            return for_agent(str(a["question"])[:500]), False
         return "Sotto isn't running. Ask the user to open it.", True
     except TimeoutError:
         return "There was no answer in time.", True

@@ -1,0 +1,214 @@
+# Half a year of a made-up person: Maya Brandt, who builds Tidepool, a booking app for swimming teachers, with Jonas. Nobody and nothing in here is real.
+# DATE TIME WHERE: text      WHERE is a project folder, or @App
+2026-06-22 09:02 @Slack: Morning Jonas, I'm back from the coast. Give me an hour to get through my mail and then let's plan the summer.
+2026-06-22 09:40 @thunderbird: Hi Priya, thanks for doing the books for us this year. I'll send you the receipts from May and June by the end of the week. Best, Maya
+2026-06-22 10:15 tidepool-api: Read through the whole project first and tell me in ten lines how it hangs together. Don't change anything yet.
+2026-06-22 10:31 tidepool-api: Okay, that matches what I remember. Rename the lessons module to classes everywhere, and run the tests afterwards.
+2026-06-22 11:20 tidepool-api: The date parser fails on empty strings. Return None instead and add a test for it.
+2026-06-22 14:05 @Slack: The heat in this office is unbearable, I'm working from the library this afternoon.
+2026-06-23 08:55 tidepool-web: The calendar jumps when you switch from week to month view. Find out why before you fix it.
+2026-06-23 09:20 tidepool-web: Good find. Give the header a fixed height then, and check it at 320 pixels wide too.
+2026-06-23 12:10 @WhatsApp: Lena, do you still have my blue rain jacket? I can't find it anywhere.
+2026-06-23 15:42 @Slack: SwimDesk just raised their price to $19 a month. That's our chance, half their teachers hate it.
+2026-06-24 09:30 @Slack: Jonas, about the price: I think we should start at $9 a month per instructor. It's easy to say yes to, and we can always raise it later.
+2026-06-24 10:12 tidepool-api: Add an endpoint that lists all free slots of an instructor for the next fourteen days.
+2026-06-24 10:50 tidepool-api: The slots come back in UTC. Convert them to the time zone of the pool, not of the user.
+2026-06-24 16:30 @Slack: I'll be offline from five, Pixel has to go to the vet for her shots.
+2026-06-25 09:05 tidepool-api: Use SQLite for now. One file, no server, and we can move later if we ever need to.
+2026-06-25 09:48 tidepool-api: Put the database file in the data folder and add it to gitignore.
+2026-06-25 13:15 @WhatsApp: Sam, can you pick up milk and cat food? I won't be home before seven.
+2026-06-26 10:00 homelab: Write me a script that backs up the photos folder to the external drive every Sunday night and mails me when it fails.
+2026-06-26 10:25 homelab: Use restic instead of rsync, I want old versions too. Keep twelve monthly snapshots.
+2026-06-26 15:10 @thunderbird: Hi Priya, attached are the receipts for May and June. The one for the monitor is missing, I'll look for it.
+2026-06-29 09:10 tidepool-web: Make the booking button green when there are free places and grey when the class is full.
+2026-06-29 11:33 tidepool-web: Actually the grey needs a label too. Write "Full" on it, colour alone isn't enough for everyone.
+2026-06-30 09:25 tidepool-api: Deploy this to Fly.io, smallest machine, region Frankfurt. Write down the steps in deploy.md while you do it.
+2026-06-30 10:40 tidepool-api: The health check fails because the app listens on localhost. Bind it to all addresses.
+2026-06-30 17:05 @Slack: First deploy is up on Fly! It's ugly but it books lessons.
+2026-07-01 13:40 @Slack: Jonas, our planning call is at two, I've put pricing and the launch date on the list.
+2026-07-01 15:30 tidepool-web: Add a pricing page. One plan, $9 a month per instructor, and a button that says "Start with one class".
+2026-07-02 09:15 tidepool-api: Instructors can cancel a class. When they do, everybody who booked gets a mail with a reason.
+2026-07-02 09:58 tidepool-api: Don't send the mails inside the request, put them in a queue.
+2026-07-02 12:20 @WhatsApp: Mama, danke für das Paket! Die Marmelade ist schon halb leer.
+2026-07-03 10:30 ledger: Start a small command line tool in Rust that reads my bank's CSV and sorts spending into categories. Call it ledger.
+2026-07-03 11:15 ledger: Categories come from a text file with one pattern per line. The first match wins.
+2026-07-03 16:45 @Slack: Have a good weekend! I'm taking the kayak out if the wind drops.
+2026-07-06 09:08 tidepool-api: Two people can book the last place at the same moment. Write a test that shows it, then fix it with a transaction.
+2026-07-06 11:47 tidepool-api: Run the tests again and show me only the failures.
+2026-07-06 14:20 @thunderbird: Hi Daniel, it was great to meet you at the pool fair. I'd love to visit Harbour Swim School and see how you plan your classes today. Would the first week of August work for you? Best, Maya
+2026-07-07 09:30 @Slack: I found us a designer. Daniel Okafor, he did the museum app I showed you. Kickoff is tomorrow at eleven.
+2026-07-07 10:15 tidepool-web: Go through every page and list the texts that say "lesson". We say "class" everywhere now.
+2026-07-08 13:20 @Slack: Kickoff with Daniel Okafor went really well. We're going with teal as the main colour, and he'll do the logo first.
+2026-07-08 14:02 tidepool-web: Put all colours in one file as variables. The main colour is teal, 0F7C7C.
+2026-07-09 09:45 tidepool-api: Add a field for the maximum number of children in a class. Default is eight.
+2026-07-09 10:20 tidepool-api: And refuse a booking when the class is full, with a clear message.
+2026-07-10 11:05 @thunderbird: Hi Tom, the tap in the bathroom is dripping again. Could you send the plumber? Mornings are best. Thanks, Maya
+2026-07-10 15:55 ledger: The total is wrong when an amount has a thousands separator. My bank writes 1.250,00.
+2026-07-13 09:00 @Slack: Slow morning, the train stood still for forty minutes.
+2026-07-13 10:40 tidepool-web: The logo from Daniel is in the assets folder. Use it in the header and make a favicon from the wave only.
+2026-07-14 09:22 tidepool-api: Sessions should expire after 30 days, so that teachers don't have to sign in at the pool with wet hands.
+2026-07-14 10:03 tidepool-api: Store only a hash of the session token.
+2026-07-14 18:20 @WhatsApp: Running ten minutes late, order me a lemonade please.
+2026-07-15 09:35 homelab: The backup ran but the mail didn't arrive. Check the log and tell me what the mail server said.
+2026-07-15 14:12 tidepool-web: The class list needs a search box. Filter while typing, ignore accents.
+2026-07-16 09:17 tidepool-api: Write a seed script with three schools, twelve instructors and two hundred bookings, so that the demo looks alive.
+2026-07-16 16:40 @Slack: Invoice from Daniel Okafor came in, 1,800 euros for logo and design system. I'll pay it today.
+2026-07-17 10:26 tidepool-web: Safari on the iPad cuts off the last row of the calendar. Fix that without a browser check.
+2026-07-17 12:30 @WhatsApp: Lena, I'm so happy for you two! Of course I'll help with the wedding.
+2026-07-20 09:12 @Slack: Lena wants to get married in Lisbon, on June 5 next year. I'll be gone that whole week.
+2026-07-20 10:55 tidepool-api: Log every request with its duration, but never names or mail addresses.
+2026-07-21 11:41 tidepool-api: The slot list takes two seconds. Look at the query first, I bet an index is missing.
+2026-07-21 12:03 tidepool-api: Great, eleven milliseconds. Write that down in the changelog.
+2026-07-22 15:15 @Slack: I recorded some thoughts about what Tidepool is really for. I'll send you the notes.
+2026-07-23 08:40 @WhatsApp: Sam, the spare key is with Mrs. Halloran on the second floor, in case you're locked out again.
+2026-07-23 13:33 tidepool-web: Translate the booking page into German and Spanish. Keep the texts in one file per language.
+2026-07-24 09:50 tidepool-web: The German button texts are too long for the phone. Shorten them, don't make the letters smaller.
+2026-07-24 17:30 @thunderbird: Hi Tom, the plumber came and it's fixed. Thank you for the quick help. Maya
+2026-07-27 10:08 ledger: Add a monthly report: one line per category, and the difference to the month before.
+2026-07-28 09:44 tidepool-api: Import classes from a spreadsheet. Schools will send us the wildest Excel files, so be forgiving and report which rows failed.
+2026-07-29 11:10 @Slack: Daniel Okafor showed me a coral version and it looks so much warmer. Let's switch the main colour from teal to coral.
+2026-07-29 11:52 tidepool-web: Change the main colour from teal to coral, FF6F59, everywhere. It's only one variable now.
+2026-07-30 09:28 tidepool-web: The error messages are red on coral now and nobody can read them. Give them a white background for the moment.
+2026-07-31 16:02 @Slack: I'm out next Friday, it's the summer party at Sam's office.
+2026-08-02 17:45 @WhatsApp: Marek, sure, you can borrow the big tent. Bring it back before September please.
+2026-08-03 09:15 tidepool-api: We get "database is locked" when the mail worker and the web server write at the same time. Show me how often that happened last week.
+2026-08-04 09:32 tidepool-api: Okay, that's enough. Move from SQLite to Postgres, because two workers writing at once keep locking the file. Keep the migration script in the repo.
+2026-08-04 11:18 tidepool-api: Run all migrations against an empty Postgres and against a copy of the real data.
+2026-08-05 08:30 @Slack: On my way to Harbour Swim School. Daniel Reyes promised to show me his legendary paper calendar.
+2026-08-05 16:20 @Slack: That visit was gold. Daniel Reyes has fourteen instructors and plans everything on paper and in WhatsApp.
+2026-08-06 10:05 @Slack: After the launch we should build a real phone app. React Native, so that we can share code with the website.
+2026-08-06 11:36 tidepool-web: Teachers need an attendance list they can tick off with one thumb. Big rows, no menus.
+2026-08-07 09:20 tidepool-api: Add an export of all bookings of a school as an Excel file. Daniel Reyes asked for it, he needs it for his accountant.
+2026-08-09 18:10 @WhatsApp: Sam, my gym locker is number 31 and the code is 4417, can you grab my shoes?
+2026-08-10 09:41 tidepool-api: The Excel export puts the times in the wrong column when a class has no room. Fix it and add that case to the tests.
+2026-08-11 14:25 @thunderbird: Hi Priya, a quick question: do we have to charge VAT on subscriptions from other EU countries? Best, Maya
+2026-08-12 09:50 @Slack: Daniel Reyes says he paid $19 for SwimDesk and would happily pay us more than nine. Should we go to fifteen?
+2026-08-12 10:33 @Slack: Maybe fifteen is too much for teachers who work alone. Let's talk about it properly in September.
+2026-08-13 10:15 homelab: The external drive is almost full. Tell me which folders grew the most since June.
+2026-08-14 12:40 @Slack: Okay, coral is dead. Everybody thinks the buttons are error messages. We're going back to teal, and that's final.
+2026-08-14 13:05 tidepool-web: Go back to teal, 0F7C7C, as the main colour, and take the white background off the error messages again.
+2026-08-17 09:35 tidepool-api: Payments: we take cards and direct debit through Stripe. Start with the test mode.
+2026-08-17 11:50 tidepool-api: Webhooks from Stripe can arrive twice. Make handling them safe to repeat.
+2026-08-18 09:14 tidepool-api: Somebody on the forum says MySQL would be cheaper to host. No, we stay with Postgres, I don't want to move again.
+2026-08-19 15:22 @Slack: The payment form needs another two weeks, Stripe wants to review our account first.
+2026-08-20 10:01 @Slack: We won't make September 15. Let's move the launch to October 6, then the payment review is done and we have time to test.
+2026-08-20 10:44 @thunderbird: Hi Daniel, a short update for you at Harbour: we're moving our launch from September 15 to October 6. You'll get your account a week before everyone else. Best, Maya
+2026-08-21 09:09 tidepool-web: Add a banner to the front page: "Opening October 6". Make it easy to change.
+2026-08-22 11:15 @WhatsApp: I told my mother about tide pool and she thinks we clean aquariums.
+2026-08-23 20:15 @WhatsApp: Lena, thank you for the book tip, I ordered The Soul of an Octopus right away.
+2026-08-24 09:52 tidepool-api: Write tests for refunds. A refund within 24 hours of the class isn't possible, before that it's the full amount.
+2026-08-25 11:27 tidepool-web: Show the teacher's photo next to the class. If there's none, use the first letters of the name.
+2026-08-26 09:18 tidepool-api: Set the session length to 7 days. Thirty is too long when teachers share a tablet at the pool.
+2026-08-26 10:10 tidepool-api: And sign everybody out once when this goes live.
+2026-08-27 14:37 ledger: Read the category file from the config folder instead of the current one.
+2026-08-28 16:15 @Slack: I signed up for the evening class in marine biology! Mondays at six, starting September 14.
+2026-08-31 09:03 tidepool-api: Run the tests again and show me only the failures.
+2026-08-31 13:20 @WhatsApp: Marek, no rush with the tent, but I'd need it for the last weekend of September.
+2026-09-01 09:12 @Slack: Don't forget, pricing round two is today at three. Bring your numbers.
+2026-09-01 16:30 @Slack: So, to have it in writing: $12 a month per instructor, first month free. I feel good about that one.
+2026-09-02 09:20 tidepool-web: Change the price on the pricing page from $9 to $12, and add a line that the first month is free.
+2026-09-02 10:05 tidepool-api: Create the plan in Stripe with twelve dollars a month per seat and a free trial of one month.
+2026-09-03 11:44 tidepool-web: The page takes four seconds on a slow phone. Find the three biggest things we load and tell me what we can drop.
+2026-09-04 09:37 tidepool-web: Drop the video from the front page and use a picture. Load the fonts from our own server.
+2026-09-07 10:19 tidepool-api: Fly sent the bill for August, 61 euros. It was 20 in July. Find out what we're paying for.
+2026-09-08 09:26 tidepool-api: We're leaving Fly. Move everything to one server at Hetzner, with Docker Compose, because the bill tripled in a month.
+2026-09-08 11:02 tidepool-api: Make a backup of the Postgres database every night at three and copy it off the server.
+2026-09-09 09:40 @Slack: The new box at Hetzner costs seven euros a month and it's faster. I should have done this in June.
+2026-09-10 14:18 @thunderbird: Hi Daniel, could you make us a one page flyer for swimming pools, A5, with the teal wave? We need it by the end of the month. Thanks, Maya
+2026-09-11 10:30 tidepool-api: Send a reminder to parents the evening before a class, at six. Only if they agreed to get mail from us.
+2026-09-12 11:05 @WhatsApp: Sam, please no cashews in the salad tonight, Jonas is allergic to them.
+2026-09-14 09:21 tidepool-web: Teachers can't find the attendance list. Put it on the first screen after signing in.
+2026-09-14 20:40 @WhatsApp: First lecture done, it was all about tides. The professor is called Ishii and she's wonderful.
+2026-09-16 09:33 tidepool-api: Priya says we need the VAT number of business customers on the invoice. Add a field for it and check its format.
+2026-09-17 10:07 tidepool-api: The reminder went out twice last night. Look at the worker's log from six o'clock.
+2026-09-17 10:49 tidepool-api: So two workers were running. Take a lock in the database before sending.
+2026-09-18 15:35 @Slack: Harbour has booked 300 classes with us in test mode. Daniel Reyes says the kids like the wave.
+2026-09-20 19:02 @WhatsApp: Porto is a great idea! So the wedding is in Porto on June 12 now, not in Lisbon. I'll tell Mama.
+2026-09-21 09:14 @Slack: Jonas, you're drowning in the payment stuff. Let's give the onboarding mails to someone else.
+2026-09-22 10:25 @Slack: Daniel Okafor will write the onboarding mails instead of you. He offered, and he writes better than both of us.
+2026-09-23 09:48 tidepool-web: Use the new texts from Daniel for the welcome screen. They're in the shared folder under onboarding.
+2026-09-24 13:12 homelab: Set up a second backup of the photos in the cloud, encrypted, on Backblaze.
+2026-09-25 17:20 @Slack: Marek brought the tent back with a hole in it. Well.
+2026-09-28 09:06 tidepool-api: The Stripe review asks for a page with our terms and a phone number. What do we have already?
+2026-09-29 15:50 @Slack: Stripe needs two more weeks. The launch moves from October 6 to October 20, and this time I'm not announcing it before we have their mail.
+2026-09-29 16:12 tidepool-web: Change the banner to "Opening in October", without a day.
+2026-09-30 11:30 @thunderbird: Hi Daniel, we have to move once more, to October 20. The payment provider needs longer than they told us. Your account at Harbour stays open the whole time. Sorry about that! Maya
+2026-09-30 12:20 homelab: The server at hats ner gets a second disk, 100 gigabytes, only for the photos.
+2026-10-01 09:15 tidepool-api: Limit sign in attempts to ten per minute for each address.
+2026-10-01 10:22 @Slack: Our weekly call with Daniel Reyes moves from Thursdays at ten to Fridays at nine, he teaches on Thursdays now.
+2026-10-02 09:55 @Slack: First Friday call with Harbour. He wants to see at a glance which instructor is ill.
+2026-10-02 11:08 tidepool-web: Mark ill instructors in the week view with a grey stripe and offer a replacement in one tap.
+2026-10-05 09:31 tidepool-api: Update all dependencies, one at a time, and run the tests after each.
+2026-10-05 21:05 @WhatsApp: Corals tonight. And the midterm is on October 23, I need to start reading.
+2026-10-06 10:42 tidepool-web: Add a page with frequently asked questions. Start with: can I bring my own towel. Just kidding. Start with cancelling and paying.
+2026-10-07 14:09 @Slack: Fourteen schools on the waiting list. Fourteen!
+2026-10-08 09:47 tidepool-api: The nightly backup failed because the disk is full. Delete backups older than thirty days.
+2026-10-09 09:58 @Slack: Harbour call: they're happy with the replacement button, but the list of ill instructors should reset at midnight.
+2026-10-11 15:25 @WhatsApp: Sam, the paint for the hallway is called Skimming Stone, two tins, the matt one.
+2026-10-12 09:19 tidepool-api: Reset the list of ill instructors at midnight in the pool's time zone.
+2026-10-13 11:55 @Slack: Stripe approved our account! We're good for the twentieth.
+2026-10-14 10:36 tidepool-web: Put the date back on the banner: "Opening October 20".
+2026-10-15 09:29 tidepool-api: Do a load test with fifty teachers at once and tell me what breaks first.
+2026-10-15 13:46 tidepool-api: Raise the connection pool to twenty and try the load test again.
+2026-10-15 21:20 @WhatsApp: Professor e she lent me her book about jellyfish, I have to be very careful with it.
+2026-10-16 16:55 @Slack: Everything is green. Let's not touch anything over the weekend.
+2026-10-19 21:10 @WhatsApp: Good news, the midterm was moved to October 30 because half the class is at a conference on the 23rd.
+2026-10-20 08:05 tidepool-web: Take the banner down and open the sign up page. This is it.
+2026-10-20 09:30 @Slack: We're live! Three schools signed up in the first hour.
+2026-10-20 18:15 @WhatsApp: We launched today! Come over, I have a bottle of bubbly and Jonas brings pizza.
+2026-10-21 09:11 tidepool-api: Two parents got the welcome mail in Spanish although they chose English. Check how we pick the language.
+2026-10-22 10:16 @Slack: 41 instructors after two days. I made a small chart for the wall.
+2026-10-23 09:44 @Slack: Harbour call: Daniel Reyes wants a waiting list for full classes, that's his number one.
+2026-10-23 11:01 tidepool-api: Build a waiting list. When a place becomes free, the first in line gets a mail and has twelve hours to take it.
+2026-10-26 09:23 tidepool-web: The waiting list button should say how many people are ahead of you.
+2026-10-27 14:41 @thunderbird: Hi Priya, we've had our first real income. What do I have to put aside for taxes? Best, Maya
+2026-10-28 09:17 tidepool-api: Teachers complain that they're signed out every week. Make sessions last 14 days, and renew them whenever they're used.
+2026-10-28 09:55 tidepool-api: No, don't sign anybody out this time.
+2026-10-29 16:40 @Slack: So we're agreed, no React Native app. We make the website installable instead and look at it again next summer.
+2026-10-30 08:20 @WhatsApp: Midterm today. Wish me luck, I dreamed of sea urchins.
+2026-10-30 10:12 @Slack: No Harbour call from me today, I'm in the exam. Can you take it?
+2026-10-31 14:30 homelab: The photo backup says one snapshot is damaged. Check the drive and tell me if I can trust the others.
+2026-11-02 09:08 tidepool-web: Make the website installable on phones, with an icon and a start screen. It should show today's classes without a connection.
+2026-11-03 18:44 @WhatsApp: Tom wrote. Our rent goes up from 1,450 to 1,520 euros from January.
+2026-11-04 10:27 tidepool-api: Add a report for school owners: how full were the classes last month, and which ones could be merged.
+2026-11-05 15:19 @Slack: Daniel Okafor became a father last night! A girl, her name is Ife. I'm sending flowers from both of us.
+2026-11-06 09:36 tidepool-web: The welcome screen shows for people who already have an account. Only show it once.
+2026-11-07 10:50 @WhatsApp: The winter tyres have to be 205/55 R16, and ask if they can store the summer ones.
+2026-11-09 09:13 tidepool-api: Write down how to restore the database from a backup, and then really do it once on a test server.
+2026-11-10 14:25 @Slack: New plan, as agreed: pay for a year and it's $120, so two months are free. The monthly price stays at $12.
+2026-11-10 14:58 tidepool-web: Add a switch on the pricing page between monthly at $12 and yearly at $120.
+2026-11-11 10:31 tidepool-api: Test the yearly plan with a card that expires in the middle of the year.
+2026-11-12 09:49 @thunderbird: Hi Priya, thanks for the call. So I put 30 percent of our profit aside for taxes, and you file the VAT return each quarter. The next one is due on January 10. Best, Maya
+2026-11-13 09:40 @Slack: Harbour call: the waiting list filled eleven empty places last week. He's telling the other schools about us.
+2026-11-14 16:05 @WhatsApp: Dr. Amsel says Pixel has a thyroid problem. She gets half a pill twice a day, with food, and we have to go back in six weeks.
+2026-11-16 10:03 tidepool-api: The slot list is slow again for the big schools. Measure before you change anything.
+2026-11-17 08:52 @WhatsApp: Marisol, el fontanero viene el jueves a las ocho de la mañana. ¿Puedes abrirle la puerta?
+2026-11-18 11:24 tidepool-api: Cache the free slots for thirty seconds. Nobody will notice, and the database can breathe.
+2026-11-19 19:30 @Slack: I watched a webinar about pricing for small software companies. Half of it was advertising, but the part about trials was good.
+2026-11-20 09:52 @Slack: Harbour call: quiet week. Daniel Reyes is on holiday until the second of December.
+2026-11-22 12:15 @WhatsApp: I just saw that my passport expires in March. I have to renew it before the trip to Copenhagen.
+2026-11-23 10:05 @Slack: Pria wants the bank statements as one PDF by the fifth of each month, not one by one.
+2026-11-24 09:28 tidepool-web: The site map on the front page still shows only eight schools. Load them from the server.
+2026-11-25 13:37 ledger: Publish ledger on GitHub under the MIT licence. Write a short readme with one example.
+2026-11-26 10:14 tidepool-api: A school in Austria wants invoices in German. Use the language of the school, not of the person.
+2026-11-28 17:50 @WhatsApp: If you go to Porto before the wedding, eat at Adega São Nicolau. One of our customers swears by it.
+2026-11-30 09:16 @Slack: We should find a lawyer who looks at our terms before the end of the year. Do you know anybody?
+2026-12-01 09:38 tidepool-api: Run the tests again and show me only the failures.
+2026-12-02 10:09 @Slack: I looked at the numbers. A free month is too long, nobody decides before the end of it. Let's cut the trial to 14 days for new customers.
+2026-12-02 10:41 tidepool-web: Change the pricing page: free for 14 days instead of a month. Old customers keep their month.
+2026-12-03 09:25 tidepool-api: Set the trial in Stripe to fourteen days for new sign ups.
+2026-12-04 15:12 @Slack: My talk was accepted! Local First Days in Copenhagen, in May. I'll talk about booking classes without a connection.
+2026-12-06 18:33 @WhatsApp: Papas Knie wird am 18. Januar in Freiburg operiert. Ich fahre mit und bleibe zwei Tage.
+2026-12-07 09:30 tidepool-api: Let teachers copy a whole week of classes into the next one.
+2026-12-08 16:10 @Slack: Roadmap is done. I'll write it up, but in one word: waiting lists, invoices, sleep.
+2026-12-09 11:48 @WhatsApp: Dentist is on January 14 at half past eight. Please remind me not to eat nuts before that.
+2026-12-10 09:54 tidepool-web: Snow on the front page until New Year. Very little, and none for people who turned animations off.
+2026-12-11 09:45 @Slack: Harbour call: Daniel Reyes wants to renew for a year, for all fourteen, no wait, sixteen instructors now.
+2026-12-13 17:05 @WhatsApp: Mama, wir kommen am 24. Dezember gegen 15 Uhr und bringen den Nachtisch mit.
+2026-12-14 09:20 tidepool-api: Before the holidays: freeze all changes from December 21 to January 4, except when something is broken.
+2026-12-15 10:35 @Slack: We talked about refunds for yearly plans for an hour and got nowhere. Let's leave it open and decide in January.
+2026-12-16 14:22 @thunderbird: Hi Tom, could you sign the new parking agreement and put it in our letterbox? Thanks, Maya
+2026-12-17 09:42 tidepool-api: The year change breaks the week numbers in the report. Write a test with December 28 to January 3.
+2026-12-18 09:33 @Slack: Harbour call: last one this year, the next is on January 8.
+2026-12-18 17:58 @WhatsApp: I handed in my essay about whale falls with two hours to spare!
+2026-12-20 12:25 @WhatsApp: Sam, I still need to order the cake for your birthday party. Chocolate or lemon?

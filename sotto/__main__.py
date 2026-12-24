@@ -12,6 +12,7 @@ USAGE = """usage: sotto [command]
   paste            type the last dictation again
   cancel           throw away the current dictation
   listen           speak, press Enter, and print the text: claude "$(sotto listen)"
+  ask [QUESTION]   ask what you said, and get an answer with its sources; without a question, a conversation by typing or by voice
   recap [N]        print what you said in this project's last session: claude "$(sotto recap)"
   connect          plug Sotto into the coding agents on this computer: Claude Code, Codex, Antigravity, OpenCode, Pi and more
   disconnect       take it out of them again
@@ -64,6 +65,9 @@ def main() -> int:
     if cmd == "record" and len(args) > 1:
         from . import agent
         return agent.record(args[1:])
+    if cmd == "ask":
+        from . import ask
+        return ask.run(args[1:])
     if cmd in ("listen", "recap", "mcp", "hook"):
         from . import agent
         if cmd == "hook":

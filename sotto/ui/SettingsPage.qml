@@ -21,6 +21,17 @@ Page {
     SettingRow { title: "Sound"; detail: "When recording starts and stops. Choose one to hear it."; Dropdown { width: 200; model: hub.sounds; value: page.s.sound; onPicked: v => { hub.set("sound", v); hub.hear(v) } } }
     SettingRow { last: true; title: "Always show the pill"; detail: "Off hides it until you start dictating."; Toggle { checked: page.s.idle_pill; onClicked: hub.set("idle_pill", checked) } }
 
+    Heading { text: "Memory" }
+    SettingRow {
+        title: "Ask about what you've said"; detail: (engine.askLabel ? "Hold " + engine.askLabel.split(" + ").slice(0, -1).join(" + ") + " and tap " + engine.askLabel.split(" + ").pop() + ", ask, and let go. " : "") + "Or type a question into the search box on Home. " + asking.searched
+        Dropdown { width: 200; model: [{ value: "?", label: "With the ? key" }, { value: "m", label: "With M" }, { value: "a", label: "With A" }, { value: "", label: "No key" }]; value: page.s.ask_key; onPicked: v => hub.set("ask_key", v) }
+    }
+    SettingRow { title: "Search my dictations"; detail: "What is off isn't in the index at all. Your history stays as it is."; Toggle { checked: page.s.memory_dictations; onClicked: hub.set("memory_dictations", checked) } }
+    SettingRow { title: "Search my recordings"; detail: "Transcripts, slides and written notes."; Toggle { checked: page.s.memory_recordings; onClicked: hub.set("memory_recordings", checked) } }
+    SettingRow { title: "Search my work with agents"; detail: "What you've said to coding agents and in terminals."; Toggle { checked: page.s.memory_agents; onClicked: hub.set("memory_agents", checked) } }
+    SettingRow { title: "Write an answer"; detail: asking.writer; last: !asking.canSpeak; Toggle { checked: page.s.memory_write; onClicked: hub.set("memory_write", checked) } }
+    SettingRow { visible: asking.canSpeak; title: "Read answers aloud"; detail: "When you asked out loud. Uses the voice that came with your system."; last: true; Toggle { checked: page.s.read_aloud; onClicked: hub.set("read_aloud", checked) } }
+
     Heading { text: "App" }
     SettingRow { title: "Appearance"; Segments { value: page.s.theme; options: [{ value: "system", label: "Match my system" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]; onPicked: v => hub.set("theme", v) } }
     SettingRow { title: "Start when I log in"; Toggle { checked: page.s.autostart; onClicked: hub.set("autostart", checked) } }

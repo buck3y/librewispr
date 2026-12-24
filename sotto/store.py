@@ -8,6 +8,7 @@ from collections import Counter
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from . import memory
 from .config import DATA_DIR
 from .learn import WORD, Personal, Term, alike, common, corrections, ordinary, sound, unusual
 
@@ -72,6 +73,8 @@ class Store:
         for col, kind in (("kind", "TEXT NOT NULL DEFAULT 'lecture'"), ("written", "TEXT NOT NULL DEFAULT ''"), ("file", "TEXT NOT NULL DEFAULT ''"), ("filed", "INTEGER NOT NULL DEFAULT -1")):
             if col not in have:
                 self.db.execute(f"ALTER TABLE notes ADD COLUMN {col} {kind}")
+        self.db.execute("PRAGMA secure_delete=ON")  # what is deleted is overwritten, not only unlinked
+        self.searchable = memory.prepare(self.db)  # its triggers tell the index what is new, and take out what is deleted
         self._personal: Personal | None = None
         if str(path) != ":memory:":
             self.db.execute("PRAGMA journal_mode=WAL")
@@ -132,9 +135,11 @@ class Store:
     def kept_audio(self) -> set[str]:
         return {r["audio"] for r in self._all("SELECT audio FROM history WHERE audio<>''")}
 
-    def history(self, query: str = "", limit: int = 300) -> list[dict]:
+    def history(self, query: str = "", limit: int = 300, around: int = 0) -> list[dict]:
+        """The latest entries with these words in them, or everything from the day on which entry `around` was said."""
         like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        rows = self._all("SELECT * FROM history WHERE text LIKE ? ESCAPE '\\' ORDER BY ts DESC LIMIT ?", like, limit)
+        rows = self._all("SELECT * FROM history WHERE text LIKE ? ESCAPE '\\' ORDER BY ts DESC LIMIT ?", like, limit) if not around else \
+            self._all("SELECT * FROM history WHERE date(ts, 'unixepoch', 'localtime')=(SELECT date(ts, 'unixepoch', 'localtime') FROM history WHERE id=?) ORDER BY ts DESC", around)
         today = date.today()
         prev = None
         for r in rows:
@@ -149,9 +154,10 @@ class Store:
     def delete_history(self, id_: int | None = None) -> None:
         with self.db:
             if id_ is None:
-                self.db.execute("DELETE FROM history")
+                memory.delete(self.db, "DELETE FROM history")
             else:
                 self.db.execute("DELETE FROM history WHERE id=?", (id_,))
+        memory.wipe(self.db)
 
     def stats(self) -> dict:
         r = self._all("SELECT COALESCE(SUM(words),0) w, COALESCE(SUM(speech_s),0) s FROM daily")[0]
@@ -220,6 +226,7 @@ class Store:
     def delete_note(self, note: int) -> None:
         with self.db:
             self.db.execute("DELETE FROM notes WHERE id=?", (note,))
+        memory.wipe(self.db)
 
     def prune(self, days: int, skip: int = 0) -> list[int]:
         """Delete everything older than `days` (0 = keep forever). Returns the recordings that went."""
@@ -228,8 +235,10 @@ class Store:
         before = time.time() - days * 86400
         gone = [r["id"] for r in self._all("SELECT id FROM notes WHERE started<? AND id<>?", before, skip)]
         with self.db:
-            self.db.execute("DELETE FROM history WHERE ts<?", (before,))
+            old = memory.delete(self.db, "DELETE FROM history WHERE ts<?", before)
             self.db.executemany("DELETE FROM notes WHERE id=?", [(g,) for g in gone])
+        if old or gone:
+            memory.wipe(self.db)
         return gone
 
     # dictionary and snippets --------------------------------------------------

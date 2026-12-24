@@ -6,6 +6,7 @@ Every backend provides the same names:
   KeyWatcher(hotkey, on_key)    a thread calling on_key(what, time) with
         "down" / "up"           the dictation key
         "space"                 Space while the dictation key is held (swallowed, so apps don't see it)
+        "ask"                   the key that set_ask() names ("?" or a letter) while the dictation key is held (swallowed too): the user asks about what was said
         "shift"                 Shift: with the dictation key it means "edit" rather than "type"
         "escape"                Escape, only while capture_escape(True) (also swallowed)
         "reply"                 the dictation key together with KeyWatcher.REPLY, in either order: the user talks to an agent. REPLY is "" where that isn't possible

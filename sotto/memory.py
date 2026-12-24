@@ -1,0 +1,525 @@
+"""Finding what was said: a full-text index over dictations, transcripts, written notes and slides, in SQLite's own FTS5. No model is needed.
+
+The index is only an index. It can be thrown away and made again from what is stored, see rebuild(). Everything that knows how things are stored is in Shelf: which entries
+are new or changed, and what one of them says. Triggers in the database keep a list of these and take deleted entries out of the index in the same moment, whoever deletes them.
+
+An entry becomes one or more moments: a dictation is one, a recording has one for each piece of its transcript, each slide and each section of its written notes."""
+from __future__ import annotations
+
+import json
+import math
+import re
+import sqlite3
+import threading
+import time
+from collections import Counter
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from heapq import nlargest
+from pathlib import Path
+
+from . import when
+from .learn import Personal, alike, ordinary, sound
+from .text import categorize
+from .when import fold
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS moments(id INTEGER PRIMARY KEY, source TEXT NOT NULL, ref INTEGER NOT NULL, n INTEGER NOT NULL, ts REAL NOT NULL,
+  kind TEXT NOT NULL, place TEXT NOT NULL, lang TEXT NOT NULL, UNIQUE(source, ref, n));
+CREATE INDEX IF NOT EXISTS moments_ts ON moments(ts);
+CREATE VIRTUAL TABLE IF NOT EXISTS said USING fts5(words, about, tokenize="unicode61 remove_diacritics 0");  -- the words as plain() makes them
+CREATE TABLE IF NOT EXISTS unread(source TEXT NOT NULL, ref INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(source, ref, n));  -- new or changed since the index last looked
+CREATE TABLE IF NOT EXISTS memory(made TEXT NOT NULL);  -- how the index was made. Something else is asked for: make it again
+CREATE TRIGGER IF NOT EXISTS moments_gone AFTER DELETE ON moments BEGIN DELETE FROM said WHERE rowid=old.id; END;
+CREATE TRIGGER IF NOT EXISTS history_new AFTER INSERT ON history BEGIN INSERT OR IGNORE INTO unread VALUES('history', new.id, 0); END;
+CREATE TRIGGER IF NOT EXISTS history_changed AFTER UPDATE OF ts, text, app, folder ON history BEGIN INSERT OR IGNORE INTO unread VALUES('history', new.id, 0); END;
+CREATE TRIGGER IF NOT EXISTS history_gone AFTER DELETE ON history BEGIN
+  DELETE FROM moments WHERE source='history' AND ref=old.id; DELETE FROM unread WHERE source='history' AND ref=old.id; END;
+CREATE TRIGGER IF NOT EXISTS parts_new AFTER INSERT ON parts BEGIN INSERT OR IGNORE INTO unread VALUES('parts', new.note, new.n); END;
+CREATE TRIGGER IF NOT EXISTS parts_changed AFTER UPDATE ON parts BEGIN INSERT OR IGNORE INTO unread VALUES('parts', new.note, new.n); END;
+CREATE TRIGGER IF NOT EXISTS parts_gone AFTER DELETE ON parts BEGIN DELETE FROM moments WHERE source='parts' AND ref=old.note AND n=old.n; END;
+CREATE TRIGGER IF NOT EXISTS slides_new AFTER INSERT ON slides BEGIN INSERT OR IGNORE INTO unread VALUES('slides', new.note, new.n); END;
+CREATE TRIGGER IF NOT EXISTS slides_changed AFTER UPDATE ON slides BEGIN INSERT OR IGNORE INTO unread VALUES('slides', new.note, new.n); END;
+CREATE TRIGGER IF NOT EXISTS slides_gone AFTER DELETE ON slides BEGIN DELETE FROM moments WHERE source='slides' AND ref=old.note AND n=old.n; END;
+CREATE TRIGGER IF NOT EXISTS notes_changed AFTER UPDATE OF started, title, kind, written ON notes BEGIN INSERT OR IGNORE INTO unread VALUES('notes', new.id, 0); END;
+CREATE TRIGGER IF NOT EXISTS notes_gone AFTER DELETE ON notes BEGIN
+  DELETE FROM moments WHERE source IN ('parts', 'slides', 'notes') AND ref=old.id; DELETE FROM unread WHERE source IN ('parts', 'slides', 'notes') AND ref=old.id; END;
+"""
+MANY = 2000  # matches
+OVERWRITES = sqlite3.sqlite_version_info >= (3, 42)  # can it take single words out of the file for good?
+FORMAT = 1  # raise it when what goes into the index changes
+SECTION = re.compile(r"(?m)^#{1,6}\s+(.+?)\s*(?:\((\d+(?::\d\d)+)\))?\s*$")
+
+
+def prepare(db: sqlite3.Connection) -> bool:
+    """Make the tables. False if this SQLite has no full-text search."""
+    new = not db.execute("SELECT 1 FROM sqlite_master WHERE name='said'").fetchone()
+    try:
+        db.executescript(SCHEMA)
+        if new and OVERWRITES:
+            db.execute("INSERT INTO said(said, rank) VALUES('secure-delete', 1)")  # otherwise deleted words stay in the file until they happen to be merged away
+            db.commit()
+    except sqlite3.OperationalError:
+        return False
+    return True
+
+
+def delete(db: sqlite3.Connection, statement: str, *given) -> int:
+    """Delete rows of history, in a transaction that is open. One by one their words are overwritten in the index, which takes a millisecond each. For many it's faster to
+    take them out and have the index write itself again. Returns how many went."""
+    many = db.execute(statement.replace("DELETE", "SELECT COUNT(*)", 1), given).fetchone()[0] > 500 and db.execute("SELECT 1 FROM sqlite_master WHERE name='said'").fetchone()
+    if many and OVERWRITES:
+        db.execute("INSERT INTO said(said, rank) VALUES('secure-delete', 0)")
+    n = db.execute(statement, given).rowcount
+    if many:
+        db.execute("INSERT INTO said(said) VALUES('rebuild')")
+        if OVERWRITES:
+            db.execute("INSERT INTO said(said, rank) VALUES('secure-delete', 1)")
+    return n
+
+
+def wipe(db: sqlite3.Connection) -> None:
+    """After deleting: nothing of it stays in the files, neither in the index nor in the write-ahead log."""
+    if not OVERWRITES and db.execute("SELECT 1 FROM sqlite_master WHERE name='said'").fetchone():
+        db.execute("INSERT INTO said(said) VALUES('optimize')")
+        db.commit()
+    db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+
+
+# --- how things are stored ---------------------------------------------------------------------------------
+
+@dataclass
+class Moment:
+    source: str      # history | parts | slides | notes: with `ref` and `n`, where it is stored
+    ref: int         # the dictation or the recording
+    n: int
+    ts: float        # when it was said
+    kind: str        # dictation | agent | lecture | meeting | talk
+    text: str
+    place: str = ""  # the project or app it was said to
+    title: str = ""  # of the recording
+    heading: str = ""
+    start: float = -1    # seconds into the recording, or -1
+    file: str = ""       # the readable file it is in, if there is one
+    id: int = 0
+    score: float = 0.0
+
+    @property
+    def key(self) -> tuple[str, int, int]:
+        return self.source, self.ref, self.n
+
+    @property
+    def recorded(self) -> bool:
+        return self.source != "history"
+
+    @property
+    def about(self) -> str:
+        """Not said, but it helps to find it: the title, the project, what it is."""
+        app = "" if self.recorded else categorize(self.place, "")
+        return " ".join(filter(None, (self.title, self.heading, self.place, _KIND_WORDS.get(self.kind, ""), {"email": "mail email", "chat": "chat message", "work": "chat message"}.get(app, ""), "notes" if self.source == "notes" else "slide" if self.source == "slides" else "")))
+
+
+_KIND_WORDS = {"lecture": "lecture class course", "meeting": "meeting call", "talk": "voice memo", "agent": "agent project", "dictation": ""}
+
+
+def seconds(clock: str) -> float:
+    return sum(int(x) * 60 ** i for i, x in enumerate(reversed(clock.split(":"))))
+
+
+class Shelf:
+    """Everything that knows where things are kept: today, tables in sotto.db. What the index and the answers need from it are these few functions."""
+
+    def __init__(self, db: sqlite3.Connection):
+        self.db = db
+
+    def unread(self, limit: int) -> list[tuple[str, int, int]]:
+        """Entries that are new or have changed."""
+        return [tuple(r) for r in self.db.execute("SELECT source, ref, n FROM unread LIMIT ?", (limit,))]
+
+    def read_up(self, entries: Iterable[tuple[str, int, int]]) -> None:
+        self.db.executemany("DELETE FROM unread WHERE source=? AND ref=? AND n=?", entries)
+
+    def everything(self) -> None:
+        """Have it all read again."""
+        for source, table in (("'history', id, 0", "history"), ("'notes', id, 0", "notes")):
+            self.db.execute(f"INSERT OR IGNORE INTO unread SELECT {source} FROM {table}")
+
+    def moments(self, source: str, ref: int, n: int = 0) -> list[Moment]:
+        """What an entry says now. "notes" stands for all of a recording."""
+        if source == "history":
+            r = self.db.execute("SELECT * FROM history WHERE id=?", (ref,)).fetchone()
+            if not r or not r["text"].strip():
+                return []
+            agent = r["folder"] or categorize(r["app"], "") == "prompts" or r["app"] == "agent"
+            return [Moment("history", ref, 0, r["ts"], "agent" if agent else "dictation", r["text"], re.split(r"[\\/]", r["folder"].rstrip("\\/"))[-1] or r["app"])]
+        note = self.db.execute("SELECT * FROM notes WHERE id=?", (ref,)).fetchone()
+        if not note:
+            return []
+        out = []
+        for table in (("parts", "slides") if source == "notes" else (source,)):
+            for r in self.db.execute(f"SELECT n, start, text FROM {table} WHERE note=? AND text<>''" + ("" if source == "notes" else " AND n=?") + " ORDER BY n", (ref,) if source == "notes" else (ref, n)):
+                out.append(Moment(table, ref, r["n"], note["started"] + r["start"], note["kind"], r["text"], start=r["start"]))
+        if source == "notes":
+            for i, (heading, start, body) in enumerate(sections(note["written"])):
+                out.append(Moment("notes", ref, i, note["started"] + max(0, start), note["kind"], body, heading=heading, start=start))
+        for m in out:
+            m.title, m.file = note["title"], note["file"]
+        return out
+
+    def around(self, m: Moment, before: int = 1, after: int = 2) -> list[Moment]:
+        """A moment with what was said just before and after it."""
+        if m.source != "parts":
+            return [m]
+        return [x for i in range(m.n - before, m.n + after + 1) for x in self.moments("parts", m.ref, i)]
+
+    def counts(self) -> dict[str, int]:
+        """How much there is of each kind, for saying what is searched."""
+        out = Counter({r[0]: r[1] for r in self.db.execute("SELECT kind, COUNT(*) FROM moments WHERE source='history' GROUP BY kind")})
+        out["recording"] = self.db.execute("SELECT COUNT(DISTINCT ref) FROM moments WHERE source<>'history'").fetchone()[0]
+        return dict(out)
+
+
+def sections(written: str) -> list[tuple[str, float, str]]:
+    """Written notes in parts: (heading, seconds or -1, text)."""
+    out, heading, start, at = [], "", -1.0, 0
+    for m in [*SECTION.finditer(written), None]:
+        body = written[at:m.start() if m else None].strip()
+        if body:
+            out.append((heading, start, body))
+        if m:
+            heading, start, at = m[1].strip("*# "), seconds(m[2]) if m[2] else -1.0, m.end()
+    return out
+
+
+# --- words ------------------------------------------------------------------------------------------------------
+
+_CJK = "\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7a3"
+_TOKEN = re.compile(rf"[{_CJK}]+|[^\W_{_CJK}]+")
+_HUMP = re.compile(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+_ARTICLE = re.compile(r"^(?:وال|بال|كال|فال|لل|ال)(?=\w{3})")  # Arabic writes "the" onto the word
+
+
+_SIGNS = {"$": " dollar ", "€": " euro ", "£": " pound ", "%": " percent "}  # "$12" is also "twelve dollars"
+
+
+def plain(text: str) -> str:
+    """The words of a text the way the index keeps them. Chinese, Japanese and Korean don't have spaces where a word ends, so there each character stands alone and words are found as phrases."""
+    split = [w for w in re.findall(r"\w+", text) if _HUMP.search(w)]  # readSelection is also "read selection"
+    out = []
+    for w in _TOKEN.findall(re.sub(r"[$€£%]", lambda m: _SIGNS[m[0]], fold(text))):
+        out += w if re.match(f"[{_CJK}]", w) else [_ARTICLE.sub("", w)]
+    return " ".join([*out, *(fold(_HUMP.sub(" ", w)) for w in split)])
+
+
+COMMON = {  # words that say nothing about what a question is about, and give its language away
+    "en": "the a an and or but of to in on at for from with by about as is are was were be been am do does did have has had i you he she it we they me my your his her our their us them this that these those what which who whom whose when where why how "
+          "can could would should will shall may might not no so if than then there here just also any some again ever now s t re ll ve d m",
+    "de": "der die das den dem des ein eine einer einen einem und oder aber von zu im in am an auf fur mit bei aus nach uber als ist sind war waren sein bin hat haben hatte hatten ich du er sie es wir ihr mich mir dich dir uns euch mein meine meinen unser "
+          "was welche welcher welches wer wen wem wann wo warum wie kann konnte sollte soll wird werden nicht kein keine so wenn dann da hier auch noch gesagt sagte gesprochen denn mal eigentlich",
+    "nl": "de het een en of maar van te in op aan voor met bij uit naar over als is zijn was waren ben heb heeft hebben had ik jij je hij zij ze wij we mij mijn jouw ons onze dit dat deze die wat welke wie wanneer waar waarom hoe kan kon zou moet zal niet geen dan er hier ook nog gezegd zei",
+    "fr": "le la les un une des du de et ou mais a au aux en dans sur pour avec par comme est sont etait etaient etre ai as avons avez ont avait je tu il elle on nous vous ils elles me moi te toi se mon ma mes notre votre ce cette ces que quel quelle quels quelles qui quand ou pourquoi "
+          "comment combien peut pas ne si y qu c d l j n s t m dit parle est-ce",
+    "es": "el la los las un una unos unas y o pero de del a al en para con por como es son era eran ser he has ha hemos han habia yo tu el ella nosotros ellos me mi mis te se nos nuestro nuestra este esta esto que cual cuales quien cuando donde por cuanto cuanta puede no si hay dije dijo hablamos",
+    "it": "il lo la i gli le un uno una e o ma di del della dei delle a al alla in nel nella su per con da come e sono era erano essere ho hai ha abbiamo hanno io tu lui lei noi voi loro mi mio mia ci si questo questa che quale quali chi quando dove perche come quanto quanta puo non se c ho detto parlato",
+    "pt": "o a os as um uma uns umas e ou mas de do da dos das em no na nos nas para com por como e sao era eram ser tenho tem temos eu tu ele ela nos eles me meu minha se este esta isto que qual quais quem quando onde porque quanto quanta pode nao se ha disse falamos",
+    "pl": "i lub ale z ze do w we na o od po dla przy jak jest sa byl byla bylo byly byc mam ma mamy maja ja ty on ona ono my wy oni mnie moj moja moje nasz ten ta to co ktory ktora ktore kto kiedy gdzie dlaczego jaki jaka jakie ile moze nie tak czy sie juz powiedzial mowilem mowilam",
+    "el": "ο η το οι τα τον την του τησ των ενα μια και η αλλα απο σε στο στη στην στον στα για με ειναι ηταν εχω εχει ειχε εγω εσυ μου μασ σου αυτο αυτη τι ποιο ποια ποιοσ ποτε που γιατι πωσ ποσο μπορει δεν να θα αν ειπα ειπαμε",
+    "ar": "في من على الى عن مع هو هي هذا هذه ذلك كان كانت يكون انا انت نحن ما ماذا من متى اين لماذا كيف كم هل لا لم لن ان او و قد قلت قلنا",
+    "vi": "la va hoac nhung cua tu den trong tren cho voi ve nhu co khong toi ban anh chi chung ta minh nay kia do gi nao ai khi nao dau tai sao the bao nhieu duoc da se dang cung thi ma noi",
+}
+COMMON = {lang: frozenset(words.split()) for lang, words in COMMON.items()}
+# Mostly about the asking, but now and then about the matter: "the talk in Copenhagen". They count, a little.
+FAINT = frozenset("say said says tell told talk talked mention mentioned discuss discussed think thing things much many still let lets get got go going want wanted need needed give giving take happen happened gesagt gesprochen parle dit dijo hablamos detto parlato".split())
+_SMALL_SIGNS = set("的了是在我你他她它们們这那個个有和就不也都很到说說要去会會着看好自己什么甚麼怎哪谁誰吗嗎呢吧啊几幾")
+_KANA = re.compile(r"^[\u3040-\u309f]+$")
+_KOREAN_SMALL = {"무엇", "뭐라", "라고", "했지", "했나", "언제", "어디", "누가", "우리", "하고", "에서", "으로", "하는", "말했", "에게", "대해", "했어"}
+
+
+def language(words: str) -> str:
+    """Which language a folded text is in, as far as its little words tell. Empty if they don't."""
+    if m := re.search(f"[{_CJK}]", words):
+        return "ko" if "\uac00" <= m[0] else "ja" if re.search("[\u3040-\u30ff]", words) else "zh"
+    have = Counter(words.split())
+    best, n = max(((lang, sum(have[w] for w in small if w in have)) for lang, small in COMMON.items()), key=lambda x: x[1])
+    return best if n >= 2 else ""
+
+
+# Words that people swap for each other when they come back to something. A general model knows many more; these are for when there is none.
+_SAME = [g.split() for g in (
+    "decide decided decision agree agreed settle settled choose chose final entscheiden entschieden entscheidung beschlossen decidir decidido decision decider",
+    "price pricing cost costs charge fee dollar dollars euro euros preis preise kostet kosten precio cuesta prix coute",
+    "phone telephone number telefon nummer telefono", "mail mails email emails", "deadline due", "buy bought order ordered purchase kaufen gekauft bestellt", "launch launched release live opening",
+    "bug error broken crash problem fehler", "appointment termin cita", "child children kid kids kinder ninos", "ill sick krank", "meeting call", "colour color farbe", "flat apartment wohnung", "holiday holidays vacation urlaub ferien",
+    "doctor dr arzt", "team colleague colleagues", "picture photo image", "start begin", "end finish", "wedding married marry hochzeit boda")]
+_ALSO = {w: [x for x in g if x != w] for g in _SAME for w in g}
+_ENDINGS = set("e n en er es ies ied em s t st te ten ter et a o os as i y ie ia ed d in ing ung u um ow ami ach om ego ej ym ich nen ne ge gen al ale ly".split()) | set("οσ ου ο οι α ασ εσ η ησ ων ησε ι".split()) | {"", "ات", "ون", "ين", "ة", "ه"}
+
+
+@dataclass
+class Query:
+    """A question, taken apart."""
+    words: str                       # folded
+    ideas: list[list[tuple[str, float]]] = field(default_factory=list)  # each a list of (phrase, weight) that mean the same
+    span: when.Span | None = None
+    kinds: set[str] = field(default_factory=set)
+    place: str = ""
+    lang: str = ""
+
+
+@dataclass
+class Found:
+    moments: list[Moment]
+    query: Query
+    ms: float = 0.0
+
+
+_KINDS = {"lecture": "lecture lectures seminar vorlesung vorlesungen college hoorcollege cours clase lezione aula wyklad διαλεξη محاضرة",
+          "meeting": "meeting meetings call besprechung termin vergadering reunion reuniao riunione spotkanie συσκεψη اجتماع zoom teams meet", "talk": "memo memos voice"}
+_KINDS = {w: k for k, words in _KINDS.items() for w in words.split()}
+_KINDS_ASIAN = {"讲座": "lecture", "講座": "lecture", "講義": "lecture", "授業": "lecture", "강의": "lecture", "会议": "meeting", "會議": "meeting", "会議": "meeting", "회의": "meeting", "bai giang": "lecture", "cuoc hop": "meeting"}
+
+
+def quoted(phrase: str) -> str:
+    return '"' + phrase.replace('"', '""') + '"'
+
+
+class Memory:
+    """The index. Any thread may use it: it has a connection of its own."""
+
+    def __init__(self, path: Path | str, kinds: Callable[[], Iterable[str]] = lambda: ("dictation", "agent", "recording")):
+        self._lock = threading.RLock()
+        self._kinds = kinds  # what may be searched. The rest isn't even in the index
+        self.db = sqlite3.connect(str(path), check_same_thread=False, timeout=20, isolation_level=None)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute("PRAGMA secure_delete=ON")
+        self.ready = prepare(self.db)
+        self.shelf = Shelf(self.db)
+        self._places: list[str] | None = None
+        if self.ready:
+            self.db.execute("CREATE VIRTUAL TABLE temp.vocabulary USING fts5vocab(main, said, row)")
+
+    def close(self) -> None:
+        with self._lock:
+            self.db.close()
+
+    # --- keeping it up to date --------------------------------------------------------------------------------
+    def rebuild(self) -> None:
+        """Throw the index away and make it again from what is stored."""
+        with self._lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            self.db.execute("DELETE FROM moments")  # and with them the words, by trigger
+            self.shelf.everything()
+            self.db.execute("DELETE FROM memory")
+            self.db.execute("INSERT INTO memory VALUES(?)", (self._made(),))
+
+    def _made(self) -> str:
+        return json.dumps([FORMAT, sorted(self._kinds())])
+
+    def refresh(self, pause: float = 0.0) -> int:
+        """Take in what is new. Returns how much that was. `pause` leaves the database to others between two portions."""
+        done = 0
+        with self._lock:
+            if not self.ready:
+                return 0
+            made = self.db.execute("SELECT made FROM memory").fetchone()
+            if not made or made[0] != self._made():
+                self.rebuild()
+        kinds = set(self._kinds())
+        while True:
+            with self._lock, self.db:
+                self.db.execute("BEGIN IMMEDIATE")
+                entries = self.shelf.unread(200)
+                for source, ref, n in entries:
+                    self.db.execute("DELETE FROM moments WHERE ref=? AND " + ("source IN ('parts', 'slides', 'notes')" if source == "notes" else "source=? AND n=?"), (ref,) if source == "notes" else (ref, source, n))
+                    for m in self.shelf.moments(source, ref, n):
+                        if (m.kind if m.source == "history" else "recording") in kinds:
+                            words = plain(m.text)
+                            id_ = self.db.execute("INSERT INTO moments(source,ref,n,ts,kind,place,lang) VALUES(?,?,?,?,?,?,?)", (m.source, m.ref, m.n, m.ts, m.kind, m.place, language(words))).lastrowid
+                            self.db.execute("INSERT INTO said(rowid, words, about) VALUES(?,?,?)", (id_, words, plain(m.about)))
+                self.shelf.read_up(entries)
+            done += len(entries)
+            if entries:
+                self._places = None
+            if len(entries) < 200:
+                return done
+            time.sleep(pause)
+
+    # --- taking a question apart ------------------------------------------------------------------------------
+    def _matches(self, phrases: str) -> int:
+        return self.db.execute("SELECT COUNT(*) FROM said WHERE said MATCH ?", (phrases,)).fetchone()[0]
+
+    def _like(self, word: str) -> list[str]:
+        """Words of the index that are this one with another ending."""
+        if len(word) < 3 or not word.isalpha():
+            return []
+        start = word[:max(3, math.ceil(len(word) * 0.6))]
+        near = [r[0] for r in self.db.execute("SELECT term FROM vocabulary WHERE term>=? AND term<? LIMIT 300", (start, start + "\U0010ffff"))]
+        out = []
+        for w in near:
+            same = next((i for i, (a, b) in enumerate(zip(w, word)) if a != b), min(len(w), len(word)))
+            if w != word and same >= len(start) and w[same:] in _ENDINGS and word[same:] in _ENDINGS and (same > 3 or {w[same:], word[same:]} <= {"", "s", "es", "y", "ies", "ing"}):
+                out.append(w)
+        return out
+
+    def _sounds_like(self, word: str) -> list[str]:
+        """For a word that was never said: the ones that sound the same. It may have been misheard, now or then."""
+        if len(word) < 4 or not word.isascii() or not word.isalpha() or ordinary(word):
+            return []
+        mine, out = sound(word), []
+        for (w,) in self.db.execute("SELECT term FROM vocabulary WHERE length(term) BETWEEN ? AND ? AND substr(term, 1, 1) IN (SELECT value FROM json_each(?))",
+                                    (len(word) - 2, len(word) + 2, json.dumps(list(next((g for g in ("ckqg", "sczx", "fpv", "jgy", "aeiouh", "bp", "dt", "mn", "vw") if word[0] in g), word[0]))))):
+            if w.isalpha() and 2 * len(set(w) & set(word)) > len(set(word)) and (like := alike(sound(w), mine)) >= 0.86:
+                out.append((like, w))
+        return [w for _, w in sorted(out, reverse=True)[:3]]
+
+    def take_apart(self, question: str, personal: Personal | None, now: float, more: Iterable[str] = ()) -> Query:
+        """`more`: other words for it, from a general model."""
+        if personal:
+            question = personal.fix(question)[0]
+        q = Query(plain(question), span=when.find(question, now))
+        folded = fold(question)
+        q.lang = language(q.words)
+        small = COMMON.get(q.lang) or frozenset().union(*COMMON.values())
+        words = f" {q.words} "
+        if q.span and q.span.sure:
+            words = words.replace(f" {plain(q.span.words)} ", " ", 1)
+        q.kinds = {_KINDS[w] for w in words.split() if w in _KINDS} | {k for w, k in _KINDS_ASIAN.items() if w in folded}
+        q.place = self._place(words)
+        for t in personal.terms if personal else []:  # names and terms, with everything they get misheard as
+            name = plain(t.word)
+            if name and f" {name} " in words:
+                words = words.replace(f" {name} ", " \0 ")
+                heard = {plain(s) for s in [*t.sounds, *(h for (h, typed), n in personal.confusions.items() if typed == t.word and n > 0)]} - {name, ""}
+                q.ideas.append([(name, 1.0), *((s, 0.95) for s in heard)])
+        for run in re.findall(rf"[{_CJK}](?: [{_CJK}])*", words):
+            signs = run.split()
+            pairs = ["".join(p) for p in zip(signs, signs[1:])] or signs
+            keep = [p for p in pairs if not (set(p) & _SMALL_SIGNS or _KANA.match(p) or p in _KOREAN_SMALL)]
+            q.ideas += [[(" ".join(p), 1.0)] for p in dict.fromkeys(keep or pairs)]
+        rest = [w for w in re.sub(rf"[{_CJK}\0]", " ", words).split() if w not in small]
+        rest = list(dict.fromkeys(rest))
+        for i, w in enumerate(rest):
+            if w in FAINT:
+                q.ideas.append([(w, 0.25)])
+                continue
+            idea = [(w, 1.0)]
+            if i + 1 < len(rest) and self._matches(quoted(joined := w + rest[i + 1])) and joined not in rest:  # "clean up", "cleanup"
+                idea.append((joined, 0.9))
+            idea += [(x, 0.9) for x in self._like(w)]
+            if len(idea) == 1 and not self._matches(quoted(w)):
+                idea += [(x, 0.8) for x in (self._sounds_like(w) if q.lang in ("", "en") else [])] or [(f"{w[:k]} {w[k:]}", 0.9) for k in range(3, len(w) - 2) if self._matches(quoted(f"{w[:k]} {w[k:]}"))][:2]
+            idea += [(x, 0.5) for x in _ALSO.get(w, [])]
+            q.ideas.append(idea)
+        extra = [p for p in dict.fromkeys(plain(m) for m in more) if p and p not in q.words]
+        if extra:
+            q.ideas.append([(p, 0.6) for p in extra[:24]])
+        return q
+
+    def _place(self, words: str) -> str:
+        """The project or app that a question names: "in the api project", "on Slack"."""
+        best = ""
+        if self._places is None:
+            self._places = [r[0] for r in self.db.execute("SELECT DISTINCT place FROM moments WHERE place<>''")]
+        for place in self._places:
+            name = plain(place)
+            if re.search(rf" (?:project|projekt|proyecto|projet|progetto|repo|agent|in|on|to|via|auf|bei|the) (?:the )?{re.escape(name)} ", words):
+                return place
+            for part in name.split():
+                if len(part) > 2 and re.search(rf" {re.escape(part)} (?:project|projekt|proyecto|projet|progetto|repo|agent) | (?:project|projekt|repo|agent|told|tell) (?:the )?{re.escape(part)} ", words):
+                    best = best or place
+        return best
+
+    # --- finding ------------------------------------------------------------------------------------------------
+    def find(self, question: str, personal: Personal | None = None, limit: int = 10, now: float | None = None, more: Iterable[str] = (), kinds: Iterable[str] = ()) -> Found:
+        """The moments that fit a question best, best first."""
+        begun, now = time.perf_counter(), now or time.time()
+        if not self.ready:
+            return Found([], Query(question))
+        self.refresh()
+        with self._lock:
+            q = self.take_apart(question, personal, now, more)
+            found = self._search(q, limit, now, set(kinds))
+        return Found(found, q, (time.perf_counter() - begun) * 1000)
+
+    def _search(self, q: Query, limit: int, now: float, kinds: set[str]) -> list[Moment]:
+        total = self.db.execute("SELECT COUNT(*) FROM moments").fetchone()[0]
+        scores: dict[int, float] = {}
+        strong: dict[int, float] = {}  # how much of the question is in it
+        weights = 0.0
+        ideas = [(max(w for _, w in idea), " OR ".join(quoted(p) for p, _ in idea), idea) for idea in q.ideas]
+        for size, best, phrases, idea in sorted((self._matches(phrases), best, phrases, idea) for best, phrases, idea in ideas):  # the rare ones first
+            if not size:
+                continue
+            worth = math.log(1 + total / size) * best
+            weights += worth
+            got: dict[int, float] = {}
+            if size > MANY:  # so common that how often it's in there says nothing. If there's something rarer to go by, it only adds to that
+                got = {id_: worth / 2 for (id_,) in self.db.execute("SELECT rowid FROM said WHERE said MATCH ?", (phrases,)) if id_ in scores or not scores}
+            else:
+                for weight in dict.fromkeys(w for _, w in idea):
+                    for id_, s in self.db.execute("SELECT rowid, bm25(said, 1.0, 0.7) FROM said WHERE said MATCH ?", (" OR ".join(quoted(p) for p, w in idea if w == weight),)):
+                        got[id_] = max(got.get(id_, 0.0), min(-s * weight, 2 * worth))
+            for id_, s in got.items():
+                scores[id_] = scores.get(id_, 0.0) + s
+                strong[id_] = strong.get(id_, 0.0) + worth
+        rows = self._rows(q, scores, now)
+        out = []
+        for r in rows:
+            if kinds and (r["kind"] if r["source"] == "history" else "recording") not in kinds:
+                continue
+            s = scores.get(r["id"], 0.1) * (0.35 + 0.65 * strong.get(r["id"], 0.0) / weights if weights else 1)
+            if q.span and q.span.start <= r["ts"] < q.span.end:
+                s *= 3 if q.span.sure else 1.5
+            if q.place and r["place"] == q.place:
+                s *= 2.5
+            if r["kind"] in q.kinds:
+                s *= 1.4
+            s *= 1 + 0.2 * math.exp((r["ts"] - now) / (120 * 86400))  # when two fit alike, the later one is more likely to hold
+            out.append((s, r))
+        out.sort(key=lambda x: -x[0])
+        if q.span and q.span.sure:  # "what did we say last week" isn't answered by what was said in May, unless there's nothing else
+            inside = [x for x in out if q.span.start <= x[1]["ts"] < q.span.end]
+            out = inside or out
+        return self._pick(out, limit, by_time=not scores)
+
+    def _rows(self, q: Query, scores: dict[int, float], now: float) -> list[sqlite3.Row]:
+        if scores:
+            best = nlargest(300, scores, key=scores.__getitem__)
+            if q.span:  # those of that time must not be lost among the many
+                then = {i for (i,) in self.db.execute("SELECT id FROM moments WHERE ts>=? AND ts<?", (q.span.start, q.span.end))}
+                best += nlargest(100, then & scores.keys(), key=scores.__getitem__)
+            return self.db.execute("SELECT * FROM moments WHERE ts<=? AND id IN (SELECT value FROM json_each(?))", (now, json.dumps(best))).fetchall()
+        if not (q.span or q.kinds or q.place):
+            return []
+        # "What was yesterday's lecture about?" has nothing to look for but a time and a kind.
+        a, b = (q.span.start, q.span.end) if q.span else (0, now)
+        return self.db.execute("SELECT * FROM moments WHERE ts>=? AND ts<? AND ts<=? AND (?='' OR place=?) AND (?='[]' OR kind IN (SELECT value FROM json_each(?))) ORDER BY source<>'notes', ts DESC LIMIT 400",
+                               (a, b, now, q.place, q.place, k := json.dumps(sorted(q.kinds)), k)).fetchall()
+
+    def _pick(self, ranked: list[tuple[float, sqlite3.Row]], limit: int, by_time: bool) -> list[Moment]:
+        """The best ones, with room for the latest among the good ones, and not all from one recording."""
+        if not ranked:
+            return []
+        top, taken, of = ranked[0][0], [], Counter()
+        good = [x for x in ranked if x[0] >= top * 0.45]
+        latest = sorted(good[:80], key=lambda x: -x[1]["ts"])[:max(1, limit // 4)] if not by_time else []
+        for s, r in [*ranked[:max(1, limit - len(latest))], *latest, *ranked]:
+            key = (r["source"] != "history", r["ref"])
+            if len(taken) >= limit:
+                break
+            if any(r["id"] == t[1]["id"] for t in taken) or key[0] and not by_time and of[key] >= max(3, limit // 3):
+                continue
+            of[key] += 1
+            taken.append((s, r))
+        out = []
+        for s, r in taken:
+            whole = {(m.source, m.n): m for m in self.shelf.moments("notes" if r["source"] == "notes" else r["source"], r["ref"], r["n"])}
+            if m := whole.get((r["source"], r["n"])):
+                m.id, m.score = r["id"], s
+                out.append(m)
+        return sorted(out, key=lambda m: -m.score)
+
+    def languages(self) -> list[str]:
+        """What is spoken here, the most used first, for a general model that thinks of other words."""
+        rows = self.db.execute("SELECT lang, COUNT(*) FROM moments WHERE lang<>'' GROUP BY lang ORDER BY 2 DESC").fetchall()
+        return [r[0] for r in rows if r[1] >= max(2, 0.005 * rows[0][1])]

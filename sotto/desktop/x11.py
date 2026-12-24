@@ -69,6 +69,7 @@ class KeyWatcher(threading.Thread):
         self._want_escape = False
         self._has_escape = False
         self._holding = False  # the reply key is down, and the keyboard is ours
+        self._ask = ""
         self._wake_r, self._wake_w = os.pipe()
         self._running = True
         self.set_hotkey(hotkey)
@@ -76,6 +77,9 @@ class KeyWatcher(threading.Thread):
     def set_hotkey(self, name: str) -> None:
         self.code = keycode(self.d, name)
         self._down = False
+
+    def set_ask(self, sign: str) -> None:
+        self._ask = "question" if sign == "?" else sign
 
     def ignore_for(self, seconds: float) -> None:
         """Our own synthetic paste must not look like the user typing."""
@@ -104,7 +108,7 @@ class KeyWatcher(threading.Thread):
         code = self.d.keysym_to_keycode(keysym)
         # One grab per modifier state: window managers own Alt+Escape, and AnyModifier fails if any
         # combination is taken. The held hotkey itself is usually a modifier.
-        for held in (0, X.ControlMask, X.ShiftMask, X.Mod1Mask, X.Mod4Mask, X.Mod5Mask):
+        for held in (0, X.ControlMask, X.ShiftMask, X.Mod1Mask, X.Mod4Mask, X.Mod5Mask, X.ControlMask | X.ShiftMask):
             for lock in (0, X.LockMask, X.Mod2Mask, X.LockMask | X.Mod2Mask):
                 if on:
                     self.root.grab_key(code, held | lock, False, X.GrabModeAsync, X.GrabModeAsync, onerror=_ignore)
@@ -131,6 +135,7 @@ class KeyWatcher(threading.Thread):
 
     def run(self) -> None:
         esc, space = self.d.keysym_to_keycode(XK.XK_Escape), self.d.keysym_to_keycode(XK.XK_space)
+        ask = ask_code = 0
         enters = {self.d.keysym_to_keycode(k) for k in (XK.XK_Return, XK.XK_KP_Enter)}
         digits = {self.d.keysym_to_keycode(key + n): str(n) for key in (XK.XK_0, XK.XK_KP_0) for n in range(1, 10)}
         alts = {keycode(self.d, "Alt_R"), self.d.keysym_to_keycode(XK.XK_Alt_L)} - {0}
@@ -164,7 +169,11 @@ class KeyWatcher(threading.Thread):
                             self.on_key("reply", now)
                         continue
                     self._hold(False)
-                    self._grab(XK.XK_space, down)  # only while the hotkey is held
+                    if down:
+                        ask = XK.string_to_keysym(self._ask) if self._ask else 0
+                        ask_code = self.d.keysym_to_keycode(ask) if ask else 0  # wherever ? is on this keyboard
+                    for key in (XK.XK_space, ask) if ask_code else (XK.XK_space,):
+                        self._grab(key, down)  # only while the hotkey is held
                     self.on_key("down" if down else "up", now)
             elif kind == _RAW_PRESS and self._down and code in alts:
                 self.on_key("reply" if self._hold(True) else "other", now)
@@ -172,6 +181,7 @@ class KeyWatcher(threading.Thread):
                 self.on_key(digits.get(code, "enter"), now)
             elif kind == _RAW_PRESS and now >= self._muted_until:
                 self.on_key("escape" if code == esc and self._has_escape else "space" if code == space and self._down and not self._holding
+                            else "ask" if code == ask_code and ask_code and self._down and not self._holding
                             else "shift" if code in shifts else "other", now)
 
 

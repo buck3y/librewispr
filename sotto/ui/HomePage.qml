@@ -56,9 +56,27 @@ Page {
         }
     }
     Field {
-        Layout.fillWidth: true; Layout.bottomMargin: 8; icon: "search"; placeholderText: "Search what you've said"
-        visible: hub.history.length > 0 || text !== ""; onTextEdited: hub.search(text)
-        Component.onDestruction: hub.search("")
+        id: search
+        objectName: "search"
+        // Words filter the list. A question gets an answer above it, and leaves the list as it is.
+        readonly property bool question: asking.isQuestion(text)
+        Layout.fillWidth: true; Layout.bottomMargin: 8; icon: "search"; placeholderText: "Search, or ask: what did we decide about\u2026?"
+        visible: hub.history.length > 0 || text !== "" || hub.recordings.length > 0
+        onTextEdited: { hub.showAll(); hub.search(question ? "" : text); if (!question) asking.ask(""); if (/[?？؟]\s*$/.test(text)) wait.restart(); else wait.stop() }
+        onAccepted: if (question) { wait.stop(); asking.ask(text) }
+        Component.onDestruction: { hub.search(""); asking.ask("") }
+        Timer { id: wait; interval: 700; onTriggered: asking.ask(search.text) }
+    }
+    Text {
+        visible: search.question && asking.home.stage === ""; text: "Press Enter to ask. " + asking.searched; Layout.leftMargin: 4; Layout.bottomMargin: 8
+        font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint
+    }
+    Answer { visible: v.stage !== ""; v: asking.home; Layout.fillWidth: true; Layout.topMargin: 4; Layout.bottomMargin: 16 }
+    // An answer's source opens the day it was said on.
+    RowLayout {
+        visible: hub.shownDay !== ""; Layout.fillWidth: true; Layout.topMargin: 6; spacing: 12
+        Text { text: hub.shownDay; Layout.fillWidth: true; font.family: Theme.serif; font.pixelSize: 25; color: Theme.ink }
+        Btn { text: "Show everything"; implicitHeight: 34; onClicked: hub.showAll() }
     }
     property bool bySession: false
     Segments {
@@ -105,6 +123,11 @@ Page {
             required property var modelData
             property bool showRaw: false
             property bool editing: false
+            readonly property bool here: hub.shownEntry === modelData.id
+            objectName: here ? "moment" : ""
+            function come() { if (here) page.contentY = Math.max(0, Math.min(page.contentHeight - page.height, mapToItem(page.contentItem, 0, 0).y - 160)) }
+            onYChanged: if (here) Qt.callLater(come)
+            Component.onCompleted: if (here) Qt.callLater(come)
             function save() { editing = false; if (words.text.trim() && words.text !== modelData.text) hub.editEntry(modelData.id, words.text) }
             Layout.fillWidth: true; spacing: 0
             Text {
@@ -114,6 +137,7 @@ Page {
             Rectangle {
                 Layout.fillWidth: true; implicitHeight: Math.max(46, words.implicitHeight + 28); radius: 12
                 color: over.hovered ? Theme.hover : "transparent"
+                Rectangle { visible: entry.here; anchors.fill: parent; radius: 12; color: Theme.lavender; opacity: Theme.dark ? 0.22 : 0.45 }
                 HoverHandler { id: over }
                 Text { x: 14; y: 15; text: entry.modelData.time; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
                 TextEdit {

@@ -17,7 +17,14 @@ Window {
     property int recording: 0
     readonly property var pages: [["home", "Home", "HomePage"], ["wave", "Recordings", "RecordingsPage"], ["book", "Dictionary", "DictionaryPage"], ["zap", "Snippets", "SnippetsPage"], ["type", "Style", "StylePage"], ["cpu", "Models", "ModelsPage"], ["sliders", "Settings", "SettingsPage"]]
     readonly property int pageCount: pages.length
-    Connections { target: hub; function onOpenPage(name) { win.page = win.pages.findIndex(p => p[0] === name) } function onOpenRecording(id) { win.recording = id; win.page = win.pages.findIndex(p => p[0] === "recordings") } }
+    property var moment: null  // the place in a recording, or the dictation, that an answer came from: {source, n}
+    function go(name) { page = pages.findIndex(p => p[1].toLowerCase() === name) }
+    Connections {
+        target: hub
+        function onOpenPage(name) { win.go(name) }
+        function onOpenRecording(id) { win.moment = null; win.recording = id; win.go("recordings") }
+        function onOpenMoment(source, ref, n) { win.moment = { source: source, n: n }; if (source !== "history") win.recording = ref; win.go(source === "history" ? "home" : "recordings") }
+    }
     readonly property bool maxed: visibility === Window.Maximized
     Binding { target: Theme; property: "dark"; value: hub.dark }
     onPageChanged: stack.currentItemFade()
