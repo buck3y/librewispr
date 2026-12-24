@@ -73,7 +73,7 @@ class Laptop:
             try:
                 self.sync()
                 break
-            except OSError:
+            except (OSError, KeyError):  # not yet, or not quite
                 if self.app.poll() is not None:
                     raise SystemExit("Sotto ended:\n" + (home / "app.log").read_text()[-3000:]) from None
                 time.sleep(0.2)

@@ -71,6 +71,7 @@ fun DevicesPage(activity: MainActivity, onBack: () -> Unit) = Page("Devices") {
 @Composable
 private fun AllowHome(activity: MainActivity) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) activity.app.devices.tryAgain() }
+    Note("Your server is in your home. Android will ask about \"nearby devices\", and that is what it means.")
     Btn("Allow it", primary = true) { ask.launch(Manifest.permission.ACCESS_LOCAL_NETWORK) }
 }
 

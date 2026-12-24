@@ -61,6 +61,7 @@ class DevicesTest {
     @Before fun before() {
         assumeTrue("tools/phone.sh devices starts the other half of this", door.isNotEmpty())
         Phone.setUp()
+        shell("settings put global device_name Phone")
         app.prefs.syncOnWifi = false
         app.background.submit {
             app.store.words().forEach(app.store::deleteWord)
