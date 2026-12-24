@@ -11,6 +11,7 @@ import wave
 from array import array
 from collections.abc import Callable
 from contextlib import suppress
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
@@ -26,6 +27,25 @@ _FREQS = np.fft.rfftfreq(640, 1 / RATE)
 _BINS = [np.flatnonzero((_FREQS >= lo) & (_FREQS < hi)) for lo, hi in zip(_EDGES, _EDGES[1:])]
 _BINS = [b if len(b) else np.array([int(np.argmin(abs(_FREQS - (lo + hi) / 2)))])
          for b, lo, hi in zip(_BINS, _EDGES, _EDGES[1:])]
+
+
+def slower(pcm: bytes, by: float = 1.5) -> bytes:
+    """The same speech at the same pitch, drawn out. For a video that is watched at a higher speed."""
+    import av
+    graph = av.filter.Graph()
+    source, change, sink = graph.add_abuffer(format="s16", sample_rate=RATE, layout="mono", time_base=Fraction(1, RATE)), graph.add("atempo", str(1 / by)), graph.add("abuffersink")
+    source.link_to(change)
+    change.link_to(sink)
+    graph.configure()
+    frame = av.AudioFrame.from_ndarray(np.frombuffer(pcm, "<i2")[None], format="s16", layout="mono")
+    frame.sample_rate, frame.pts, frame.time_base = RATE, 0, Fraction(1, RATE)
+    source.push(frame)
+    source.push(None)
+    out = []
+    with suppress(av.BlockingIOError, av.EOFError):
+        while True:
+            out.append(sink.pull().to_ndarray().tobytes())
+    return b"".join(out)
 
 
 def wav_bytes(pcm: bytes) -> bytes:

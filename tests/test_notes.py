@@ -3,6 +3,7 @@ import os
 import sys
 import time
 
+import numpy as np
 import pytest
 from PySide6.QtWidgets import QApplication
 
@@ -854,4 +855,35 @@ def test_nothing_is_learned_from_a_private_recording(qt, tmp_path):
     assert spin(qt, lambda: len(store.parts(n.current)) >= 3)
     n.stop()
     assert spin(qt, lambda: n.waiting == 0) and learned == []
+    n.shutdown()
+
+
+def test_a_video_at_twice_the_speed(qt, tmp_path):
+    """The speech model hears more when the sound is drawn out again. The number of words shows that it was sped up."""
+    from sotto import audio
+    tone = (np.sin(np.arange(audio.RATE * 10) * 2 * np.pi * 440 / audio.RATE) * 9000).astype("<i2")
+    slow = np.frombuffer(audio.slower(tone.tobytes()), "<i2")
+    assert abs(len(slow) / len(tone) - 1.5) < 0.02 and abs(np.argmax(abs(np.fft.rfft(slow))) * audio.RATE / len(slow) - 440) < 3, "longer, at the same pitch"
+
+    class Hearing(Writing):
+        words, heard = 50, []
+
+        def transcribe(self, pcm):
+            self.heard.append(round(len(pcm) / 2 / audio.RATE))
+            return " ".join(["word"] * self.words)
+    client = Hearing()
+    store, n, note = recording(tmp_path, client)
+    n.config["stt_source"] = "builtin"
+    client.heard.clear()
+
+    def listen(words, seconds=10):
+        client.words = words
+        n._listen(note, bytes(2 * audio.RATE * seconds))
+        out = client.heard[:]
+        client.heard.clear()
+        return out
+    assert listen(33) == [10], "somebody who speaks fast"
+    assert listen(50) == [10, 15], "nobody speaks like that"
+    assert listen(50) == [15] and listen(9, 2) == [3], "from then on at once"
+    assert listen(24) == [15] and listen(24) == [10], "back at normal speed"
     n.shutdown()

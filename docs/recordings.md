@@ -70,6 +70,9 @@ If the app can't be told apart, it stays that way, and the outline says "all sou
 In calls, your microphone is kept apart from the rest, so the transcript can say **You** and **Call**, or [tell the others apart](#who-said-what) too. Use headphones if you can: with speakers, your
 microphone hears the call too. Sotto leaves out what is only an echo, but not always all of it.
 
+**Watching at a higher speed?** Up to 1.5x, the text is nearly as good as at normal speed. At 2x, a speech model on your computer gets about one and a half times as many words wrong. Sotto notices this and draws the
+sound out again before it listens, which brings back about half of what was lost. If every word matters, stay at 1.5x. The times in the notes are those of the recording, so at 2x they are half of the video's.
+
 ### Which pictures
 
 In a call, only the shared screen or document is kept, and on a page with a video only the video. Faces, the chat and the buttons around it are left out where Sotto can tell them apart. Each slide is kept once: subtitles, a player's buttons

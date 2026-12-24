@@ -38,6 +38,7 @@ from .store import Store, clock, label
 from .system import StayAwake
 
 RETRY_S = 20
+HURRIED = 4.0      # words a second. People speak 2 to 3.5
 LOW_MB, NO_MB = 200, 5  # this little room on the disk is worth a word, and this little is none
 FULL = "The disk is full, so nothing can be recorded"
 TURNS = 1000  # a piece can be cut into this many, where one speaker follows another: its number and those after it are kept free
@@ -151,6 +152,7 @@ class Notes(QObject):
         self._newest: dict[tuple[int, int], int] = {}  # how often each slide was replaced by a fuller version
         self._filed_slides: dict[tuple[int, int], str] = {}  # the text of those that are in its file, by recording and slide
         self._redrawn: set[tuple[int, int]] = set()  # those with the same layout as the one before and much drawn differently, such as a chart
+        self._hurried: set[int] = set()  # recordings of something that plays faster than it was spoken
         self._unshown: dict[tuple[int, int], float] = {}  # those that aren't yet, and since when: more bullets may still be coming
         self._terms: dict[int, dict[str, int]] = {}  # names and words on the slides, to spell them right in the transcript
         self._mended: dict[int, list[tuple[str, str]]] = {}  # paragraphs that were put right after they went into the file
@@ -445,6 +447,21 @@ class Notes(QObject):
             if end > known:
                 self.store.set_note(int(d.name), seconds=end)
 
+    def _listen(self, note: int, pcm: bytes) -> str:
+        """The words in a piece. Lectures are often watched at a higher speed, and a speech model makes twice as many mistakes at 2x. Drawn out
+        again, it hears most of that. Nobody speaks that fast by themselves, so the number of words gives it away."""
+        seconds, hurried = len(pcm) / 2 / audio.RATE, note in self._hurried
+        raw = self.client.transcribe(audio.slower(pcm) if hurried else pcm)
+        if seconds < 4 or self.config["stt_source"] != "builtin":
+            return raw
+        pace = len(raw.split()) / seconds
+        if not hurried and pace > HURRIED:
+            self._hurried.add(note)  # from now on at once
+            return self.client.transcribe(audio.slower(pcm)) or raw
+        if hurried and pace < 0.7 * HURRIED:
+            self._hurried.discard(note)
+        return raw
+
     def _work(self) -> None:
         before: dict[int, str] = {}
         where: dict[int, tuple] = {}  # the kind of app a recording is meant for, and the project open in it
@@ -455,7 +472,7 @@ class Notes(QObject):
                     with wave.open(str(path)) as f:
                         pcm = f.readframes(f.getnframes())
                     self.client.check(warm=True)
-                    raw = self.client.transcribe(pcm)
+                    raw = self._listen(note, pcm)
                     if note not in where:
                         to = self._said_to.get(note, {})
                         kind = text.categorize(to.get("class", ""), to.get("title", "")) if to else "other"
