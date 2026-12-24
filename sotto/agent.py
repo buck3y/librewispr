@@ -134,6 +134,32 @@ def record(args: list[str]) -> int:
     return int("error" in got)
 
 
+def capture(args: list[str]) -> int:
+    """`sotto capture Zoom --to notes.md`: take notes of a window, or end it."""
+    kinds = {"--lecture": "lecture", "--meeting": "meeting"}
+    request, rest = {"do": "capture", "typed": sys.stdin is not None and sys.stdin.isatty()}, list(args)
+    while rest:
+        a = rest.pop(0)
+        if a == "--to" and rest:
+            to = os.path.expanduser(rest.pop(0))
+            request["to"] = os.path.abspath(to) + ("/" if to.endswith(("/", os.sep)) else "")
+        elif a in kinds:
+            request["kind"] = kinds[a]
+        elif a == "--stop":
+            request["stop"] = True
+        elif not a.startswith("-") and "window" not in request:
+            request["window"] = a
+        else:
+            print("usage: sotto capture [WINDOW] [--to FILE_OR_FOLDER] [--lecture | --meeting] [--stop]", file=sys.stderr)
+            return 2
+    try:
+        got = ask(request)
+    except NotRunning:
+        got = {"error": "Sotto isn't running"}
+    print(got.get("error") or got["text"], file=sys.stderr if "error" in got else sys.stdout)
+    return int("error" in got)
+
+
 def transcribe(args: list[str]) -> int:
     """`sotto transcribe talk.mp4`: any audio or video, of any length. The text appears as it is ready."""
     from pathlib import Path
@@ -170,6 +196,16 @@ def recap(args: list[str]) -> int:
     """Print what was said in this project's last session, as a prompt for a new one."""
     try:
         got = ask({"do": "recap", "folder": os.getcwd(), "back": int(args[0]) if args and args[0].isdigit() else 1})
+    except NotRunning:
+        got = {"error": "Sotto isn't running"}
+    print(got.get("text") or got["error"], file=sys.stderr if "error" in got else sys.stdout)
+    return int("error" in got)
+
+
+def handoff(args: list[str]) -> int:
+    """Print what to tell an agent about the newest recording: claude "$(sotto handoff)"."""
+    try:
+        got = ask({"do": "handoff", "back": int(args[0]) if args and args[0].isdigit() else 1})
     except NotRunning:
         got = {"error": "Sotto isn't running"}
     print(got.get("text") or got["error"], file=sys.stderr if "error" in got else sys.stdout)

@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import threading
 import wave
+from array import array
 from collections.abc import Callable
 from pathlib import Path
 
@@ -131,6 +132,7 @@ def split(pcm: bytes) -> list[bytes]:
 
 # A playlist can call itself talk.mp3 and have the decoder open other files or addresses. So only formats that hold their own sound are read.
 _FORMATS = ("wav,w64,mp3,mov,mp4,m4a,3gp,aac,flac,ogg,matroska,webm,asf,aiff,avi,caf,amr,au,mpeg,mpegts,flv,wv,ape,tta,ac3,eac3,dts,rm,gsm,voc")
+_CHANNELS = 24
 
 
 class FileSource:
@@ -141,26 +143,52 @@ class FileSource:
         try:
             self._file = av.open(path, options={"format_whitelist": _FORMATS, "protocol_whitelist": "file"})
             stream = self._file.streams.audio[0]
-        except (av.FFmpegError, IndexError, OSError) as e:
+            if not 0 < stream.codec_context.channels <= _CHANNELS:  # the converter crashes on absurd numbers
+                raise OSError
+        except (av.FFmpegError, IndexError, OSError, ValueError) as e:
             raise RuntimeError("There's no sound in that file that Sotto can read") from e
-        self._frames = self._file.decode(stream)
-        self._resampler = av.AudioResampler(format="s16", layout="mono", rate=RATE)
+        self._sound = self._decode(stream)
         self._rest = b""
         self._stopped = False
 
-    def read(self) -> bytes:
+    def _decode(self, stream):
+        """The sound, one packet after the other: a damaged one costs only itself, and not everything after it."""
         import av
-        while len(self._rest) < CHUNK and not self._stopped:
+        shape, resampler = None, None
+
+        def convert(frame) -> list[bytes]:
+            nonlocal shape, resampler
             try:
-                frame = next(self._frames, None)
-                blocks = self._resampler.resample(frame)
-            except av.InvalidDataError:  # a damaged stretch: go on after it
-                continue
+                return [b.to_ndarray().tobytes() for b in resampler.resample(frame)] if resampler else []
+            except (av.FFmpegError, ValueError):
+                shape = resampler = None  # one that has failed must not be asked again: that can crash
+                return []
+        packets = self._file.demux(stream)
+        while True:
+            try:
+                packet = next(packets, None)
+            except (av.FFmpegError, EOFError):  # the file ends in the middle of something
+                packet = None
+            try:
+                frames = packet.decode() if packet is not None else []
             except (av.FFmpegError, EOFError, ValueError):
-                frame, blocks = None, []
-            self._rest += b"".join(b.to_ndarray().tobytes() for b in blocks)
-            if frame is None:
-                self._stopped = True
+                continue
+            for frame in frames:
+                if not 0 < frame.layout.nb_channels <= _CHANNELS or not 1000 <= frame.sample_rate <= 800_000:
+                    continue
+                if shape != (now := (frame.format.name, frame.layout.name, frame.sample_rate)):  # two recordings joined into one file
+                    yield from convert(None)
+                    shape, resampler = now, av.AudioResampler(format="s16", layout="mono", rate=RATE)
+                yield from convert(frame)
+            if packet is None:
+                yield from convert(None)
+                return
+
+    def read(self) -> bytes:
+        while len(self._rest) < CHUNK and not self._stopped:
+            got = next(self._sound, None)
+            self._rest += got or b""
+            self._stopped = got is None
         out, self._rest = self._rest[:CHUNK], self._rest[CHUNK:]
         return out.ljust(CHUNK, b"\0") if out else b""
 
@@ -186,49 +214,6 @@ def pieces(source):
     source.close()
     if len(buf) > RATE // 2:
         yield start / (RATE * 2), bytes(buf)
-
-
-class WithComputerSound:
-    """The microphone plus whatever this computer is playing: both sides of a call. Linux only."""
-
-    def __init__(self, mic):
-        self._mic = mic
-        self._playing = CommandSource(["parecord", "--raw", f"--rate={RATE}", "--channels=1", "--format=s16le", "--latency-msec=40",
-                                       "--client-name=Sotto", "--device=@DEFAULT_MONITOR@"])
-        self._q: queue.Queue[bytes] = queue.Queue(maxsize=50)  # a second; the microphone sets the pace
-        threading.Thread(target=self._listen, name="sotto-monitor", daemon=True).start()
-
-    def _listen(self) -> None:
-        while chunk := self._playing.read():
-            if self._q.full():
-                try:
-                    self._q.get_nowait()
-                except queue.Empty:
-                    pass
-            self._q.put(chunk)
-
-    def read(self) -> bytes:
-        a = self._mic.read()
-        try:
-            b = self._q.get_nowait()
-        except queue.Empty:  # nothing is playing
-            return a
-        if len(a) != len(b):
-            return a
-        both = np.frombuffer(a, "<i2").astype(np.int32) + np.frombuffer(b, "<i2")
-        return np.clip(both, -32768, 32767).astype("<i2").tobytes()
-
-    def stop(self) -> None:
-        self._mic.stop()
-        self._playing.stop()
-
-    def close(self) -> None:
-        self._mic.close()
-        self._playing.close()
-
-
-def can_hear_computer() -> bool:
-    return LINUX and bool(shutil.which("parecord"))
 
 
 def open_source(mic: str = "", override: str = ""):
@@ -308,6 +293,7 @@ class Recorder:
         self._buf = bytearray()
         self._thread: threading.Thread | None = None
         self._stopping = False
+        self.loud = array("f")  # how loud each 20 ms were
         self._ref = 1.0  # loudest band seen recently, for scaling the waveform
 
     @classmethod
@@ -338,6 +324,7 @@ class Recorder:
                     self._spool.flush()
             x = np.frombuffer(chunk, dtype="<i2").astype(np.float32)
             db = float(20 * np.log10(np.sqrt(np.mean(x * x)) / 32768 + 1e-9))
+            self.loud.append(db)
             if self.total > RATE * 2 * 0.1:  # ignore the microphone's switch-on pop
                 self.vad.feed(db)
             recent = np.concatenate([recent[320:], x])

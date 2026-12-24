@@ -15,6 +15,7 @@ from . import audio, localstt, project, sounds, text
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, Desktop, KeyWatcher
+from .desktop.datacontrol import OURS
 from .learn import Personal
 from .store import Store
 from .system import LINUX, MAC, WINDOWS
@@ -135,6 +136,31 @@ class Session(threading.Thread):
             self.done(self, {"error": f"Something went wrong: {type(e).__name__}"})
 
 
+def marked(data: QMimeData) -> QMimeData:
+    """Recognisable as put on the clipboard by Sotto, which matters on KDE."""
+    if LINUX:
+        data.setData(OURS, b"1")
+    return data
+
+
+def plain(value: str) -> QMimeData:
+    data = QMimeData()
+    data.setText(value)
+    return marked(data)
+
+
+def from_formats(seen: dict[str, bytes]) -> QMimeData:
+    """What another app had copied, to put back later. Names without a slash are X11's own for the same text."""
+    data = QMimeData()
+    for kind, value in seen.items():
+        if ("/" in kind or kind == "x-kde-passwordManagerHint") and not kind.startswith("text/plain"):
+            data.setData(kind, value)
+    text = next((seen[k] for k in ("text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "STRING") if k in seen), None)
+    if text is not None:
+        data.setText(text.decode("utf-8", "replace"))
+    return data
+
+
 class ClipboardText(QMimeData):
     """Remembers when apps asked what is on the clipboard, and when one actually fetched the text."""
 
@@ -147,6 +173,7 @@ class ClipboardText(QMimeData):
         # Clipboard managers and Windows' clipboard history skip entries marked like this.
         self.setData('application/x-qt-windows-mime;value="ExcludeClipboardContentFromMonitorProcessing"' if WINDOWS
                      else "x-kde-passwordManagerHint", b"secret")
+        marked(self)
 
     def formats(self):
         self.asked = time.monotonic()
@@ -176,10 +203,7 @@ class Copied(threading.Thread):
         return not self.is_alive() or time.monotonic() > self.until
 
     def data(self) -> QMimeData:
-        out = QMimeData()
-        for name, value in dict(self.found).items():
-            out.setText(value.decode("utf-8", "replace")) if name in ("UTF8_STRING", "STRING") or name.startswith("text/plain") else out.setData(name, value)
-        return out
+        return from_formats(dict(self.found))
 
 
 class Engine(QObject):
@@ -190,10 +214,13 @@ class Engine(QObject):
     pressed = Signal(str)  # a key or mouse button went down somewhere while the pill's menu was open
     chooseMicrophone = Signal()  # open that menu at the list of microphones
     longRecording = Signal()  # the dictation key plus Space
+    takeNotes = Signal(bool)  # the dictation key plus N: write down the window in front. With Shift as well: choose one
+    escaped = Signal()        # Escape, with no dictation to cancel
     rehearsed = Signal(bool)  # the key was tried before there is a model: was there a voice?
     unready = Signal()  # someone dictated without a model
     _key = Signal(str, float)
     _done = Signal(object, dict)
+    _told = Signal(str)
     _typed = Signal(bool)  # the last dictation was typed out, key by key
     _level = Signal(object, list)
     _micError = Signal(object, str)
@@ -220,6 +247,8 @@ class Engine(QObject):
         self._ours: ClipboardText | None = None
         self._pasting = self._enter_after = self._typing = False
         self._stop_typing = threading.Event()
+        self._after_typing = None  # what stopped it, done as soon as it has stopped
+        self._told.connect(self.tell)
         self._typed.connect(self._on_typed)
         self._last_text = ""
         self._menu = False  # the pill's menu is open
@@ -241,6 +270,7 @@ class Engine(QObject):
         self._allowed.connect(lambda: QTimer.singleShot(600, self.pasteLast))  # once the permission window has gone
         QGuiApplication.clipboard().dataChanged.connect(lambda: setattr(self, "_copied", None))
         self.keys = KeyWatcher(config["hotkey"], self._key.emit)
+        self.keys.set_letter(config["notes_key"])
         self.keys.start()
         if hasattr(self.desktop, "prepare"):
             self.desktop.prepare(config["paste_token"], lambda t: config.set("paste_token", t))
@@ -271,7 +301,7 @@ class Engine(QObject):
         self._state, self._notice, self._action, self._detail = state, notice, action, detail
         if state != "notice":
             self._offer = None
-        log("state", state, notice)
+        log("state", state, notice.partition("“")[0])  # a title from another window is quoted
         self._clear.stop()
         if state == "notice":
             self._clear.start(8000 if action or detail else 2200 + 45 * len(notice))  # long enough to read
@@ -331,6 +361,9 @@ class Engine(QObject):
         log("key", what, "recording" if active else "")
         if self._menu:
             self.pressed.emit(what)
+        if self._typing and what in ("down", "edit", "reply", "record", "space"):  # held, that key would turn the letters into shortcuts
+            self._after_typing = lambda: self._on_key(what, at) if self.desktop.key_down(self.config["hotkey"]) else None  # it was meant for talking
+            return self._stop_typing.set()
         if what == "reply" and active and (self._free or self._tap.isActive()):
             what = "down"
         if what == "reply":
@@ -380,11 +413,16 @@ class Engine(QObject):
         elif what == "escape":
             if active and self.session.reply and self.cards and not self.recorder.vad.spoke:
                 self.cards.later()  # nothing was said yet, so this is about the card
-            else:
+            elif active or self.cards and self.cards.sending:  # a dictation, or a message that is about to go to an agent
                 self.cancel()
+            else:
+                self.escaped.emit()
         elif what == "space":
             self.cancel(silent=True)
             self.longRecording.emit()
+        elif what in ("notes", "choose"):
+            self.cancel(silent=True)
+            self.takeNotes.emit(what == "choose")
         else:
             self._caret = None
             # Hotkey plus another key is an ordinary shortcut, not dictation.
@@ -427,6 +465,9 @@ class Engine(QObject):
         return Session(self.client, target, self.store.personal(), self.store.snippets(), self._done.emit, editing)
 
     def _start(self, free: bool, editing: bool = False, answering: bool = False, prepare=lambda session: None) -> None:
+        if self._typing:  # from the pill or a command
+            self._after_typing = self.toggle if free else None
+            return self._stop_typing.set()
         self._free = free
         self._started = time.monotonic()
         self._editing = editing or not free and not answering and self.config["hotkey"] != "Shift_R" and self.desktop.shift_down()
@@ -580,7 +621,7 @@ class Engine(QObject):
         # Don't paste into the middle of the next dictation while its key is held down.
         if self.recorder and not self._free:
             return
-        while self.outbox and not self._pasting:  # one paste at a time: they share the clipboard
+        while self.outbox and not self._pasting and not self._typing:  # one paste at a time: they share the clipboard
             self._deliver(*self.outbox.pop(0))
 
     def _deliver(self, session: Session, result: dict) -> None:
@@ -670,7 +711,7 @@ class Engine(QObject):
     @Slot()
     def pasteLast(self) -> None:
         """Type the last dictation again, for when it landed in the wrong place."""
-        if self._pasting:  # the text before this is still on its way in
+        if self._pasting or self._typing:  # the text before this is still on its way in
             return QTimer.singleShot(50, self.pasteLast)
         last = self._last_text or next((h["text"] for h in self.store.history(limit=20) if h["text"]), "")
         target = self.desktop.focused()
@@ -684,32 +725,58 @@ class Engine(QObject):
     @Slot()
     def typeLast(self) -> None:
         """The last dictation again, but as if somebody typed it: some windows take no paste. Escape stops it."""
-        if self._pasting:
+        if self._pasting or self.pending or self.outbox:
             return QTimer.singleShot(50, self.typeLast)
         if self._typing or self.recorder:
             return None
         last = self._last_text or next((h["text"] for h in self.store.history(limit=20) if h["text"]), "")
         if not last:
             return self.tell("There's nothing to type yet")
-        if self.desktop.focused() is None:
+        self._typing = True
+        self._stop_typing.clear()
+        self._set("processing")
+        return QTimer.singleShot(250, lambda: self._type(last.strip(), time.monotonic()))  # after whatever was clicked or pressed to get here
+
+    def _type(self, words: str, since: float) -> None:
+        target = self.desktop.focused()
+        if target is None:
+            self._typing = False
             return self.tell("Click where the text should go first")
-        self._typing, stop = True, self._stop_typing
-        stop.clear()
-        words = last.strip()
+        if self.desktop.modifiers_down():  # with Ctrl held, every letter would be a shortcut
+            if time.monotonic() - since > 5:
+                self._typing = False
+                return self.tell("A key is held down, so nothing was typed")
+            return QTimer.singleShot(30, lambda: self._type(words, since))
+        if getattr(self.desktop, "may_ask", False):  # a question from the desktop would take the focus away, so not in the middle of it
+            self._typing = False
+            return self.offer("Your desktop has to allow this first", "Ask it", lambda: self.desktop.ask_soon(lambda: self._told.emit("Now choose it once more")))
+        stop = self._stop_typing
         self.keys.ignore_for(len(words) * 0.05 + 2)  # ours, not the user's
         self.keys.capture_escape(True)
-        self._set("processing")
 
         def work():
-            time.sleep(0.25)  # whatever was clicked or pressed to get here
-            self._typed.emit(self.desktop.type_out(words, stop.is_set))
-        return threading.Thread(target=work, daemon=True).start()
+            ok = False
+            try:
+                ok = self.desktop.type_out(words, stop.is_set)
+            finally:
+                self._typed.emit(bool(ok))
+        threading.Thread(target=work, daemon=True).start()
+
+        def look():  # the rest of it isn't meant for another window
+            if self._typing and not stop.is_set():
+                now = self.desktop.focused() or {}
+                stop.set() if now.get("window") != target.get("window") else QTimer.singleShot(120, look)
+        return QTimer.singleShot(120, look)
 
     def _on_typed(self, ok: bool) -> None:
         self._typing = False
         self.keys.ignore_for(0.2)
-        self.keys.capture_escape(False)
+        self.keys.capture_escape(bool(self.cards and self.cards.sending))
         self._set("idle") if ok else self._set("notice", "This window takes no typing either")
+        again, self._after_typing = self._after_typing, None
+        if again:
+            again()
+        self._flush()  # what came in meanwhile
 
     def _drop_failed(self, session: Session) -> None:
         if session.kept and (row := self.store.entry(session.kept)):
@@ -717,7 +784,7 @@ class Engine(QObject):
             self.store.delete_history(session.kept)
 
     def _look_at_clipboard(self) -> None:
-        known = self._copied and (self._copied.is_alive() or self._copied.complete)
+        known = self._copied and (self._copied.is_alive() or self._copied.complete and not hasattr(self.desktop, "copied"))  # KDE doesn't say when it changes
         if self._ours is None and not known and hasattr(self.desktop, "read_clipboard"):
             self._copied = Copied(self.desktop.read_clipboard)
 
@@ -753,7 +820,8 @@ class Engine(QObject):
         # On X11, highlighted text can usually be read without copying. For terminals that is the only safe way.
         primary = None
         if LINUX:
-            primary = board.text(board.Mode.Selection) if self.desktop.owns_primary() else ""
+            seen = self.desktop.copied(primary=True) if hasattr(self.desktop, "copied") else None
+            primary = from_formats(seen).text() if seen is not None else board.text(board.Mode.Selection) if self.desktop.owns_primary() else ""
         # On Wayland the app in front is unknown, and Ctrl+C in a terminal stops what is running there.
         if target is None or LINUX and (target["terminal"] or hasattr(self.desktop, "prepare")):
             return finish(primary or "")
@@ -786,7 +854,7 @@ class Engine(QObject):
             if value.endswith("\n") and value.count("\n") == 1 and (primary is None or primary.strip() != value.strip()):
                 value = ""
             saved, self._ours, self._saved, self._pasting = self._saved, None, None, False
-            board.setMimeData(saved) if saved.formats() else board.clear()
+            board.setMimeData(marked(saved)) if saved.formats() else board.clear()
             finish(value)
             self._flush()
         self._keep_clipboard(copy)
@@ -813,7 +881,7 @@ class Engine(QObject):
         self._ours = mine = ClipboardText(out)
         board.setMimeData(mine)
         if hasattr(self.desktop, "prepare"):  # Wayland pastes with Shift+Insert, which terminals take from here
-            board.setText(out, board.Mode.Selection)
+            board.setMimeData(plain(out), board.Mode.Selection)
         self._send_keys(mine, target, time.monotonic())
         if self._state == "processing" and not self.pending:
             self._set("idle")
@@ -829,7 +897,7 @@ class Engine(QObject):
         self.keys.ignore_for(0.25)
         if self.desktop.paste({**target, "text": mine.text()}) is False:  # not allowed to press keys: leave it ready to paste by hand
             self._pasting, self._ours, self._saved, self._parts = False, None, None, []
-            QGuiApplication.clipboard().setText(self._last_text or mine.text())
+            QGuiApplication.clipboard().setMimeData(plain(self._last_text or mine.text()))
             if getattr(self.desktop, "may_ask", False):
                 self.offer(f"Copied. Press {PASTE} to paste it", "Paste for me", lambda: self.desktop.ask_soon(self._allowed.emit))
             else:
@@ -865,16 +933,18 @@ class Engine(QObject):
             # and one that keeps looking must not hold things up.
             read = next((t for t in mine.reads if t > since), 0)
             if read and now - read > 0.8 or now - since > 7:
-                log("clipboard: restoring, was read:", bool(mine.served))
                 saved, self._ours, self._saved = self._saved, None, None
-                board.setMimeData(saved) if saved.formats() else board.clear()
+                if hasattr(self.desktop, "copied_since") and self.desktop.copied_since():
+                    return
+                log("clipboard: restoring, was read:", bool(mine.served))
+                board.setMimeData(marked(saved)) if saved.formats() else board.clear()
             else:
                 QTimer.singleShot(60, step)
         QTimer.singleShot(60, step)
 
     def _leave(self, words: str, why: str = f"Copied. Click a text box, then press {PASTE}") -> None:
         """The words can't be typed now: leave them on the clipboard, and show that they aren't lost."""
-        QGuiApplication.clipboard().setText(words)
+        QGuiApplication.clipboard().setMimeData(plain(words))
         self.tell(why, words.strip())
 
     @Slot(str)
@@ -890,7 +960,7 @@ class Engine(QObject):
             self._offer = do
 
     def paste_text(self, words: str) -> None:
-        if self._pasting or self.recorder and not self._free:  # not into the middle of the next dictation
+        if self._pasting or self._typing or self.recorder and not self._free:  # not into the middle of the next dictation
             return QTimer.singleShot(50, lambda: self.paste_text(words))
         target = self.desktop.focused()
         if target is None:
@@ -906,6 +976,7 @@ class Engine(QObject):
 
     def apply_config(self) -> None:
         self.keys.set_hotkey(self.config["hotkey"])
+        self.keys.set_letter(self.config["notes_key"])
         self.changed.emit()
 
     def shutdown(self) -> None:

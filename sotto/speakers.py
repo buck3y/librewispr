@@ -142,20 +142,33 @@ def cut(samples: np.ndarray, probs: np.ndarray, last: int = 0) -> list[tuple[int
     return [(a, b, who) for a, b, (_, _, who) in zip(edges, [*edges[1:], len(samples)], out)]
 
 
+def talking(pcm: bytes) -> list[tuple[int, int]]:
+    """Where somebody talks, in bytes. For the microphone in a call, which is silent while the others talk."""
+    frame = 320
+    x = np.frombuffer(pcm[:len(pcm) // (frame * 2) * frame * 2], "<i2").astype(np.float32).reshape(-1, frame)
+    db = 20 * np.log10(np.sqrt((x * x).mean(1)) / 32768 + 1e-9) if len(x) else np.zeros(1)
+    floor = float(np.percentile(db, 10))
+    loud = np.flatnonzero(db > max(-60.0, floor + 9))
+    parts = [p for p in np.split(loud, np.flatnonzero(np.diff(loud) > 50) + 1) if len(p) >= 5]  # a second of silence ends one, and a click isn't a word
+    if floor > -35 or not parts:
+        return [(0, len(pcm))]
+    return [(max(0, int(p[0]) - 15) * frame * 2, min(len(pcm), (int(p[-1]) + 16) * frame * 2)) for p in parts]
+
+
 class Voices:
     """Tells the voices of one recording apart, piece by piece as it comes in."""
 
     def __init__(self, ear):
         self._ear = ear  # a localstt.Recognizer
-        self._streams: dict[str, tuple[str, int]] = {}  # the memory of each, and who spoke last
-        self._numbers: dict[tuple[str, int], str] = {}
+        self._memory, self._last = "", 0  # who spoke last
+        self._numbers: dict[int, str] = {}
 
     def split(self, pcm: bytes, stream: str = "") -> list[tuple[int, int, str]]:
-        """The next piece of a stream, cut into stretches of one voice: (from, to, who) in bytes. Where the microphone is a stream of its own
-        it is called "you", and needs no telling apart. Any other can have several people in it, who become s1, s2 and so on."""
+        """The next piece of a recording, cut into stretches of one voice: (from, to, who) in bytes. Where the microphone is a stream of its own
+        it is "you": that needs no telling apart, only what was said without the silence around it. Everything else can have several people
+        in it, who become s1, s2 and so on."""
         if stream == "you":
-            return [(0, len(pcm), "you")]
-        memory, last = self._streams.get(stream, ("", 0))
-        found, memory = self._ear.tell(pcm, memory, last)
-        self._streams[stream] = memory, found[-1][2]
-        return [(a * 2, b * 2, self._numbers.setdefault((stream, voice), f"s{len(self._numbers) + 1}")) for a, b, voice in found]
+            return [(a, b, "you") for a, b in talking(pcm)]
+        found, self._memory = self._ear.tell(pcm, self._memory, self._last)
+        self._last = found[-1][2]
+        return [(a * 2, b * 2, self._numbers.setdefault(voice, f"s{len(self._numbers) + 1}")) for a, b, voice in found]

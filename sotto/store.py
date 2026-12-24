@@ -30,10 +30,27 @@ CREATE TABLE IF NOT EXISTS parts(note INTEGER NOT NULL REFERENCES notes(id) ON D
   raw TEXT NOT NULL, text TEXT NOT NULL, PRIMARY KEY(note, n));
 CREATE TABLE IF NOT EXISTS slides(note INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, n INTEGER NOT NULL, start REAL NOT NULL,
   picture TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', PRIMARY KEY(note, n));
+-- When something in a recording was said or shown, by the clock. A table of its own, so that an earlier Sotto can still write to the others.
+CREATE TABLE IF NOT EXISTS clocks(kind TEXT NOT NULL, note INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, n INTEGER NOT NULL, at REAL NOT NULL, PRIMARY KEY(kind, note, n));
+-- Who speaks in a recording: {"part": "you", "call" or "s1"}, what they are called, and what they may be called. It can arrive from another device before the recording does.
+CREATE TABLE IF NOT EXISTS speakers(id INTEGER PRIMARY KEY, started REAL NOT NULL UNIQUE, voices TEXT NOT NULL DEFAULT '{}', names TEXT NOT NULL DEFAULT '{}',
+  maybe TEXT NOT NULL DEFAULT '{}', device TEXT NOT NULL DEFAULT '');
+CREATE TRIGGER IF NOT EXISTS speakers_gone AFTER DELETE ON notes BEGIN DELETE FROM speakers WHERE started=OLD.started; END;
 CREATE TABLE IF NOT EXISTS inbox(path TEXT PRIMARY KEY, size INTEGER NOT NULL);  -- files in the watched folder that need nothing more
 -- Totals survive deleting history, and work when history is switched off.
 CREATE TABLE IF NOT EXISTS daily(day TEXT PRIMARY KEY, words INTEGER NOT NULL, speech_s REAL NOT NULL, count INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, name TEXT NOT NULL);  -- the names of synced devices, see sync.py
 """
+
+
+def label(who: str) -> str:
+    return {"you": "You", "call": "Call"}.get(who) or f"Speaker {who[1:]}"
+
+
+def _named(note: dict) -> dict:
+    """Notes are written, and kept, with "Speaker 2" in them. The names are only filled in here, so they can change at any time."""
+    names = json.loads(note["names"])
+    return {**note, **{k: re.sub(r"\bSpeaker (\d+)\b", lambda m: names.get(f"s{m[1]}", m[0]), note[k]) for k in ("title", "written")}} if names else note
 
 
 def day_name(day: date, today: date) -> str:
@@ -45,6 +62,11 @@ def day_name(day: date, today: date) -> str:
 def clock(seconds: float) -> str:
     s = int(seconds)
     return f"{s // 3600}:{s // 60 % 60:02}:{s % 60:02}" if s >= 3600 else f"{s // 60}:{s % 60:02}"
+
+
+def folder_name(folder: str) -> str:
+    """The last part of a path, which may be from a computer with another system."""
+    return re.split(r"[\\/]", folder.rstrip("\\/"))[-1]
 
 
 def time_of_day(at: float) -> str:
@@ -62,18 +84,9 @@ def opening(text: str) -> tuple[str, str]:
     return text[:words[6]].strip().rstrip(",;:") + "\u2026", text[words[6]:].strip()
 
 
-def label(who: str) -> str:
-    return {"you": "You", "call": "Call"}.get(who) or f"Speaker {who[1:]}"
-
-
-def _named(note: dict) -> dict:
-    """Notes are written, and kept, with "Speaker 2" in them. The names are only filled in here, so they can change at any time."""
-    names = json.loads(note["names"])
-    return {**note, **{k: re.sub(r"\bSpeaker (\d+)\b", lambda m: names.get(f"s{m[1]}", m[0]), note[k]) for k in ("title", "written")}} if names else note
-
-
 SESSION_GAP_S = 90 * 60
-FEW_WORDS = 40  # letters: somebody who said less than this in a whole recording doesn't make it a conversation
+FEW_LETTERS = 40  # somebody who said less than this in a whole recording doesn't make it a conversation
+_NAMES = "COALESCE((SELECT names FROM speakers WHERE started=n.started), '{}') AS names"
 
 
 class Store:
@@ -88,24 +101,19 @@ class Store:
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.executescript(SCHEMA)
         self.by_the_clock = False  # recordings show the time of day instead of the time since they began
-        for table in ("parts", "slides"):
-            if "clock" not in {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}:
-                self.db.execute(f"ALTER TABLE {table} ADD COLUMN clock REAL NOT NULL DEFAULT 0")  # the time of day it was said at; 0 for files
-        if "who" not in {r["name"] for r in self.db.execute("PRAGMA table_info(parts)")}:  # you | call | s1, s2… where voices are told apart
-            self.db.execute("ALTER TABLE parts ADD COLUMN who TEXT NOT NULL DEFAULT ''")
         have = {r["name"] for r in self.db.execute("PRAGMA table_info(dictionary)")}
         for col, kind in (("source", "TEXT NOT NULL DEFAULT 'you'"), ("uses", "INTEGER NOT NULL DEFAULT 0"), ("near", "TEXT NOT NULL DEFAULT '{}'")):
             if col not in have:
                 self.db.execute(f"ALTER TABLE dictionary ADD COLUMN {col} {kind}")
         have = {r["name"] for r in self.db.execute("PRAGMA table_info(history)")}
-        # Why it couldn't be transcribed, where its sound is kept until it can, and the project folder it was said in.
-        for col in ("failed", "audio", "folder"):
+        # Why it couldn't be transcribed, where its sound is kept until it can, the project folder it was said in, and the device it came from (empty: this one).
+        for col in ("failed", "audio", "folder", "device"):
             if col not in have:
                 self.db.execute(f"ALTER TABLE history ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
         have = {r["name"] for r in self.db.execute("PRAGMA table_info(notes)")}
-        # What it is, the notes written from it, the Markdown file it goes to, the last part that is in there, and the names of its speakers.
+        # What it is, the notes written from it, the Markdown file it goes to, the last part that is in there, whether agents may never have it, and the device it came from.
         for col, kind in (("kind", "TEXT NOT NULL DEFAULT 'lecture'"), ("written", "TEXT NOT NULL DEFAULT ''"), ("file", "TEXT NOT NULL DEFAULT ''"), ("filed", "INTEGER NOT NULL DEFAULT -1"),
-                          ("names", "TEXT NOT NULL DEFAULT '{}'"), ("maybe", "TEXT NOT NULL DEFAULT '{}'")):
+                          ("private", "INTEGER NOT NULL DEFAULT 0"), ("device", "TEXT NOT NULL DEFAULT ''")):
             if col not in have:
                 self.db.execute(f"ALTER TABLE notes ADD COLUMN {col} {kind}")
         self._personal: Personal | None = None
@@ -115,6 +123,9 @@ class Store:
 
     def _all(self, q: str, *a) -> list[dict]:
         return [dict(r) for r in self.db.execute(q, a)]
+
+    def _device_names(self) -> dict[str, str]:
+        return {r["id"]: r["name"] for r in self._all("SELECT * FROM devices")}
 
     # history -----------------------------------------------------------------
     def add(self, raw: str, text: str, app: str, speech_s: float, latency_ms: int, polished: bool, keep: bool, folder: str = "") -> None:
@@ -131,21 +142,27 @@ class Store:
 
     def sessions(self, folder: str = "", limit: int = 40, query: str = "") -> list[dict]:
         """What was dictated into one project without a long break, newest first: the prompts of a working session.
-        With a query, only those that mention it, starting with where they do."""
-        rows = self._all("SELECT ts, text, folder FROM history WHERE folder<>'' AND text<>'' AND (?='' OR folder=?) ORDER BY ts", folder, folder)
+        With a query, only those that mention it, starting with where they do.
+
+        On another device the project is in another folder, so what came from there belongs to it if the folder has the same name."""
+        rows = self._all("SELECT ts, text, folder, device FROM history WHERE folder<>'' AND text<>'' ORDER BY ts")
         out: list[dict] = []
-        latest: dict[str, dict] = {}
+        latest: dict[tuple, dict] = {}
+        names = self._device_names()
         for r in rows:
-            s = latest.get(r["folder"])
+            name, where = folder_name(r["folder"]), (r["device"], r["folder"])
+            if folder and r["folder"] != folder and not (r["device"] and name == folder_name(folder)):
+                continue
+            s = latest.get(where)
             if not s or r["ts"] - s["until"] > SESSION_GAP_S:
-                s = latest[r["folder"]] = {"id": r["ts"], "folder": r["folder"], "name": Path(r["folder"]).name, "since": r["ts"], "said": []}
+                s = latest[where] = {"id": r["ts"], "folder": r["folder"], "name": name, "device": names.get(r["device"], ""), "since": r["ts"], "said": []}
                 out.append(s)
             s["until"] = r["ts"]
             s["said"].append({"time": datetime.fromtimestamp(r["ts"]).strftime("%I:%M %p").lstrip("0"), "text": r["text"]})
         today, wanted = date.today(), query.strip().lower()
         out = [s for s in out if wanted in s["name"].lower() or any(wanted in x["text"].lower() for x in s["said"])]
         for s in out:
-            s["when"] = f"{day_name(datetime.fromtimestamp(s['since']).date(), today)}, {s['said'][0]['time']}" + (f" to {s['said'][-1]['time']}" if len(s["said"]) > 1 else "")
+            s["when"] = f"{day_name(datetime.fromtimestamp(s['since']).date(), today)}, {s['said'][0]['time']}" + (f" to {s['said'][-1]['time']}" if len(s["said"]) > 1 else "") + (f" on {s['device']}" if s["device"] else "")
             first = next((x for x in s["said"] if wanted in x["text"].lower()), s["said"][0])
             s["count"], s["preview"] = len(s["said"]), first["text"][:160]
         return sorted(out, key=lambda s: -s["until"])[:limit]
@@ -156,8 +173,10 @@ class Store:
     def recap(self, session: dict) -> str:
         """A session's dictations as a prompt for a new one."""
         said = "\n".join(f"{i}. ({s['time']}) {s['text']}" for i, s in enumerate(session["said"], 1))
-        return ("I was working on this project in an earlier session that has closed. Below is everything I said in it, in order. Use it to understand what I want and where I got to. "
-                f"Check the current state of the files before doing anything, because some of it may be done already.\n\n{said}")
+        there = f" on another device, {session['device']}," if session["device"] else ""
+        elsewhere = " The files on this computer may not have what was done there." if session["device"] else ""
+        return (f"I was working on this project in an earlier session{there} that has closed. Below is everything I said in it, in order. Use it to understand what I want and where I got to. "
+                f"Check the current state of the files before doing anything, because some of it may be done already.{elsewhere}\n\n{said}")
 
     def add_failed(self, app: str, speech_s: float, why: str, audio: str) -> int:
         with self.db:
@@ -177,7 +196,7 @@ class Store:
     def history(self, query: str = "", limit: int = 300) -> list[dict]:
         like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         rows = self._all("SELECT * FROM history WHERE text LIKE ? ESCAPE '\\' ORDER BY ts DESC LIMIT ?", like, limit)
-        today = date.today()
+        today, names = date.today(), self._device_names()
         prev = None
         for r in rows:
             d = datetime.fromtimestamp(r["ts"])
@@ -185,6 +204,7 @@ class Store:
             day = d.date()
             r["day"] = day_name(day, today)
             r["first"] = r["day"] != prev
+            r["from"] = names.get(r["device"], "")
             prev = r["day"]
         return rows
 
@@ -200,33 +220,61 @@ class Store:
 
     # long recordings ------------------------------------------------------------
     def new_note(self, kind: str = "lecture") -> int:
+        at = time.time()
+        while self._all("SELECT 1 FROM notes WHERE started=?", at):  # it tells recordings apart
+            at += 0.001
         with self.db:
-            return self.db.execute("INSERT INTO notes(started, kind) VALUES(?,?)", (time.time(), kind)).lastrowid
+            return self.db.execute("INSERT INTO notes(started, kind) VALUES(?,?)", (at, kind)).lastrowid
 
     def note(self, note: int) -> dict | None:
-        return next((_named(r) for r in self._all("SELECT * FROM notes WHERE id=?", note)), None)
+        return next((_named(r) for r in self._all(f"SELECT n.*, {_NAMES} FROM notes n WHERE id=?", note)), None)
 
     def add_part(self, note: int, n: int, start: float, raw: str, text: str, clock: float = 0, who: str = "") -> None:
         with self.db:
             if self.db.execute("SELECT 1 FROM notes WHERE id=?", (note,)).fetchone():  # it may have been deleted meanwhile
-                self.db.execute("INSERT OR REPLACE INTO parts(note, n, start, raw, text, clock, who) VALUES(?,?,?,?,?,?,?)", (note, n, start, raw, text, clock, who))
+                self.db.execute("INSERT OR REPLACE INTO parts(note, n, start, raw, text) VALUES(?,?,?,?,?)", (note, n, start, raw, text))
+                if clock:
+                    self.db.execute("INSERT OR REPLACE INTO clocks VALUES('part',?,?,?)", (note, n, clock))
+                if who:
+                    self._set_speakers(note, voices={**self._speakers(note)["voices"], str(n): who})
+
+    # Who said which part, and what they are called. It hangs on the time the recording began, because it also comes from other devices, perhaps before the recording itself.
+    def _speakers(self, note: int) -> dict[str, dict]:
+        row = next(iter(self._all("SELECT s.* FROM speakers s JOIN notes n ON n.started=s.started WHERE n.id=?", note)), None)
+        return {k: json.loads(row[k]) if row else {} for k in ("voices", "names", "maybe")}
+
+    def _set_speakers(self, note: int, **values: dict) -> None:
+        with self.db:
+            self.db.execute("INSERT INTO speakers(started) SELECT started FROM notes WHERE id=? ON CONFLICT DO NOTHING", (note,))
+            for k, v in values.items():
+                assert k in ("voices", "names", "maybe")
+                self.db.execute(f"UPDATE speakers SET {k}=? WHERE started=(SELECT started FROM notes WHERE id=?)", (json.dumps(v), note))
 
     def speakers(self, note: int) -> dict[str, str]:
         """Everybody who speaks in it and what to call them, or nobody if it's all one voice."""
-        voices = self._all("SELECT who, SUM(LENGTH(text)) AS said FROM parts WHERE note=? AND who<>'' AND text<>'' GROUP BY who ORDER BY MIN(n)", note)
-        if sum(v["said"] >= FEW_WORDS for v in voices) < 2:
+        s = self._speakers(note)
+        said = Counter()
+        for r in self._all("SELECT n, LENGTH(text) AS long FROM parts WHERE note=? AND text<>'' ORDER BY start, n", note):
+            who = s["voices"].get(str(r["n"]), "")
+            said[who] += r["long"] if who not in ("you", "call") else FEW_LETTERS  # those are known, and not a guess
+        if sum(n >= FEW_LETTERS for who, n in said.items() if who or "you" in said) < 2:
             return {}
-        names = json.loads(self._all("SELECT names FROM notes WHERE id=?", note)[0]["names"])
-        return {v["who"]: names.get(v["who"]) or label(v["who"]) for v in voices}
+        return {who: s["names"].get(who) or label(who) for who in said if who}
 
     def name_speaker(self, note: int, who: str, name: str) -> None:
         """What to call somebody in this recording. Empty goes back to "Speaker 1"."""
-        info = self._all("SELECT names, maybe FROM notes WHERE id=?", note)
-        if info:
-            names, maybe = (json.loads(info[0][k]) for k in ("names", "maybe"))
-            maybe.pop(who, None)
-            names[who] = " ".join(name.split())[:60]
-            self.set_note(note, names=json.dumps({k: v for k, v in names.items() if v and v != label(k)}), maybe=json.dumps(maybe))
+        s, name = self._speakers(note), " ".join(name.split())[:60]
+        s["maybe"].pop(who, None)
+        s["names"].pop(who, None)
+        self._set_speakers(note, maybe=s["maybe"], names={**s["names"], **({who: name} if name and name != label(who) else {})})
+
+    def suggest_names(self, note: int, names: dict[str, str]) -> None:
+        if names or self.maybe(note):
+            self._set_speakers(note, maybe=names)
+
+    def maybe(self, note: int) -> dict[str, str]:
+        """Names that somebody was called by, for the user to say yes or no to."""
+        return self._speakers(note)["maybe"]
 
     def was_seen(self, path: str, size: int) -> bool:
         return bool(self.db.execute("SELECT 1 FROM inbox WHERE path=? AND size=?", (path, size)).fetchone())
@@ -238,16 +286,16 @@ class Store:
     def set_note(self, note: int, **values) -> None:
         with self.db:
             for k, v in values.items():
-                assert k in ("title", "seconds", "kind", "written", "file", "filed", "names", "maybe")
+                assert k in ("title", "seconds", "kind", "written", "file", "filed", "private")
                 self.db.execute(f"UPDATE notes SET {k}=? WHERE id=?", (v, note))
 
     def notes(self) -> list[dict]:
         rows = [_named(r) for r in self._all("SELECT n.*, (SELECT text FROM parts WHERE note=n.id AND text<>'' ORDER BY n LIMIT 1) AS preview,"
-                                             " (SELECT COUNT(*) FROM parts WHERE note=n.id AND text<>'') AS parts FROM notes n ORDER BY started DESC")]
-        today = date.today()
+                                             f" (SELECT COUNT(*) FROM parts WHERE note=n.id AND text<>'') AS parts, {_NAMES} FROM notes n ORDER BY started DESC")]
+        today, names = date.today(), self._device_names()
         for r in rows:
             d = datetime.fromtimestamp(r["started"])
-            r["when"] = f"{day_name(d.date(), today)}, " + d.strftime("%I:%M %p").lstrip("0")
+            r["when"] = f"{day_name(d.date(), today)}, " + d.strftime("%I:%M %p").lstrip("0") + (f", from {names[r['device']]}" if names.get(r["device"]) else "")
             r["length"] = clock(r["seconds"])
             topic = re.search(r"^#+ (.+?)(?: \([\d:]+\))?$", r["written"], re.M)  # the notes' first heading, without its time
             begins = (r["preview"] or "")[:400]
@@ -259,29 +307,34 @@ class Store:
     def parts(self, note: int, names: bool = True) -> list[dict]:
         """`who` is what to call the speaker, `voice` whose voice it is, and `said` the text with that before it. Without `names`, it's "Speaker 1" whatever
         they are called. Empty where there's only one voice."""
-        called = {k: v if names else label(k) for k, v in self.speakers(note).items()}
-        rows = [self._timed(r) for r in self._all("SELECT n, start, clock, text, who AS voice FROM parts WHERE note=? AND text<>'' ORDER BY n", note)]
+        voices, called = self._speakers(note)["voices"], self.speakers(note)
+        rows = self._timed(note, "part", self._all("SELECT n, start, text FROM parts WHERE note=? AND text<>'' ORDER BY start, n", note))
         for r in rows:
-            r["who"] = called.get(r["voice"], "")
+            r["voice"] = voices.get(str(r["n"]), "")
+            r["who"] = (called[r["voice"]] if names else label(r["voice"])) if r["voice"] in called else ""
             r["said"] = f"{r['who']}: {r['text']}" if r["who"] else r["text"]
         return rows
 
-    def _timed(self, r: dict) -> dict:
-        at = r.pop("clock")
-        return {**r, "at": time_of_day(at) if at and self.by_the_clock else clock(r["start"])}
+    def _timed(self, note: int, kind: str, rows: list[dict]) -> list[dict]:
+        at = {r["n"]: r["at"] for r in self._all("SELECT n, at FROM clocks WHERE kind=? AND note=?", kind, note)} if self.by_the_clock else {}
+        return [{**r, "at": time_of_day(at[r["n"]]) if r["n"] in at else clock(r["start"])} for r in rows]
+
+    def set_part(self, note: int, n: int, text: str) -> None:
+        with self.db:
+            self.db.execute("UPDATE parts SET text=? WHERE note=? AND n=?", (text, note, n))
 
     def set_slide(self, note: int, n: int, start: float, picture: str, text: str = "") -> None:
         with self.db:
             if self.has_note(note):
-                self.db.execute("INSERT INTO slides(note, n, start, picture, text, clock) VALUES(?,?,?,?,?,?) ON CONFLICT(note, n) DO UPDATE SET start=excluded.start, picture=excluded.picture, text=excluded.text",
-                                (note, n, start, picture, text, time.time()))
+                self.db.execute("INSERT OR REPLACE INTO slides(note, n, start, picture, text) VALUES(?,?,?,?,?)", (note, n, start, picture, text))
+                self.db.execute("INSERT OR IGNORE INTO clocks VALUES('slide',?,?,?)", (note, n, time.time()))
 
     def drop_slide(self, note: int, n: int) -> None:
         with self.db:
             self.db.execute("DELETE FROM slides WHERE note=? AND n=?", (note, n))
 
     def slides(self, note: int) -> list[dict]:
-        return [self._timed(r) for r in self._all("SELECT n, start, clock, picture, text FROM slides WHERE note=? ORDER BY start", note)]
+        return self._timed(note, "slide", self._all("SELECT n, start, picture, text FROM slides WHERE note=? ORDER BY start", note))
 
     def has_note(self, note: int) -> bool:
         return bool(self.db.execute("SELECT 1 FROM notes WHERE id=?", (note,)).fetchone())
@@ -297,6 +350,10 @@ class Store:
         before = time.time() - days * 86400
         gone = [r["id"] for r in self._all("SELECT id FROM notes WHERE started<? AND id<>?", before, skip)]
         with self.db:
+            if self.db.execute("SELECT 1 FROM sqlite_master WHERE name='sync_items'").fetchone():
+                # What came from another device is too old for this one only. That device has its own rule, so don't delete it everywhere.
+                for kind, table, at in (("history", "history", "ts"), ("note", "notes", "started"), ("speakers", "speakers", "started")):
+                    self.db.execute(f"UPDATE sync_items SET state='hidden', local=NULL, dirty=0 WHERE kind=? AND local IN (SELECT CAST(id AS TEXT) FROM {table} WHERE {at}<? AND device<>'')", (kind, before))
             self.db.execute("DELETE FROM history WHERE ts<?", (before,))
             self.db.executemany("DELETE FROM notes WHERE id=?", [(g,) for g in gone])
         return gone
@@ -425,8 +482,10 @@ class Store:
             new = [s.strip() for s in sounds.split(",") if s.strip() and s.strip().lower() not in {k.lower() for k in known}]
             if not old or new or old["source"] != "you":
                 self.add_word(old["word"] if old else word, ", ".join([*known, *new]))
+        there = {s["trigger"].lower() for s in self.snippets()}
         for trigger, value in got.snippets:
-            self.add_snippet(trigger, value)
+            if trigger.lower() not in there:
+                self.add_snippet(trigger, value)
         return got
 
     def delete_snippet(self, id_: int) -> None:

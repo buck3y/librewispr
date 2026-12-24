@@ -59,7 +59,7 @@ mic = f"{sys.executable} {here / 'fake_mic.py'} {pcm}"
 (tmp / "sotto").mkdir()
 (tmp / "sotto/config.json").write_text(json.dumps({
     "setup_done": True, "sound": "off", "mic_command": mic, "stt_source": "builtin" if len(sys.argv) > 1 else "server", "stt_local": os.environ.get("SOTTO_TEST_MODEL", "parakeet-small"),
-    "stt_url": url, "stt_model": "x", "llm_source": "server", "llm_url": url, "llm_model": "x"}))
+    "capture_known": ["lecture", "meeting"], "capture_folder": str(tmp / "notes"), "stt_url": url, "stt_model": "x", "llm_source": "server", "llm_url": url, "llm_model": "x"}))
 
 from PySide6.QtGui import QGuiApplication  # noqa: E402
 from PySide6.QtWidgets import QPlainTextEdit  # noqa: E402
@@ -68,13 +68,13 @@ from sotto import app, desktop  # noqa: E402
 
 if sys.platform == "win32":
     from sotto.desktop import windows as W
-    CODES = {"hot": 0xA3, "space": 0x20, "escape": 0x1B, "shift": 0xA0, "reply": 0xA4, "enter": 0x0D, "two": 0x32}
+    CODES = {"hot": 0xA3, "space": 0x20, "escape": 0x1B, "shift": 0xA0, "reply": 0xA4, "enter": 0x0D, "two": 0x32, "n": 0x4E, "tab": 0x09}
 
     def key(name, down):
         W.send_keys([(CODES[name], down)], tag=0)
 elif sys.platform == "darwin":
     import Quartz as Q
-    CODES = {"hot": 61, "space": 49, "escape": 53, "shift": 56, "reply": 55, "enter": 36, "two": 19}
+    CODES = {"hot": 61, "space": 49, "escape": 53, "shift": 56, "reply": 55, "enter": 36, "two": 19, "n": 45, "tab": 48}
     FLAGS = {"hot": Q.kCGEventFlagMaskAlternate | 0x40, "shift": Q.kCGEventFlagMaskShift | 0x2, "reply": Q.kCGEventFlagMaskCommand | 0x8}
     held = set()
 
@@ -89,7 +89,7 @@ else:
     from Xlib import XK, X, display
     from Xlib.ext import xtest
     _d = display.Display()
-    CODES = {"hot": "Control_R", "space": "space", "escape": "Escape", "shift": "Shift_L", "reply": "Alt_L", "enter": "Return", "two": "2"}
+    CODES = {"hot": "Control_R", "space": "space", "escape": "Escape", "shift": "Shift_L", "reply": "Alt_L", "enter": "Return", "two": "2", "n": "n", "tab": "Tab"}
 
     def key(name, down):
         xtest.fake_input(_d, X.KeyPress if down else X.KeyRelease, _d.keysym_to_keycode(XK.string_to_keysym(CODES[name])))
@@ -191,8 +191,98 @@ else:
     if picture and os.environ.get("SOTTO_SHOTS"):
         Path(os.environ["SOTTO_SHOTS"]).mkdir(exist_ok=True)
         picture.save(os.environ["SOTTO_SHOTS"] + "/other-window.png")
-show.kill()
+
+# capture: the outline, in the right place, on every system
+import numpy as np  # noqa: E402
+from PySide6.QtCore import QRect  # noqa: E402
+
+from sotto import outline, playing, shared  # noqa: E402
+
+shots = Path(os.environ.get("SOTTO_SHOTS", tmp))
+shots.mkdir(exist_ok=True)
+
+
+def screen(name):
+    if sys.platform == "darwin":
+        subprocess.run(["screencapture", "-x", str(shots / f"{name}.png")])
+    else:
+        QGuiApplication.primaryScreen().grabWindow(0).save(str(shots / f"{name}.png"))
+
+
+def framed(window):
+    """Is the outline just around this window?"""
+    place = a.engine.desktop.place(window)
+    where, room = outline.on_screen(place["rect"]) if place else (QRect(), QRect())
+    sides = a.capture.outline.windows[:4]
+    union = QRect()
+    for w in sides:
+        union |= w.geometry()
+    want = where.adjusted(-3, -3, 3, 3) & room
+    print(f"     window {place}, outline {union.getRect()}, expected {want.getRect()}", flush=True)
+    return len(sides) == 4 and all(w.isVisible() for w in sides) and union == want
+
+
+print("     sound:", playing.available(), "| permission:", playing.permission() or "none needed", "| front:", a.engine.desktop.front(), flush=True)
+box.raise_()
+box.activateWindow()
 pump(0.5)
+before = box.toPlainText()
+key("hot", True)
+pump(0.15)
+tap("n")
+pump(0.05)
+key("hot", False)
+expect(pump(4, lambda: a.capture.running), "the key plus N takes notes of the window in front")
+if a.capture.running:
+    pump(0.8)
+    front = a.notes.window.get("id", 0)
+    expect(framed(front), "with an outline around it")
+    screen(f"{sys.platform}-outline")
+    expect(box.toPlainText() == before, "and the N isn't typed")
+    box.move(box.x() + 60, box.y() + 40)
+    expect(pump(2, lambda: framed(front)), "the outline follows the window")
+    tap("escape")
+    expect(pump(3, lambda: not a.capture.running and not a.capture.outline.visible), "Escape throws it away, outline and all")
+    expect(not list((tmp / "notes").glob("*.md")), "without a file left behind")
+if other:
+    begun = time.perf_counter()
+    for _ in range(200):
+        a.engine.desktop.place(other["id"])
+    one = (time.perf_counter() - begun) / 200
+    print(f"     looking where a window is takes {one * 1e6:.0f} µs, {1000 / a.engine.desktop.glance:.0f} times a second at rest: {one * 1000 / a.engine.desktop.glance * 100:.2f} % of one processor", flush=True)
+    a.capture.begin(other["id"])
+    pump(1)
+    expect(a.capture.running and framed(other["id"]), "another app's window has its outline too")
+    seen = a.engine.desktop.picture(other["id"])
+    if seen is not None:
+        p = shared.pixels(seen, 1)
+        edge = np.concatenate([x.reshape(-1, 3) for x in (p[:26], p[-4:], p[:, :4], p[:, -4:])])  # where the frame and its label would be
+        lavender = int((np.abs(edge - np.array([0xEE, 0xA9, 0xC9])).sum(1) < 40).sum())
+        expect(lavender < 50, f"which isn't in the picture of the window: {lavender}")  # macOS puts a small purple sign of its own in the title bar
+    screen(f"{sys.platform}-capture")
+    a.notes.stop()
+    expect(not a.capture.outline.visible, "and it's gone at the end")
+pump(1)
+key("hot", True)
+pump(0.1)
+key("shift", True)
+pump(0.1)
+tap("n")
+key("shift", False)
+key("hot", False)
+expect(pump(4, lambda: a.capture.picker.is_open), "with Shift, pick mode opens")
+pump(0.5)
+tap("tab")
+pump(0.4)
+screen(f"{sys.platform}-pick")
+expect(bool(a.capture.picker.hot), f"Tab goes to a window: {a.capture.picker.words!r}")
+tap("escape")
+expect(pump(3, lambda: not a.capture.picker.is_open), "Escape leaves it")
+pump(0.5)
+show.kill()
+box.raise_()
+box.activateWindow()
+pump(0.8)
 
 
 def edit(select, first, second):

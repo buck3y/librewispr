@@ -25,17 +25,20 @@ Answer your coding agents out loud, a calmer and faster Sotto, and better text w
 
 ## Better
 
-- **Text:** amounts, times, dates and phone numbers are written the way you'd type them, also without a clean-up model. About 200 names of tools, such as kubectl and nginx, are spelled right in terminals, editors and AI chats. A number that nobody said is never typed.
+- **Text:** amounts, times, dates and phone numbers are written the way you'd type them, also with the small clean-up models or none. Common names of tools, such as kubectl and nginx, are spelled right more often in terminals, editors and AI chats. A number that nobody said is never typed.
 - **Meeting notes** are half as long. What was decided, who does what by when, and what's still open come first.
 - **The pill** answers in a few hundredths of a second and stays out of the way. Right-click it to paste the last dictation again, change the microphone or hide it for an hour.
 - **The first run** is one download and a box to try it in.
 - **Home** puts what you said first, and shows what was left out.
-- **GNOME on Wayland** is now tested from beginning to end.
+- **Wayland:** GNOME and KDE Plasma 6 are now tested from beginning to end, with their own permission windows.
 - Recordings can show the time of day, and `sotto type` types your last dictation key by key for windows that take no paste.
 
 ## Fixed
 
+- **Sotto could slowly fill the computer's memory.** The engine behind clean-up kept earlier dictations' prompts, up to 8 GB of them. Now it's 256 MB at most
+- "Nine one one" and other numbers said twice lost one, when no clean-up model was in use
 - Sotto could freeze for up to 35 seconds after pasting, when the app you had copied something from was slow to answer
+- On KDE with Wayland, what you had copied was lost after each dictation, and closing the shortcut window left Sotto without a key
 - Quitting while a large model was loading could take a minute
 - A file that called itself a recording, but was really a playlist, could make Sotto open other files
 - Pages were cut off in small windows
@@ -44,7 +47,7 @@ New to Sotto? [Here's everything it does](https://github.com/buck3y/sotto#readme
 
 ## Known limits
 
-- Wayland on KDE is experimental. Cards for agents appear on Wayland, but the reply key doesn't work there: click **Answer**.
+- Cards for agents appear on Wayland, but the reply key doesn't work there: click **Answer**.
 - The cards are new on Windows and macOS. Try them on something unimportant first.
 - Windows and macOS were tested by automated runs on real machines: key presses, speech, pasting and installing. They haven't had
   much everyday use, so please [report](https://github.com/buck3y/sotto/issues) what's off.

@@ -190,9 +190,9 @@ def split_enter(raw: str) -> tuple[str, bool]:
 
 # --- rules that need no model ---------------------------------------------------------------------
 
-_FILLER = re.compile(r"(?:(?<=^)|(?<=[\s,.?!]))(?:u+m+|u+h+|e+r+m*|h+m+|mhm)\b[,.]?\s*", re.I)
-_REPEAT = re.compile(r"\b(\w+)(?:,?\s+\1\b)+", re.I)
-_KEEP_DOUBLE = {"that", "had", "very", "really", "no", "so", "bye", "ha", "yeah", "knock", "go", "wait", "ok", "okay", "is", "many", "far"}
+_FILLER = re.compile(r"(?:(?<=^)|(?<=[\s,.?!]))(?:u+m+|u+h+|(?-i:[Ee]r)|e+r+m+|h+m+|mhm)\b(?!-)[,.\u2026]*\s*", re.I)  # not the ER, and not uh-oh
+# Only little words that nobody says twice on purpose: "I gave her her book" is right, and so is "if we don't end war, war will end us".
+_REPEAT = re.compile(r"\b(the|a|an|i|to|of|and|we|they|she|my|your|our|if|but|or|i'm|it's|we're|with|from|could|would|should|because)(?:\s+\1\b)+(?!-)", re.I)
 
 
 def is_english(raw: str) -> bool:
@@ -220,7 +220,10 @@ def blocks(raw: str, most: int = 260) -> list[str]:
     return [*out, " ".join(now)] if now else out
 
 
-_OPENER = re.compile(r"^(?:(?:ok(?:ay)?|alright|all right|right|well|oh|yeah|um+|uh+)[,.]? ){0,2}(?:and )?so,? (?=(?:i|i'm|i've|we|we're|you|he|she|they|there|can|could|would|do|did|the|this|my|our|for|what|how|when|let's|please|make)\b)"
+# "So do I", "so did Tom" and "so far" mean something.
+_SO_MEANS = r"(?!(?:am|are|is|was|were|be|far|much|many|long|good|bad|sorry|and so)\b|(?:do|did|does|can|could|would|will|have|has|had|should)\b(?! (?:i|you|he|she|it|we|they) \w+ \w))"
+_OPENER = re.compile(r"^(?:(?:ok(?:ay)?|alright|all right|right|well|oh|yeah|um+|uh+)[,.]? ){0,2}(?:and )?so,? " + _SO_MEANS
+                     + r"(?=(?:i|i'm|i've|we|we're|you|he|she|they|there|can|could|would|do|did|the|this|my|our|for|what \w+|how \w+|when \w+|let's|please|make)\b)"
                      r"|^(?:ok(?:ay)?|alright|all right)[,.] (?=(?:can|could|would|please|make|write|add|remove|change|open|run|create|fix|for)\b)", re.I)
 
 
@@ -233,15 +236,15 @@ def drop_opener(t: str) -> str:
     return rest[:1].upper() + rest[1:] if t[:1].isupper() else rest
 
 
-_GREETED = re.compile(r"^((?:hi|hey|hello|morning|good (?:morning|afternoon|evening))(?: (?!so\b|okay\b|right\b)[^\W\d_][\w'-]*){0,2}), (?:ok(?:ay)?,? )?so,? (?=\w)", re.I)
+_GREETED = re.compile(r"^((?:hi|hey|hello|morning|good (?:morning|afternoon|evening))(?: (?!so\b|okay\b|right\b)[^\W\d_][\w'-]*){0,2}), (?:ok(?:ay)?,? )?so,? " + _SO_MEANS + r"(?=\w)", re.I)
 _START = re.compile(r"^so,? (?=(?:hi|hey|hello|good news|bad news|(?:a )?quick (?:update|note|question|one|heads)|meeting notes|regarding|first|today|tomorrow|yesterday|just|[A-Z][a-z]+,)\b)", re.I)
 _EDGE = r"(?:(?<=^)|(?<=[.!?:] )|(?<=\n))"  # where a sentence starts
-_TALK = re.compile(_EDGE + r"(?:(?:ok(?:ay)?|right|alright|yeah|oh|well),? (?:ok(?:ay)?,? )?so,? |so,? (?:ok(?:ay)?|right|yeah),? |oh,? and |(?:and )?oh,? right,? )(?=\w)", re.I)
-_LIKE = re.compile(r"\b(?P<a>is|was|are|were|it's|that's|be|been|for|at|in|by|to|up|takes?|took|got|have|has|had|need|than|and|after|only|with|costs?|spent|gives? me|gets?)(?P<c>,?) like,? "
-                   r"(?=(?:\d|\$|maybe\b|about\b|around\b|under\b|over\b|really\b|super\b|at least\b|(?:one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|a (?:hundred|thousand|million|couple|few|bit))\b))"
-                   r"|, like,? (?=(?:\d|\$|maybe|about|around|after|before|under|over|only|really|super|at least|probably|literally|i can|it's|it was)\b)", re.I)
-_YEAH = re.compile(r"(?:, so,? yeah| so yeah)(?=[.!?]?\s*$)|(?<=\w), so,? yeah(?=, \w)", re.I)
-_MEAN = re.compile(r"\b(and|but|so|because),? i mean,? (?=\w)", re.I)
+_TALK = re.compile(_EDGE + r"(?:(?:ok(?:ay)?|right|alright|yeah|oh|well),? (?:ok(?:ay)?,? )?so,? " + _SO_MEANS + r"|so,? (?:ok(?:ay)?|right|yeah), |so (?:ok(?:ay)?),? (?=(?:i|i'm|we|we're|can|could|please|let's)\b)|oh,? and |(?:and )?oh,? right,? )(?=\w)", re.I)
+_MANY = r"(?:\d|\$|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|a (?:hundred|thousand|million|couple|few))\b(?! (?:of the|different|other)))"
+_HEDGE = r"(?:maybe|probably|about|around|really|super|literally|at least)\b"
+_LIKE = re.compile(rf"\b(?P<a>for|at|in|than|with|takes?|took|got|have|has|had|need|costs?|spent)(?P<c>,?) like,? (?={_MANY}|{_HEDGE})|, like,? (?={_HEDGE}|(?:i can|it's the)\b)", re.I)
+_YEAH = re.compile(r", so,? yeah(?=[.!?]?\s*$)|(?<=\w), so,? yeah(?=, \w)", re.I)
+_MEAN = re.compile(r"\b(and|but|so|because),? i mean,? (?=(?:i|he|she|we|they|there|i'm|he's|she's|we're|they're|you're|it's)\b,? \w)", re.I)
 _AND_OH = re.compile(r"\b(and|but),? oh,?(?: right,?)? (?=\w)", re.I)
 
 
@@ -273,15 +276,27 @@ def drop_fillers(t: str, start: bool = True) -> str:
     return _YEAH.sub(lambda m: ", so" if m.end() < len(t) and t[m.end()] == "," else "", t).replace(", so, ", ", so ")
 
 
-_NAMED = r"(?:py|js|ts|tsx|jsx|json|csv|md|txt|ya?ml|toml|pdf|html|css|sh|xlsx|docx|png|jpe?g|svg|go|rs|java|rb|php|cpp|log|env|lock|cfg|ini|sql|xml|com|org|net|io|dev|app|ai|co)"
+_NAMED = r"(?:py|js|ts|tsx|jsx|json|csv|md|txt|ya?ml|toml|pdf|html|css|sh|xlsx|docx|png|jpe?g|svg|go|rs|java|rb|php|cpp|log|lock|cfg|ini|sql|xml|com|org|io|dev|ai)"
+# What can't be the first half of a name: small words, and what people do with a file ("edit dot js files").
+_NOT_A_NAME = r"(?!(?:a|an|the|this|that|these|those|to|of|in|on|at|for|with|and|or|not|no|any|all|every|each|one|two|as|is|are|was|be|by|from|into|via|will|would|should|must|can|could|may|might|my|your|our|their|his|her|its|" \
+              r"i|we|they|you|it|which|leading|trailing|double|single|instead|between|before|after|when|if|character|sign|symbol|prefix|key|word|like|has|have|use|uses|using|add|put|type|write|replace|remove|rename|edit|open|create|" \
+              r"delete|check|commit|upload|download|load|read|save|export|import|convert|find|see|show|send|copy|move|run|learn|love|ignore|include|exclude|only|some|many|other|new|old)\b)"
+_THING = r"(?:file|function|variable|column|folder|field|method|class|called|named|table|script|test|module|branch|key|parameter|argument|constant|package|import|def)"
 
 
 def spelled(t: str) -> str:
     """File names as they are said: "guest underscore list dot csv" -> guest_list.csv. Small models lose the underscore."""
     if not is_english(t):
         return t
-    t = re.sub(r"(?<![\w-])(?!(?:to|will|would|should|must|can|could|may|might|and|not|i|we|they|you|that|which)\b)(\w+)((?: underscore \w+)+)\b", lambda m: m[1] + m[2].replace(" underscore ", "_"), t, flags=re.I)
-    return re.sub(rf"\b(\w[\w-]*) dot ({_NAMED})\b(?! dot\b)", lambda m: f"{m[1]}.{m[2].lower()}", t, flags=re.I)
+
+    def join(m) -> str:
+        return m[1] + m[2].replace(" underscore ", "_")
+    right = r"(?!(?:instead|between|before|after|when|if|is|are|and|or|in|with|has|have|character|sign|symbol|names?)\b)\w+"
+    name = rf"(?<![\w-]){_NOT_A_NAME}(\w+)((?: underscore {right})+)\b"
+    t = re.sub(rf"{name}(?= dot {_NAMED}\b| {_THING}s?\b)", join, t, flags=re.I)  # only where a name is meant: "I like underscore names"
+    t = re.sub(rf"\b({_THING} (?:called |named )?)(?!(?:a|an|the|with|and|or|in|has|is|called|named)\b)(\w+)((?: underscore {right})+)\b", lambda m: m[1] + m[2] + m[3].replace(" underscore ", "_"), t, flags=re.I)
+    t = re.sub(r"\bdot env\b(?! dot\b)", ".env", t, flags=re.I)
+    return re.sub(rf"(?<![\w.]){_NOT_A_NAME}(\w[\w-]*) dot ({_NAMED})\b(?! dot\b)", lambda m: f"{m[1]}.{m[2].lower()}", t, flags=re.I)
 
 
 def quick_clean(raw: str) -> str:
@@ -289,8 +304,10 @@ def quick_clean(raw: str) -> str:
     if not is_english(raw):  # "um" is a word in Portuguese and German, and French says "nous nous"
         return raw.strip()
     t = _FILLER.sub("", raw)
-    t = _REPEAT.sub(lambda m: m[0] if m[1].lower() in _KEEP_DOUBLE or m[1].isdigit() else m[1], t)
-    t = re.sub(r"\s+([,.?!])", r"\1", re.sub(r"[ \t]+", " ", t)).strip(" ,")
+    if not re.search(r"\w", t):  # nothing but "hmm?"
+        return ""
+    t = _REPEAT.sub(lambda m: m[1], t)
+    t = re.sub(r"\s+([,.?!])(?!\w)", r"\1", re.sub(r"[ \t]+", " ", t)).strip(" ,")  # but "the .env file"
     return t[:1].upper() + t[1:]
 
 
@@ -408,7 +425,7 @@ def corrects(first: str, second: str) -> bool:
     return a == b
 
 
-_ROUGHLY = re.compile(r"\b(half|quarter|dozen|noon|midnight|hundred|thousand|grand|k|million|billion|double|triple|twice|\w+(?:ties|teens)|percent)\b", re.I)
+_ROUGHLY = re.compile(r"\b(half|quarter|past|point|dozen|noon|midnight|hundred|thousand|grand|k|million|billion|double|triple|twice|\w+(?:ties|teens)|percent)\b", re.I)
 
 
 def invented(raw: str, clean: str) -> list[str]:
@@ -419,9 +436,12 @@ def invented(raw: str, clean: str) -> list[str]:
     said = numbers.said(typed)
     row = "".join(said)
     out = []
+    to_the_hour = re.search(r"\b(?:five|ten|twenty|twenty five) to (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b", raw, re.I)
     for n in re.findall(r"\d[\d,.:]*", clean):
+        if to_the_hour and ":" in n:  # "ten to six" is 5:50
+            continue
         d = re.sub(r"\D", "", n.removesuffix(":00"))
-        if len(d) > 1 and d not in row and d.rstrip("0") not in said:  # "a budget of 58", after two sums in thousands, may well be 58,000
+        if len(d) > 1 and d not in row and not (d.endswith("000") and d[:-3] in said):  # "a budget of 58", after two sums in thousands, may well be 58,000
             out.append(n.rstrip(".,:"))
     return out
 

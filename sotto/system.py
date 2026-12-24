@@ -98,6 +98,22 @@ def prefers_dark() -> bool:
     return "dark" in _ask("gsettings", "get", _look(), "gtk-theme").lower()
 
 
+def screen_reader() -> bool:
+    """Is the screen being read out to somebody? Then a list is better than pointing at things."""
+    try:
+        if WINDOWS:
+            import ctypes
+            on = ctypes.c_int()
+            return bool(ctypes.windll.user32.SystemParametersInfoW(0x0046, 0, ctypes.byref(on), 0) and on.value)
+        if MAC:
+            from AppKit import NSWorkspace
+            return bool(NSWorkspace.sharedWorkspace().isVoiceOverEnabled())
+        return "true" in subprocess.run(["gdbus", "call", "--session", "--timeout", "1", "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus", "--method",
+                                         "org.freedesktop.DBus.Properties.Get", "org.a11y.Status", "ScreenReaderEnabled"], capture_output=True, text=True, timeout=2).stdout
+    except (OSError, subprocess.TimeoutExpired, AttributeError):
+        return False
+
+
 def play(path: Path) -> None:
     try:
         if WINDOWS:

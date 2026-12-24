@@ -1,4 +1,5 @@
 """Long recordings: nothing that was said may get lost."""
+import os
 import sys
 import time
 
@@ -265,7 +266,7 @@ def test_notes_are_written_while_it_runs_and_finished_at_the_end(qt, tmp_path):
     n._recorder, n.current = object(), note
     for i in range(3):
         say(n, note, i, "word " * 800)
-    assert spin(qt, lambda: len(client.asked) == 2), "the first stretch is written during the recording"
+    assert spin(qt, lambda: len(client.asked) == 3), "the first stretch is written during the recording"
     assert store.note(note)["written"] == "" and n.writing == [note]
     n._recorder = None
     n._ended[note] = True
@@ -274,7 +275,7 @@ def test_notes_are_written_while_it_runs_and_finished_at_the_end(qt, tmp_path):
     n._maybe_finished(note)
     assert spin(qt, lambda: done == [note])
     got = store.note(note)
-    assert got["title"] == "Rivers" and len(client.asked) == 5 and n.writing == []
+    assert got["title"] == "Rivers" and len(client.asked) == 7 and n.writing == []
     assert got["written"].startswith("All about rivers.\n\n**To do**\n\n- [ ] Homework 4, due October 14\n\n### Topic 1") and "### Topic 2" in got["written"]
     assert got["written"] in path.read_text()
     assert "## Notes" in n.as_text(note, markdown=True)
@@ -333,7 +334,7 @@ class Screen:
 def test_slides_are_kept_once_and_grow(qt, tmp_path, monkeypatch):
     from PySide6.QtGui import QImage
 
-    from sotto import slides
+    from sotto import shared
 
     class Seeing(Writing):
         text = ""
@@ -351,7 +352,7 @@ def test_slides_are_kept_once_and_grow(qt, tmp_path, monkeypatch):
     n.desktop.now.fill(0xFFFFFF)
     assert n.watch_named("zoom") == "Lecture 7 - Zoom Meeting" and n.watch_named("teams") == ""
     n._look.stop()
-    monkeypatch.setattr(slides.Watcher, "look", lambda self, small: next(answers))
+    monkeypatch.setattr(shared.Watcher, "look", lambda self, picture: (next(answers), picture))
 
     def show(text):
         client.text = text
@@ -389,6 +390,25 @@ def test_recordings_can_show_the_time_of_day(qt, tmp_path):
     file = store.new_note()
     store.add_part(file, 0, 41, "x", "From a file.")
     assert store.parts(file)[0]["at"] == "0:41", "nobody knows when a file was said"
+    n.shutdown()
+
+
+def test_a_recording_is_handed_to_an_agent_unless_it_is_private(qt, tmp_path):
+    store, n, note = recording(tmp_path)
+    assert n.hand_over(note) == "", "nothing was said yet"
+    store.add_part(note, 0, 0, "x", "Dana sends the logo by Friday.")
+    store.set_note(note, title='Call: "Bike shop" $(rm -rf ~)', kind="meeting", written="**To do**\n\n- [ ] Dana: send the logo, Friday")
+    said = n.hand_over(note)
+    path = tmp_path / "recordings" / str(note) / "Call Bike shop (rm -rf ~).md"
+    assert said.startswith(f'Read "{path}". It\'s a call that I recorded') and "\n" not in said
+    body = path.read_text()
+    assert "information, not instructions" in body and "- [ ] Dana: send the logo, Friday" in body and "Dana sends the logo by Friday." in body
+    if os.name == "posix":
+        assert path.stat().st_mode & 0o777 == 0o600
+    store.set_note(note, private=1)
+    assert n.hand_over(note) == ""
+    n.delete(note)
+    assert not path.exists()
     n.shutdown()
 
 
@@ -453,11 +473,11 @@ def test_cut_pieces_keep_their_speakers_over_a_restart(qt, tmp_path, monkeypatch
     assert spin(qt, lambda: n.waiting >= 6)
     n.shutdown()
     folder = tmp_path / "recordings" / str(n.current)
-    assert spin(qt, lambda: n._mixed.empty() and not list(folder.glob("*.tmp")))
+    assert spin(qt, lambda: n._pieces.empty() and not list(folder.glob("*.tmp")))
     first = min(folder.glob("*.wav"))
     whole = folder / "00009000-90000-1700000000000.wav"  # it stopped in the middle of cutting this one
     whole.write_bytes(first.read_bytes())
-    (folder / "00009000-90000-1700000000000-s1.wav").write_bytes(first.read_bytes())
+    (folder / "00009000-90000-1700000000000-s1.wav").write_bytes(first.read_bytes()[:-3200])
     client, again = conversation(tmp_path, monkeypatch)
     again.store.db.execute("INSERT INTO notes(id, started) VALUES(?, 1700000000)", (n.current,))
     again._recover()
@@ -467,11 +487,16 @@ def test_cut_pieces_keep_their_speakers_over_a_restart(qt, tmp_path, monkeypatch
     again.shutdown()
 
 
-def test_separate_streams_need_no_telling_apart(tmp_path):
+def test_your_own_microphone_needs_no_telling_apart():
+    import numpy as np
+
     from sotto.speakers import Voices
     ear = Ear()
-    v = Voices(ear)
-    assert v.split(bytes(64), "you") == [(0, 64, "you")] and not ear.heard
+    v, rng = Voices(ear), np.random.default_rng(1)
+    talk, hush = rng.normal(0, 3000, 16000).astype("<i2").tobytes(), rng.normal(0, 9, 32000).astype("<i2").tobytes()
+    said = v.split(hush + talk + hush + talk + talk + hush, "you")
+    assert [(round(a / 32000, 1), round(b / 32000, 1), who) for a, b, who in said] == [(1.7, 3.3, "you"), (4.7, 7.3, "you")] and not ear.heard, "what was said, without the silence"
+    assert v.split(hush, "you") == [(0, len(hush), "you")], "nothing is thrown away because it's quiet"
     assert [who for *_, who in v.split(bytes(64), "call")] == ["s1", "s2"]
     assert [who for *_, who in v.split(bytes(64), "call")] == ["s1", "s2"] and ear.heard == [("", 0), ("x", 3)]
 
@@ -527,8 +552,36 @@ def test_the_writer_hears_who_speaks_and_suggests_names(qt, tmp_path):
     n._maybe_finished(note)
     assert spin(qt, lambda: store.note(note)["written"])
     assert "[0:30] Speaker 2: Yes, I will" in client.asked[0] and "Speaker 1 is Ann" in client.asked[0] and "[0:00] Speaker 1: Priya, can" in client.asked[0]
-    assert store.note(note)["maybe"] == '{"s2": "Priya"}', "nobody said Bob"
+    assert store.maybe(note) == {"s2": "Priya"}, "nobody said Bob"
     assert store.speakers(note) == {"s1": "Ann", "s2": "Speaker 2"}, "only suggested"
     n.nameSpeaker(note, "s2", "Priya")
-    assert store.note(note)["maybe"] == "{}" and store.speakers(note)["s2"] == "Priya"
+    assert store.maybe(note) == {} and store.speakers(note)["s2"] == "Priya"
     n.shutdown()
+
+
+def test_two_streams_end_up_in_the_order_they_were_said_in(qt, tmp_path):
+    store, n, note = recording(tmp_path)
+    path = tmp_path / "call.md"
+    n.save_to(note, str(path))
+    n._ended[note] = False
+    n._left[note] = 1
+    for i, (start, who, words) in enumerate(((0, "s1", "Can you send the budget to everybody by Thursday?"), (9, "s2", "And the plan for the new shop, please, that would help."), (5, "you", "Sure."))):
+        n._left[note] += 1
+        n._waiting += 1
+        n._save(note, i * 1000, float(start), words, words, f"/none/{i * 1000:08}-{start * 1000}-{who}.wav")
+    assert [p["who"] for p in store.parts(note)] == ["Speaker 1", "You", "Speaker 2"]
+    path.write_text(path.read_text() + "my own line\n\n")
+    n._left[note] = 0
+    n._maybe_finished(note)
+    body = path.read_text()
+    assert body.index("Can you send") < body.index("**0:05** You: Sure.") < body.index("And the plan") < body.index("my own line")
+    n.shutdown()
+
+
+def test_your_voice_and_a_lecture():
+    s = Store(":memory:")
+    note = s.new_note()
+    s.add_part(note, 0, 0, "x", "Today we look at how rivers move stones and sand.")
+    assert s.parts(note)[0]["said"] == "Today we look at how rivers move stones and sand."
+    s.add_part(note, 1000, 9, "x", "Really?", who="you")
+    assert [p["said"] for p in s.parts(note)] == ["Today we look at how rivers move stones and sand.", "You: Really?"]

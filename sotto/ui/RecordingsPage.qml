@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtQuick.Window
 import Sotto
@@ -35,6 +36,7 @@ Page {
             onActiveFocusChanged: if (!activeFocus && page.open && text !== page.open.name) hub.renameRecording(page.open.id, text)
             HoverHandler { cursorShape: Qt.IBeamCursor }
         }
+        Text { visible: page.reading && text !== ""; text: names.all; textFormat: Text.PlainText; Layout.fillWidth: true; Layout.topMargin: 6; wrapMode: Text.Wrap; font.family: Theme.sans; font.pixelSize: 15; color: Theme.soft }
         GridLayout {
             Layout.fillWidth: true; Layout.topMargin: 8; Layout.bottomMargin: 22; columnSpacing: 8; rowSpacing: 10
             columns: when.implicitWidth + doing.implicitWidth + 8 > width ? 1 : 2
@@ -56,14 +58,45 @@ Page {
                 visible: notes.canWrite && !live && !page.busy; primary: page.open !== null && page.open.written === ""
                 text: page.open && page.open.written ? "Write again" : "Write notes"; onClicked: notes.write(page.openId)
             }
+            Btn {
+                id: start
+                visible: page.open !== null && !page.open.private && !page.busy && !(notes.active && notes.currentId === page.openId)
+                primary: page.reading; text: "Start working on this"; onClicked: { hub.findAgents(); who.open() }
+                Popup {
+                    id: who
+                    y: start.height + 8; width: 320; padding: 8; focus: true
+                    background: Rectangle { radius: 16; color: Theme.raised; border.color: Theme.line }
+                    contentItem: ColumnLayout {
+                        spacing: 2
+                        Text { Layout.leftMargin: 12; Layout.topMargin: 6; Layout.bottomMargin: 4; text: hub.agents.length ? "Give it to" : "No agent is running right now"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.soft }
+                        Repeater {
+                            model: [...hub.agents, { id: "", label: "Copy it for another agent", kind: "" }]
+                            RowBtn {
+                                id: one
+                                required property var modelData
+                                Layout.fillWidth: true; Layout.leftMargin: 0; Layout.rightMargin: 0; implicitHeight: 38; Accessible.name: modelData.label
+                                onClicked: { who.close(); hub.handOver(page.openId, modelData.id) }
+                                Row {
+                                    x: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 10
+                                    Icon { anchors.verticalCenter: parent.verticalCenter; name: one.modelData.id ? "send" : "copy"; size: 15; color: Theme.soft }
+                                    Text { text: one.modelData.label; textFormat: Text.PlainText; font.family: Theme.sans; font.pixelSize: 15; color: Theme.ink }
+                                }
+                            }
+                        }
+                        Text {
+                            Layout.fillWidth: true; Layout.margins: 12; Layout.topMargin: 6; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint
+                            text: "It gets the notes and the full text. What an agent reads goes to the company behind it, unless its model runs at your place."
+                        }
+                    }
+                }
+            }
             Text { visible: page.busy; text: notes.active && notes.currentId === page.openId ? "Notes are being written as you go" : "Writing notes. This can take a few minutes"; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
             Item { Layout.fillWidth: true }
+            Text { visible: closed.visible; text: closed.checked ? "Private: no agent gets this" : "Private"; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
+            Toggle { id: closed; visible: page.open !== null; Accessible.name: "Private: no agent gets this"; checked: page.open !== null && !!page.open.private; onClicked: hub.setPrivate(page.openId, checked) }
         }
-        SpeakerNames { note: page.openId; speakers: page.open ? (hub.recordings, hub.speakers(page.openId)) : []; Layout.fillWidth: true; Layout.bottomMargin: 22 }
-        TextEdit {
-            visible: page.reading; readOnly: true; selectByMouse: true; textFormat: TextEdit.RichText; text: page.reading ? hub.laidOut(page.open.written, Theme.line) : ""; wrapMode: TextEdit.Wrap; Layout.fillWidth: true
-            font.family: Theme.sans; font.pixelSize: 16; color: Theme.ink; selectionColor: Theme.lavender; selectedTextColor: Theme.lavenderInk
-        }
+        SpeakerNames { id: names; note: page.openId; speakers: page.open ? (hub.recordings, hub.speakers(page.openId)) : []; Layout.fillWidth: true }
+        NotesView { visible: page.reading; Layout.fillWidth: true; sheet: page.reading ? (hub.recordings, hub.sheet(page.openId)) : { summary: "", lists: [], topics: [] } }
         Repeater {
             model: page.open && !page.reading ? (hub.recordings, hub.parts(page.openId)) : []
             RowLayout {
@@ -80,8 +113,16 @@ Page {
                     }
                 }
                 ColumnLayout {
-                    visible: part.modelData.picture === ""; spacing: 3
-                    Text { visible: text !== ""; text: part.modelData.speaks; Layout.fillWidth: true; elide: Text.ElideRight; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.ink; Layout.topMargin: 4 }
+                    visible: part.modelData.picture === ""; spacing: 2
+                    AbstractButton {
+                        id: speaks
+                        visible: text !== ""; text: part.modelData.speaks; Layout.topMargin: 5; Accessible.name: "Rename " + text
+                        focusPolicy: part.modelData.first ? Qt.TabFocus : Qt.NoFocus  // one stop for each person, not one for each paragraph
+                        Keys.onReturnPressed: click()
+                        onClicked: names.change(part.modelData.voice, speaks)
+                        contentItem: Text { text: speaks.text; textFormat: Text.PlainText; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; font.underline: speaks.hovered || speaks.visualFocus; color: Theme.ink }
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    }
                     Said { size: 16; text: part.modelData.text; Layout.fillWidth: true }
                 }
             }
@@ -105,6 +146,8 @@ Page {
                 }
             }
             Btn { visible: notes.active; text: notes.paused ? "Resume" : "Pause"; onClicked: notes.pause() }
+            Btn { visible: !notes.active; text: "Take notes of a window"; enabled: hub.server.ok; onClicked: capture.choose() }
+            Btn { visible: capture.running; text: "Change"; onClicked: capture.change() }
             Btn { primary: true; text: notes.active ? "Stop" : "Record"; enabled: notes.active || hub.server.ok; onClicked: notes.toggle() }
         }
     }
@@ -121,7 +164,7 @@ Page {
     }
     Empty { visible: page.open === null && hub.recordings.length === 0; Layout.topMargin: 16; Layout.bottomMargin: 20; text: "Quiet so far. Press Record before the next lecture." }
     SettingRow {
-        visible: page.open === null && notes.active && notes.canWatch; Layout.bottomMargin: 14; last: true
+        visible: page.open === null && notes.active && notes.canWatch && !capture.running; Layout.bottomMargin: 14; last: true
         title: "Keep the slides"; detail: notes.watching ? "Watching only this window. Each new slide is kept with its text." : "Choose the window they're shown in. Nothing else on your screen is looked at."
         Dropdown {
             implicitWidth: 300; value: 0; model: [{ value: 0, label: "Off" }]
@@ -157,6 +200,10 @@ Page {
                 Btn { visible: page.s.notes_folder !== ""; text: "Turn off"; onClicked: hub.set("notes_folder", "") }
                 Btn { text: page.s.notes_folder ? "Change" : "Choose folder"; onClicked: hub.chooseNotesFolder() }
             }
+        }
+        SettingRow {
+            visible: capture.canSee; title: "Offer to take notes when a call starts"; detail: "The pill asks once for each call. It never starts by itself."
+            Toggle { checked: page.s.offer_calls; onClicked: hub.set("offer_calls", checked) }
         }
         SettingRow {
             title: "Transcribe what lands in a folder"

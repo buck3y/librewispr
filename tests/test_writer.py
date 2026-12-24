@@ -46,8 +46,52 @@ def test_lists_are_understood_in_both_ways_models_write_them():
     d.merge("DECIDED: Budget is 12,000, no blog\nTODO: Sam: new quote, Wednesday\nOPEN: Who writes the texts?")
     assert d.decided == ["Budget is 12,000, no blog"]
     d.merge("DECIDED: Budget agreed\nTODO: Sam: new quote, Wednesday\nOPEN: Who writes the texts?")
-    assert d.decided == ["Budget is 12,000, no blog"], "a tidy list that lost a number isn't used"
+    assert "Budget is 12,000, no blog" in d.decided, "what the tidy list lost is put back"
     assert "**Still open**\n\n- Who writes the texts?" in d.finish("TITLE: x\nSUMMARY: y")[1]
+
+
+def test_a_tidy_list_can_neither_lose_nor_invent_anything():
+    d = writer.Draft(1, "meeting")
+    todo = ["Dana: send the logo", "Sam: write the quote by Wednesday", "Marcus: open the Square account", "Priya: pick five photos", "Dana: decide on the texts"]
+    d.todo, d.decided = list(todo), ["The site stays with Square"]
+    d.merge("TODO: Dana: send the logo by May 12 for $400")
+    assert d.todo == todo and d.decided == ["The site stays with Square"]
+    d.merge("DECIDED: The site stays with Square\nTODO: Dana: send the logo and decide on the texts\nTODO: Sam: write the quote by Wednesday\nTODO: Marcus: open the Square account\nTODO: Priya: pick five photos\nTODO: Buy a yacht")
+    assert d.todo == ["Dana: send the logo and decide on the texts", "Sam: write the quote by Wednesday", "Marcus: open the Square account", "Priya: pick five photos"]
+
+
+def test_nobody_gets_somebody_elses_job():
+    d = writer.Draft(1, "meeting")
+    d.todo = ["Dana: send the logo", "Tom: book the room", "Sam: pay the printer $400", "Sam: pay the painter $900"]
+    was = list(d.todo)
+    d.merge("TODO: Tom: send the logo\nTODO: Dana: book the room\nTODO: Sam: pay the printer $900\nTODO: Sam: pay the painter $400")
+    assert sorted(d.todo) == sorted(was)
+    d.todo = ["Sam: is going to book the big meeting room downstairs", "Dana: send the logo", "Priya: pick the photos", "Tom: write the texts"]
+    d.merge("TODO: Sam: book the meeting room\nTODO: Dana: send the logo\nTODO: Priya: pick the photos\nTODO: Tom: write the texts")
+    assert d.todo == ["Sam: book the meeting room", "Dana: send the logo", "Priya: pick the photos", "Tom: write the texts"], "shorter is fine, and not listed twice"
+
+
+def test_what_was_decided_later_replaces_what_was_said_first():
+    d = writer.Draft(1, "meeting")
+    d.decided, d.todo = ["The launch date is March 1", "The budget is 12,000"], ["Dana: send the logo", "Sam: write the quote"]
+    d.merge("DECIDED: The launch date is March 10\nDECIDED: The budget is agreed\nTODO: Dana: send the logo\nTODO: Sam: write the quote")
+    assert "The launch date is March 1" in d.decided, "March 10 was never found, so it was made up"
+    d.decided = ["The launch date is March 1", "The launch date moves to March 10", "The budget is 12,000"]
+    d.merge("DECIDED: The launch date moves to March 10\nDECIDED: The budget is agreed\nTODO: Dana: send the logo\nTODO: Sam: write the quote")
+    assert d.decided == ["The launch date moves to March 10", "The budget is agreed", "The budget is 12,000"]
+
+
+def test_only_meetings_have_open_questions():
+    d = writer.Draft(1, "lecture")
+    d.add("### Channels (0:10)\n- **Open**: ions flow through\n- **Closed**: nothing does", "NOTHING")
+    assert "**Open**: ions flow through" in d.body()
+
+
+def test_no_long_dashes():
+    d = writer.Draft(1, "meeting")
+    d.add("### Launch (0:10)\n- March 10 \u2014 four days before the sale\n\n```\na \u2014 b\n```", "TODO: Sam: send the quote \u2014 by Wednesday")
+    out = d.finish("TITLE: x\nSUMMARY: It moves to March 10 \u2014 four days before the sale.")[1]
+    assert "March 10, four days" in out and "send the quote, by Wednesday" in out and "a \u2014 b" in out
 
 
 def test_speakers_are_owners_and_their_names_only_guesses():
@@ -57,6 +101,7 @@ def test_speakers_are_owners_and_their_names_only_guesses():
     notes, tasks, names = d.messages(said)
     assert all("[0:00] Speaker 1: Can you" in m[1]["content"] and "Every paragraph begins with who says it" in m[1]["content"] for m in (notes, tasks, names))
     assert "doesn't say who is speaking" not in notes[1]["content"] and "Start each TODO with the person" in tasks[1]["content"] and "Task: find out" in names[1]["content"]
+    assert '"You:" is the reader' not in tasks[1]["content"] and "apart by their voices" in tasks[1]["content"]
     assert len(d.messages([{"at": "0:00", "text": "Just me."}])) == 2, "one voice: nothing about speakers"
     text = " ".join(p["text"] for p in said)
     d.add("### Logo (0:00)\n- Dana (Speaker 2) sends it", "TODO: Dana (Speaker 2): send the logo\nTODO: Speaker 1 (Dana): nothing\nTODO: Speaker 1 (Monday) calls", text)
@@ -68,3 +113,12 @@ def test_speakers_are_owners_and_their_names_only_guesses():
     assert d.suggestions() == {"Speaker 2": "Dana", "Speaker 3": "Tom Fischer"}
     d.add_names("Speaker 1 = Dana", text)
     assert d.suggestions() == {"Speaker 3": "Tom Fischer"}, "two people with one name: no guess"
+
+
+def test_two_people_with_the_same_task_keep_one_each():
+    d = writer.Draft(1, "meeting")
+    d.add("NOTHING", "TODO: Speaker 1: send the numbers by Friday\nTODO: Speaker 2: send the numbers by Friday\nTODO: Speaker 1: send the numbers by Friday")
+    assert d.todo == ["Speaker 1: send the numbers by Friday", "Speaker 2: send the numbers by Friday"]
+    d.decided, d.open = ["The launch is on March 10"], ["Who writes the texts?"]
+    d.merge("DECIDED: The launch is on March 10\nTODO: Speaker 2: send the numbers by Friday\nTODO: Dana: send the numbers by Friday\nOPEN: Who writes the texts?")
+    assert sorted(d.todo) == ["Speaker 1: send the numbers by Friday", "Speaker 2: send the numbers by Friday"], "nobody's is lost, and Dana was made up"

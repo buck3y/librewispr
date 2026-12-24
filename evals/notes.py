@@ -234,7 +234,7 @@ CHECKS = {
 def parts(transcript: str) -> list[dict]:
     out, at = [], 0.0
     for p in transcript.strip().splitlines():
-        out.append({"at": clock(at), "text": p})
+        out.append({"at": clock(at), "text": p, "start": at})
         at += len(p.split()) / 2.4
     return out
 
@@ -250,7 +250,7 @@ def spoken(turns: str) -> tuple[list[dict], dict[str, str]]:
     for line in filter(None, turns.strip().splitlines()):
         name, said = line.split(": ", 1)
         label = who.setdefault(name, f"Speaker {len(who) + 1}")
-        out.append({"at": clock(at), "text": said, "who": label, "said": f"{label}: {said}"})
+        out.append({"at": clock(at), "start": at, "text": said, "who": label, "said": f"{label}: {said}"})
         at += len(said.split()) / 2.4
     return out, who
 
@@ -270,11 +270,7 @@ def owned(which: str, notes: str, who: dict[str, str]) -> tuple[int, list[str]]:
 def write(client: Client, kind: str, said: list[dict]) -> tuple[str, str, writer.Draft]:
     draft = writer.Draft(1, kind)
     for s in writer.stretches(said):
-        notes, tasks, *names = draft.messages(s)
-        text = " ".join(p["text"] for p in s)
-        draft.add(client.ask(notes, 2500), client.ask(tasks, 600), text)
-        for ask in names:
-            draft.add_names(client.ask(ask, 100), text)
+        draft.write(client.ask, s)
     if ask := draft.merge_messages():
         draft.merge(client.ask(ask, 900))
     return *draft.finish(client.ask(draft.top_messages(), 400)), draft

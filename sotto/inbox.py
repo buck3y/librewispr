@@ -34,12 +34,16 @@ class Inbox:
         for path, (size, _) in self._files(Path(folder)).items():
             self.store.mark_seen(path, size)
 
-    def look(self, folder: str) -> str:
-        """One new file that has fully arrived, or "". It isn't given out again."""
+    def look(self, folder: str) -> list[tuple[str, int]]:
+        """What has fully arrived there, the oldest first. For any thread: a network drive can take its time to answer."""
         files, now = self._files(Path(folder)), time.time()
         before, self._sizes = self._sizes, {p: size for p, (size, _) in files.items()}
-        for path, (size, changed) in sorted(files.items(), key=lambda f: f[1][1]):
-            if size and before.get(path) == size and now - changed > SETTLED_S and not self.store.was_seen(path, size):
+        return [(path, size) for path, (size, changed) in sorted(files.items(), key=lambda f: f[1][1]) if size and before.get(path) == size and now - changed > SETTLED_S]
+
+    def take(self, there: list[tuple[str, int]]) -> str:
+        """The first of them that is new, or "". It isn't given out again."""
+        for path, size in there:
+            if not self.store.was_seen(path, size):
                 self.store.mark_seen(path, size)
                 return path
         return ""

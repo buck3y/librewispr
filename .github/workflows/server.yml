@@ -1,0 +1,30 @@
+name: Sync server
+on:
+  push:
+    branches: [main]
+    paths: ["server/**", "sotto/sealed.py", "sotto/sync.py", "sotto/items.py", "sotto/kept.py", "tests/*sync*", "tests/tools/selfhost.*", "docs/self-hosting.md", ".github/workflows/server.yml"]
+  pull_request:
+    paths: ["server/**", "sotto/sealed.py", "sotto/sync.py", "sotto/items.py", "sotto/kept.py", "tests/*sync*", "tests/tools/selfhost.*", "docs/self-hosting.md", ".github/workflows/server.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: server-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guide:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Only what the devices need, without the app
+        run: uv venv --python 3.12 && uv pip install httpx certifi pynacl waitress pytest
+      - name: The server by itself, and one that misbehaves
+        run: .venv/bin/python -m pytest -q -p no:cacheprovider --noconftest tests/test_sync_server.py tests/test_sync_hostile.py tests/test_sealed.py
+      - name: Everything the guide for self-hosting says, in containers
+        run: tests/tools/selfhost.sh "$RUNNER_TEMP/host"

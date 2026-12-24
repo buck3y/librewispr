@@ -9,11 +9,15 @@ USAGE = """usage: sotto [command]
   record           start or stop a long recording
   record --to F    start one and write it to a Markdown file or a folder as you talk; also --lecture, --meeting, --memo, --stop,
                    and --slides "Zoom" to keep the slides shown in that window
+  capture [WINDOW] take notes of a window: its sound, its slides, and the microphone for calls. Again, or with --stop, to end.
+                   Also --to FILE, --lecture or --meeting. Without a name it takes the window in front
   paste            type the last dictation again
   type             the same key by key, for windows that take no paste, such as remote desktops
   cancel           throw away the current dictation
   listen           speak, press Enter, and print the text: claude "$(sotto listen)"
   recap [N]        print what you said in this project's last session: claude "$(sotto recap)"
+  sync             use the same words, snippets and history on all your devices: sotto sync help
+  handoff [N]      hand your last recording to an agent, notes and all: claude "$(sotto handoff)"
   connect          plug Sotto into the coding agents on this computer: Claude Code, Codex, Antigravity, OpenCode, Pi and more
   disconnect       take it out of them again
   mcp, hook AGENT  what those agents run
@@ -91,7 +95,13 @@ def main() -> int:
     if cmd == "record" and len(args) > 1:
         from . import agent
         return agent.record(args[1:])
-    if cmd in ("listen", "recap", "mcp", "hook") or cmd == "transcribe" and len(args) > 1:
+    if cmd == "sync":
+        from . import sync_cli
+        return sync_cli.command(args[1:])
+    if cmd == "capture":
+        from . import agent
+        return agent.capture(args[1:])
+    if cmd in ("listen", "recap", "handoff", "mcp", "hook") or cmd == "transcribe" and len(args) > 1:
         from . import agent
         if cmd == "hook":
             from . import hooks

@@ -284,6 +284,48 @@ def test_empty_pages_say_something_kind(window):
     assert w.wait(lambda: w.find("You haven't said 'plywood' yet."), 1) and w.complaints == []
 
 
+def test_finished_notes_are_a_page(window, tmp_path):
+    from PySide6.QtGui import QImage
+    w = window()
+    n = w.store.new_note("meeting")
+    w.store.add_part(n, 0, 0.0, "x", "Launch is on the 10th.", who="call")
+    w.store.add_part(n, 1, 9.0, "x", "I'll tell them.", who="you")
+    w.store.set_note(n, title="Launch date", written="It moves by a week.\n\n**Decided**\n\n- Launch is on March 10\n\n**To do**\n\n- [ ] You: tell the newsletter people <today>\n\n### The date (0:00)\n\n- The bank is **slow**")
+    QImage(320, 180, QImage.Format.Format_RGB32).save(str(tmp_path / "s.png"))
+    w.store.set_slide(n, 1, 4.0, str(tmp_path / "s.png"), "# Dates")
+    w.hub.dataChanged.emit()
+    w.win.setProperty("recording", n)
+    w.page(1)
+    w.wait(seconds=0.4)
+    names = [str(i.property("text")) for i in w.items() if i.property("text")]
+    assert all(any(t in x for x in names) for t in ("It moves by a week.", "Decided", "Launch is on March 10", "You: tell the newsletter people <today>", "The date")), names
+    shot = next(i for i in w.items() if i.property("modelData") and "picture" in str(i.property("modelData").toVariant() if hasattr(i.property("modelData"), "toVariant") else i.property("modelData")) and i.width() == 196)
+    assert shot.height() > 100 and w.complaints == []
+
+
+def test_a_recording_is_handed_to_a_running_agent(window, monkeypatch):
+    from sotto import app
+    sent = []
+    herdr = app.route.Agent("importer", "claude", "/home/sam/code/importer", "herdr:w1:p2", False, "Herdr")
+    monkeypatch.setattr(app.route, "agents", lambda: [herdr])
+    monkeypatch.setattr(app.route, "send", lambda to, words: sent.append((to.name, words)) or "")
+    w = window()
+    note = w.store.new_note("meeting")
+    w.store.add_part(note, 0, 0, "x", "Dana sends the logo by Friday.")
+    w.store.set_note(note, title="Bike shop", written="Dana sends the logo.\n\n**To do**\n\n- [ ] Dana: send the logo, Friday")
+    w.hub.dataChanged.emit()
+    w.win.setProperty("recording", note)
+    w.page(1)
+    w.find("Start working on this").click()
+    assert w.wait(lambda: any(a["label"] == "importer" for a in w.hub.agents), 3)
+    w.hub.handOver(note, "herdr:w1:p2")
+    assert w.wait(lambda: sent, 3) and sent[0][0] == "importer" and "Bike shop.md" in sent[0][1]
+    w.hub.setPrivate(note, True)
+    w.wait()
+    assert w.find("Start working on this") is None and w.find("Private: no agent gets this")
+    assert w.notes.hand_over(note) == "" and w.complaints == []
+
+
 def test_speakers_are_named_where_they_start_and_with_one_click(window):
     w = window()
     one, two = w.store.new_note("lecture"), w.store.new_note("meeting")
@@ -291,22 +333,26 @@ def test_speakers_are_named_where_they_start_and_with_one_click(window):
         w.store.add_part(one, i, i * 20.0, "x", "All of this was said by one and the same person.", who="s1")
     for i, (who, words) in enumerate((("s1", "Priya, could you send the budget by Thursday?"), ("s1", "And the plan for the new shop as well."), ("s2", "Yes, I will do that first thing in the morning."))):
         w.store.add_part(two, i, i * 20.0, words, words, who=who)
-    w.store.set_note(two, maybe='{"s2": "Priya"}')
+    w.store.suggest_names(two, {"s2": "Priya"})
     w.page(1).win.setProperty("recording", one)
     w.wait()
     assert w.find("All of this was said by one and the same person.") and not any("Speaker" in str(c.property("text")) for c in w.items())
     w.win.setProperty("recording", two)
     w.wait()
-    shown = [c.property("text") for c in w.items() if c.property("text") in ("Speaker 1", "Speaker 2")]
-    assert shown.count("Speaker 1") == 3 and shown.count("Speaker 2") == 3, "on the button, its label, and once in the text"
-    w.find("It's Priya").click()
+    shown = [c.property("text") for c in w.items() if c.metaObject().className().startswith("QQuickText") and c.property("text") in ("Speaker 1", "Speaker 2")]
+    assert shown == ["Speaker 1", "Speaker 2"], "once where each starts, not with every paragraph"
+    assert w.find("Is Speaker 2 Priya?")
+    next(c for c in w.items() if c.property("text") == "Yes").click()
     w.wait()
-    assert w.store.speakers(two) == {"s1": "Speaker 1", "s2": "Priya"} and w.find("Priya") and not w.find("Speaker 2") and not w.find("It's Priya")
+    assert w.store.speakers(two) == {"s1": "Speaker 1", "s2": "Priya"} and w.find("Priya") and not w.find("Speaker 2") and not w.find("Is Speaker 2 Priya?")
     w.find("Speaker 1").click()
     w.wait()
     w.type("Ann")
     w.notes.dataChanged.emit()  # another piece of text arrives meanwhile
     w.type("a")
-    from PySide6.QtCore import Qt
     w.press(Qt.Key.Key_Return)
-    assert w.store.speakers(two) == {"s1": "Anna", "s2": "Priya"} and w.find("Anna") and not w.complaints
+    assert w.store.speakers(two) == {"s1": "Anna", "s2": "Priya"} and w.find("Anna") and not w.find("Anna and Priya")
+    w.store.set_note(two, written="All about the budget.\n\n### Budget (0:00)\n\n- Speaker 2 sends it")
+    w.notes.dataChanged.emit()
+    w.wait()
+    assert w.find("Anna and Priya") and any("Priya sends it" in str(c.property("text")) for c in w.items()) and not w.complaints

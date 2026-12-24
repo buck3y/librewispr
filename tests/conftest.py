@@ -2,7 +2,8 @@ import os
 import tempfile
 
 # Never touch the real settings or history, whatever a test does.
-_tmp = tempfile.mkdtemp(prefix="sotto-tests-")
+# Test workers are started from here and would nest their folders, until the paths of sockets are too long for macOS.
+_tmp = tempfile.mkdtemp(prefix="sotto-tests-", dir=os.environ.setdefault("SOTTO_TESTS_IN", tempfile.gettempdir()))
 for _v in ("CONFIG", "DATA", "CACHE"):
     os.environ[f"XDG_{_v}_HOME"] = _tmp
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -57,8 +58,11 @@ class Window:
         self.engine = engine.Engine(self.config, self.store, self.client)
         self.notes = app.Notes(self.config, self.store, self.client, tmp_path / "recordings")
         self.hub = app.Hub(self.config, self.store, self.client, self.engine, self.notes)
+        self.devices = app.Devices(self.config, self.store, self.notes, self.hub)
+        from sotto.capture import Capture
+        self.capture = Capture(self.notes, self.engine)
         self.qml = QQmlApplicationEngine()
-        for name in ("engine", "hub", "notes"):
+        for name in ("engine", "hub", "notes", "devices", "capture"):
             self.qml.rootContext().setContextProperty(name, getattr(self, name))
         self.qml.addImportPath(str(app.UI))
         self.complaints = []
