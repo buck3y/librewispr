@@ -1,5 +1,6 @@
 """The queue: every answer reaches the agent that asked, and nothing dangerous is allowed by a word."""
 import time
+from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QObject, Signal
@@ -15,7 +16,9 @@ class FakeEngine(QObject):
 
     def __init__(self):
         super().__init__()
-        self.keys, self.recorder, self.said, self.reply, self.escape = self, None, [], None, False
+        self.keys, self.session, self.said, self.reply, self.escape = self, None, [], None, False
+
+    recorder = property(lambda s: s.session)
 
     def capture_escape(self, on):
         self.escape = on
@@ -27,17 +30,20 @@ class FakeEngine(QObject):
         self.said.append(message)
 
     def cancel(self, silent=False):
-        if self.recorder:
-            self.recorder = None
-            self.reply({"error": "Cancelled"})
+        if self.session:
+            reply, self.session = self.session.reply, None
+            if reply:
+                reply({"error": "Cancelled"})
 
     # what the user does
-    def hold(self):
-        self.reply, folder = self.cards.begin()
-        self.recorder = object()
+    def hold(self, reply=True):
+        self.session = SimpleNamespace(reply=None)
+        if reply:
+            self.reply, folder = self.cards.begin()
+            self.session.reply = self.reply
 
     def release(self, words):
-        self.recorder = None
+        self.session = None
         self.reply({"text": words})
 
 
@@ -100,12 +106,39 @@ def test_answers_that_overtake_each_other(q):
     q.engine.hold()
     first = q.engine.reply
     assert q.view["title"] == "api asks"
-    q.engine.recorder = None  # let go, and it's still being turned into text
+    q.engine.session = None  # let go, and it's still being turned into text
     assert q.view["title"] == "docs asks"
     q.engine.hold()
     q.engine.release("For docs")
     first({"text": "For api"})
     assert (api, docs) == ([{"answers": ["For api"]}], [{"answers": ["For docs"]}])
+
+
+def test_a_late_result_doesnt_change_what_is_being_answered(q):
+    api, docs, web = asks(q, "api"), asks(q, "docs", options=["A", "B"]), asks(q, "web", options=["C", "D"])
+    q.view
+    q.engine.hold()
+    first = q.engine.reply
+    q.engine.session = None
+    q.view
+    q.engine.hold()  # for docs, while the words for api are still on their way
+    first({"text": "For api"})
+    assert q.view["title"] == "docs asks" and api == [{"answers": ["For api"]}]
+    q.pick(0)  # a click on what is shown
+    assert docs == [{"answers": ["A"]}] and web == [] and q.engine.session is None
+
+
+def test_a_normal_dictation_isnt_an_answer(q):
+    api, docs = asks(q, "api"), asks(q, "docs")
+    q.view
+    q.engine.hold()
+    first = q.engine.reply
+    q.engine.session = None
+    q.engine.hold(reply=False)  # a normal dictation, straight after
+    assert q.view["title"] == "docs asks" and "Listening" not in q.view["hint"]
+    first({"text": "For api"})
+    q.pick(5)
+    assert q.engine.session is not None and docs == []  # and nothing about cards ends it
 
 
 def test_a_card_that_arrives_or_leaves_while_talking(q):
@@ -269,6 +302,14 @@ def test_who_is_asked_when_its_unclear(q):
     q.say("Docs.")
     pump(q, 0.1)
     assert q.sent == [("docs", "Run the tests")]
+
+
+def test_escape_while_saying_who(q):
+    q.running += [agent("api"), agent("docs")]
+    q.say("Run the tests")
+    q.engine.hold()
+    q.later()
+    assert q.engine.session is None and q.view["title"] == "" and q.sent == []
 
 
 def test_two_agents_with_one_name(q):

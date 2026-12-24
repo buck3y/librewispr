@@ -55,7 +55,7 @@ class Cards(QObject):
         self.engine = engine
         self._cards: list[Card] = []
         self._held: Card | None = None      # the one being answered
-        self._talking = False
+        self._mine: Callable | None = None  # what the latest answer is handed to
         self._running: list[route.Agent] | None = None
         self._said = ""                     # for an agent, while still finding out which ones there are
         self._ask: tuple[str, str, list[tuple[str, Callable]]] | None = None  # a question for the user, the words it's about, and the choices
@@ -111,20 +111,34 @@ class Cards(QObject):
     def _front(self) -> Card | None:
         return next((c for c in self._cards if not c.busy), None)
 
+    @property
+    def _talking(self) -> bool:
+        """Is an answer being recorded right now? A normal dictation isn't one, nor is one that is still being turned into text."""
+        session = self.engine.session
+        return session is not None and session.reply is not None and session.reply is self._mine
+
+    def _current(self) -> Card | None:
+        """The card on screen, for a key or a click that decides about it. That ends a recording for it."""
+        if not self._talking:
+            return self._front()
+        self.engine.cancel(silent=True)
+        return self._held if self._held in self._cards else None
+
     # --- the reply key --------------------------------------------------------------------------------------
     def begin(self) -> tuple[Callable[[dict], None], str]:
         """The user starts to talk. Where the words go is settled now. Returns what to call with them, and the folder they are about."""
         front = self._front()
-        self._talking, self._running = True, None
+        self._running = None
         self._held = card = front if front and front.seen and not self._ask else None
         threading.Thread(target=lambda: self._listed.emit(route.agents()), daemon=True).start()
-        if not card:
-            return self._addressed, ""
-        card.busy = True
-        return partial(self._answered, card), card.folder
+        if card:
+            card.busy = True
+        if self._ask:
+            self._give_up.start()  # from the beginning
+        self._mine = partial(self._answered, card) if card else partial(self._addressed)
+        return self._mine, card.folder if card else ""
 
     def _words(self, got: dict) -> str:
-        self._talking = False
         words = got.get("text", "").strip()
         if not words and got.get("error") != "Cancelled":
             self.engine.tell(got.get("error") or "Didn't catch that")
@@ -172,12 +186,10 @@ class Cards(QObject):
     @Slot()
     def allow(self) -> None:
         """Enter was pressed while holding the reply key."""
-        card = self._held if self._talking else self._front()
-        if self._talking:
-            self.engine.cancel(silent=True)
-        if self._ask and len(self._ask[2]) == 1:
-            return self.pick(0)
-        if card not in self._cards or card.questions or not card.seen:
+        card = self._current()
+        if self._ask:
+            return self.pick(0) if len(self._ask[2]) == 1 else None
+        if not card or card.questions or not card.seen:
             return
         if card.whole:
             self._done(card, {"allow": True}, "Allowed")
@@ -187,13 +199,11 @@ class Cards(QObject):
     @Slot()
     def later(self) -> None:
         """Set the card aside. The agent's own prompt is still in its terminal."""
+        card = self._current()
         if self._ask:
-            return self.pick(-1)
-        card = self._held if self._talking else self._front()
-        if self._talking:
-            self.engine.cancel(silent=True)
-        if card in self._cards:
-            self._done(card, {"later": True}, f"{card.agent} is still waiting in its terminal")
+            self.pick(-1)
+        elif card:
+            self._done(card, {"later": True}, f"{card.agent} is still waiting in its terminal" if card.ask else "Set aside")
 
     # --- to an agent that the user names ----------------------------------------------------------------------
     def _found(self, running: list) -> None:
@@ -236,12 +246,13 @@ class Cards(QObject):
     @Slot(int)
     def pick(self, i: int) -> None:
         """One of the choices, or one of the agent's own options, was clicked."""
+        card = self._current()
         if self._ask:
             (_, words, choices), self._ask = self._ask, None
             self._give_up.stop()
             choices[i][1]() if i in range(len(choices)) else self._unsent("", words)
             self.changed.emit()
-        elif (card := self._front()) and card.questions and i in range(len(options := card.questions[len(card.answers)]["options"])):
+        elif card and card.questions and i in range(len(options := card.questions[len(card.answers)]["options"])):
             self._answer(card, options[i])
 
     def _soon(self, agent: route.Agent, words: str) -> None:
@@ -288,6 +299,8 @@ class Cards(QObject):
         self.engine.tell(f"Sent to {agent.name}")
 
     def _unsent(self, why: str, words: str) -> None:
+        if self.engine.recorder:  # the pill is busy, and this mustn't go unnoticed
+            return QTimer.singleShot(300, lambda: self._unsent(why, words))
         self.engine.offer(f"{why}. Not sent" if why else "Not sent", "Copy", lambda: QGuiApplication.clipboard().setText(words))
         self.changed.emit()
 
@@ -299,7 +312,7 @@ class Cards(QObject):
 
     def _view(self) -> dict:
         """title, count, text, exact (as code), options, hint, sending (milliseconds), talk and later (buttons)"""
-        talking, key = self._talking and self.engine.recorder is not None, self.engine.replyLabel
+        talking, key = self._talking, self.engine.replyLabel
         nothing = {"title": "", "count": "", "text": "", "exact": False, "options": [], "hint": "", "sending": 0, "talk": False, "later": False}
         if self._outgoing and not talking:
             return {**nothing, "title": f"→ {self._outgoing[0].name}", "count": self._outgoing[0].via, "text": self._outgoing[1], "hint": "Press Esc to stop it", "sending": STOP_MS}
