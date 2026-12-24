@@ -524,6 +524,8 @@ class Engine(QObject):
     @Slot()
     def pasteLast(self) -> None:
         """Type the last dictation again, for when it landed in the wrong place."""
+        if self._pasting:  # the text before this is still on its way in
+            return QTimer.singleShot(50, self.pasteLast)
         last = self._last_text or next((h["text"] for h in self.store.history(limit=20) if h["text"]), "")
         target = self.desktop.focused()
         if not last:
@@ -531,7 +533,7 @@ class Engine(QObject):
         elif target is None:
             QGuiApplication.clipboard().setText(last)
             self.tell("No text box in focus. Copied instead")
-        elif not self._pasting:
+        else:
             self._paste(last.strip(), target)
 
     def _drop_failed(self, session: Session) -> None:
@@ -598,13 +600,16 @@ class Engine(QObject):
         if target.get("terminal") and not self._parts:
             out, *self._parts = text.in_parts(out) or [out]
         if self.desktop.modifiers_down():  # held keys would turn the paste into some other shortcut
-            if waited < 1500:
+            # The dictation key gets longer: someone may still be holding it after the microphone dropped out, or be talking again.
+            talking = self.recorder and not self._free or waited < 60_000 and self.desktop.key_down(self.config["hotkey"])
+            if waited < 1500 or talking:
                 QTimer.singleShot(15, lambda: self._paste(out, target, waited + 15))
                 return
             self._pasting, self._ours, self._saved = False, None, None
             QGuiApplication.clipboard().setText(out + "".join(self._parts))
             self._parts = []
-            return self._set("notice", "A key was held down. Copied instead")
+            self.tell("A key was held down. Copied instead")
+            return self._flush()
         log("paste: start", "terminal" if target.get("terminal") else "")
         board = QGuiApplication.clipboard()
         self._keep_clipboard()
@@ -626,7 +631,8 @@ class Engine(QObject):
         if self.desktop.paste({**target, "text": mine.text()}) is False:  # not allowed to press keys: leave it ready to paste by hand
             self._pasting, self._ours, self._saved, self._parts = False, None, None, []
             QGuiApplication.clipboard().setText(self._last_text or mine.text())
-            return self._set("notice", "Copied. Press Ctrl+V to paste it")
+            self.tell("Copied. Press Ctrl+V to paste it")
+            return self._flush()
         log("paste: keys sent")
         now = time.monotonic()
         self._caret = (target["class"], now)
@@ -677,11 +683,13 @@ class Engine(QObject):
             self._offer = do
 
     def paste_text(self, words: str) -> None:
+        if self._pasting:
+            return QTimer.singleShot(50, lambda: self.paste_text(words))
         target = self.desktop.focused()
         if target is None:
             QGuiApplication.clipboard().setText(words)
             self.tell("No text box in focus. Copied instead")
-        elif words and not self._pasting:
+        elif words:
             self._paste(words, target)
 
     def apply_config(self) -> None:
