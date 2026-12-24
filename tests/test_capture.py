@@ -199,6 +199,17 @@ def test_escape_in_the_first_seconds(made):
     assert notes.active, "later, Escape belongs to the app in front again"
 
 
+def test_every_capture_gets_a_file_of_its_own(made):
+    c, engine, notes, config, tmp = made
+    for _ in range(3):
+        c.toggle()
+        c.toggle()
+    assert len(list((tmp / "notes").glob("*CPU scheduling*.md"))) == 3, "even in the same minute"
+    c.begin(1, to=str(tmp / "week 3.md"))
+    c.toggle()
+    assert (tmp / "week 3.md").exists()
+
+
 def test_the_outline_is_there_exactly_while_a_window_is_looked_at(made):
     c, engine, notes, config, tmp = made
     c.toggle()

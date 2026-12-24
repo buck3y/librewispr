@@ -422,7 +422,7 @@ class Capture(QObject):
         if self.note:
             return self._switch()
         self._remember()
-        to = self._to or (str(Path(self._folder) / file_name(self._window.get("app", ""), self._window.get("title", ""), self._kind, datetime.now(), self._window.get("area", "").capitalize())) if self._folder else "")
+        to = self._to or (self._new_file() if self._folder else "")
         self._ears, self._mouth = playing.Mixed(), playing.Mixed(lambda why: self.notes.failed.emit(f"{why}. The rest goes on"))
         self._hear()
         self.notes.start(to, self._kind, self._ears, self._mouth)
@@ -448,6 +448,11 @@ class Capture(QObject):
             self.engine.tell(said, "Esc in the next 5 seconds throws it away.")
         info = self.notes.store.note(self.note)
         return said + (f", into {info['file']}" if info["file"] else "")
+
+    def _new_file(self) -> str:
+        w = self._window
+        path = Path(self._folder) / file_name(w.get("app", ""), w.get("title", ""), self._kind, datetime.now(), w.get("area", "").capitalize())
+        return str(next(p for n in range(1, 1000) if not (p := path.with_name(f"{path.stem} {n}.md") if n > 1 else path).exists()))
 
     def _switch(self) -> str:
         """The card was changed while it runs."""
