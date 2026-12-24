@@ -211,7 +211,20 @@ try:
     raise SystemExit("the phone is still in")
 except Exception as e:
     assert "removed" in str(e), e
-assert "12." in said(cli("phrase", say="y\n"))
+before = s.sync.page.ways.keys()
+s.newPhrase()
+until(lambda: s.state["stage"] == "phrase" and not s.state["busy"])
+shot("new phrase")
+s.dropWords()
+until(lambda: s.state["stage"] == "" and not s.state["busy"])
+assert s.sync.page.ways.keys() == before, "the old one works until the new one is on paper"
+s.newPhrase()
+until(lambda: s.state["stage"] == "phrase" and not s.state["busy"])
+s.wordsWritten()
+until(lambda: s.state["stage"] == "" and not s.state["busy"])
+assert not s.state["error"] and len(s.sync.page.ways) == 1 and s.sync.page.ways.keys() != before
+before = s.sync.page.ways.keys()
+assert "12." in said(cli("phrase", say="y\n")) and s.sync.page.ways.keys() != before
 assert "Stopped" in said(cli("stop"))
 assert not s.state["on"] and not (app.DATA_DIR / "sync.json").exists() and {"Qwen", "Priyanka", "Offline"} <= {w["word"] for w in laptop.words()}
 shot("stopped")

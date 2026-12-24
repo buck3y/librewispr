@@ -73,7 +73,7 @@ ColumnLayout {
     Box {
         visible: root.s.stage === "phrase"
         Text { text: "Write these 12 words down"; font.family: Theme.serif; font.pixelSize: 23; color: Theme.ink }
-        Body { text: "On paper, and somewhere safe. They're the only way back if you lose all your devices, and they give access to everything. They won't be shown again, and nobody can reset them for you." }
+        Body { text: "On paper, and somewhere safe. They're the only way back if you lose all your devices, and they give access to everything. They won't be shown again, and nobody can reset them for you." + (root.s.replaces ? " Until you say that you have them, the old ones work." : "") }
         GridLayout {
             columns: 4; columnSpacing: 22; rowSpacing: 10; Layout.topMargin: 4; Layout.bottomMargin: 4
             Repeater {
@@ -87,7 +87,11 @@ ColumnLayout {
                 }
             }
         }
-        Btn { primary: true; text: "I've written them down"; onClicked: devices.wordsWritten() }
+        Flow {
+            Layout.fillWidth: true; spacing: 8
+            Btn { primary: true; enabled: !root.s.busy; text: root.s.busy ? "One moment" : "I've written them down"; onClicked: devices.wordsWritten() }
+            Btn { visible: root.s.replaces; enabled: !root.s.busy; text: "Keep the old ones"; onClicked: devices.dropWords() }
+        }
     }
 
     // --- letting a device in, on both sides

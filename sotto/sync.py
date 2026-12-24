@@ -430,7 +430,7 @@ class Sync:
     def _tell_changes(self, before: sealed.Page) -> None:
         if self.page.devices.keys() - before.devices.keys():
             self.notice("Another device was let in. If that wasn't you, remove it here, and make a new recovery phrase")
-        if self.page.ways.keys() != before.ways.keys() and self.page.ways:
+        if self.page.ways.keys() != before.ways.keys() and self.page.ways and self.data.get("phrase") not in map(b64, self.page.ways):
             self.notice("The recovery phrase was changed on another device. The old one doesn't work any more")
 
     def _add_page(self, page: sealed.Page, keys: dict[int, bytes]) -> None:
@@ -483,17 +483,33 @@ class Sync:
         self._write_page(lambda devices, ways: devices.pop(unb64(device, 32), None), rotate=True)
 
     @_sensible
-    def new_phrase(self) -> str:
-        """A new recovery phrase. The old one stops working, so the key changes too."""
-        entropy = secrets.token_bytes(16)
-        phrase = sealed.phrase_keys(entropy)
+    def new_phrase(self, words: str) -> None:
+        """Makes this the recovery phrase. The old one stops working, so the key changes too. Only for words that the user has on paper already: if the server's answer gets lost,
+        nobody knows which of the two works, and a phrase that nobody has seen would leave them without any."""
+        phrase = sealed.phrase_keys(sealed.entropy_of(words))
+        if phrase.sign in self.page.ways:
+            return
 
         def change(devices, ways):
+            self.data["phrase"] = b64(phrase.sign)  # on its way, see _settle_phrase
+            self._save()
             for w in [w for w, (kind, _) in ways.items() if kind == "phrase"]:
                 del ways[w]
             ways[phrase.sign] = ("phrase", phrase.box)
-        self._write_page(change, rotate=True, new_ways=(phrase,))
-        return sealed.phrase_of(entropy)
+        try:
+            self._write_page(change, rotate=True, new_ways=(phrase,))
+        except Trouble as e:
+            if e.why != "offline" or "phrase" not in self.data:
+                raise
+            raise Trouble("The server didn't answer. Keep both recovery phrases, the old one and the new one, until Sotto tells you which of them works", e.why) from None
+        del self.data["phrase"]
+        self._save()
+
+    def _settle_phrase(self) -> None:
+        """A new recovery phrase was on its way when the connection broke, or Sotto was closed. Did it arrive?"""
+        if sign := self.data.pop("phrase", ""):
+            self._save()
+            self.notice("Your new recovery phrase works now, and the old one doesn't any more" if unb64(sign) in self.page.ways else "Your new recovery phrase didn't reach the server and doesn't work. Keep the old one")
 
     # --- one round ------------------------------------------------------------------------------------------------
     @_sensible
@@ -501,6 +517,7 @@ class Sync:
         """Fetch what others changed, send what changed here, and leave a receipt."""
         self._pull()
         self._push()
+        self._settle_phrase()
         if self.items.get("unlisted"):  # see _put_pages_back
             self._write_page(lambda devices, ways: None, rotate=False)
         self._sign_receipt()

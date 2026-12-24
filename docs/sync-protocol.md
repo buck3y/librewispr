@@ -108,6 +108,9 @@ Where the first page comes from: the first device made it. A joining device gets
 that one counts, as long as whoever signed it is still trusted by this device. The device takes over the server's register, and does its own changes once more in a new page on top of it, before it sends anything else: it removes again what it had removed, with a new key, and lets in again whom it had let in.
 A new phrase can't be put back that way, because that needs the words. The one that it replaced is taken away all the same, and the device asks for a new one. If the other page was signed by a device or a phrase that this one had taken away, that may be a thief: then sync stops, and has to be set up again.
 
+**A new phrase** is shown to the user first. Only when they say that they've written it down does the app write the page that puts it in the place of the old one. If the server's answer gets lost, or the app is closed just then, nobody knows which of the two works until the register can be read again.
+So the app remembers the new phrase's public key, never the words, and tells the user as soon as it knows. The other way round, a lost answer would leave them with an old phrase that no longer works and a new one that nobody has seen.
+
 **Items under an older key** are accepted only if they are on the newest page's inventory with the same version and mark. Otherwise a removed device and a hostile server could write "old" items together. A joining device also checks that nothing on the inventory is missing, and says so if the server shows another list than the one that the page has the hash of, or none.
 A device that reads a new page seals again what it had sent before and doesn't find on the inventory, because the others may not trust the old key any more. That happens when a server was restored from a backup, or held back a page for a while.
 

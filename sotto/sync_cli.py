@@ -55,7 +55,7 @@ def _show_words(state: dict) -> None:
     print("\nYour recovery phrase. Write these 12 words down, on paper:\n")
     for row in range(0, 12, 4):
         print("   " + "".join(f"{n + 1:3}. {words[n]:<10}" for n in range(row, row + 4)))
-    print("\nIt's the only way back if you lose all your devices, and it gives access to everything, so keep it somewhere safe.\nIt won't be shown again. Nobody can reset it for you.\n")
+    print("\nIt's the only way back if you lose all your devices, and it gives access to everything, so keep it somewhere safe.\nIt won't be shown again. Nobody can reset it for you.\n" + "Until you say that you have it, the old one works.\n" * state["replaces"])
     while not _yes("Have you written it down?"):
         if not sys.stdin.isatty():
             break
@@ -150,7 +150,11 @@ def command(args: list[str]) -> int:
             _do("remove", device=found[0]["id"])
             print(f"{found[0]['name']} is out, and there's a new key. What was already on it stays on it")
         elif cmd == "phrase" and not rest:
-            _show_words(_do("phrase"))
+            try:
+                _show_words(_do("phrase"))
+            except KeyboardInterrupt:
+                _do("keep")
+                raise
             print("The old phrase doesn't work any more")
         elif cmd == "address" and len(rest) == 1:
             print(f"Syncing with {_do('address', address=rest[0])['server']}")

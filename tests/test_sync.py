@@ -248,7 +248,7 @@ def test_the_phrase_brings_everything_back(three, tmp_path, server):
     assert new.words() == {"Qwen": "quen", "Later": ""} and new.said() == ["Remember the milk"] and new.store.history()[0]["from"] == "Laptop"
     assert [d["name"] for d in desktop.sync.devices()] == ["Laptop", "Desktop", "New laptop"]
     # A new phrase replaces the old one.
-    second = new.sync.new_phrase()
+    second = new.new_phrase()
     settle(new, desktop)
     late = Device(tmp_path, "Late")
     with pytest.raises(Trouble, match="No account"):
@@ -490,7 +490,7 @@ def test_other_devices_hear_about_a_new_one(three, tmp_path):
     laptop, desktop, phone, _ = three
     phone.notices.clear()
     let_in(laptop, Device(tmp_path, "Tablet"))
-    laptop.sync.new_phrase()
+    laptop.new_phrase()
     settle(phone)
     assert any("let in" in n for n in phone.notices) and any("phrase was changed" in n for n in phone.notices)
 
