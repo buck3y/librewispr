@@ -67,6 +67,10 @@ def test_terms_and_exam_only_if_they_were_said():
     _, body = d.finish("TITLE: x\nSUMMARY: y")
     assert "**For the exam**\n\n- Compute turnaround time by hand\n\n" in body and "**Key terms**\n\n- **Turnaround time**: completion minus arrival\n\n" in body
     assert "Convoy" not in body and "Unix" not in body
+    small = writer.Draft(1, "lecture")  # what a small model really wrote
+    small.add("### Metrics (0:10)\n\n- Turnaround", "", said, "Turnaround time: The time from arrival to completion.\n- **Midterm (exam)**: A test.\n\nEXAM: You will have to compute turnaround by hand.")
+    assert small.terms == {"turnaroundtime": "**Turnaround time**: The time from arrival to completion.", "midtermexam": "**Midterm (exam)**: A test."}
+    assert small.exam == ["You will have to compute turnaround by hand."]
     nobody = writer.Draft(1, "lecture")
     nobody.add("### Metrics (0:10)\n\n- Turnaround", "", "Turnaround time is completion minus arrival, which is important.", study)
     assert "Key terms" in nobody.finish("")[1] and "exam" not in nobody.finish("")[1], "the speaker never spoke of an exam"

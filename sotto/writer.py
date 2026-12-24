@@ -68,7 +68,7 @@ TITLE: what it was about, in at most eight words, without the word "notes"
 SUMMARY: the main points in two to four plain sentences, using only what the notes say
 
 Write in the language of the notes."""
-_LINE = re.compile(r"^\s*(?:[-*+]\s+)?(?:\[.?\]\s*)?(\*\*)?(todo|to-do|decided|decision|open|term|exam)\s*(?(1)(?::\s*\*\*|\*\*\s*:)|:)\s*(.+)$", re.I)
+_LINE = re.compile(r"^\s*(?:[-*+]\s+)?(?:\[.?\]\s*)?(\*\*)?(todo|to-do|decided|decision|open)\s*(?(1)(?::\s*\*\*|\*\*\s*:)|:)\s*(.+)$", re.I)
 _HEAD = re.compile(r"^#{1,6}\s+(.+?)\s*#*$")
 _DAYS = r"(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day"
 _DATES = r"(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}"
@@ -127,15 +127,14 @@ class Draft:
         if said:
             answer, tasks = _said_days(answer, said), _said_days(tasks, said)
         for mark, item in _marked(tasks):
-            if mark not in ("term", "exam"):
-                _add_new(self._list(mark), item)
-        for mark, item in _marked(study):
-            if mark == "term":
-                name, _, means = (t.strip(" *") for t in item.partition(":"))
-                if means and _plain(name) in _plain(said) and len(name) < 60:  # it has to have been said or shown
-                    self.terms.setdefault(_plain(name), f"**{name}**: {means}")
-            elif mark == "exam" and _EXAM.search(said) and _heard(item, said):
-                _add_new(self.exam, item)
+            _add_new(self._list(mark), item)
+        for line in study.splitlines():
+            line = re.sub(r"^\s*(?:[-*+]|\d+\.)\s+|\*\*", "", line).strip()
+            exam, term = re.match(r"exam:\s*(.+)", line, re.I), re.match(r"(?:term:\s*)?([^:]{2,60}):\s*(.+)", line, re.I)  # small models forget to write TERM
+            if exam and _EXAM.search(said) and _heard(exam[1], said):
+                _add_new(self.exam, exam[1])
+            elif not exam and term and any(_plain(name) in _plain(said) for name in re.split(r"[()]", term[1]) if len(name.strip()) > 1):  # it has to have been said or shown
+                self.terms.setdefault(_plain(term[1]), f"**{term[1].strip()}**: {term[2]}")
         answer = re.sub(r"(?s)^\s*```(?:markdown|md)?\n(.*?)\n```\s*$", r"\1", answer.strip())
         if re.fullmatch(r"\W*nothing\W*", answer, re.I):
             return
@@ -152,7 +151,7 @@ class Draft:
                 self.sections.append((head or KINDS[self.kind][0], text))
         for line in answer.splitlines():
             code ^= line.lstrip().startswith("```")
-            if not code and (m := _LINE.match(line)) and m[2].lower() not in ("open", "term", "exam"):  # it was asked for these separately
+            if not code and (m := _LINE.match(line)):  # it was asked for these separately
                 body.append(f"- {m[3].strip()}")
             elif not code and (m := _HEAD.match(line)):
                 close()
@@ -218,8 +217,8 @@ def _marked(answer: str) -> list[tuple[str, str]]:
     for line in answer.splitlines():
         if m := _LINE.match(line):
             mark, item = m[2].lower(), m[3].strip()
-        elif h := re.fullmatch(r"\W*(todo|to-do|to do|decided|decisions?|open|still open|terms?|key terms|exam)\W*", line, re.I):
-            under = h[1].lower().replace("still ", "").replace("key ", "").replace("terms", "term")
+        elif h := re.fullmatch(r"\W*(todo|to-do|to do|decided|decisions?|open|still open)\W*", line, re.I):
+            under = h[1].lower().replace("still ", "")
             continue
         elif under and (b := re.match(r"\s*(?:[-*+]|\d+\.)\s+(.+)", line)):
             mark, item = under, b[1].strip()
