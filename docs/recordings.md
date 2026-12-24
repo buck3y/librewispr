@@ -8,11 +8,11 @@ While it runs, the pill at the bottom of the screen shows the sound level and th
 
 When you stop, the text is typed into the window you started in, just like a normal dictation, and it's saved on the Recordings page too. If another window is in front by then,
 the recording ran for more than half an hour, or it's being written to a file, nothing is typed by itself: press **Paste it** on the pill if you want it where your cursor is.
-You can turn this off in Settings. On Wayland, Sotto can't tell which window is in front, so there it always asks.
+You can turn this off in Settings. On Wayland, LibreWispr can't tell which window is in front, so there it always asks.
 
 - **It keeps up as you go.** Speech is cut at natural pauses and turned into text a few seconds later, with the time next to each
   paragraph. There is no length limit.
-- **It's hard to lose.** Each piece of audio is saved to disk before it is transcribed. If Sotto or the computer
+- **It's hard to lose.** Each piece of audio is saved to disk before it is transcribed. If LibreWispr or the computer
   stops, or your speech server goes away, the rest is transcribed next time.
 - **You can keep working.** Close the window, or dictate into other apps while it runs.
 - **The computer won't fall asleep by itself** while recording. Closing a laptop's lid still suspends it.
@@ -20,7 +20,7 @@ You can turn this off in Settings. On Wayland, Sotto can't tell which window is 
 
 ## Written notes
 
-Sotto can turn a recording into notes: a short summary, what there is to do with its deadlines, and the topics with their key terms, each with the time it came up. Choose **Lecture**, **Meeting** or
+LibreWispr can turn a recording into notes: a short summary, what there is to do with its deadlines, and the topics with their key terms, each with the time it came up. Choose **Lecture**, **Meeting** or
 **Voice memo** on the Recordings page before you start. Most of the writing happens during the recording, so the notes are ready soon after you stop.
 
 This needs a general language model. Download **Qwen 3.5 4B** on the Models page (3.4 GB) and everything stays on this computer, or use a larger model on your own server or an API.
@@ -41,7 +41,7 @@ sotto record --stop
 
 ## Slides
 
-While it records, choose a window under **Keep the slides** on the Recordings page, such as the Zoom call or the browser. Sotto then looks at that window, keeps a picture of each new slide with its time,
+While it records, choose a window under **Keep the slides** on the Recordings page, such as the Zoom call or the browser. LibreWispr then looks at that window, keeps a picture of each new slide with its time,
 and reads its text with the same model that writes the notes. Bullets that appear one by one count as one slide, and a speaker's camera in the corner is ignored.
 
 - **Only that window, only during that recording.** Nothing else on your screen is looked at, and it's off again next time.
@@ -50,11 +50,11 @@ and reads its text with the same model that writes the notes. Bullets that appea
 
 ## Calls and online lectures
 
-On Linux, turn on **Also record what this computer plays** on the Recordings page, and Sotto hears both you and the other side, in Zoom, a browser or
+On Linux, turn on **Also record what this computer plays** on the Recordings page, and LibreWispr hears both you and the other side, in Zoom, a browser or
 any other app. It doesn't join the call or label who said what. On Windows and macOS it records only the microphone for now, so use speakers rather than
 headphones if you want the others in the text.
 
-**Ask before you record other people.** Nobody on the call is told by Sotto, and in many places the law requires everyone's consent.
+**Ask before you record other people.** Nobody on the call is told by LibreWispr, and in many places the law requires everyone's consent.
 
 ## Files
 
