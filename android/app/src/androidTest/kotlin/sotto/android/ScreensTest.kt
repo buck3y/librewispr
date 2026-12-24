@@ -123,6 +123,7 @@ class ScreensTest {
     /** From another app: as text, and as a file. Nothing is added before the user says so. */
     @Test fun aSharedListOfWords() {
         fun share(fill: Intent.() -> Unit) = app.startActivity(Intent(Intent.ACTION_SEND).setClass(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).setType("text/csv").apply(fill))
+        Phone.openApp()
         share { putExtra(Intent.EXTRA_TEXT, "Mikkelsen\nbtw -> by the way") }
         seen("Found 1 word and 1 snippet")
         assertEquals(0, app.store.words().count { it.word == "Mikkelsen" })

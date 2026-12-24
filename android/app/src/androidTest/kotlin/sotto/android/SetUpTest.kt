@@ -1,6 +1,7 @@
 package sotto.android
 
-import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
@@ -40,7 +41,10 @@ class SetUpTest {
         seen("Talk, and it types")
         picture("setup-1-microphone")
         press("Allow")
-        Phone.device.wait(Until.findObject(By.res(Pattern.compile(".*:id/permission_allow(_foreground_only)?_button"))), 10_000).click()
+        until("Android lets us") { // its window takes no taps while it is still opening
+            Phone.device.wait(Until.findObject(By.res(Pattern.compile(".*:id/permission_allow(_foreground_only)?_button"))), 2000)?.click()
+            app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        }
         press("Open keyboard settings")
         seen(app.appName)
         picture("setup-system-keyboards")

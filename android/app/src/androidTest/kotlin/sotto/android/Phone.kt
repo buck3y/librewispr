@@ -67,7 +67,10 @@ object Phone {
         app.store.forget()
     }
 
-    fun openApp() = app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    fun openApp() { // the way the home screen does it: Android doesn't let an app that isn't on the screen open itself
+        shell("am start -n ${app.packageName}/sotto.android.MainActivity")
+        device.wait(Until.hasObject(By.pkg(app.packageName).depth(0)), 10_000)
+    }
 
     /** Something on the screen with these words, a regular expression. */
     fun find(words: String, seconds: Int): UiObject2? = device.wait(Until.findObject(By.text(Pattern.compile(words))), seconds * 1000L)
@@ -88,6 +91,7 @@ object Phone {
 
     fun scrollDown() {
         repeat(4) { device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 12) }
+        SystemClock.sleep(800) // a page that still moves takes a tap as "stop"
     }
 
     /** Keeps what is on the screen, for tools/phone.sh to collect. */

@@ -102,8 +102,8 @@ private fun Bring(activity: MainActivity, open: Boolean, onOpen: (Boolean) -> Un
     val app = activity.app
     val list = rememberTextFieldState()
     var said by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(activity.app.shared) {
-        if (activity.app.shared.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(activity.app.shared, open) {
+        if (!open || activity.app.shared.isEmpty()) return@LaunchedEffect
         list.setTextAndPlaceCursorAtEnd(activity.app.shared)
         activity.app.shared = ""
     }
