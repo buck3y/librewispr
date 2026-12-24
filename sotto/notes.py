@@ -10,6 +10,7 @@ import re
 import shutil
 import threading
 import time
+import traceback
 import wave
 from collections import Counter
 from datetime import datetime
@@ -310,6 +311,10 @@ class Notes(QObject):
                     self.changed.emit()
                     self._closing.wait(RETRY_S)  # the audio is safe on disk; keep trying
                 except (OSError, EOFError, wave.Error):  # deleted meanwhile, or unreadable
+                    self._part.emit(note, n, start, "", "", "")
+                    break
+                except Exception:  # nothing we know of. The sound stays on disk for the next start, and the pieces after it still become text
+                    traceback.print_exc()
                     self._part.emit(note, n, start, "", "", "")
                     break
 

@@ -410,3 +410,24 @@ def test_a_recording_is_handed_to_an_agent_unless_it_is_private(qt, tmp_path):
     n.delete(note)
     assert not path.exists()
     n.shutdown()
+
+
+def test_one_piece_that_breaks_something_doesnt_stop_the_rest(qt, tmp_path, monkeypatch, capsys):
+    """An error nobody thought of, in one piece: its sound stays for the next start, and everything after it still becomes text."""
+    store, client = Store(":memory:"), FakeClient()
+    n, hear = make(tmp_path, client, store), client.transcribe
+    calls = []
+
+    def once(pcm):
+        calls.append(1)
+        if len(calls) == 2:
+            raise ValueError("nobody thought of this")
+        return hear(pcm)
+    monkeypatch.setattr(client, "transcribe", once)
+    n.start()
+    assert spin(qt, lambda: len(store.parts(n.current)) >= 2)
+    n.stop()
+    assert spin(qt, lambda: n.waiting == 0)
+    assert len(calls) >= 3 and len(list((tmp_path / "recordings").rglob("*.wav"))) == 1
+    assert "nobody thought of this" in capsys.readouterr().err
+    n.shutdown()
