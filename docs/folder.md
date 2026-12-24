@@ -35,7 +35,7 @@ Kubernetes
 
 **History.** Correct a word, and Sotto learns from it as it does in the app. Delete an entry, or a whole day.
 
-**Recordings.** Change the notes, correct the transcript, or rename the folder: that's the title. Your own files can go in there too. Sotto writes a recording into the folder when it has ended, and its notes when they're ready.
+**Recordings.** Change the notes, correct the transcript, or rename the folder: that's the title. Replace "Speaker 2" with a name everywhere, and that's who it is, in the notes too. Your own files can go in there too. Sotto writes a recording into the folder when it has ended, and its notes when they're ready.
 
 **A mistake in a file?** Then Sotto leaves that file alone, goes on with what it knows, and says which line it is: in the app, with a notification, and in `sotto doctor`.
 
