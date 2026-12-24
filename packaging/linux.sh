@@ -21,7 +21,7 @@ Priority: optional
 Architecture: amd64
 Maintainer: Sotto contributors <38797610+buck3y@users.noreply.github.com>
 Installed-Size: $(du -sk $deb/opt | cut -f1)
-Depends: libc6 (>= 2.35), libegl1, libgl1, libxkbcommon-x11-0, libxcb-cursor0, libxcb-icccm4, libxcb-keysyms1, libxcb-shape0, libdbus-1-3, libfontconfig1, pulseaudio-utils | pipewire-bin
+Depends: libc6 (>= 2.35), libstdc++6, libglib2.0-0, libegl1, libgl1, libx11-6, libx11-xcb1, libfreetype6, libxkbcommon0, libxkbcommon-x11-0, libxcb-cursor0, libxcb-icccm4, libxcb-keysyms1, libxcb-shape0, libdbus-1-3, libfontconfig1, pulseaudio-utils | pipewire-bin
 Homepage: https://github.com/buck3y/sotto
 Description: Talk instead of typing, in any app
  Hold a key, talk, let go, and clean text lands wherever your cursor is.
