@@ -151,3 +151,10 @@ def test_kde_settings_open_for_shortcuts_without_keys(monkeypatch):
     assert "System Settings" in wayland.permission()
     wayland.ask_permission()
     assert opened == [["systemsettings", "kcm_keys"]]
+
+
+def test_what_was_copied_in_a_wayland_app_can_be_put_back():
+    from sotto.engine import from_wayland
+    kept = from_wayland({"text/plain;charset=utf-8": "Grüße".encode(), "UTF8_STRING": "Grüße".encode(), "text/plain": b"Gr??e", "text/html": b"<b>Hi</b>"})
+    assert kept.text() == "Grüße" and bytes(kept.data("text/html")) == b"<b>Hi</b>" and "UTF8_STRING" not in kept.formats()
+    assert from_wayland({}).formats() == []

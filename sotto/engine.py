@@ -15,6 +15,7 @@ from . import audio, project, sounds, text
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, Desktop, KeyWatcher
+from .desktop.datacontrol import OURS
 from .learn import Personal
 from .store import Store
 from .system import LINUX, WINDOWS
@@ -123,6 +124,31 @@ class Session(threading.Thread):
             self.done(self, {"error": f"Something went wrong: {type(e).__name__}"})
 
 
+def marked(data: QMimeData) -> QMimeData:
+    """Recognisable as put on the clipboard by Sotto, which matters on KDE."""
+    if LINUX:
+        data.setData(OURS, b"1")
+    return data
+
+
+def plain(value: str) -> QMimeData:
+    data = QMimeData()
+    data.setText(value)
+    return marked(data)
+
+
+def from_wayland(seen: dict[str, bytes]) -> QMimeData:
+    """What another app had copied, to put back later. Names without a slash are X11's own for the same text."""
+    data = QMimeData()
+    for kind, value in seen.items():
+        if "/" in kind and not kind.startswith("text/plain"):
+            data.setData(kind, value)
+    text = next((seen[k] for k in ("text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "STRING") if k in seen), None)
+    if text is not None:
+        data.setText(text.decode("utf-8", "replace"))
+    return data
+
+
 class ClipboardText(QMimeData):
     """Remembers when apps asked what is on the clipboard, and when one actually fetched the text."""
 
@@ -135,6 +161,7 @@ class ClipboardText(QMimeData):
         # Clipboard managers and Windows' clipboard history skip entries marked like this.
         self.setData('application/x-qt-windows-mime;value="ExcludeClipboardContentFromMonitorProcessing"' if WINDOWS
                      else "x-kde-passwordManagerHint", b"secret")
+        marked(self)
 
     def formats(self):
         self.asked = time.monotonic()
@@ -481,7 +508,7 @@ class Engine(QObject):
             self.store.learn_use(out)
         self.delivered.emit()
         if target is None:
-            QGuiApplication.clipboard().setText(out)
+            QGuiApplication.clipboard().setMimeData(plain(out))
             return show("notice", "No text box in focus. Copied instead")
         if self.desktop.clicked():
             self._caret = None
@@ -533,7 +560,7 @@ class Engine(QObject):
         if not last:
             self.tell("There's nothing to paste yet")
         elif target is None:
-            QGuiApplication.clipboard().setText(last)
+            QGuiApplication.clipboard().setMimeData(plain(last))
             self.tell("No text box in focus. Copied instead")
         else:
             self._paste(last.strip(), target)
@@ -546,6 +573,9 @@ class Engine(QObject):
     def _keep_clipboard(self) -> None:
         """Remember what the user had copied, unless one of our own entries is on the clipboard now."""
         if self._ours is None:
+            if hasattr(self.desktop, "copied") and (seen := self.desktop.copied()) is not None:
+                self._saved = from_wayland(seen)
+                return
             self._saved = QMimeData()
             current = QGuiApplication.clipboard().mimeData()
             for f in (current.formats() if current else []):
@@ -563,7 +593,8 @@ class Engine(QObject):
         # On X11, highlighted text can usually be read without copying. For terminals that is the only safe way.
         primary = None
         if LINUX:
-            primary = board.text(board.Mode.Selection) if self.desktop.owns_primary() else ""
+            seen = self.desktop.copied(primary=True) if hasattr(self.desktop, "copied") else None
+            primary = from_wayland(seen).text() if seen is not None else board.text(board.Mode.Selection) if self.desktop.owns_primary() else ""
         # On Wayland the app in front is unknown, and Ctrl+C in a terminal stops what is running there.
         if target is None or LINUX and (target["terminal"] or hasattr(self.desktop, "prepare")):
             return finish(primary or "")
@@ -592,7 +623,7 @@ class Engine(QObject):
             if value.endswith("\n") and value.count("\n") == 1 and (primary is None or primary.strip() != value.strip()):
                 value = ""
             saved, self._ours, self._saved, self._pasting = self._saved, None, None, False
-            board.setMimeData(saved) if saved.formats() else board.clear()
+            board.setMimeData(marked(saved)) if saved.formats() else board.clear()
             finish(value)
             self._flush()
         step()
@@ -608,7 +639,7 @@ class Engine(QObject):
                 QTimer.singleShot(15, lambda: self._paste(out, target, waited + 15))
                 return
             self._pasting, self._ours, self._saved = False, None, None
-            QGuiApplication.clipboard().setText(out + "".join(self._parts))
+            QGuiApplication.clipboard().setMimeData(plain(out + "".join(self._parts)))
             self._parts = []
             self.tell("A key was held down. Copied instead")
             return self._flush()
@@ -618,7 +649,7 @@ class Engine(QObject):
         self._ours = mine = ClipboardText(out)
         board.setMimeData(mine)
         if hasattr(self.desktop, "prepare"):  # Wayland pastes with Shift+Insert, which terminals take from here
-            board.setText(out, board.Mode.Selection)
+            board.setMimeData(plain(out), board.Mode.Selection)
         self._send_keys(mine, target, time.monotonic())
 
     def _send_keys(self, mine: ClipboardText, target: dict, since: float) -> None:
@@ -632,7 +663,7 @@ class Engine(QObject):
         self.keys.ignore_for(0.25)
         if self.desktop.paste({**target, "text": mine.text()}) is False:  # not allowed to press keys: leave it ready to paste by hand
             self._pasting, self._ours, self._saved, self._parts = False, None, None, []
-            QGuiApplication.clipboard().setText(self._last_text or mine.text())
+            QGuiApplication.clipboard().setMimeData(plain(self._last_text or mine.text()))
             if getattr(self.desktop, "may_ask", False):
                 self.offer("Copied. Press Ctrl+V to paste it", "Paste for me", lambda: self.desktop.ask_soon(self._allowed.emit))
             else:
@@ -668,9 +699,11 @@ class Engine(QObject):
             # and one that keeps looking must not hold things up.
             read = next((t for t in mine.reads if t > since), 0)
             if read and now - read > 0.8 or now - since > 7:
-                log("clipboard: restoring, was read:", bool(mine.served))
                 saved, self._ours, self._saved = self._saved, None, None
-                board.setMimeData(saved) if saved.formats() else board.clear()
+                if hasattr(self.desktop, "copied_since") and self.desktop.copied_since():
+                    return
+                log("clipboard: restoring, was read:", bool(mine.served))
+                board.setMimeData(marked(saved)) if saved.formats() else board.clear()
             else:
                 QTimer.singleShot(60, step)
         QTimer.singleShot(60, step)
@@ -692,7 +725,7 @@ class Engine(QObject):
             return QTimer.singleShot(50, lambda: self.paste_text(words))
         target = self.desktop.focused()
         if target is None:
-            QGuiApplication.clipboard().setText(words)
+            QGuiApplication.clipboard().setMimeData(plain(words))
             self.tell("No text box in focus. Copied instead")
         elif words:
             self._last_text = words

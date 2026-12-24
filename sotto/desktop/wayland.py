@@ -6,7 +6,8 @@ service, where the user picks the keys in a system dialog. On desktops with neit
 Pasting: a virtual keyboard if the system allows one, else `wtype` on the desktops that support it, else the Remote Desktop service.
 
 Sotto's own windows run through XWayland, because Wayland has no way for an ordinary app to keep a small window on top. The desktop then
-shares the X11 clipboard with Wayland apps, except on Sway, Hyprland and their relatives, where `wl-copy` is needed."""
+shares the X11 clipboard with Wayland apps, except on Sway, Hyprland and their relatives, where `wl-copy` is needed. KDE shares it in one
+direction only: what Wayland apps copy has to be read another way (datacontrol.py)."""
 from __future__ import annotations
 
 import os
@@ -16,7 +17,7 @@ import threading
 import time
 from collections.abc import Callable
 
-from . import evdev, portal, x11
+from . import datacontrol, evdev, portal, x11
 
 HOTKEYS = {k: v for k, v in x11.HOTKEYS.items() if k in evdev.KEYS}
 _DESKTOP = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
@@ -214,6 +215,20 @@ class Desktop(x11.Desktop):
             threading.Timer(1.0, lambda: _run("wl-copy", stdin=before) if before else _run("wl-copy", "--clear")).start()
             return True
         return self._press(["shift", "insert"])
+
+    def copied(self, primary: bool = False) -> dict[str, bytes] | None:
+        """What a Wayland app has copied or, with `primary`, highlighted. None where the X11 clipboard tells just as well, or it's our own."""
+        if WLROOTS or (offer := datacontrol.look(primary)) is None:
+            return None
+        with offer:
+            return None if datacontrol.OURS in offer.types else offer.read()
+
+    def copied_since(self) -> bool:
+        """Has someone else copied something after we did? KDE doesn't tell X11 programs."""
+        if WLROOTS or (offer := datacontrol.look()) is None:
+            return False
+        with offer:
+            return bool(offer.types) and datacontrol.OURS not in offer.types
 
     def copy(self, target: dict) -> None:
         self._press(["ctrl", "c"])

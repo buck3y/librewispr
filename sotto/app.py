@@ -23,7 +23,7 @@ from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, ask_permission
 from .desktop import permission as permission_needed
-from .engine import Engine
+from .engine import Engine, plain
 from .learn import study
 from .notes import Notes
 from .store import Store
@@ -126,7 +126,7 @@ class Hub(QObject):
 
     @Slot(str)
     def copy(self, value: str) -> None:
-        QGuiApplication.clipboard().setText(value)
+        QGuiApplication.clipboard().setMimeData(plain(value))
         self.toast.emit("Copied")
 
     @Slot(int)
