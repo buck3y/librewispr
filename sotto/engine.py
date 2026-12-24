@@ -682,10 +682,12 @@ class Engine(QObject):
         try:
             self.store.add(result["raw"], result["text"], app, session.seconds, latency, result["polished"], self.config["history"],
                            session.project.folder if session.project and not session.guess else "")
-            if learn:
-                self.store.learn_use(result["text"])
         except sqlite3.OperationalError:
-            session.remark = "The disk is full, so this isn't in your history"
+            if self.config["history"]:
+                session.remark = "The disk is full, so this isn't in your history"
+        if learn:
+            with suppress(sqlite3.OperationalError):
+                self.store.learn_use(result["text"])
         self.delivered.emit()
 
     def _keep_failed(self, session: Session, why: str) -> None:
