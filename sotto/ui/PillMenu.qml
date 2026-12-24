@@ -22,7 +22,6 @@ Rectangle {
     transform: Translate { y: root.on ? 0 : 6; Behavior on y { NumberAnimation { duration: Theme.ms(120); easing.type: Easing.OutCubic } } }
     Behavior on opacity { NumberAnimation { duration: Theme.ms(90) } }
     HoverHandler { id: hover }
-    MouseArea { anchors.fill: parent }  // it's solid
     Timer { interval: 1600; running: root.on && !root.hovered && !root.pointed; onTriggered: root.close() }
     Timer { id: chosen; interval: 260; onTriggered: root.close() }
 
