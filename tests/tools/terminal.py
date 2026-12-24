@@ -100,6 +100,16 @@ film.terminate()
 voice.terminate()
 time.sleep(2)
 
+# --- the folder -------------------------------------------------------------------------------------------------------
+home = tmp / "home"
+expect(sotto("folder") == str(home) and "Nothing" not in sotto("folder", "check") and "Qwen: quen" in (home / "words.txt").read_text(), f"everything is in files too: {sotto('folder', 'check')}")
+folders = sorted(f.name for f in (home / "recordings").iterdir())
+expect(any("Weekly call" in f for f in folders) and all((home / "recordings" / f / "transcript.md").exists() for f in folders), f"the recordings as well: {folders}")
+(home / "snippets/my link.md").write_text("https://example.com\n")
+expect(wait(lambda: "my link: https://example.com" in sotto("snippets"), 5), "a snippet that is a file somebody made")
+expect("private" in sotto("private", "today") and time.strftime("%Y-%m-%d") in sotto("private") and "isn't" in sotto("private", "today", "--off"), "a day can be kept from agents")
+expect("SOTTO_HOME" in sotto("folder", "move", tmp / "moved", code=1), "SOTTO_HOME decides where it is")
+
 # --- sync, with a real server ---------------------------------------------------------------------------------------
 from syncing import Device, RealServer  # noqa: E402
 
