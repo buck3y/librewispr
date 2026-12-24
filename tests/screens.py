@@ -133,6 +133,64 @@ def video_page(t: int, n: int, ground: str = "#FFFFFF") -> tuple[QImage, QRect]:
     return im, r
 
 
+def talk_page(t: int, n: int, buttons: bool = False, stands: int | None = None) -> tuple[QImage, QRect]:
+    """A recorded talk in a browser: bars above and below the page, a menu beside the player, and the speaker in front of the slide in a shirt
+    as black as the page. Subtitles run below, and with `buttons` the player shows them and dims the rest. `stands`: somewhere, without moving."""
+    im, p = _start(1600, 1022, "#0F0F0F")
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    f = QFont("Figtree")
+
+    def text(x, y, words, size=16, colour="#F1F1F1", wide=700):
+        f.setPixelSize(size)
+        p.setFont(f)
+        p.setPen(QColor(colour))
+        p.drawText(QRectF(x, y, wide, 60), Qt.TextFlag.TextWordWrap, words)
+
+    def box(x, y, w, h, colour, round_=12):
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(colour))
+        p.drawRoundedRect(QRectF(x, y, w, h), round_, round_)
+    text(76, 112, "ExampleTube", 22)
+    text(506, 116, "Search", 17, "#888888")
+    for i, word in enumerate(("Home", "Liked", "History", "Watch later", "Playlists", "Settings")):
+        p.fillRect(30, 184 + i * 44, 20, 18, QColor("white"))
+        text(80, 183 + i * 44, word)
+    r = QRect(293, 184, 807, 453)
+    p.save()
+    around = QPainterPath()
+    around.addRoundedRect(QRectF(r), 12, 12)
+    p.setClipPath(around)
+    slide(p, r, n)
+    q = random.Random(t)
+    x = 950 + (stands if stands is not None else q.randint(-14, 14))
+    box(x - 110, 470, 220, 300, "#111214", 100)
+    box(x - 36, 380 + (0 if stands is not None else q.randint(-4, 4)), 72, 100, "#C79A82", 36)
+    said = "so the thing about this is that you really have to look at what the machine does and then it gets interesting".split()
+    p.fillRect(465, 585, 330, 26, QColor(8, 8, 8, 200))
+    text(470, 587, " ".join((said * 2)[t * 3 % 20:][:6]), 18)
+    if buttons:
+        p.fillRect(r, QColor(0, 0, 0, 110))
+        text(380, 200, "A talk about operating systems", 21)
+        p.fillRect(327, 553, 725, 4, QColor("#AAAAAA"))
+        p.fillRect(327, 553, 20 + t, 4, QColor("#FF0033"))
+        box(666, 380, 60, 60, "#444444", 30)
+    p.restore()
+    text(293, 655, "A talk about operating systems and more, the joint keynote of this year", 22, wide=800)
+    for i, word in enumerate(("Like", "Later", "Share")):
+        box(293 + i * 160, 783, 140, 40, "#272727", 20)
+        text(330 + i * 160, 792, word)
+    box(293, 836, 807, 200, "#272727")
+    text(307, 850, "46K views, 5 years ago. " + " ".join(said), wide=780)
+    for i in range(7):
+        box(1127, 185 + i * 114, 186, 105, QColor.fromHsv(i * 50, 90, 60 + i * 25).name(), 8)
+        text(1322, 186 + i * 114, f"Another video about something, part {i}", wide=240)
+    for y, h, colour, words in ((0, 49, "#1D2021", ""), (49, 46, "#282828", "tube.example/watch/36my"), (972, 50, "#1D2021", "Find in page")):
+        p.fillRect(0, y, 1600, h, QColor(colour))
+        text(317, y + 10, words, 19, "#D5C4A1")
+    p.end()
+    return im, r
+
+
 def full(t: int, n: int, bullets: int = 3) -> QImage:
     """A slide that fills the window, with a camera in its corner."""
     im, p = _start(960, 540)

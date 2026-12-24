@@ -59,7 +59,7 @@ Window {
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter; spacing: 4
                 Option { text: "My microphone"; on: capture.pickVoice; onClicked: capture.setPickVoice(!on) }
-                Option { visible: capture.canHear; enabled: capture.area !== "screen"; text: "All sounds, not only this app"; on: capture.pickAll; onClicked: capture.setPickAll(!on) }
+                Option { visible: capture.canHear; enabled: capture.area !== "screen"; text: "All sound, not only this app"; on: capture.pickAll; onClicked: capture.setPickAll(!on) }
             }
         }
     }

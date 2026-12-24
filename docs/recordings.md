@@ -41,8 +41,12 @@ will be on the exam, and then the topics with their times and the slides beside 
 Then point at it like in a screenshot tool and click. At the bottom you can switch between **Screen**, **Window** and **Selection**, where you drag a rectangle, for example around a video in a web page.
 Tab goes through the windows and Enter chooses, 1, 2 and 3 switch, Escape leaves.
 
-**The lavender outline** is around whatever Sotto is looking at, for exactly as long as it does. It follows the window, turns grey while you pause, and goes when you stop or close the window, which
-ends the notes too. There is no way to capture a window without it. If the window is minimised, the outline goes with it, and only the sound is captured until it's back.
+**The lavender outline** is around whatever Sotto is looking at, for as long as it does. It follows the window, turns grey while you pause, and goes when you stop or close the window, which
+ends the notes too. There is no way to capture a window without it.
+
+**It stays with the window you chose,** whatever you do meanwhile. Switch to another app, cover the window or move it: the pictures come from that window alone, and nothing that lies on top of it gets in.
+On Linux, slides are also kept while you're on another workspace, if your desktop goes on drawing windows there, as Cinnamon and GNOME do. The outline is then where the window is, and the pill still shows
+that Sotto is taking notes. While the window is minimised, and on Windows and macOS also while it's on another desktop, only the sound is captured until it's back.
 
 - **Pressed it by mistake?** Escape in the first 5 seconds throws everything away. A file of your own that you had chosen with `--to` stays, with exactly what was in it before.
 - **The first time,** a small card asks what to take in and where to save. Your choices are remembered for lectures and for meetings, the window never is. **Change** on the outline or the pill opens the card again.
@@ -57,7 +61,10 @@ ends the notes too. There is no way to capture a window without it. If the windo
 
 ### Whose sound
 
-Sotto listens to the app you chose, not to your music or your messages. Until that app has made a sound, it records everything the computer plays, so that nothing is lost if a call's sound comes from an unexpected place.
+Sotto listens to the app you chose, not to your music or your messages. To take in everything the computer plays instead, choose **All sound** on the card, or **All sound, not only this app** at the bottom when you choose
+a window. The slides still come from the one window only. Sotto remembers the choice for lectures and for meetings, and **Change** switches it at any time.
+
+Until the app you chose has made a sound, it records everything the computer plays, so that nothing is lost if a call's sound comes from an unexpected place.
 If the app can't be told apart, it stays that way, and the outline says "all sound". Browsers count as one app: other tabs that play something are heard as well.
 
 In calls, your microphone is kept apart from the rest, so the transcript can say **You** and **Call**, or [tell the others apart](#who-said-what) too. Use headphones if you can: with speakers, your
@@ -65,7 +72,8 @@ microphone hears the call too. Sotto leaves out what is only an echo, but not al
 
 ### Which pictures
 
-In a call, only the shared screen or document is kept. Faces, the chat and the app's buttons are left out where Sotto can tell them apart. Each slide is kept once. Its words also help to spell names and terms in the text.
+In a call, only the shared screen or document is kept, and on a page with a video only the video. Faces, the chat and the buttons around it are left out where Sotto can tell them apart. Each slide is kept once: subtitles, a player's buttons
+and a speaker who moves in front of it don't make it a new one. Its words also help to spell names and terms in the text.
 
 | | Linux with X11 | Windows | macOS | Linux with Wayland |
 | --- | --- | --- | --- | --- |
@@ -128,7 +136,7 @@ sotto record --stop
 ## Slides
 
 [Take notes of a window](#take-notes-of-a-window) does this by itself. You can also add a window to a recording that is already running: choose it under **Keep the slides** on the Recordings page, such as the Zoom call or the browser. Sotto then looks at that window, keeps a picture of each new slide with its time,
-and reads its text with the same model that writes the notes. Bullets that appear one by one count as one slide, and a speaker's camera in the corner is ignored.
+and reads its text with the same model that writes the notes. Bullets that appear one by one count as one slide, and a speaker in the corner or in front of the slide is ignored.
 
 - **Only that window, only during that recording,** with the lavender outline around it. Nothing else on your screen is looked at, and it's off again next time.
 - With a file, the pictures go into a folder next to it. From a terminal: `sotto record --to notes.md --slides Zoom`.

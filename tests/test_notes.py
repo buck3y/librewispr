@@ -447,6 +447,52 @@ def test_slides_are_kept_once_and_grow(qt, tmp_path, monkeypatch):
     n.shutdown()
 
 
+def test_a_slide_that_says_the_same_is_not_kept_again(qt, tmp_path, monkeypatch):
+    from PySide6.QtGui import QColor, QImage
+
+    from sotto import shared
+
+    class Seeing(Writing):
+        text = ""
+
+        def look(self, jpeg, prompt):
+            return self.text
+    client = Seeing()
+    store, n, note = recording(tmp_path, client)
+    path = tmp_path / "talk.md"
+    n.save_to(note, str(path))
+    n.desktop, n.current = Screen(), note
+    n._recorder = type("R", (), {"seconds": 100.0})()
+    n.desktop.now = QImage(400, 300, QImage.Format.Format_RGB32)
+    assert n.watch_named("zoom")
+    n._look.stop()
+    monkeypatch.setattr(shared.Watcher, "look", lambda self, picture: ("new", picture))
+    redrawn = [False]
+    monkeypatch.setattr(shared.Watcher, "redrawn", property(lambda self: redrawn[0]))
+
+    def show(text, colour):
+        client.text = text
+        n.desktop.now.fill(QColor(colour))
+        n._recorder.seconds += 60
+        n._watch()
+        assert spin(qt, lambda: n._pages.empty() and all(s["text"] for s in store.slides(note)), 3)
+    title = "# Time for operating systems\n\nto rediscover hardware"
+    show(title, "red")
+    show("Time for operating systems to rediscover hardware", "green")
+    assert [s["text"] for s in store.slides(note)] == [title], "shown again beside the speaker"
+    show(title + "\n\nA keynote", "blue")
+    kept = store.slides(note)
+    assert len(kept) == 1 and kept[0]["text"].endswith("A keynote") and kept[0]["n"] == 1 and QImage(kept[0]["picture"]).pixelColor(9, 9).blue() > 200, "the fuller one takes its place"
+    redrawn[0] = True
+    show(title + "\n\nA keynote", "white")
+    assert len(store.slides(note)) == 2, "a chart with the same words can still be another one"
+    assert len(list((n.folder / str(note) / "slides").iterdir())) == 2 and set(n._shown[note]) == {1, 4}
+    n._recorder = None
+    n._show_slides()
+    assert path.read_text().count("![Slide]") == 2
+    n.shutdown()
+
+
 def test_the_last_slides_reach_the_file_when_the_next_recording_has_begun(qt, tmp_path):
     import threading
 

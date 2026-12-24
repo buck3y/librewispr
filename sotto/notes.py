@@ -150,10 +150,11 @@ class Notes(QObject):
         self._slide = 0              # the last slide's number
         self._newest: dict[tuple[int, int], int] = {}  # how often each slide was replaced by a fuller version
         self._filed_slides: dict[tuple[int, int], str] = {}  # the text of those that are in its file, by recording and slide
+        self._redrawn: set[tuple[int, int]] = set()  # those with the same layout as the one before and much drawn differently, such as a chart
         self._unshown: dict[tuple[int, int], float] = {}  # those that aren't yet, and since when: more bullets may still be coming
         self._terms: dict[int, dict[str, int]] = {}  # names and words on the slides, to spell them right in the transcript
         self._mended: dict[int, list[tuple[str, str]]] = {}  # paragraphs that were put right after they went into the file
-        self._shown: dict[int, dict[int, dict]] = {}  # what was on the screen, for the writer; only its thread uses this
+        self._shown: dict[int, dict[int, dict]] = {}  # what was on the screen, for the writer
         self._seen.connect(self._set_seen)
         self._look = QTimer(self, interval=int(slides.EVERY_S * 1000))
         self._look.timeout.connect(self._watch)
@@ -581,8 +582,9 @@ class Notes(QObject):
             return
         self.changed.emit()  # first the outline goes to where the window is now, or away
         area = self._window.get("area")
-        if not self._window or not area and not (self.desktop.place(self._window["id"]) or {}).get("shown"):  # some systems also hand out pictures of windows that nobody can see
-            return
+        place = {} if area or not self._window else self.desktop.place(self._window["id"]) or {}
+        if not self._window or not area and not place.get("shown") and not place.get("elsewhere"):
+            return  # put away. Some systems still hand out pictures of it then. On another workspace, it goes on: this window was chosen
         picture = self.desktop.area(*self._window["rect"]) if area else self.desktop.picture(self._window["id"])
         if picture is None:  # minimised, or closed: capture.py deals with that
             return
@@ -596,6 +598,8 @@ class Notes(QObject):
         else:
             self._slide += 1
             n, start = self._slide, max(0.0, self._recorder.seconds - slides.SETTLED * slides.EVERY_S)
+        if what == "new" and self._watcher.redrawn:
+            self._redrawn.add((note, n))
         folder = self.folder / str(note) / "slides"
         folder.mkdir(parents=True, exist_ok=True, mode=0o700)
         path = folder / f"{n:04}.jpg"
@@ -610,10 +614,17 @@ class Notes(QObject):
         slide = next((s for s in self.store.slides(note) if s["n"] == n), None)
         if not slide:
             return
-        if words == "":  # only faces, or an app's own window
+        same, fuller = self._known_slide(note, slide, words) if words else (None, False)
+        if words == "" or same:  # only faces, or an app's own window; or a slide that is there already
+            if fuller:  # then its picture is the better one for that
+                Path(slide["picture"]).replace(same["picture"])
+                self.store.set_slide(note, same["n"], same["start"], same["picture"], words)
+                self._unshown[note, same["n"]] = time.monotonic()
+                self._shown.setdefault(note, {})[same["n"]] = {"start": same["start"], "text": words}
             self.store.drop_slide(note, n)
             Path(slide["picture"]).unlink(missing_ok=True)
             self._unshown.pop((note, n), None)
+            self._shown.get(note, {}).pop(n, None)
         elif words:
             self.store.set_slide(note, n, slide["start"], slide["picture"], words)
             self._learn_slide(note, slide["start"], words)
@@ -621,6 +632,19 @@ class Notes(QObject):
             self._unshown[note, n] = -math.inf  # not 0: a computer that has just started counts from there
         self._show_slides(later=bool(self._recorder))
         self.dataChanged.emit()
+
+    def _known_slide(self, note: int, slide: dict, words: str) -> tuple[dict | None, bool]:
+        """An earlier slide that says the same, and whether this one says more. The picture alone can't always tell: a talk is shown large, then
+        small beside its speaker."""
+        if (note, slide["n"]) in self._redrawn:
+            return None, False
+        earlier = [s for s in self.store.slides(note) if s["n"] < slide["n"] and s["text"]]
+        for s in reversed(earlier):
+            if slides.says_nothing_new(words, s["text"]):
+                return s, False
+        if earlier and len(words) < 2 * len(earlier[-1]["text"]) and slides.says_nothing_new(earlier[-1]["text"], words):
+            return earlier[-1], True
+        return None, False
 
     def _show_slides(self, later: bool = False) -> None:
         """Add slides to the file once they've been described. With `later`, leave out one that may still get more bullets."""

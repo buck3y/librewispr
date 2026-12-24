@@ -79,6 +79,28 @@ Window {
         }
         HoverHandler { cursorShape: Qt.PointingHandCursor }
     }
+    component Either: Row {
+        id: either
+        property var options
+        property var chosen
+        signal picked(var value)
+        width: parent.width; spacing: 6
+        Repeater {
+            model: either.options
+            AbstractButton {
+                id: one
+                required property var modelData
+                readonly property bool on: either.chosen === modelData.value
+                width: (either.width - 6) / 2; height: 40; focusPolicy: Qt.StrongFocus
+                Accessible.role: Accessible.RadioButton; Accessible.name: modelData.label; Accessible.checked: on
+                Keys.onPressed: e => { if (e.key === Qt.Key_Left || e.key === Qt.Key_Right) { win.step(e.key === Qt.Key_Right); e.accepted = true } }
+                onClicked: either.picked(modelData.value)
+                background: Rectangle { radius: 11; color: one.on ? "#3A3A35" : "transparent"; border.width: one.visualFocus ? 2 : 1; border.color: one.visualFocus ? "#E6CFFB" : win.line }
+                contentItem: Words { text: one.modelData.label; font.weight: one.on ? Font.DemiBold : Font.Normal; color: one.on ? win.cream : win.soft; elide: Text.ElideRight; wrapMode: Text.NoWrap; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+            }
+        }
+    }
     component Press: AbstractButton {
         id: press
         property bool primary
@@ -111,29 +133,15 @@ Window {
             }
             Pick { visible: capture.canSee; says: "Window"; model: capture.windows; chosen: capture.window; onPicked: v => capture.set("window", v) }
             Words { visible: !capture.canSee; width: parent.width; color: win.soft; text: "On Wayland, apps can't see other windows. Sotto can take notes of the sound, but not of the slides, and it can't draw an outline." }
-            Row {
-                id: kinds
-                width: parent.width; spacing: 6
-                Repeater {
-                    model: [{ value: "lecture", label: "Lecture" }, { value: "meeting", label: "Meeting" }]
-                    AbstractButton {
-                        id: kind
-                        required property var modelData
-                        readonly property bool on: capture.kind === modelData.value
-                        width: (kinds.width - 6) / 2; height: 40; focusPolicy: Qt.StrongFocus
-                        Accessible.role: Accessible.RadioButton; Accessible.name: modelData.label; Accessible.checked: on
-                        Keys.onPressed: e => { if (e.key === Qt.Key_Left || e.key === Qt.Key_Right) { win.step(e.key === Qt.Key_Right); e.accepted = true } }
-                        onClicked: capture.set("kind", modelData.value)
-                        background: Rectangle { radius: 11; color: kind.on ? "#3A3A35" : "transparent"; border.width: kind.visualFocus ? 2 : 1; border.color: kind.visualFocus ? "#E6CFFB" : win.line }
-                        contentItem: Words { text: kind.modelData.label; font.weight: kind.on ? Font.DemiBold : Font.Normal; color: kind.on ? win.cream : win.soft; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                        HoverHandler { cursorShape: Qt.PointingHandCursor }
-                    }
-                }
-            }
+            Either { options: [{ value: "lecture", label: "Lecture" }, { value: "meeting", label: "Meeting" }]; chosen: capture.kind; onPicked: v => capture.set("kind", v) }
             Column {
                 width: parent.width; spacing: 0
-                Take { visible: capture.canSee; text: "Screen"; detail: "Slides and documents in this window, nothing else"; checked: capture.screen; onToggled: capture.set("screen", checked) }
+                Take { visible: capture.canSee; text: "Screen"; detail: "Only this window, also when you switch to another one"; checked: capture.screen; onToggled: capture.set("screen", checked) }
                 Take { text: "Sound"; detail: capture.hears; enabled: capture.canHear; checked: capture.sound; onToggled: capture.set("sound", checked) }
+                Either {
+                    visible: capture.choosesSound; bottomPadding: 6
+                    options: [{ value: false, label: "Only " + capture.app }, { value: true, label: "All sound" }]; chosen: capture.everything; onPicked: v => capture.set("everything", v)
+                }
                 Take { text: "My voice"; detail: capture.kind === "meeting" ? "What you say, through your microphone" : "Not needed for something you only watch"; checked: capture.voice; onToggled: capture.set("voice", checked) }
             }
             Pick { visible: !capture.running; says: "Save to"; model: capture.folders; chosen: capture.folder; onPicked: v => capture.set("folder", v) }
@@ -151,7 +159,7 @@ Window {
                 Column {
                     id: may
                     x: 14; y: 12; width: parent.width - 28; spacing: 8
-                    Words { width: parent.width; text: capture.permission + " Sotto looks only at the window you choose, and only while the outline is there. If macOS asks, let it reopen Sotto." }
+                    Words { width: parent.width; text: capture.permission + " Sotto looks only at the window you choose, and only while it takes notes. If macOS asks, let it reopen Sotto." }
                     Press { text: "Allow"; height: 32; onClicked: capture.allow() }
                 }
             }
