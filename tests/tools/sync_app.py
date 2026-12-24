@@ -16,7 +16,7 @@ for v in ("CONFIG", "DATA", "CACHE"):
     os.environ[f"XDG_{v}_HOME"] = str(tmp / v.lower())
 
 from PySide6.QtCore import QObject  # noqa: E402
-from syncing import Device, RealServer, let_in  # noqa: E402
+from syncing import Device, RealServer  # noqa: E402
 
 from sotto import app  # noqa: E402
 from sotto.sync import ComeIn, LetIn, read_link  # noqa: E402

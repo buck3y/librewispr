@@ -122,7 +122,7 @@ def command(args: list[str]) -> int:
             if s["link"]:
                 import segno
                 segno.make(s["link"], error="l").terminal(compact=True)
-                print(f"Scan this with Sotto on your phone. On another computer, run:\n\n   sotto sync join '{s['link']}'\n")
+                print(f"This is for a phone's camera. On another computer, run:\n\n   sotto sync join '{s['link']}'\n")
             else:
                 print(f"On the other device, run:\n\n   sotto sync join {s['server']} {s['code']}\n")
             print("Or open Settings there, find Devices, and choose \"Join my other devices\". Works for 10 minutes.")

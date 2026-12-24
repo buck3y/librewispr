@@ -2,7 +2,7 @@
 
 Sotto can keep your words, snippets and styles the same on every device you use, and your history too if you want. Dictate on one, and pick up on the other.
 
-It goes through a server that you run yourself, for example on a Raspberry Pi. [Your own server](self-hosting.md) shows how, in about ten minutes. Without a server, nothing changes: Sotto works as it always did.
+It goes through a server that you run yourself, for example on a Raspberry Pi. [Your own server](self-hosting.md) shows how, in about five minutes. Without a server, nothing changes: Sotto works as it always did.
 
 **Sync is new, and nobody outside the project has audited it yet.** The design is [written down](sync-protocol.md), so that anyone can check it.
 
@@ -39,7 +39,7 @@ You need a server and an invitation from it. On your own server, [this command](
 ## Add another device
 
 1. On the device that already syncs, choose **Connect another device**. It shows a QR code and a link.
-2. On the new one, choose **Join my other devices**. Scan the code, or paste the link. If you can't copy the link, choose **Type a code instead** and type in what you see.
+2. On the new one, choose **Join my other devices** and paste the link. If you can't copy the link, choose **Type a code instead** and type in what you see. The QR code is for phones, and there's no Sotto for phones yet.
 3. Both devices now show a number. If it's the same, say so on both. If it isn't, choose **No**: someone may be in between.
 
 What was already on the new device stays, and is added to the rest.

@@ -98,7 +98,7 @@ ColumnLayout {
             Image { visible: root.s.qr !== ""; source: root.s.qr; sourceSize.width: 200; Layout.preferredWidth: 200; Layout.preferredHeight: 200; Accessible.name: "QR code for joining" }
             ColumnLayout {
                 Layout.fillWidth: true; spacing: 12
-                Body { text: root.s.link ? "Scan this with Sotto on the other device. On a computer, copy the link, choose \"Join my other devices\" there and paste it." : "On the other device, choose \"Join my other devices\" and type this in:" }
+                Body { text: root.s.link ? "On the other computer, choose \"Join my other devices\" and paste the link. The picture is the same link, for a phone's camera." : "On the other device, choose \"Join my other devices\" and type this in:" }
                 Text { visible: root.s.code !== ""; text: root.s.server + "\n" + root.s.code; lineHeight: 1.4; font.family: Theme.sans; font.pixelSize: 19; font.weight: Font.DemiBold; color: Theme.ink; wrapMode: Text.Wrap; Layout.fillWidth: true }
                 Body { text: "Works for 10 minutes. The link is a key to your account until then, so don't send it to anyone."; visible: root.s.link !== "" }
                 Flow {
@@ -141,7 +141,7 @@ ColumnLayout {
                 }
             }
         }
-        SettingRow { title: "Another device"; detail: "A phone or a second computer. You'll compare a number on both."; Btn { text: "Connect another device"; enabled: !root.s.busy; onClicked: devices.connectDevice(true) } }
+        SettingRow { title: "Another device"; detail: "You'll compare a number on both."; Btn { text: "Connect another device"; enabled: !root.s.busy; onClicked: devices.connectDevice(true) } }
         SettingRow { title: "Words, snippets and styles"; detail: "With what Sotto has learned. Keys, microphones and other settings never leave this device."; Text { text: "Always"; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft } }
         SettingRow { title: "History"; detail: "What you dictate here goes to your devices that have this on too. Deleting something then deletes it on all of them."; Toggle { checked: root.s.history; onClicked: { devices.switch("history", checked); checked = Qt.binding(() => root.s.history) } } }
         SettingRow { title: "Recordings"; detail: "Text and notes. The sound and the pictures of slides stay on the device that recorded them."; Toggle { checked: root.s.recordings; onClicked: { devices.switch("recordings", checked); checked = Qt.binding(() => root.s.recordings) } } }
