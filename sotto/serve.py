@@ -187,7 +187,7 @@ class Handler(BaseHTTPRequestHandler):
     def _pass_on(self, s: locallm.LocalServer, body: bytes) -> None:
         begun = False
         try:
-            with httpx.stream("POST", f"{s.url}/chat/completions", content=body, headers={"Authorization": f"Bearer {s.key}", "Content-Type": "application/json"}, timeout=httpx.Timeout(300, connect=5)) as r:
+            with httpx.stream("POST", f"{s.url}/chat/completions", content=body, headers={"Authorization": f"Bearer {s.key}", "Content-Type": "application/json"}, timeout=httpx.Timeout(300, connect=5), trust_env=False) as r:
                 self.close_connection = begun = True  # its end is the end of the answer
                 self.send_response(r.status_code)
                 self.send_header("Content-Type", r.headers.get("content-type", "application/json"))

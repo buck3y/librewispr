@@ -8,7 +8,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from sotto import sealed
+from sotto import sealed, sync
 from sotto.sealed import b64
 from syncing import HERE, RealServer
 
@@ -136,6 +136,21 @@ def test_nobody_takes_more_than_their_share(server):
     assert r.status_code == 413
     codes = [httpx.post(server.url + "/v1/accounts", json={"invitation": "x", "page": c.page.wire()}).status_code for _ in range(15)]
     assert 429 in codes
+
+
+def test_the_list_of_everything_may_be_long(server):
+    """Otherwise a device that was stolen couldn't be removed any more after some years of dictating."""
+    c = Client(server).join()
+    marks = {i.to_bytes(16, "big"): (1, bytes(32)) for i in range(200_000)}
+    raw = sealed.inventory(marks)
+    page = sealed.write_page(c.me, c.page, c.account, {1: c.key}, {c.me.sign: c.me.box}, {w: (v["kind"], v["box"]) for w, v in c.page.ways.items()}, 0, raw)
+    c.ask("POST", "/v1/pages", {"page": page.wire(), "list": b64(raw), "seq": 0})
+    app = sync.Server(server.url)
+    app.token = c.token
+    assert app.call("GET", "/v1/inventory")["list"] == b64(raw), "and the app takes it"
+    head = {"Authorization": f"Bearer {c.token}"}
+    assert httpx.post(server.url + "/v1/pages", content=b"x" * 40_000_001, headers=head).status_code == 413
+    assert httpx.post(server.url + "/v1/items", content=b"x" * 9_000_001, headers=head).status_code == 413
 
 
 def test_rooms(server):

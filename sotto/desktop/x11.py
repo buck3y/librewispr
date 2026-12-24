@@ -15,6 +15,7 @@ from collections.abc import Callable
 
 from Xlib import XK, X, display, error
 from Xlib.ext import shape, xinput, xtest
+from Xlib.protocol import event
 
 HOTKEYS = {  # keysym name -> label
     "Control_R": "Right Ctrl", "Alt_R": "Right Alt", "Shift_R": "Right Shift", "Super_R": "Right Super",
@@ -312,6 +313,32 @@ def read_clipboard(found: dict[str, bytes], until: float) -> bool:
         d.close()
 
 
+def _caught_up(d, longest: float = 3.0) -> None:
+    """Wait until the window in front has dealt with every key so far. Window managers ask apps the same to find out whether they hang, and the answer comes in its turn."""
+    root, ping = d.screen().root, d.intern_atom("_NET_WM_PING")
+    try:
+        p = root.get_full_property(d.intern_atom("_NET_ACTIVE_WINDOW"), X.AnyPropertyType)
+        w = d.create_resource_object("window", p.value[0])
+        if ping not in w.get_wm_protocols():
+            return time.sleep(1)
+        root.change_attributes(event_mask=X.SubstructureNotifyMask | X.StructureNotifyMask)  # Qt answers with the second, GTK with the first
+        stamp = int(time.monotonic() * 1000) & 0x7FFFFFFF
+        w.send_event(event.ClientMessage(window=w, client_type=d.intern_atom("WM_PROTOCOLS"), data=(32, [ping, stamp, w.id, 0, 0])))
+        d.flush()
+        end = time.monotonic() + longest
+        while time.monotonic() < end:
+            if not d.pending_events():
+                select.select([d.fileno()], [], [], 0.05)
+                continue
+            e = d.next_event()
+            if e.type & 0x7F == X.ClientMessage and list(e.data[1][:2]) == [ping, stamp]:
+                break
+        root.change_attributes(event_mask=0)
+    except (error.XError, AttributeError, IndexError, TypeError):
+        time.sleep(1)
+    return None
+
+
 def type_out(words: str, stopped=lambda: False) -> bool:
     """Press a key for every character, for windows that refuse a paste: remote desktops and the consoles of virtual machines.
 
@@ -344,7 +371,7 @@ def type_out(words: str, stopped=lambda: False) -> bool:
         def lend(syms: list[int]) -> None:
             """As many as there are keys, at once: a slow app looks up what a key means only when it gets to it, and by then it mustn't mean something else."""
             if lent:
-                time.sleep(0.4)
+                _caught_up(d)
             codes = dict(zip(dict.fromkeys(syms), spare))
             changed.update(codes.values())
             for sym, code in codes.items():
@@ -374,7 +401,7 @@ def type_out(words: str, stopped=lambda: False) -> bool:
         return False
     finally:
         if changed:
-            time.sleep(0.4)
+            _caught_up(d)
             for code in changed:
                 d.change_keyboard_mapping(code, [[0] * width])
             d.sync()

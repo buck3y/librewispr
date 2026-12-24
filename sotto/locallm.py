@@ -228,7 +228,7 @@ class LocalServer:
         end = time.monotonic() + 60
         while time.monotonic() < end and self._proc.poll() is None and not self._closed:
             try:
-                if httpx.get(f"http://127.0.0.1:{port}/health", timeout=1).is_success:
+                if httpx.get(f"http://127.0.0.1:{port}/health", timeout=1, trust_env=False).is_success:
                     self._ready.set()
                     return True
             except httpx.HTTPError:

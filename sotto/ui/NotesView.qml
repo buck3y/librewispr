@@ -36,7 +36,7 @@ ColumnLayout {
                 ColumnLayout {
                     id: items
                     x: 18; y: 16; width: parent.width - 36; spacing: 9
-                    Text { text: list.modelData.title; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.soft; Layout.bottomMargin: 1 }
+                    Text { textFormat: Text.PlainText; text: list.modelData.title; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.soft; Layout.bottomMargin: 1 }
                     Repeater {
                         model: list.modelData.items
                         RowLayout {

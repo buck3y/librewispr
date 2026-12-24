@@ -52,7 +52,7 @@ content:  item key = kdf(content key, 1, "sottosyn")
 
 ## Items and envelopes
 
-An item is JSON: `{"kind": "snippet", "data": {"trigger": "…", "text": "…"}}`, or `{"kind": "snippet", "gone": true}` once deleted. It is padded (a byte `0x80`, then zeros) to 256 bytes, or, when longer, to the next [Padmé](https://lbarman.ch/blog/padme/) size, which adds at most 12%.
+An item is JSON: `{"kind": "snippet", "data": {"trigger": "…", "text": "…"}, "seen": {"rJfFDzvT": 2}}`, or `{"kind": "snippet", "gone": true, "seen": …}` once deleted. [`seen`](#whose-changes-are-in-it) says whose changes are in it. The JSON is padded (a byte `0x80`, then zeros) to 256 bytes, or, when longer, to the next [Padmé](https://lbarman.ch/blog/padme/) size, which adds at most 12%.
 
 ```
 envelope = 0x01 ‖ nonce ‖ XChaCha20-Poly1305(item key, nonce, padded JSON, bound)
@@ -104,14 +104,19 @@ A device accepts the next page only if all of this is true:
 
 Where the first page comes from: the first device made it. A joining device gets the hash of the newest page from the device that lets it in. Someone with the phrase trusts the page that carries a proof by that phrase, and checks every page after it.
 
-**Items under an older key** are accepted only if they are on the newest page's inventory with the same version and mark. Otherwise a removed device and a hostile server could write "old" items together. A joining device also checks that nothing on the inventory is missing.
+**Two next pages.** When a backup of the server is restored, its register is shorter than what some devices have. A device that logs in compares: if the server only forgot the newest pages, the device puts them back. If another device has written a different page there first,
+that one counts, as long as whoever signed it is still trusted by this device. The device takes over the server's register, and does its own changes once more in a new page on top of it, before it sends anything else: it removes again what it had removed, with a new key, and lets in again whom it had let in.
+A new phrase can't be put back that way, because that needs the words. The one that it replaced is taken away all the same, and the device asks for a new one. If the other page was signed by a device or a phrase that this one had taken away, that may be a thief: then sync stops, and has to be set up again.
+
+**Items under an older key** are accepted only if they are on the newest page's inventory with the same version and mark. Otherwise a removed device and a hostile server could write "old" items together. A joining device also checks that nothing on the inventory is missing, and says so if the server shows another list than the one that the page has the hash of, or none.
+A device that reads a new page seals again what it had sent before and doesn't find on the inventory, because the others may not trust the old key any more. That happens when a server was restored from a backup, or held back a page for a while.
 
 ## Noticing a server that misbehaves
 
 Each device remembers the highest version and the mark of every item, also of deleted ones.
 
-- **An older version comes back**, or items vanish: refused. The device puts back what it knows and tells you, because a restored backup looks the same.
-- **A damaged or invented envelope**: doesn't open, so it's ignored, reported, and replaced if the device has the item.
+- **An older version comes back**, or items vanish: refused. The device puts back what it knows and tells you, because a restored backup looks the same. If the server no longer has the last receipt that a device left, it has gone back too, and the device looks at everything again.
+- **A damaged or invented envelope**: doesn't open, so it's ignored, reported, and replaced if the device has the item. If that was an older state of it, a device with a newer one notices by [`seen`](#whose-changes-are-in-it).
 - **Different things for different devices**: after syncing, a device leaves a receipt, `{"v": 1, "account", "device", "page", "page_hash", "seq", "inventory", "at"}`, signed with "sotto receipt 1". A device that is at the same point compares. If the inventories differ, it fetches everything again. If they still differ, or the page hashes do, it says so.
   A receipt that mentions something newer than what the server says it has gives the server away too.
 
@@ -151,7 +156,7 @@ The server sends 32 random bytes. The device signs `"sotto login 1" ‖ those by
 
 ## Requests
 
-JSON in both directions. Everything except the first three needs `Authorization: Bearer <token>`. A refusal has another status than 200 and `{"error": …}`.
+JSON in both directions, at most 9 MB in a request. Only `POST /v1/pages` may have 40 MB, because the inventory comes along: that's enough for 500,000 things. Everything except the first three needs `Authorization: Bearer <token>`. A refusal has another status than 200 and `{"error": …}`.
 
 | | Send | Get |
 | --- | --- | --- |
@@ -172,6 +177,22 @@ JSON in both directions. Everything except the first three needs `Authorization:
 
 One round: ask for items after the last `seq` you have. If `page` is higher than yours, read the pages first, and the inventory. Open and apply the items, send your own, and sign a receipt if something changed. Links look like `sotto:setup?server=…&invite=…` and `sotto:join?server=…&room=…&key=…`.
 
+## Whose changes are in it
+
+The version only gives changes an order. It doesn't say what a device knew when it made one: after a backup was restored, or if the server held something back, a device can go on from an older state, and its version is higher all the same.
+So each item says what is in it: `seen` counts, for each device that ever changed it, how many of its changes went into this content. A device is named by the first 8 characters of its public signing key. Whoever changes or deletes something, or merges two changes, adds one to its own number.
+Sending the same content once more, because the server lost it or there's a new key, adds nothing.
+
+A device that gets another envelope compares the numbers in it with those it has. A name that's missing counts as 0.
+
+| | |
+| --- | --- |
+| None is lower | It knows everything that is here, so it counts. Changes that weren't sent yet are merged with it |
+| Some are lower, none is higher | An older state. The device keeps its own, and sends that again |
+| Some are lower, some are higher | Neither knew of the other. They are merged, and the highest of each number is kept |
+
+This works whatever the server does, because it can't change what is in an envelope.
+
 ## When two devices change the same thing
 
 Items are compared field by field with what both devices last had. If only one side changed a field, that change counts. If both did:
@@ -186,7 +207,7 @@ Items are compared field by field with what both devices last had. If only one s
 | The names of its speakers | Those of both. If both named the same speaker, the one that reached the server first |
 | Whether a recording is private | Private, if one of them says so |
 | Formal or casual | The one that reached the server first |
-| Deleted here, changed there | A change made by a person stays. A changed count doesn't bring a word back |
+| Deleted here, changed there | A change made by a person stays, and a recording that stays keeps who said what. A changed count doesn't bring a word back |
 
 ## Choices, and why
 

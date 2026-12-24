@@ -5,22 +5,26 @@ neither a crash nor an unreachable server loses anything. Leftovers are transcri
 """
 from __future__ import annotations
 
+import hashlib
 import itertools
 import json
+import os
 import queue
 import re
 import shutil
+import sqlite3
 import threading
 import time
 import traceback
 import wave
 from collections import Counter
+from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote as urlquote
 
 import numpy as np
-from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
+from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
 
 from . import audio, handoff, localstt, playing, project, sheet, shared, slides, sounds, text, writer
 from .learn import Personal
@@ -33,6 +37,8 @@ from .store import Store, clock, label
 from .system import StayAwake
 
 RETRY_S = 20
+LOW_MB, NO_MB = 200, 5  # this little room on the disk is worth a word, and this little is none
+FULL = "The disk is full, so nothing can be recorded"
 TURNS = 1000  # a piece can be cut into this many, where one speaker follows another: its number and those after it are kept free
 
 
@@ -55,9 +61,18 @@ def _who(path: Path | str) -> str:
     return end[1] if end else ""
 
 
+def _until(path: Path) -> float:
+    """When in the recording a piece ends."""
+    return int(path.stem.split("-")[1]) / 1000 + (path.stat().st_size - 44) / (audio.RATE * 2)
+
+
 def _clock(path: Path | str) -> int:
     """The time of day a piece began, in ms. 0 for files."""
     return next((int(x) for x in Path(path).stem.split("-")[2:3] if x.isdigit()), 0)
+
+
+def _hash(content: bytes) -> str:
+    return hashlib.blake2b(content, digest_size=16).hexdigest()
 
 
 def _line(p: dict) -> str:
@@ -84,6 +99,7 @@ class Notes(QObject):
     _level = Signal(list)
     _part = Signal(int, int, float, str, str, str)
     _micError = Signal(str)
+    _full = Signal(object)  # a piece of this take didn't fit on the disk
     _fileEnd = Signal(object)
     _arrived = Signal(list)
 
@@ -112,11 +128,14 @@ class Notes(QObject):
         self._tick.timeout.connect(self._second)
         self._part.connect(self._save)
         self._micError.connect(self._mic_failed)
+        self._full.connect(self._disk_full, Qt.ConnectionType.QueuedConnection)  # not in the middle of stop()
         self._fileEnd.connect(self._file_done)
         self._level.connect(self._set_bands)
         self._bands = [0.0] * audio.BANDS
         self._said_to: dict[int, dict] = {}  # the window each recording was started in
         self._left: Counter = Counter()  # pieces still to transcribe, for each recording
+        self._missing: dict[int, float] = {}  # when the first piece began that didn't fit on the disk
+        self.cut_short: dict[int, str] = {}  # what to say about a recording that ended by itself
         self._ended: dict[int, bool] = {}  # recordings that have stopped but still have pieces to transcribe, and whether they were live
         self._drafts: dict[int, writer.Draft] = {}  # notes being written
         self._asked: dict[int, int] = {}  # how many stretches of each were handed to the writer
@@ -129,8 +148,8 @@ class Notes(QObject):
         self._watcher = shared.Watcher()
         self._slide = 0              # the last slide's number
         self._newest: dict[tuple[int, int], int] = {}  # how often each slide was replaced by a fuller version
-        self._filed_slides: dict[int, str] = {}  # the text of those that are
-        self._unshown: dict[int, float] = {}  # slides not in the file yet, and since when: more bullets may still be coming
+        self._filed_slides: dict[tuple[int, int], str] = {}  # the text of those that are in its file, by recording and slide
+        self._unshown: dict[tuple[int, int], float] = {}  # those that aren't yet, and since when: more bullets may still be coming
         self._terms: dict[int, dict[str, int]] = {}  # names and words on the slides, to spell them right in the transcript
         self._mended: dict[int, list[tuple[str, str]]] = {}  # paragraphs that were put right after they went into the file
         self._shown: dict[int, dict[int, dict]] = {}  # what was on the screen, for the writer; only its thread uses this
@@ -173,6 +192,9 @@ class Notes(QObject):
         sound of the computer, and `voice` the microphone."""
         if self._recorder:
             return
+        if self.room() < NO_MB:
+            self.failed.emit(FULL)
+            return
         try:
             source = captured or audio.open_source(self.config["mic"], self.config["mic_command"])
             if self.config["computer_sound"] and playing.available() and not captured:
@@ -183,7 +205,7 @@ class Notes(QObject):
         self.current = self.store.new_note(kind if kind in writer.KINDS else self.config["notes_kind"])
         if to or self.config["notes_folder"] and not captured:
             self.save_to(self.current, to or self.config["notes_folder"])
-        self._watcher, self._slide, self._unshown, self._filed_slides = shared.Watcher(), 0, {}, {}
+        self._watcher, self._slide = shared.Watcher(), 0
         self._terms[self.current] = {}
         self._take = take = Take(self.current)
         take.target = not captured and self.desktop and self.desktop.focused() or {}
@@ -204,6 +226,15 @@ class Notes(QObject):
         sounds.play("start", self.config["sound"])
         self.changed.emit()
         self.dataChanged.emit()
+        if not captured and (low := self.low()):
+            self.failed.emit(low)
+
+    def room(self) -> int:
+        """MB left for the sound."""
+        return shutil.disk_usage(self.folder.parent).free // 1_000_000
+
+    def low(self) -> str:
+        return f"Only {free} MB are left on the disk. When it's full, the recording ends" if (free := self.room()) < LOW_MB else ""
 
     def _look_in(self) -> None:
         """The watched folder: one file at a time, and nothing while the last one is still being read."""
@@ -242,7 +273,7 @@ class Notes(QObject):
         tail = take.recorder.stop()
         if len(tail) > audio.RATE // 2:
             self._segment(take, tail)
-        self.store.set_note(take.note, seconds=take.recorder.seconds)
+        self._set_seconds(take.note, take.recorder.seconds)
         self._ended[take.note] = False
         self._maybe_finished(take.note)
         self.changed.emit()
@@ -272,7 +303,7 @@ class Notes(QObject):
         self._look.stop()
         self._window = {}
         self._show_slides()
-        self.store.set_note(self.current, seconds=rec.seconds)
+        self._set_seconds(self.current, rec.seconds)
         self._ended[self.current] = True
         self.stopped.emit()
         self._maybe_finished(self.current)
@@ -285,10 +316,26 @@ class Notes(QObject):
             self.stop()  # keeps what was said so far
             self.failed.emit(f"{message}. The recording so far is saved")
 
+    def _disk_full(self, take: Take) -> None:
+        """The recording ends here, with everything that did fit."""
+        if take in self._files:
+            self._file_done(take)
+        elif self._recorder and take.note == self.current:
+            self.stop()
+        at = self._missing.pop(take.note, None)
+        if at is not None:  # said once, though the two takes of a capture both end with a piece that doesn't fit
+            self._set_seconds(take.note, at)
+            self.cut_short[take.note] = f"The disk is full, so the recording stopped at {clock(at)}. Everything until then is safe" if at else "The disk is full, so nothing was recorded"
+            self.failed.emit(self.cut_short[take.note])
+
+    def _set_seconds(self, note: int, seconds: float) -> None:
+        with suppress(sqlite3.OperationalError):  # the disk is full: _recover finds out how long it was
+            self.store.set_note(note, seconds=seconds)
+
     def _second(self) -> None:
         if self._recorder:
             if int(self._recorder.seconds) % 15 == 0:
-                self.store.set_note(self.current, seconds=self._recorder.seconds)
+                self._set_seconds(self.current, self._recorder.seconds)
             self.changed.emit()
 
     # --- pieces of audio ----------------------------------------------------------------------------------
@@ -300,14 +347,24 @@ class Notes(QObject):
             return
         n = next(take.count) * TURNS
         d = self.folder / str(note)
-        d.mkdir(parents=True, exist_ok=True, mode=0o700)
         said = "" if take.file else f"-{int((time.time() - len(pcm) / (audio.RATE * 2)) * 1000)}"  # the time of day it began
-        self._add(note, n, start, self._put(d / f"{n:08}-{int(start * 1000)}{said}{'-' if take.who else ''}{take.who}.wav", pcm))
+        try:
+            d.mkdir(parents=True, exist_ok=True, mode=0o700)
+            path = self._put(d / f"{n:08}-{int(start * 1000)}{said}{'-' if take.who else ''}{take.who}.wav", pcm)
+        except OSError:
+            self._missing[note] = min(start, self._missing.get(note, start))
+            self._full.emit(take)
+        else:
+            self._add(note, n, start, path)
 
     @staticmethod
     def _put(path: Path, pcm: bytes) -> Path:
         tmp = path.with_suffix(".tmp")
-        tmp.write_bytes(audio.wav_bytes(pcm))
+        try:
+            tmp.write_bytes(audio.wav_bytes(pcm))
+        except OSError:
+            tmp.unlink(missing_ok=True)
+            raise
         return tmp.replace(path)
 
     def _is_echo(self, voice: Take, start: float, seconds: float) -> bool:
@@ -337,10 +394,10 @@ class Notes(QObject):
                         with wave.open(str(path)) as f:
                             pcm = f.readframes(f.getnframes())
                         turns, said, jobs = voices.split(pcm, who), _clock(path), []
-                        for k, (a, b, one) in enumerate(turns):
+                        for k, (a, b, one) in reversed([*enumerate(turns)]):  # the first one last: it can have the name of the whole, which has to be there until the others are
                             ms = a * 1000 // (audio.RATE * 2)
                             name = "-".join(map(str, [f"{n + k:08}", int(start * 1000) + ms, *([said + ms] if said else []), one]))
-                            jobs.append((note, n + k, start + ms / 1000, self._put(path.with_name(f"{name}.wav"), pcm[a:b])))
+                            jobs.insert(0, (note, n + k, start + ms / 1000, self._put(path.with_name(f"{name}.wav"), pcm[a:b])))
                         if path not in (j[3] for j in jobs):
                             path.unlink()
             except Exception as e:  # deleted meanwhile, or it can't be done: then without speakers. Whatever it is, this thread has to go on, or nothing after it becomes text
@@ -367,18 +424,20 @@ class Notes(QObject):
             done = {r["n"] for r in self.store._all("SELECT n FROM parts WHERE note=?", int(d.name))}
             if done or any(_who(f).startswith("s") for f in d.glob("*.wav")):  # what the voices before sounded like is forgotten, so the rest stays without names
                 self._voices[int(d.name)] = None
-            for n in {f.name.split("-")[0] for f in d.glob("*.wav")}:
-                if len(same := sorted(d.glob(f"{n}-*.wav"), key=lambda f: f.stat().st_size)) > 1:  # it stopped while cutting this one: start over with the whole
-                    for f in d.glob(f"{n[:-3]}???-*.wav"):
-                        f == same[-1] or f.unlink()
+            for n in {f.name[:5] for f in d.glob("?????000-*.wav")}:
+                whole, *cut = sorted(d.glob(f"{n}???-*.wav"), key=lambda f: (f.name[5:8] != "000", -f.stat().st_size))
+                if cut and _until(whole) > min(int(f.stem.split("-")[1]) for f in cut) / 1000 + 0.1:  # it stopped while cutting this one: start over with the whole
+                    for f in cut:
+                        f.unlink()
             end = 0.0
             for f in sorted(d.glob("*.wav")):
                 n, ms = (f.stem.split("-") + [""])[:2]
                 if not (n.isdigit() and ms.isdigit()):
                     continue
-                end = max(end, int(ms) / 1000 + (f.stat().st_size - 44) / (audio.RATE * 2))
+                end = max(end, _until(f))
                 if int(n) not in done:
-                    self._add(int(d.name), int(n), int(ms) / 1000, f, whole=_who(f) in ("", "call"))
+                    # An earlier Sotto numbered its pieces one by one, with five digits. So the numbers that cutting one would need belong to others.
+                    self._add(int(d.name), int(n), int(ms) / 1000, f, whole=_who(f) in ("", "call") and len(n) == 8)
                     self._ended[int(d.name)] = False
             known = self.store._all("SELECT seconds FROM notes WHERE id=?", int(d.name))[0]["seconds"]
             if end > known:
@@ -419,19 +478,26 @@ class Notes(QObject):
                     break
 
     def _save(self, note: int, n: int, start: float, raw: str, out: str, path: str) -> None:
+        alone = path and not self.store.speakers(note)
+        try:
+            if path:
+                self.store.add_part(note, n, start, raw, out, _clock(path) / 1000, _who(path))
+        except sqlite3.OperationalError:  # the disk is full. The sound is safe on it, so there's time
+            self._trouble = "The disk is full"
+            self.changed.emit()
+            return self._closing.is_set() or QTimer.singleShot(int(RETRY_S * 1000), lambda: self._save(note, n, start, raw, out, path))
         with self._count:
             self._waiting -= 1
             self._left[note] -= 1
         self._trouble = ""
         if path:
-            alone = not self.store.speakers(note)
-            self.store.add_part(note, n, start, raw, out, _clock(path) / 1000, _who(path))
-            if alone and self.store.speakers(note):  # a second voice: now the lines before it need a name as well
-                self._refile(note, [({**p, "said": p["text"]}, p) for p in self.store.parts(note) if p["who"]])
-            self._append(note)
-            if out and self.config["learn"]:
-                self.store.learn_use(out)
-                self._personal = self.store.personal()
+            with suppress(sqlite3.OperationalError):  # what matters is saved
+                if alone and self.store.speakers(note):  # a second voice: now the lines before it need a name as well
+                    self._refile(note, [({**p, "said": p["text"]}, p) for p in self.store.parts(note) if p["who"]])
+                self._append(note)
+                if out and self.config["learn"]:
+                    self.store.learn_use(out)
+                    self._personal = self.store.personal()
             if not self.config["keep_audio"]:
                 Path(path).unlink(missing_ok=True)
                 try:
@@ -512,7 +578,11 @@ class Notes(QObject):
     def _watch(self) -> None:
         if not self._recorder or self._paused:
             return
-        picture = self.desktop.area(*self._window["rect"]) if self._window.get("area") else self.desktop.picture(self._window["id"])
+        self.changed.emit()  # first the outline goes to where the window is now, or away
+        area = self._window.get("area")
+        if not self._window or not area and not (self.desktop.place(self._window["id"]) or {}).get("shown"):  # some systems also hand out pictures of windows that nobody can see
+            return
+        picture = self.desktop.area(*self._window["rect"]) if area else self.desktop.picture(self._window["id"])
         if picture is None:  # minimised, or closed: capture.py deals with that
             return
         what, picture = self._watcher.look(self.trim(picture))
@@ -530,7 +600,7 @@ class Notes(QObject):
         path = folder / f"{n:04}.jpg"
         path.write_bytes(slides.jpeg(picture))
         self.store.set_slide(note, n, start, str(path))
-        self._unshown[n] = time.monotonic()
+        self._unshown[note, n] = time.monotonic()
         self._newest[note, n] = version = self._newest.get((note, n), 0) + 1
         self._pages.put(("slide", note, (n, start, version), path.read_bytes()))
         self.dataChanged.emit()
@@ -542,20 +612,22 @@ class Notes(QObject):
         if words == "":  # only faces, or an app's own window
             self.store.drop_slide(note, n)
             Path(slide["picture"]).unlink(missing_ok=True)
-            self._unshown.pop(n, None)
+            self._unshown.pop((note, n), None)
         elif words:
             self.store.set_slide(note, n, slide["start"], slide["picture"], words)
             self._learn_slide(note, slide["start"], words)
+        elif (note, n) in self._unshown:  # nobody could look at it, so there's nothing to wait for
+            self._unshown[note, n] = 0
         self._show_slides(later=bool(self._recorder))
         self.dataChanged.emit()
 
     def _show_slides(self, later: bool = False) -> None:
         """Add slides to the file once they've been described. With `later`, leave out one that may still get more bullets."""
-        info = self.store.note(self.current)
-        for s in self.store.slides(self.current) if self._unshown and info else []:
-            if s["n"] not in self._unshown or later and (s["n"] == self._slide and time.monotonic() - self._unshown[s["n"]] < 20) or not s["text"] and self._describing(s["n"]):
+        for note, s in [(note, s) for note in {note for note, _ in self._unshown} for s in self.store.slides(note)]:
+            info, one = self.store.note(note), (note, s["n"])
+            if one not in self._unshown or later and one == (self.current, self._slide) and time.monotonic() - self._unshown[one] < 20 or not s["text"] and self._describing(one):
                 continue
-            del self._unshown[s["n"]]
+            del self._unshown[one]
             if not info["file"]:
                 continue
             path = Path(info["file"])
@@ -564,7 +636,7 @@ class Notes(QObject):
                 folder.mkdir(exist_ok=True)
                 name = sheet.picture(s)
                 shutil.copyfile(s["picture"], folder / name)
-                before, self._filed_slides[s["n"]] = self._filed_slides.get(s["n"]), s["text"]
+                before, self._filed_slides[one] = self._filed_slides.get(one), s["text"]
                 lines = s["text"].splitlines()
                 if before is not None:  # it is in there already, and the picture is now the fuller one: add only the new lines
                     lines = [line for line in lines if line.strip() and line.strip() not in before]
@@ -574,8 +646,8 @@ class Notes(QObject):
             except OSError:
                 pass  # it is kept in Sotto, and the text's own warning has been given
 
-    def _describing(self, n: int) -> bool:
-        return self.client.writer != "" and time.monotonic() - self._unshown.get(n, 0) < 180
+    def _describing(self, one: tuple[int, int]) -> bool:
+        return self.client.writer != "" and time.monotonic() - self._unshown.get(one, 0) < 180
 
     # --- the Markdown file ---------------------------------------------------------------------------------
     def save_to(self, note: int, to: str) -> str:
@@ -585,7 +657,7 @@ class Notes(QObject):
             d = datetime.fromtimestamp(info["started"])
             name = f"{d:%Y-%m-%d %H.%M} {writer.KINDS[info['kind']][0]}"
             path = next(p for n in range(1, 1000) if not (p := path / (f"{name} {n}.md" if n > 1 else f"{name}.md")).exists())
-        self.store.set_note(note, file=str(path.absolute()), filed=-1)
+        self.store.set_note(note, file=str(path.absolute()), filed=-1, before="")
         self._append(note)
         return str(path.absolute())
 
@@ -601,8 +673,11 @@ class Notes(QObject):
             if new:
                 info["filed"] = -1  # a new file, or the old one was moved away: write all of it
                 path.parent.mkdir(parents=True, exist_ok=True)
-                if path.exists() and (before := path.read_text(encoding="utf-8", errors="replace")):
+                had = path.read_bytes() if path.exists() else None
+                if before := (had or b"").decode("utf-8", "replace"):
                     new = "" if top in before.splitlines() else "\n" * (2 - min(2, len(before) - len(before.rstrip("\n")))) + new
+                if new:
+                    self.store.set_note(note, before="new" if had is None else f"{len(had)} {_hash(had)}")
             parts = [p for p in self.store.parts(note) if p["n"] > info["filed"]]
             with open(path, "a", encoding="utf-8", newline="\n") as f:
                 f.write(new + "".join(f"{_line(p)}\n\n" for p in parts))
@@ -693,14 +768,19 @@ class Notes(QObject):
         except (OSError, UnicodeDecodeError) as e:
             self.failed.emit(f"Couldn't change {path.name}. {getattr(e, 'strerror', '') or ''}".strip())
 
-    def unfile(self, file: str) -> None:
-        """Take away the file of a recording that was thrown away, with its pictures. Only if there's nothing in it that isn't ours."""
-        path = Path(file)
+    def unfile(self, info: dict) -> None:
+        """A recording was thrown away right after it began. Its file goes too if the recording made it, and one that was there before gets back exactly what it had.
+        Neither if somebody has typed something meanwhile. Pictures are never in there this early."""
+        path, size = Path(info["file"]), int(info["before"].split()[0]) if info["before"][:1].isdigit() else 0
         try:
-            if len(re.findall(r"(?m)^# ", path.read_text(encoding="utf-8"))) == 1:
+            had = path.read_bytes()
+            if not info["before"] or not re.fullmatch(rf"\s*# .*{re.escape(stamp(info['started']))}\s+## Transcript\s*", had[size:].decode("utf-8", "replace")):
+                return
+            if info["before"] == "new":
                 path.unlink()
-                shutil.rmtree(path.with_name(f"{path.stem} slides"), ignore_errors=True)
-        except (OSError, UnicodeDecodeError):
+            elif info["before"] == f"{size} {_hash(had[:size])}":
+                os.truncate(path, size)
+        except OSError:
             pass
 
     def set_voices(self, both: bool, call: bool) -> None:
@@ -792,21 +872,25 @@ class Notes(QObject):
         if trouble:
             self.failed.emit(f"No notes this time. {trouble}")
         elif info and not draft.dropped:
-            self.store.set_note(note, written=body, **({} if info["title"] or not title else {"title": title}))
-            self.store.suggest_names(note, {f"s{k.split()[1]}": v for k, v in draft.suggestions().items()})
-            self._insert(note, info["written"], self.store.note(note)["written"])
-            self.written.emit(note)
+            try:
+                self.store.set_note(note, written=body, **({} if info["title"] or not title else {"title": title}))
+                self.store.suggest_names(note, {f"s{k.split()[1]}": v for k, v in draft.suggestions().items()})
+                self._insert(note, info["written"], self.store.note(note)["written"])
+                self.written.emit(note)
+            except sqlite3.OperationalError:
+                self.failed.emit("No notes this time. The disk is full")
         self._writing_changed.emit()
 
     def belongs_in(self, note: int, front: dict | None) -> bool:
         """Should its text be typed into the window in front? Only if it was started there, and is something said to it rather than a lecture."""
         to, info = self._said_to.get(note, {}), self.store.note(note)
         return bool(self.config["paste_long"] and front and to.get("window") and to["window"] == front.get("window")
-                    and info and info["seconds"] <= 1800 and not info["file"] and not self.store.slides(note))
+                    and info and not info["private"] and info["seconds"] <= 1800 and not info["file"] and not self.store.slides(note))
 
     # --- managing recordings -------------------------------------------------------------------------------
     @Slot(int)
     def delete(self, note: int) -> None:
+        self._unshown = {one: since for one, since in self._unshown.items() if one[0] != note}  # nothing more goes into its file
         if note == self.current and self._recorder:
             self.stop()
         for take in [t for t in self._files if t.note == note]:
@@ -849,11 +933,17 @@ class Notes(QObject):
             shutil.rmtree(self.folder / str(int(n)), ignore_errors=True)
 
     def hand_over(self, note: int) -> str:
-        """The recording as a file for an agent. Returns what to tell the agent, or "" if there is nothing to give, or it's private."""
+        """The recording as a file for an agent, see take_back. Returns what to tell the agent, or "" if there is nothing to give, or it's private."""
         info = next((n for n in self.store.notes() if n["id"] == note), None)
         if not info or info["private"] or not info["parts"]:
             return ""
         return handoff.message(handoff.write(self.folder / str(note), info, self.as_text(note, markdown=True)), info)
+
+    def take_back(self) -> None:
+        """Recordings that are private now: the files that agents got of them go."""
+        for r in self.store._all("SELECT id FROM notes WHERE private"):
+            for f in (self.folder / str(r["id"])).glob("*.md"):
+                f.unlink(missing_ok=True)
 
     def as_text(self, note: int, markdown: bool = False, folder: str = "") -> str:
         info = next((n for n in self.store.notes() if n["id"] == note), None)

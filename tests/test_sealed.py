@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from sotto import sealed
+from sotto.items import lacks
 from sotto.sealed import Broken, H, Keys, b64, unb64
 
 V = json.loads((Path(__file__).parents[1] / "docs/sync-vectors.json").read_text(encoding="utf-8"))
@@ -48,6 +49,11 @@ def test_envelopes():
             sealed.unseal(KEYS[e["epoch"]], ACCOUNT, unb64(e["id"]), e["version"], e["epoch"], unb64(e["envelope"]))
     with pytest.raises(Broken):
         sealed.unseal(KEYS[1], bytes(16), unb64(V["envelopes"][0]["id"]), 3, 1, unb64(V["envelopes"][0]["envelope"]))
+
+
+def test_whose_changes_are_in_it():
+    for s in V["seen"]:
+        assert {(False, False): "the same", (True, False): "newer", (False, True): "older", (True, True): "both"}[lacks(s["here"], s["there"]), lacks(s["there"], s["here"])] == s["is"]
 
 
 def test_short_things_all_have_the_same_size_and_never_the_same_bytes():

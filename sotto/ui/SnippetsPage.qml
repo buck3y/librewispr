@@ -41,7 +41,7 @@ Page {
             Column {
                 id: col
                 x: 14; y: 13; width: parent.width - 108; spacing: 3
-                Text { text: row.modelData.trigger; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink; width: parent.width; elide: Text.ElideRight }
+                Text { textFormat: Text.PlainText; text: row.modelData.trigger; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink; width: parent.width; elide: Text.ElideRight }
                 SaidShort { size: 14; text: row.modelData.text; width: parent.width; maximumLineCount: 3 }
             }
             Row {

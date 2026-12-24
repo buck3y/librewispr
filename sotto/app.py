@@ -15,7 +15,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QPoint, QRect, QRectF, QStandardPaths, QTimer, QUrl, Qt, Signal, Slot
 from PySide6.QtGui import QAction, QColor, QCursor, QDesktopServices, QFont, QFontDatabase, QGuiApplication, QIcon, QPainter, QPixmap, QTextBlockFormat, QTextCharFormat, QTextCursor, QTextDocument
-from PySide6.QtNetwork import QLocalServer, QLocalSocket
+from PySide6.QtNetwork import QLocalServer, QLocalSocket, QNetworkProxy
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickTextDocument
 from PySide6.QtQuickControls2 import QQuickStyle
@@ -32,7 +32,7 @@ from .desktop import permission as permission_needed
 from .devices import Devices
 from .engine import Engine, plain
 from .learn import study
-from .notes import Notes
+from .notes import FULL, NO_MB, Notes
 from .outline import real
 from .rows import Rows
 from .store import Store, label
@@ -41,6 +41,13 @@ from .system import LINUX, MAC, desktop_entry, first_name, microphones, prefers_
 UI = Path(__file__).parent / "ui"
 PAGE = 40  # rows of history shown before scrolling further
 SOCKET = f"sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '')}"  # one instance per display
+
+
+def _blocks(doc: QTextDocument):
+    block = doc.begin()
+    while block.isValid():
+        yield block
+        block = block.next()
 
 
 def draw_icon(size: int, bars: str = "#FDFCF0", ground: str | None = "#1A1A1A") -> QPixmap:
@@ -60,6 +67,15 @@ def draw_icon(size: int, bars: str = "#FDFCF0", ground: str | None = "#1A1A1A") 
         p.drawRoundedRect(QRectF(x - w / 2, size / 2 - size * h / 2, w, size * h), w / 2, w / 2)
     p.end()
     return pm
+
+
+def interface() -> QQmlApplicationEngine:
+    """What the windows are made of. They show what others have said and written, and nothing in that may make them ask for something from the internet, such as a picture. So everything
+    that Qt itself would fetch goes to a proxy that doesn't exist. (A network manager of our own would be asked on Qt's threads, and Python there crashes now and then.)"""
+    QNetworkProxy.setApplicationProxy(QNetworkProxy(QNetworkProxy.ProxyType.HttpProxy, "", 0))
+    engine = QQmlApplicationEngine()
+    engine.addImportPath(str(UI))
+    return engine
 
 
 class Hub(QObject):
@@ -273,13 +289,13 @@ class Hub(QObject):
         if error or not row:
             self.dataChanged.emit()
             return tell(error or "It isn't in the history any more")
-        Path(row["audio"]).unlink(missing_ok=True)
         if out:
-            self.store.recovered(id_, raw, out)
             self.engine.paste_text(out) if wanted else self.copy(out)
+            self.store.recovered(id_, raw, out)
         else:
             self.store.delete_history(id_)
             tell("There was no speech in it")
+        Path(row["audio"]).unlink(missing_ok=True)  # last: on a full disk it can be tried again
         self.dataChanged.emit()
 
     @Slot(result=int)
@@ -446,7 +462,13 @@ class Hub(QObject):
         plain.setPixelSize(16)
         serif.setPixelSize(27)
         doc.setDefaultFont(plain)
-        doc.setMarkdown(markdown)
+        doc.setMarkdown(markdown, QTextDocument.MarkdownFeature.MarkdownDialectGitHub | QTextDocument.MarkdownFeature.MarkdownNoHTML)  # after a "List<int>" or a "<br>", Qt would leave out all the rest
+        for piece in reversed([i.fragment() for b in _blocks(doc) for i in b]):
+            if piece.charFormat().isImageFormat():  # the slides are shown beside the text. Any other picture would be fetched from wherever the text says
+                cursor = QTextCursor(doc)
+                cursor.setPosition(piece.position())
+                cursor.setPosition(piece.position() + piece.length(), QTextCursor.MoveMode.KeepAnchor)
+                cursor.removeSelectedText()
         cursor, block, before = QTextCursor(doc), doc.begin(), ""
         while block.isValid():
             f, level, listed = block.blockFormat(), block.blockFormat().headingLevel(), block.textList() is not None
@@ -531,6 +553,7 @@ class Hub(QObject):
     @Slot(int, bool)
     def setPrivate(self, note: int, on: bool) -> None:
         self.store.set_note(note, private=int(on))
+        self.notes.take_back()
         self.dataChanged.emit()
 
     @Slot()
@@ -872,7 +895,7 @@ class App:
         self.asking.apply_config()  # in the background: read what is new since the last time
         self.notes.written.connect(lambda note: self.engine.offer("Your notes are ready", "Open", lambda: self._open_recording(note)))
 
-        self.qml = QQmlApplicationEngine()
+        self.qml = interface()
         ctx = self.qml.rootContext()
         ctx.setContextProperty("engine", self.engine)
         ctx.setContextProperty("hub", self.hub)
@@ -881,7 +904,6 @@ class App:
         ctx.setContextProperty("capture", self.capture)
         ctx.setContextProperty("cards", self.cards)
         ctx.setContextProperty("asking", self.asking)
-        self.qml.addImportPath(str(UI))
         for name in ("Cards.qml", "AnswerCard.qml", "Pill.qml", "Hub.qml"):
             self.qml.load(QUrl.fromLocalFile(str(UI / name)))
         if len(self.qml.rootObjects()) != 4:
@@ -1063,6 +1085,8 @@ class App:
         """A long recording has ended and is transcribed."""
         self._slow.stop()
         self.engine.busy(False)
+        if why := self.notes.cut_short.pop(note, ""):  # once more, because it was most likely gone by now
+            return self.engine.offer(why, "Open", lambda: self._open_recording(note))
         if not length:
             return self.engine.tell("There was nothing to hear" if note == self.capture.last else "Didn't catch that")
         if note == self.capture.last:
@@ -1183,6 +1207,8 @@ class App:
                     was = notes.active
                     notes.stop()
                     return reply({"text": "Stopped"} if was else {"error": "Nothing is being recorded"})
+                if notes.active and to and self.store.note(notes.current)["private"]:
+                    return reply({"error": "This recording is private, so it isn't written to a file. You can export it in Sotto"})
                 if notes.active and (to or q.get("slides")):
                     to and notes.save_to(notes.current, to)
                 elif notes.active:
@@ -1192,7 +1218,7 @@ class App:
                 if q.get("slides") and notes.active and not notes.watch_named(str(q["slides"])):
                     return reply({"error": f"Recording, but there's no window called \"{q['slides']}\" to read slides from"})
                 info = self.store.note(notes.current) if notes.active else None
-                reply({"text": f"Recording to {info['file']}" if info["file"] else "Recording"} if info else {"error": "Can't open the microphone"})
+                reply({"text": f"Recording to {info['file']}" if info["file"] else "Recording"} if info else {"error": FULL if notes.room() < NO_MB else "Can't open the microphone"})
             elif what == "ask_aloud":
                 self.asking.talk()
                 reply({"text": ""} if engine.asking else {"error": "The microphone is already in use"})

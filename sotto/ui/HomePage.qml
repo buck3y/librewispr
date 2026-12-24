@@ -17,7 +17,7 @@ Page {
     GridLayout {
         Layout.fillWidth: true; Layout.bottomMargin: 22; columnSpacing: 16; rowSpacing: 4
         columns: page.Window.width < 900 || hello.implicitWidth + count.implicitWidth + 16 > width ? 1 : 2
-        Text { id: hello; text: hub.greeting; font.family: Theme.serif; font.pixelSize: 40; color: Theme.ink; elide: Text.ElideRight; Layout.fillWidth: true; Layout.alignment: Qt.AlignBaseline }
+        Text { textFormat: Text.PlainText; id: hello; text: hub.greeting; font.family: Theme.serif; font.pixelSize: 40; color: Theme.ink; elide: Text.ElideRight; Layout.fillWidth: true; Layout.alignment: Qt.AlignBaseline }
         Text {
             id: count
             visible: page.words > 0; Layout.alignment: Qt.AlignBaseline; font.family: Theme.sans; font.pixelSize: 15; color: Theme.soft
@@ -101,8 +101,8 @@ Page {
                 spacing: 3
                 RowLayout {
                     spacing: 12
-                    Text { text: session.modelData.name; elide: Text.ElideRight; Layout.maximumWidth: session.width * 0.4; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
-                    Text { Layout.fillWidth: true; elide: Text.ElideRight; text: session.modelData.when + ", " + session.modelData.count + (session.modelData.count === 1 ? " dictation" : " dictations"); font.family: Theme.sans; font.pixelSize: 13; color: Theme.dim(session.hovered) }
+                    Text { textFormat: Text.PlainText; text: session.modelData.name; elide: Text.ElideRight; Layout.maximumWidth: session.width * 0.4; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
+                    Text { textFormat: Text.PlainText; Layout.fillWidth: true; elide: Text.ElideRight; text: session.modelData.when + ", " + session.modelData.count + (session.modelData.count === 1 ? " dictation" : " dictations"); font.family: Theme.sans; font.pixelSize: 13; color: Theme.dim(session.hovered) }
                     Btn { text: "Copy for a new session"; implicitHeight: 32; onClicked: hub.copySession(session.modelData.id) }
                 }
                 SaidShort { visible: !session.shown; Layout.fillWidth: true; maximumLineCount: 1; text: session.modelData.preview }
@@ -150,7 +150,7 @@ Page {
                 Rectangle { visible: entry.here; anchors.fill: parent; radius: 12; color: Theme.lavender; opacity: Theme.dark ? 0.22 : 0.45 }
                 HoverHandler { id: over }
                 Text { x: 14; y: 17; text: entry.modelData.time; font.family: Theme.sans; font.pixelSize: 13; color: Theme.dim(over.hovered) }
-                Text { visible: text !== ""; x: 14; y: 35; width: 72; elide: Text.ElideRight; text: entry.modelData.from; font.family: Theme.sans; font.pixelSize: 11; color: Theme.dim(over.hovered) }
+                Text { textFormat: Text.PlainText; visible: text !== ""; x: 14; y: 35; width: 72; elide: Text.ElideRight; text: entry.modelData.from; font.family: Theme.sans; font.pixelSize: 11; color: Theme.dim(over.hovered) }
                 Said {
                     id: words
                     x: 90; y: 12; width: parent.width - 90 - 148; readOnly: !entry.editing
@@ -166,12 +166,12 @@ Page {
                 RowLayout {
                     id: failed
                     visible: entry.modelData.failed !== ""; x: 90; y: 7; width: Math.min(implicitWidth, parent.width - x - 52); spacing: 14
-                    Text { text: entry.modelData.failed + ". Your " + Math.max(1, Math.round(entry.modelData.speech_s)) + " seconds are saved"; Layout.fillWidth: true; wrapMode: Text.Wrap; font.family: Theme.sans; font.pixelSize: 15; color: Theme.bad }
+                    Text { textFormat: Text.PlainText; text: entry.modelData.failed + ". Your " + Math.max(1, Math.round(entry.modelData.speech_s)) + " seconds are saved"; Layout.fillWidth: true; wrapMode: Text.Wrap; font.family: Theme.sans; font.pixelSize: 15; color: Theme.bad }
                     Btn { enabled: !hub.retrying.includes(entry.modelData.id); text: enabled ? "Try again" : "Trying"; implicitHeight: 32; onClicked: hub.retryEntry(entry.modelData.id) }
                 }
                 Text {  // the project it was said in, where the buttons come
                     visible: actions.opacity === 0; anchors { right: parent.right; rightMargin: 14 } y: 17; width: Math.min(implicitWidth, 120); elide: Text.ElideMiddle
-                    text: entry.modelData.folder.split(/[\\/]/).pop(); font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint
+                    text: entry.modelData.folder.split(/[\\/]/).pop(); textFormat: Text.PlainText; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint
                 }
                 Row {
                     id: actions

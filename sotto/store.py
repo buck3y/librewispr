@@ -36,6 +36,10 @@ CREATE TABLE IF NOT EXISTS clocks(kind TEXT NOT NULL, note INTEGER NOT NULL REFE
 CREATE TABLE IF NOT EXISTS speakers(id INTEGER PRIMARY KEY, started REAL NOT NULL UNIQUE, voices TEXT NOT NULL DEFAULT '{}', names TEXT NOT NULL DEFAULT '{}',
   maybe TEXT NOT NULL DEFAULT '{}', device TEXT NOT NULL DEFAULT '');
 CREATE TRIGGER IF NOT EXISTS speakers_gone AFTER DELETE ON notes BEGIN DELETE FROM speakers WHERE started=OLD.started; END;
+-- The highest number that a deleted recording had. SQLite would give it to the next one, and what is still being worked out for the old one would end up there.
+CREATE TABLE IF NOT EXISTS last_note(one INTEGER PRIMARY KEY CHECK(one=1), id INTEGER NOT NULL);
+CREATE TRIGGER IF NOT EXISTS notes_number AFTER DELETE ON notes BEGIN
+  INSERT INTO last_note VALUES(1, OLD.id) ON CONFLICT(one) DO UPDATE SET id=max(id, excluded.id); END;
 CREATE TABLE IF NOT EXISTS inbox(path TEXT PRIMARY KEY, size INTEGER NOT NULL);  -- files in the watched folder that need nothing more
 -- Totals survive deleting history, and work when history is switched off.
 CREATE TABLE IF NOT EXISTS daily(day TEXT PRIMARY KEY, words INTEGER NOT NULL, speech_s REAL NOT NULL, count INTEGER NOT NULL);
@@ -84,6 +88,7 @@ def opening(text: str) -> tuple[str, str]:
     return text[:words[6]].strip().rstrip(",;:") + "\u2026", text[words[6]:].strip()
 
 
+NEXT_NOTE = "(SELECT max(coalesce((SELECT max(id) FROM notes), 0), coalesce((SELECT id FROM last_note), 0)) + 1)"  # a number that no recording has had
 SESSION_GAP_S = 90 * 60
 FEW_LETTERS = 40  # somebody who said less than this in a whole recording doesn't make it a conversation
 _NAMES = "COALESCE((SELECT names FROM speakers WHERE started=n.started), '{}') AS names"
@@ -112,9 +117,10 @@ class Store:
             if col not in have:
                 self.db.execute(f"ALTER TABLE history ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
         have = {r["name"] for r in self.db.execute("PRAGMA table_info(notes)")}
-        # What it is, the notes written from it, the Markdown file it goes to, the last part that is in there, whether agents may never have it, and the device it came from.
+        # What it is, the notes written from it, the Markdown file it goes to, the last part that is in there, whether agents may never have it, the device it came from, and
+        # what was in that file before: "new" if it wasn't there, otherwise its size and a hash.
         for col, kind in (("kind", "TEXT NOT NULL DEFAULT 'lecture'"), ("written", "TEXT NOT NULL DEFAULT ''"), ("file", "TEXT NOT NULL DEFAULT ''"), ("filed", "INTEGER NOT NULL DEFAULT -1"),
-                          ("private", "INTEGER NOT NULL DEFAULT 0"), ("device", "TEXT NOT NULL DEFAULT ''")):
+                          ("private", "INTEGER NOT NULL DEFAULT 0"), ("device", "TEXT NOT NULL DEFAULT ''"), ("before", "TEXT NOT NULL DEFAULT ''")):
             if col not in have:
                 self.db.execute(f"ALTER TABLE notes ADD COLUMN {col} {kind}")
         self.db.execute("PRAGMA secure_delete=ON")  # what is deleted is overwritten, not only unlinked
@@ -220,8 +226,14 @@ class Store:
             prev = r["day"]
         return rows
 
+    def _everywhere(self, kind: str, table: str, which: str, *a) -> None:
+        """The user is about to delete these, so they go from the other devices as well. Anything else that takes them away here only hides what came from another device, see Kept.watch."""
+        if self.db.execute("SELECT 1 FROM sqlite_master WHERE name='sync_items'").fetchone():
+            self.db.execute(f"UPDATE sync_items SET state='gone', local=NULL, dirty=1 WHERE kind=? AND local IN (SELECT CAST(id AS TEXT) FROM {table} WHERE {which})", (kind, *a))
+
     def delete_history(self, id_: int | None = None) -> None:
         with self.db:
+            self._everywhere("history", "history", "1" if id_ is None else "id=?", *([] if id_ is None else [id_]))
             if id_ is None:
                 memory.delete(self.db, "DELETE FROM history")
             else:
@@ -237,7 +249,7 @@ class Store:
         while self._all("SELECT 1 FROM notes WHERE started=?", at):  # it tells recordings apart
             at += 0.001
         with self.db:
-            return self.db.execute("INSERT INTO notes(started, kind) VALUES(?,?)", (at, kind)).lastrowid
+            return self.db.execute(f"INSERT INTO notes(id, started, kind) VALUES({NEXT_NOTE},?,?)", (at, kind)).lastrowid
 
     def note(self, note: int) -> dict | None:
         return next((_named(r) for r in self._all(f"SELECT n.*, {_NAMES} FROM notes n WHERE id=?", note)), None)
@@ -299,7 +311,7 @@ class Store:
     def set_note(self, note: int, **values) -> None:
         with self.db:
             for k, v in values.items():
-                assert k in ("title", "seconds", "kind", "written", "file", "filed", "private")
+                assert k in ("title", "seconds", "kind", "written", "file", "filed", "private", "before")
                 self.db.execute(f"UPDATE notes SET {k}=? WHERE id=?", (v, note))
 
     def notes(self) -> list[dict]:
@@ -354,6 +366,8 @@ class Store:
 
     def delete_note(self, note: int) -> None:
         with self.db:
+            self._everywhere("note", "notes", "id=?", note)
+            self._everywhere("speakers", "speakers", "started=(SELECT started FROM notes WHERE id=?)", note)
             memory.delete(self.db, "DELETE FROM notes WHERE id=?", note)
         memory.wipe(self.db)
 
@@ -363,11 +377,7 @@ class Store:
             return []
         before = time.time() - days * 86400
         gone = [r["id"] for r in self._all("SELECT id FROM notes WHERE started<? AND id<>?", before, skip)]
-        with self.db:
-            if self.db.execute("SELECT 1 FROM sqlite_master WHERE name='sync_items'").fetchone():
-                # What came from another device is too old for this one only. That device has its own rule, so don't delete it everywhere.
-                for kind, table, at in (("history", "history", "ts"), ("note", "notes", "started"), ("speakers", "speakers", "started")):
-                    self.db.execute(f"UPDATE sync_items SET state='hidden', local=NULL, dirty=0 WHERE kind=? AND local IN (SELECT CAST(id AS TEXT) FROM {table} WHERE {at}<? AND device<>'')", (kind, before))
+        with self.db:  # what came from another device is only too old for this one: that device has its own rule
             old = memory.delete(self.db, "DELETE FROM history WHERE ts<?", before)
             self.db.executemany("DELETE FROM notes WHERE id=?", [(g,) for g in gone])
         if old or gone:

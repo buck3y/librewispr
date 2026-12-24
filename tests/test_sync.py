@@ -1,5 +1,6 @@
 """Three devices and a real server."""
 import os
+from itertools import pairwise
 
 import pytest
 
@@ -302,7 +303,7 @@ def test_the_server_never_sees_a_readable_word(three, server):
     assert phone.words() == laptop.words() and phone.store.notes()
     held = b"".join(f.read_bytes() for f in server.folder.rglob("*") if f.is_file()) + server.folder.with_suffix(".log").read_bytes()
     assert len(held) > 10_000
-    for word in ("Zanzibarium", "sansibarrium", "secret trigger", "recipe", "pirate", "quarterly", "embarrassing", "importer", "lighthouse", "Laptop", "Phone", "snippet", "history", "ghostty", "127.0.0.1", *phrase.split()):
+    for word in ("Zanzibarium", "sansibarrium", "secret trigger", "recipe", "pirate", "quarterly", "embarrassing", "importer", "lighthouse", "Laptop", "Phone", "snippet", "history", "ghostty", "127.0.0.1", *map(" ".join, pairwise(phrase.split()))):  # one word of it, such as "index", is in every database
         if len(word) > 4:
             assert word.encode() not in held and word.lower().encode() not in held.lower(), word
     import base64

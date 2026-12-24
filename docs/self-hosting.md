@@ -126,7 +126,7 @@ server {
     ssl_certificate     /etc/letsencrypt/live/sync.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/sync.example.com/privkey.pem;
     access_log off;
-    client_max_body_size 10m;
+    client_max_body_size 40m;
 
     location / {
         proxy_pass http://127.0.0.1:8000;

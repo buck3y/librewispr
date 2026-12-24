@@ -49,3 +49,8 @@ def test_our_own_file_after_a_spreadsheet_had_it():
         assert bring.read(text) == ([("Kubernetes", "")], [("arrow", "a -> b"), ("zip", "94110")])
     assert bring.read("door code -> 4711").snippets == [("door code", "4711")]
     assert bring.read('"hi, there" -> "hello, my friend"').snippets == [("hi, there", "hello, my friend")]
+
+
+def test_an_abbreviation_is_a_snippet_even_if_it_sounds_like_it():
+    got = bring.read("omw -> on my way\nCI -> continuous integration\ncooper netties -> Kubernetes")
+    assert got.snippets == [("omw", "on my way"), ("CI", "continuous integration")] and [w[0] for w in got.words] == ["Kubernetes"]

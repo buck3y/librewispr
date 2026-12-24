@@ -17,7 +17,7 @@ ColumnLayout {
     })
     onSChanged: if ((s.on || s.stage !== "") && form !== "") { form = ""; first.clear(); second.clear() }
 
-    component Body: Text { font.family: Theme.sans; font.pixelSize: 14; lineHeight: 1.3; color: Theme.soft; wrapMode: Text.Wrap; Layout.fillWidth: true }
+    component Body: Text { textFormat: Text.PlainText; font.family: Theme.sans; font.pixelSize: 14; lineHeight: 1.3; color: Theme.soft; wrapMode: Text.Wrap; Layout.fillWidth: true }
     component Link: Text {
         property string to
         font.family: Theme.sans; font.pixelSize: 14; font.underline: true; color: Theme.ink
@@ -39,10 +39,10 @@ ColumnLayout {
             required property string modelData
             Layout.fillWidth: true; Layout.topMargin: 6; Layout.bottomMargin: 8; implicitHeight: Math.max(note.implicitHeight, 32) + 28; radius: 14; color: Theme.lavender
             Btn { id: ok; anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } text: "OK"; implicitHeight: 32; onClicked: devices.noticed() }
-            Text { id: note; anchors { left: parent.left; right: ok.left; margins: 16; verticalCenter: parent.verticalCenter } text: parent.modelData; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.lavenderInk }
+            Text { textFormat: Text.PlainText; id: note; anchors { left: parent.left; right: ok.left; margins: 16; verticalCenter: parent.verticalCenter } text: parent.modelData; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.lavenderInk }
         }
     }
-    Text { visible: root.s.error !== ""; text: root.s.error; Layout.fillWidth: true; Layout.topMargin: 2; Layout.bottomMargin: 10; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.bad; Accessible.role: Accessible.AlertMessage }
+    Text { textFormat: Text.PlainText; visible: root.s.error !== ""; text: root.s.error; Layout.fillWidth: true; Layout.topMargin: 2; Layout.bottomMargin: 10; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.bad; Accessible.role: Accessible.AlertMessage }
 
     // --- off
     ColumnLayout {
@@ -99,7 +99,7 @@ ColumnLayout {
             ColumnLayout {
                 Layout.fillWidth: true; spacing: 12
                 Body { text: root.s.link ? "On the other computer, choose \"Join my other devices\" and paste the link. The picture is the same link, for a phone's camera." : "On the other device, choose \"Join my other devices\" and type this in:" }
-                Text { visible: root.s.code !== ""; text: root.s.server + "\n" + root.s.code; lineHeight: 1.4; font.family: Theme.sans; font.pixelSize: 19; font.weight: Font.DemiBold; color: Theme.ink; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                Text { textFormat: Text.PlainText; visible: root.s.code !== ""; text: root.s.server + "\n" + root.s.code; lineHeight: 1.4; font.family: Theme.sans; font.pixelSize: 19; font.weight: Font.DemiBold; color: Theme.ink; wrapMode: Text.Wrap; Layout.fillWidth: true }
                 Body { text: "Works for 10 minutes. The link is a key to your account until then, so don't send it to anyone."; visible: root.s.link !== "" }
                 Flow {
                     Layout.fillWidth: true; spacing: 8

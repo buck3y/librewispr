@@ -46,7 +46,6 @@ class Window:
     def __init__(self, tmp_path, monkeypatch, **settings):
         from PySide6.QtCore import QUrl
         from PySide6.QtGui import QFontDatabase
-        from PySide6.QtQml import QQmlApplicationEngine
         from PySide6.QtQuickControls2 import QQuickStyle
         from PySide6.QtWidgets import QApplication
 
@@ -72,13 +71,12 @@ class Window:
         self.devices = app.Devices(self.config, self.store, self.notes, self.hub)
         from sotto.capture import Capture
         self.capture = Capture(self.notes, self.engine)
-        self.qml = QQmlApplicationEngine()
+        self.qml = app.interface()
         self.asking = app.Asking(self.engine, app.recall.Recall(self.client, app.memory.Memory(tmp_path / "sotto.db", lambda: app.recall.kinds(self.config))))
         self.asking.opened.connect(self.hub.showMoment)
         self.hub.deleted.connect(self.asking.forget)
         for name in ("engine", "hub", "notes", "asking", "devices", "capture"):
             self.qml.rootContext().setContextProperty(name, getattr(self, name))
-        self.qml.addImportPath(str(app.UI))
         self.complaints = []
         self.qml.warnings.connect(lambda found: self.complaints.extend(w.toString() for w in found))
         self.qml.load(QUrl.fromLocalFile(str(app.UI / "Hub.qml")))

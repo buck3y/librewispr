@@ -10,6 +10,7 @@ import threading
 import wave
 from array import array
 from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 
 import numpy as np
@@ -286,7 +287,9 @@ class Recorder:
 
     def __init__(self, source, on_segment: Callable[[bytes], None], on_level: Callable[[list], None],
                  on_error: Callable[[str], None], muted: Callable[[], bool] = lambda: False, spool: Path | None = None):
-        self._spool = open(spool, "wb") if spool else None  # a copy on disk, in case the app doesn't live to finish
+        self._spool = None  # a copy on disk, in case the app doesn't live to finish. On a full disk it goes without
+        with suppress(OSError):
+            self._spool = open(spool, "wb", buffering=0) if spool else None
         self.source, self.on_segment, self.on_level, self.on_error, self.paused = source, on_segment, on_level, on_error, muted
         self.vad = PauseDetector()
         self.total = 0  # bytes captured
@@ -319,9 +322,11 @@ class Recorder:
             self._buf += chunk
             self.total += CHUNK
             if self._spool:
-                self._spool.write(chunk)
-                if self.total % (RATE // 2 * 2) < CHUNK:  # twice a second
-                    self._spool.flush()
+                try:
+                    self._spool.write(chunk)
+                except OSError:
+                    self._spool.close()
+                    self._spool = None
             x = np.frombuffer(chunk, dtype="<i2").astype(np.float32)
             db = float(20 * np.log10(np.sqrt(np.mean(x * x)) / 32768 + 1e-9))
             self.loud.append(db)

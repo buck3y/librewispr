@@ -61,6 +61,7 @@ You get everything you said in the last session, also when that was on the lapto
 - **Offline** everything works as usual. Sotto catches up when it can.
 - **Deleting** something deletes it on all devices that sync it. **Delete history** too. The server drops it as well, but backups of the server still have the sealed copy.
 - **"Keep for"** counts for what you dictate on that device. After that time it's deleted everywhere. What came from other devices then goes from this device only.
+- **Going back to an earlier Sotto** for a while is fine. It knows nothing of sync, so what you delete there goes from your other devices only if it was said on this one.
 - **If you change the same thing on two devices** while one is offline, nothing is lost quietly. Two different texts for one snippet both stay, one with the device's name behind it. [All the rules](sync-protocol.md#when-two-devices-change-the-same-thing)
 - **Deleted here, changed there:** if you changed it by hand, it stays.
 - Your word count and streak are for each device.
@@ -103,9 +104,11 @@ sotto sync remove Phone
 | Sotto says | What it means |
 | --- | --- |
 | Can't reach the server | It's off, or this device has no internet. Sotto keeps trying |
-| The server doesn't know this device | The server was probably restored from an old backup. Open Sotto on a device that has synced for longer, then try again |
+| The server doesn't know this device | The server was probably restored from an old backup. Open Sotto on a device that has synced for longer, then try again. If that doesn't help, choose **Stop on this device** and join again |
 | This device was removed | Someone removed it on another device. If that was a mistake, choose **Stop on this device** and join again |
 | The server went back to an older state | Normal after restoring a backup: your devices put back what's missing. If nobody restored one, ask whoever runs the server |
 | … damaged, or not from your devices | Something on the server was changed by something else than your devices. It was ignored. If it keeps happening, check the server's disk |
 | The server left something out, or shows your devices different things | A fault, or a server you shouldn't trust. Nothing on your devices is lost |
 | … different lists of devices | Sync has stopped for safety. Don't go on until you know why |
+| … that you had taken away changed your list of devices | An old backup of the server let a removed device or an old phrase back in, and it was used. If you don't know by whom, count it as stolen. Stop sync on all your devices and set it up again |
+| There's no recovery phrase any more | The phrase was changed after the backup was made. Choose **More > New recovery phrase** |

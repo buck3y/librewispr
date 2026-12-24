@@ -16,7 +16,7 @@ from PySide6.QtGui import QImage, QPainter
 from PySide6.QtWidgets import QFileDialog
 
 from . import audio, locallm, playing
-from .notes import Notes
+from .notes import FULL, NO_MB, Notes
 from .outline import Outline, real
 from .pick import Picker, under
 from .system import screen_reader
@@ -421,6 +421,9 @@ class Capture(QObject):
         self.close()
         if self.note:
             return self._switch()
+        if self.notes.room() < NO_MB:  # before anything listens
+            self.engine.tell(FULL)
+            return FULL
         self._remember()
         to = self._to or (self._new_file() if self._folder else "")
         self._ears, self._mouth = playing.Mixed(), playing.Mixed(lambda why: self.notes.failed.emit(f"{why}. The rest goes on"))
@@ -445,7 +448,7 @@ class Capture(QObject):
         if self.offersModel:
             self.engine.offer(said, "Download", self.needModel.emit, f"To write notes, Sotto needs a model once: {self.modelSize}.")
         else:
-            self.engine.tell(said, "Esc in the next 5 seconds throws it away.")
+            self.engine.tell(said, " ".join(["Esc in the next 5 seconds throws it away.", *filter(None, [self.notes.low()])]))
         info = self.notes.store.note(self.note)
         return said + (f", into {info['file']}" if info["file"] else "")
 
@@ -480,7 +483,7 @@ class Capture(QObject):
         note, info = self.note, self.notes.store.note(self.note)
         self.notes.delete(note)
         if info and info["file"]:
-            self.notes.unfile(info["file"])
+            self.notes.unfile(info)
         self.engine.tell("Thrown away. Nothing was kept")
 
     def _ended(self) -> None:

@@ -14,7 +14,7 @@ You can turn this off in Settings. On Wayland, Sotto can't tell which window is 
   paragraph. There is no length limit.
 - **Real times, if you want them.** Turn on **Options > Show the time of day** and it says 2:05 PM instead of 0:47, pauses included. Useful for logs, incidents and minutes.
 - **It's hard to lose.** Each piece of audio is saved to disk before it is transcribed. If Sotto or the computer
-  stops, or your speech server goes away, the rest is transcribed next time.
+  stops, or your speech server goes away, the rest is transcribed next time. If the disk fills up, the recording ends there and Sotto says so, and what was said until then is safe.
 - **You can keep working.** Close the window, or dictate into other apps while it runs.
 - **The computer won't fall asleep by itself** while recording. Closing a laptop's lid still suspends it.
 - **Audio is deleted** once it's text, unless you turn on "Keep the sound of long recordings" (about 115 MB an hour).
@@ -44,7 +44,7 @@ Tab goes through the windows and Enter chooses, 1, 2 and 3 switch, Escape leaves
 **The lavender outline** is around whatever Sotto is looking at, for exactly as long as it does. It follows the window, turns grey while you pause, and goes when you stop or close the window, which
 ends the notes too. There is no way to capture a window without it. If the window is minimised, the outline goes with it, and only the sound is captured until it's back.
 
-- **Pressed it by mistake?** Escape in the first 5 seconds throws everything away.
+- **Pressed it by mistake?** Escape in the first 5 seconds throws everything away. A file of your own that you had chosen with `--to` stays, with exactly what was in it before.
 - **The first time,** a small card asks what to take in and where to save. Your choices are remembered for lectures and for meetings, the window never is. **Change** on the outline or the pill opens the card again.
 - **Files** go to `Documents/Sotto`, one for each capture, with the pictures in a folder next to it. You can choose another folder, or keep everything only in Sotto.
 - **Another letter** instead of N: Settings, *Key for taking notes*.

@@ -8,6 +8,7 @@ import json
 import sqlite3
 
 from .config import DEFAULTS, Config
+from .store import NEXT_NOTE
 
 KINDS = {  # kind -> its table, and what tells its rows apart. Styles are in the settings, not in a table
     "device": ("devices", "{}.id"), "word": ("dictionary", "{}.id"), "heard": ("confusions", "{0}.heard || char(10) || {0}.typed"), "ignored": ("ignored", "{}.word"),
@@ -67,21 +68,23 @@ class Kept:
         known = f"SELECT 1 FROM sync_items WHERE kind='{kind}' AND local="
         rules = {
             f"{table}_add AFTER INSERT ON {table}": f"INSERT INTO sync_items(id, kind, local) SELECT randomblob(16), '{kind}', {new} WHERE NOT EXISTS ({known}{new});"
-                                                    f"UPDATE sync_items SET dirty=1 WHERE kind='{kind}' AND local={new};",
-            f"{table}_set AFTER UPDATE ON {table}": f"UPDATE sync_items SET dirty=1, local={new} WHERE kind='{kind}' AND local={old};",
+                                                    f"UPDATE sync_items SET dirty=dirty|1 WHERE kind='{kind}' AND local={new};",
+            f"{table}_set AFTER UPDATE ON {table}": f"UPDATE sync_items SET dirty=dirty|1, local={new} WHERE kind='{kind}' AND local={old};",
+            # What came from another device is only hidden on this one: something tidied up here, perhaps an earlier Sotto that knows nothing of sync. When the user deletes it, Store says so first.
             f"{table}_del AFTER DELETE ON {table}": f"DELETE FROM sync_items WHERE kind='{kind}' AND local={old} AND version=0 AND sent IS NULL;"
-                                                    f"UPDATE sync_items SET state='gone', local=NULL, dirty=1 WHERE kind='{kind}' AND local={old};"}
+                                                    + f"UPDATE sync_items SET state='hidden', local=NULL, dirty=0 WHERE kind='{kind}' AND local={old} AND OLD.device<>'';" * (kind in ("history", "note", "speakers"))
+                                                    + f"UPDATE sync_items SET state='gone', local=NULL, dirty=1 WHERE kind='{kind}' AND local={old};"}
         if kind == "note":
             for t in ("parts", "slides"):
                 for what, row in (("INSERT", "NEW"), ("UPDATE", "NEW"), ("DELETE", "OLD")):
-                    rules[f"{t}_{what.lower()} AFTER {what} ON {t}"] = f"UPDATE sync_items SET dirty=1 WHERE kind='note' AND local=CAST({row}.note AS TEXT);"
+                    rules[f"{t}_{what.lower()} AFTER {what} ON {t}"] = f"UPDATE sync_items SET dirty=dirty|1 WHERE kind='note' AND local=CAST({row}.note AS TEXT);"
         for rule, do in rules.items():
             self.db.execute(f"DROP TRIGGER IF EXISTS sync_{rule.split()[0]}")
             if on:
                 self.db.execute(f"CREATE TRIGGER sync_{rule} BEGIN {do} END")
 
     def read(self, kind: str, local: str) -> dict | None:
-        """The row as it goes into an envelope. None if it isn't there, or not finished."""
+        """The row as it goes into an envelope. None if it isn't there, or there's nothing to send of it yet. See also `unfinished`."""
         if kind == "style":
             return self.styles.read(local)
         if kind == "heard":
@@ -105,24 +108,24 @@ class Kept:
                 return None
             return {**{f: d[f] for f in ("ts", "raw", "text", "app", "words", "speech_s", "latency_ms", "polished", "folder")}, "device": d["device"] or self.me}
         if kind == "note":
-            if d["id"] in self.busy():
-                return None
             parts = [list(p) for p in self.db.execute("SELECT n, start, raw, text, COALESCE((SELECT at FROM clocks c WHERE c.kind='part' AND c.note=p.note AND c.n=p.n), 0) FROM parts p WHERE note=? ORDER BY n", (d["id"],))]
             slides = [list(p) for p in self.db.execute("SELECT n, start, text, COALESCE((SELECT at FROM clocks c WHERE c.kind='slide' AND c.note=s.note AND c.n=s.n), 0) FROM slides s WHERE note=? AND text<>'' ORDER BY n", (d["id"],))]
             return {**{f: d[f] for f in ("started", "title", "seconds", "kind", "written", "private")}, "parts": parts, "slides": slides, "device": d["device"] or self.me} if parts else None
         if kind == "speakers":
             voices = sorted([int(n), who] for n, who in json.loads(d["voices"]).items())
-            if len({who for _, who in voices}) < 2 or self.unfinished(kind, local):
+            if len({who for _, who in voices}) < 2:
                 return None
             return {"started": d["started"], "voices": voices, "names": json.loads(d["names"]), "device": d["device"] or self.me}
         return d
 
     def unfinished(self, kind: str, local: str) -> bool:
         """A recording that is still growing is sent when it's done, and so is who speaks in it."""
-        if kind == "speakers":
-            row = self._one("SELECT n.id FROM notes n JOIN speakers s ON s.started=n.started WHERE s.id=?", local)
-            return row is not None and row["id"] in self.busy()
-        return kind == "note" and int(local) in self.busy()
+        return kind in ("note", "speakers") and (int(local) if kind == "note" else self.recording(local)) in self.busy()
+
+    def recording(self, speakers: str) -> int:
+        """The recording that they speak in. 0 if it isn't here."""
+        row = self._one("SELECT n.id FROM notes n JOIN speakers s USING(started) WHERE s.id=?", speakers)
+        return row["id"] if row else 0
 
     def find(self, kind: str, data: dict) -> str | None:
         """A row here that is about the same thing."""
@@ -139,7 +142,8 @@ class Kept:
 
     def _set(self, table: str, local: str | None, row: dict) -> str:
         if local is None:
-            return str(self.db.execute(f"INSERT INTO {table}({','.join(row)}) VALUES({','.join('?' * len(row))})", list(row.values())).lastrowid)
+            id_ = NEXT_NOTE if table == "notes" else "NULL"
+            return str(self.db.execute(f"INSERT INTO {table}(id,{','.join(row)}) VALUES({id_},{','.join('?' * len(row))})", list(row.values())).lastrowid)
         self.db.execute(f"UPDATE {table} SET {','.join(f'{f}=?' for f in row)} WHERE id=?", [*row.values(), local])
         return local
 
@@ -191,10 +195,11 @@ class Kept:
         elif kind == "ignored":
             self.db.execute("DELETE FROM ignored WHERE word=?", (local,))
         else:
-            self.db.execute(f"DELETE FROM {KINDS[kind][0]} WHERE id=?", (local,))
             self.said_gone |= kind in ("history", "note")
-            if kind == "note":
+            if kind == "note":  # who speaks in it goes with it, by a trigger in store.py, and that counts for all devices
+                self.db.execute("UPDATE sync_items SET state='gone', local=NULL, dirty=1 WHERE kind='speakers' AND local=CAST((SELECT s.id FROM speakers s JOIN notes n USING(started) WHERE n.id=?) AS TEXT)", (local,))
                 self.notes_gone.append(int(local))
+            self.db.execute(f"DELETE FROM {KINDS[kind][0]} WHERE id=?", (local,))
 
     def free_name(self, trigger: str) -> str:
         name, n = f"{trigger} ({self.name})", 1

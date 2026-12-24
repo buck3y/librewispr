@@ -94,6 +94,19 @@ def test_a_list_from_another_app_joins_what_is_there():
     assert len(s.words()) == 2 and s.words()[0]["sounds"] == "cuban eighties, cooper netties", "bringing it twice changes nothing"
 
 
+def test_no_recording_gets_the_number_of_one_that_was_deleted(tmp_path):
+    s = Store(tmp_path / "s.db")
+    a, b = s.new_note(), s.new_note()
+    s.delete_note(b)
+    c = s.new_note()
+    assert (a, b, c) == (1, 2, 3)
+    s.db.execute("DELETE FROM notes")  # an earlier Sotto deletes like this, and then takes the next number itself
+    s.db.execute("INSERT INTO notes(started) VALUES(5)")
+    s.db.commit()
+    s = Store(tmp_path / "s.db")
+    assert [n["id"] for n in s.notes()] == [1] and s.new_note() == 4
+
+
 def test_a_recording_is_named_after_what_it_is_about():
     from sotto.store import opening
     assert opening("Notes for the shed. We need two more sheets of plywood.") == ("Notes for the shed", "We need two more sheets of plywood.")

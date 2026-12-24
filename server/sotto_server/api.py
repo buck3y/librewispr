@@ -23,6 +23,7 @@ from .store import Store, code_hash, new_code
 
 SOURCE = "https://github.com/buck3y/sotto/tree/main/server"
 BODY = 9_000_000       # bytes in one request
+PAGE = 40_000_000      # and in one with a page of the register: the list of everything comes along, and this is enough for 500,000 things
 ENVELOPE = 2_100_000   # bytes in one envelope
 AT_ONCE = 500          # envelopes in one request
 ANSWER = 4_000_000     # about how many bytes of envelopes go into one answer
@@ -131,7 +132,7 @@ class Server:
             if not route:
                 raise Refuse(404, "no such thing")
             size = int(env.get("CONTENT_LENGTH") or 0)
-            if size > BODY:
+            if size > (PAGE if path == "/v1/pages" else BODY):
                 raise Refuse(413, "too big")
             body = json.loads(env["wsgi.input"].read(size)) if method == "POST" else {k: v[0] for k, v in parse_qs(env.get("QUERY_STRING", "")).items()}
             if not isinstance(body, dict):

@@ -127,7 +127,7 @@ Window {
                 property string message
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 22 }
                 width: toastText.implicitWidth + 32; height: 36; radius: 18; color: "#161614"; opacity: 0; visible: opacity > 0; transform: Translate { id: rise }
-                Text { id: toastText; anchors.centerIn: parent; text: toast.message; color: "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 14 }
+                Text { textFormat: Text.PlainText; id: toastText; anchors.centerIn: parent; text: toast.message; color: "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 14 }
                 SequentialAnimation {
                     id: toastAnim
                     ParallelAnimation {
