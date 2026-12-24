@@ -245,6 +245,11 @@ if a.capture.running:
     expect(pump(3, lambda: not a.capture.running and not a.capture.outline.visible), "Escape throws it away, outline and all")
     expect(not list((tmp / "notes").glob("*.md")), "without a file left behind")
 if other:
+    begun = time.perf_counter()
+    for _ in range(200):
+        a.engine.desktop.place(other["id"])
+    one = (time.perf_counter() - begun) / 200
+    print(f"     looking where a window is takes {one * 1e6:.0f} µs, {1000 / a.engine.desktop.glance:.0f} times a second at rest: {one * 1000 / a.engine.desktop.glance * 100:.2f} % of one processor", flush=True)
     a.capture.begin(other["id"])
     pump(1)
     expect(a.capture.running and framed(other["id"]), "another app's window has its outline too")

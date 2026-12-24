@@ -6,7 +6,13 @@ service, where the user picks the keys in a system dialog. On desktops with neit
 Pasting: a virtual keyboard if the system allows one, else `wtype` on the desktops that support it, else the Remote Desktop service.
 
 Sotto's own windows run through XWayland, because Wayland has no way for an ordinary app to keep a small window on top. The desktop then
-shares the X11 clipboard with Wayland apps, except on Sway, Hyprland and their relatives, where `wl-copy` is needed."""
+shares the X11 clipboard with Wayland apps, except on Sway, Hyprland and their relatives, where `wl-copy` is needed.
+
+Taking notes of a window hears here, but doesn't see. The way to see would be the ScreenCast service: the desktop shows its own list of windows
+and hands over the chosen one as a video stream, and can remember that (restore_token, version 4). Two things speak against it for now. Reading
+the stream takes a PipeWire client, which means a new library in every package. And the outline stays impossible: the position is only given for
+whole screens, never for windows, and apps can't place a window anywhere, except with layer-shell on wlroots and KDE. Desktops show a sign of
+their own in the panel while it runs, so that could stand in for the outline."""
 from __future__ import annotations
 
 import os
