@@ -433,6 +433,43 @@ def test_slides_are_kept_once_and_grow(qt, tmp_path, monkeypatch):
     n.shutdown()
 
 
+def test_nothing_of_a_deleted_recording_turns_up_in_the_next(qt, tmp_path):
+    """It was thrown away while a slide had been read and a piece was still being transcribed."""
+    import threading
+
+    from PySide6.QtGui import QColor, QImage
+    store, client, asked, there, go = Store(":memory:"), FakeClient(), [], threading.Event(), threading.Event()
+    client.writer = "server"
+    client.look = lambda jpeg, prompt: "ACME takeover"
+    client.ask = lambda messages, limit: asked.append(str(messages)) or "### Topic (0:00)\n- something\n\nTITLE: x\nSUMMARY: y"
+    plain = client.transcribe
+
+    def slow(pcm):
+        client.transcribe = plain
+        there.set()
+        go.wait(10)
+        return "Words of the deleted call"
+    client.transcribe = slow
+    n = make(tmp_path, client, store)
+    picture = QImage(640, 400, QImage.Format.Format_RGB32)
+    picture.fill(QColor("white"))
+    n.desktop = type("Screen", (), {"picture": lambda s, i: picture, "place": lambda s, i: {"shown": True}, "windows": lambda s: [], "focused": lambda s: None})()
+    n.start()
+    old = n.current
+    n._window, n._watcher.look = {"id": 5, "title": "Call"}, lambda p: ("new", p)
+    n._watch()
+    assert spin(qt, lambda: there.is_set() and any(s["text"] for s in store.slides(old)))
+    n.delete(old)
+    n.start()
+    assert n.current != old
+    go.set()
+    assert spin(qt, lambda: len(store.parts(n.current)) >= 3)
+    n.stop()
+    assert spin(qt, lambda: store.note(n.current)["written"])
+    assert asked and not any("ACME" in a or "deleted call" in a for a in asked) and not any("deleted" in p["text"] for p in store.parts(n.current))
+    n.shutdown()
+
+
 def test_recordings_can_show_the_time_of_day(qt, tmp_path):
     import re
     store, n, note = recording(tmp_path)

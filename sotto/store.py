@@ -32,6 +32,10 @@ CREATE TABLE IF NOT EXISTS slides(note INTEGER NOT NULL REFERENCES notes(id) ON 
   picture TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', PRIMARY KEY(note, n));
 -- When something in a recording was said or shown, by the clock. A table of its own, so that an earlier Sotto can still write to the others.
 CREATE TABLE IF NOT EXISTS clocks(kind TEXT NOT NULL, note INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, n INTEGER NOT NULL, at REAL NOT NULL, PRIMARY KEY(kind, note, n));
+-- The highest number that a deleted recording had. SQLite would give it to the next one, and what is still being worked out for the old one would end up there.
+CREATE TABLE IF NOT EXISTS last_note(one INTEGER PRIMARY KEY CHECK(one=1), id INTEGER NOT NULL);
+CREATE TRIGGER IF NOT EXISTS notes_number AFTER DELETE ON notes BEGIN
+  INSERT INTO last_note VALUES(1, OLD.id) ON CONFLICT(one) DO UPDATE SET id=max(id, excluded.id); END;
 CREATE TABLE IF NOT EXISTS inbox(path TEXT PRIMARY KEY, size INTEGER NOT NULL);  -- files in the watched folder that need nothing more
 -- Totals survive deleting history, and work when history is switched off.
 CREATE TABLE IF NOT EXISTS daily(day TEXT PRIMARY KEY, words INTEGER NOT NULL, speech_s REAL NOT NULL, count INTEGER NOT NULL);
@@ -64,6 +68,7 @@ def opening(text: str) -> tuple[str, str]:
     return text[:words[6]].strip().rstrip(",;:") + "\u2026", text[words[6]:].strip()
 
 
+NEXT_NOTE = "(SELECT max(coalesce((SELECT max(id) FROM notes), 0), coalesce((SELECT id FROM last_note), 0)) + 1)"  # a number that no recording has had
 SESSION_GAP_S = 90 * 60
 
 
@@ -186,7 +191,7 @@ class Store:
     # long recordings ------------------------------------------------------------
     def new_note(self, kind: str = "lecture") -> int:
         with self.db:
-            return self.db.execute("INSERT INTO notes(started, kind) VALUES(?,?)", (time.time(), kind)).lastrowid
+            return self.db.execute(f"INSERT INTO notes(id, started, kind) VALUES({NEXT_NOTE},?,?)", (time.time(), kind)).lastrowid
 
     def note(self, note: int) -> dict | None:
         return next(iter(self._all("SELECT * FROM notes WHERE id=?", note)), None)
