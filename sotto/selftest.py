@@ -29,6 +29,7 @@ def run(args: list[str], window: bool = True) -> int:
     tmp = tempfile.mkdtemp(prefix="sotto-selftest-")
     for v in ("CONFIG", "DATA", "CACHE"):
         os.environ[f"XDG_{v}_HOME"] = tmp
+    os.environ["TMPDIR"] = tmp  # a door of its own as well, so that this can't reach the Sotto that somebody is using
 
     def interface():
         from PySide6.QtCore import QTimer
@@ -99,7 +100,6 @@ def run(args: list[str], window: bool = True) -> int:
         from sotto_cli import wire
 
         from . import __version__
-        os.environ["TMPDIR"] = tmp  # a door of its own, so that this can't reach the Sotto that somebody is using
         got = {}
 
         def ask():
