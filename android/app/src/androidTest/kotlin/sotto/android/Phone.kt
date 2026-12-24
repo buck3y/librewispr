@@ -127,8 +127,14 @@ object Phone {
         error("the keyboard doesn't come up")
     }
 
-    /** Of the keyboard that comes with Android. */
+    /** Of the keyboard that is there now. Some don't say what their keys are: tools/keyboards.sh then says where it is, as parts of the screen. */
     fun pressMicrophoneOf(name: String) {
+        InstrumentationRegistry.getArguments().getString("key")?.split(",")?.map(String::toFloat)?.let { (x, y) ->
+            field(name).click()
+            picture("other-keyboard", settle = 4000)
+            device.click((device.displayWidth * x).toInt(), (device.displayHeight * y).toInt())
+            return
+        }
         val key = By.desc(Pattern.compile("(?i)voice (input|typing)|microphone"))
         for (attempt in 1..5) {
             try {

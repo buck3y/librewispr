@@ -113,6 +113,9 @@ jobs:
       - name: The clean-up model
         if: ${{ !cancelled() && matrix.name == '15' }}
         run: REUSE=1 android/tools/phone.sh writer
+      - name: The microphone keys of other keyboards
+        if: ${{ !cancelled() && matrix.name == '15' }}
+        run: android/tools/keyboards.sh
       - if: failure()
         run: tail -50 emulator.log; adb -s emulator-5554 shell cat /proc/cpuinfo | grep -m1 flags; timeout 60 adb -s emulator-5554 logcat -d > logcat.txt
       - uses: actions/upload-artifact@v4
@@ -121,5 +124,6 @@ jobs:
           name: "pictures-${{ matrix.name }}"
           path: |
             android/build/pictures
+            android/build/keyboards/pictures
             logcat.txt
           if-no-files-found: ignore

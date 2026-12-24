@@ -34,7 +34,7 @@ fails=0
 run() {
   echo "== $1"
   local out
-  out=$(timeout 600 adb -s "$phone" shell am instrument -w ${OTHER:+-e other "$OTHER"} -e class "$1" "$id.test/androidx.test.runner.AndroidJUnitRunner" | tee /dev/stderr) || true
+  out=$(timeout 600 adb -s "$phone" shell am instrument -w ${OTHER:+-e other "$OTHER"} ${KEY:+-e key "$KEY"} -e class "$1" "$id.test/androidx.test.runner.AndroidJUnitRunner" | tee /dev/stderr) || true
   grep -q '^OK (' <<<"$out" || fails=1
 }
 [ $# -gt 0 ] || set -- setup store keyboard screens
