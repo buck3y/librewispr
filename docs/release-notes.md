@@ -25,7 +25,7 @@ Answer your coding agents out loud, a calmer and faster Sotto, and better text w
 
 ## Better
 
-- **Text:** amounts, times, dates and phone numbers are written the way you'd type them, also without a clean-up model. About 200 names of tools, such as kubectl and nginx, are spelled right in terminals, editors and AI chats. A number that nobody said is never typed.
+- **Text:** amounts, times, dates and phone numbers are written the way you'd type them, also with the small clean-up models or none. Common names of tools, such as kubectl and nginx, are spelled right more often in terminals, editors and AI chats. A number that nobody said is never typed.
 - **Meeting notes** are half as long. What was decided, who does what by when, and what's still open come first.
 - **The pill** answers in a few hundredths of a second and stays out of the way. Right-click it to paste the last dictation again, change the microphone or hide it for an hour.
 - **The first run** is one download and a box to try it in.
@@ -35,6 +35,8 @@ Answer your coding agents out loud, a calmer and faster Sotto, and better text w
 
 ## Fixed
 
+- **Sotto could slowly fill the computer's memory.** The engine behind clean-up kept earlier dictations' prompts, up to 8 GB of them. Now it's 256 MB at most
+- "Nine one one" and other numbers said twice lost one, when no clean-up model was in use
 - Sotto could freeze for up to 35 seconds after pasting, when the app you had copied something from was slow to answer
 - On KDE with Wayland, what you had copied was lost after each dictation, and closing the shortcut window left Sotto without a key
 - Quitting while a large model was loading could take a minute
