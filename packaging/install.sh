@@ -172,10 +172,10 @@ uninstall() {
     rest="$HOME/Library/Application Support/Sotto"
   else
     rm -f "$data/applications/sotto.desktop" "$data/icons/hicolor/256x256/apps/sotto.png" "$config/autostart/sotto.desktop"
-    rest="$config/sotto and $data/sotto"
+    rest="$data/sotto"
   fi
   [ -n "$found" ] || { say "Sotto isn't installed here."; return; }
-  say "Sotto is gone. Your settings, history and models are still in $rest. Delete those folders if you don't want them any more."
+  say "Sotto is gone. Everything that's yours is still in ${SOTTO_HOME:-$HOME/.sotto}, and the models are in $rest. Delete those folders if you don't want them any more."
 }
 
 main() {
