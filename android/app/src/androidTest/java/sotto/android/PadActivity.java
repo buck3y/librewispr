@@ -6,6 +6,7 @@ import android.text.InputType;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 /** Another app with text fields. In Java, because a test's app has no Kotlin library of its own. */
 public class PadActivity extends Activity {
@@ -14,7 +15,8 @@ public class PadActivity extends Activity {
         super.onCreate(state);
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
-        column.setPadding(40, 200, 40, 40);
+        float dp = getResources().getDisplayMetrics().density;
+        column.setPadding((int) (20 * dp), (int) (70 * dp), (int) (20 * dp), 0);
         int text = InputType.TYPE_CLASS_TEXT;
         add(column, "note", text | InputType.TYPE_TEXT_FLAG_MULTI_LINE, 0);
         add(column, "search", text, EditorInfo.IME_ACTION_SEARCH);
@@ -25,6 +27,10 @@ public class PadActivity extends Activity {
     }
 
     private void add(LinearLayout to, String name, int type, int options) {
+        TextView label = new TextView(this);
+        label.setText(name);
+        label.setPadding(10, 20, 0, 0);
+        to.addView(label);
         EditText field = new EditText(this);
         field.setId(name.hashCode() & 0xffffff);
         field.setContentDescription(name);

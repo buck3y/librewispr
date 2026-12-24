@@ -114,6 +114,8 @@ class Dictation(private val app: App) {
     private val waiting = ArrayList<Session>()
     /** Finished, but its text field was gone. */
     private var undelivered: String? = null
+    /** Where the text went that "Undo" would take back. */
+    private var typedIn: Field? = null
 
     private val fade = Runnable { settle() }
     private val watch = object : Runnable {
@@ -253,6 +255,7 @@ class Dictation(private val app: App) {
 
     /** Back in a text field: offer what couldn't be put anywhere. */
     fun arrive() {
+        if (mode == Mode.NOTICE && typedIn?.same(place?.field ?: return) == false) settle() // "Undo" belongs to the other one
         val text = undelivered ?: return
         if (place?.field?.secret != false || recorder != null) return
         tell("Your last dictation is still here", "Insert") { deliver(text) }
@@ -280,6 +283,7 @@ class Dictation(private val app: App) {
         notice = says
         action = button
         onAction = job
+        typedIn = null
         main.removeCallbacks(fade)
         if (new == Mode.NOTICE) main.postDelayed(fade, if (button.isEmpty()) 3000 else 7000)
         place?.show()
@@ -370,6 +374,7 @@ class Dictation(private val app: App) {
 
     private fun typed(inserted: String) {
         tell("Typed", "Undo") { if (place?.takeBack(inserted) != true) tell("The text has changed since") }
+        typedIn = place?.field
         place?.done()
     }
 

@@ -17,6 +17,7 @@ import sotto.android.Phone.seen
 import sotto.android.Phone.shell
 import sotto.android.Phone.until
 import java.util.regex.Pattern
+import kotlin.math.abs
 
 /**
  * The set-up as a new user goes through it, with the real download. Run it first, right after installing without any
@@ -43,7 +44,8 @@ class SetUpTest {
         press("Open keyboard settings")
         seen(app.appName)
         picture("setup-system-keyboards")
-        press(app.appName)
+        val row = seen(app.appName).visibleCenter.y
+        Phone.device.findObjects(By.checkable(true)).minBy { abs(it.visibleCenter.y - row) }.click()
         repeat(2) { if (Phone.find("OK", 3) != null) press("OK") } // a warning about keyboards, and one about restarts
         until("the keyboard is on") { shell("ime list -s").contains(Phone.keyboard) }
         Phone.openApp()

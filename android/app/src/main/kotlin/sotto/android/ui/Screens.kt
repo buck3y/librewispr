@@ -70,6 +70,8 @@ fun Screens(activity: MainActivity) {
     }
     Box(Modifier.fillMaxSize().background(look.paper).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         if (prefs.setUp) Main(activity) else Setup(activity) { prefs.setUp = true }
+        // Pages scroll under the clock without running into it.
+        Spacer(Modifier.fillMaxWidth().background(look.paper).statusBarsPadding())
     }
 }
 
@@ -166,7 +168,7 @@ fun ModelCard(activity: MainActivity, m: Model, best: Boolean) {
                 if (chosen) Text("In use", size = 14, weight = FontWeight.SemiBold, color = look.good)
                 else if (best && !installed) Text("Best for this phone", size = 13, weight = FontWeight.SemiBold, color = look.good)
             }
-            Note("${m.detail} ${m.mb} MB.")
+            Note("${m.detail} ${m.mb}\u00a0MB.")
         }
         if (job != null && busy) {
             Progress(job.progress)

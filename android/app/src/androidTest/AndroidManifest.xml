@@ -6,7 +6,7 @@
             android:name="sotto.android.PadActivity"
             android:exported="true"
             android:label="Pad"
-            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:theme="@style/Pad"
             android:windowSoftInputMode="stateHidden|adjustResize" />
     </application>
 </manifest>

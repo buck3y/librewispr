@@ -4,9 +4,11 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.icu.text.BreakIterator
 import android.inputmethodservice.InputMethodService
+import android.os.Build
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import sotto.core.fitted
@@ -21,6 +23,11 @@ class Keyboard : InputMethodService(), Place, Panel.Keys {
     override fun onCreate() {
         super.onCreate()
         dictation.place = this
+        window.window?.apply {
+            // On its side, a phone would leave a gap next to the camera. The panel keeps its keys clear of it.
+            attributes = attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
+            if (Build.VERSION.SDK_INT >= 29) isNavigationBarContrastEnforced = false
+        }
     }
 
     override fun onDestroy() {

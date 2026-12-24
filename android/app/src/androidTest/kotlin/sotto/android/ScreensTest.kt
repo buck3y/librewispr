@@ -1,5 +1,6 @@
 package sotto.android
 
+import android.os.Build
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
@@ -24,7 +25,6 @@ class ScreensTest {
         Phone.setUp()
         Tape.insert()
         val s = app.store
-        s.words().forEach(s::deleteWord)
         s.add("notes for the shed um we need two more sheets of plywood", "Notes for the shed. We need two more sheets of plywood and a better hinge for the side door.", 6.1, 640, keep = true)
         s.add("so i looked at the table saw", "So I looked at the table saw and the blade was completely dull. I ordered a new one, it should be here Friday.", 7.4, 710, keep = true)
         s.keepFailed(listOf(ByteArray(14 * BYTES_PER_SECOND)), null, "The phone is out of memory")
@@ -33,7 +33,7 @@ class ScreensTest {
         s.addWord("Cloudflare", "cloud flare, cloud flair")
         s.add("ask cloud code about it", "Ask cloud code about it", 2.0, 400, keep = true)
         s.fix(s.history().first().id, "Ask Claude Code about it", learn = true)
-        repeat(3) { s.learnUse("Lunch with Anoushka on Tuesday") }
+        while (s.words().none { it.word == "Anoushka" }) s.learnUse("Lunch with Anoushka on Tuesday")
     }
 
     @After fun after() {
@@ -47,7 +47,8 @@ class ScreensTest {
     @Test fun dark() = all("dark")
 
     private fun all(theme: String) {
-        shell("cmd uimode night " + if (theme == "dark") "yes" else "no")
+        if (Build.VERSION.SDK_INT >= 29) shell("cmd uimode night " + if (theme == "dark") "yes" else "no")
+        else app.prefs.theme = theme // Android 9 has no dark mode to follow
         pages(theme)
         keyboard(theme)
     }
