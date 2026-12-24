@@ -20,7 +20,7 @@ class Codex(Agent):
     oldest = (0, 176)
     gives = ("tools", "names", "recap", "icon")
     look = "at the end of the footer"
-    after = "Codex asks you to look at new hooks before it runs them: type /hooks once and trust Sotto's. Type $sotto-recap to go on where you left off."
+    after = "The next time it starts, Codex asks about four new hooks. They are Sotto's: trust them, or names from the project won't work. Type $sotto-recap to go on where you left off."
     proof = ("mcp", "list")
 
     def home(self) -> Path:
