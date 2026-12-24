@@ -73,7 +73,7 @@ def _named(note: dict) -> dict:
 
 
 SESSION_GAP_S = 90 * 60
-FEW_WORDS = 8  # somebody who said less than this in a whole recording doesn't make it a conversation
+FEW_WORDS = 40  # letters: somebody who said less than this in a whole recording doesn't make it a conversation
 
 
 class Store:
@@ -213,14 +213,11 @@ class Store:
 
     def speakers(self, note: int) -> dict[str, str]:
         """Everybody who speaks in it and what to call them, or nobody if it's all one voice."""
-        said = self._all("SELECT who, text FROM parts WHERE note=? AND who<>'' AND text<>'' ORDER BY n", note)
-        words = Counter()
-        for p in said:
-            words[p["who"]] += len(p["text"].split())
-        if sum(n >= FEW_WORDS for n in words.values()) < 2:
+        voices = self._all("SELECT who, SUM(LENGTH(text)) AS said FROM parts WHERE note=? AND who<>'' AND text<>'' GROUP BY who ORDER BY MIN(n)", note)
+        if sum(v["said"] >= FEW_WORDS for v in voices) < 2:
             return {}
         names = json.loads(self._all("SELECT names FROM notes WHERE id=?", note)[0]["names"])
-        return {who: names.get(who) or label(who) for who in words}
+        return {v["who"]: names.get(v["who"]) or label(v["who"]) for v in voices}
 
     def name_speaker(self, note: int, who: str, name: str) -> None:
         """What to call somebody in this recording. Empty goes back to "Speaker 1"."""

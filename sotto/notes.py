@@ -371,9 +371,10 @@ class Notes(QObject):
             self._left[note] -= 1
         self._trouble = ""
         if path:
-            before = self.store.parts(note)
+            alone = not self.store.speakers(note)
             self.store.add_part(note, n, start, raw, out, _clock(path) / 1000, _who(path))
-            self._relabel(note, before)
+            if alone and self.store.speakers(note):  # a second voice: now the lines before it need a name as well
+                self._relabel(note, [{**p, "who": "", "said": p["text"]} for p in self.store.parts(note)])
             self._append(note)
             if out and self.config["learn"]:
                 self.store.learn_use(out)
