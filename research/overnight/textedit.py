@@ -26,7 +26,7 @@ NAMES = {"attn_norm": "input_layernorm", "post_attention_norm": "post_attention_
          "ssm_norm": "linear_attn.norm", "ssm_out": "linear_attn.out_proj"}
 
 
-def weights(path: str) -> dict[str, torch.Tensor]:
+def weights(path: str, kind: torch.dtype) -> dict[str, torch.Tensor]:
     """The tensors of a Qwen 3.5 GGUF under the names and in the shapes transformers expects: conversion/qwen.py of llama.cpp, backwards."""
     from gguf import GGUFReader
     from gguf.quants import dequantize
@@ -34,6 +34,8 @@ def weights(path: str) -> dict[str, torch.Tensor]:
     for t in GGUFReader(path).tensors:
         x = torch.from_numpy(dequantize(t.data, t.tensor_type).copy()).float()
         x = x.reshape([int(n) for n in reversed(t.shape)])
+        if x.numel() > 1_000_000:  # the big ones at once, or all of them would be in memory in full precision
+            x = x.to(kind)
         if not t.name.startswith("blk."):
             name = {"token_embd.weight": "model.embed_tokens.weight", "output_norm.weight": "model.norm.weight", "output.weight": "lm_head.weight"}[t.name]
             out[name] = x - 1 if "norm" in t.name else x
@@ -61,7 +63,7 @@ def load(gguf: str, config: str, kind=torch.bfloat16):
     c = getattr(c, "text_config", c)
     with torch.device("meta"):
         model = Qwen3_5ForCausalLM(c)
-    w = {k: v.to(kind) for k, v in weights(gguf).items()}
+    w = {k: v.to(kind) for k, v in weights(gguf, kind).items()}
     w.setdefault("lm_head.weight", w["model.embed_tokens.weight"])
     missing, extra = model.load_state_dict(w, strict=False, assign=True)
     assert not missing and not extra, (missing[:5], extra[:5])

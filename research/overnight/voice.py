@@ -117,17 +117,32 @@ def score(a) -> None:
 
 
 def merge(a) -> None:
+    """Under the names the model was published with: transformers uses others, and llama.cpp's script doesn't know those."""
+    import hashlib
     import shutil
 
     import torch
     from peft import PeftModel
+    from safetensors.torch import load_file, save_file
     from transformers import AutoModelForSpeechSeq2Seq
-    model = AutoModelForSpeechSeq2Seq.from_pretrained(a.a, dtype=torch.float32)
-    model = PeftModel.from_pretrained(model, a.b).merge_and_unload().to(torch.bfloat16)
-    model.save_pretrained(a.c)
+
+    def mark(t: torch.Tensor) -> str:
+        return hashlib.sha256(repr(t.shape).encode() + t.contiguous().view(torch.uint8).numpy().tobytes()).hexdigest()
+    published = load_file(str(Path(a.a) / "model.safetensors"))
+    model = AutoModelForSpeechSeq2Seq.from_pretrained(a.a, dtype=torch.bfloat16)
+    theirs = {mark(t): name for name, t in model.state_dict().items() if t.dtype == torch.bfloat16}
+    names = {name: theirs.get(mark(t)) for name, t in published.items() if t.dtype == torch.bfloat16}
+    merged = PeftModel.from_pretrained(model.float(), a.b).merge_and_unload().to(torch.bfloat16).state_dict()
+    out, changed = dict(published), 0
+    for name, other in names.items():
+        if other and not torch.equal(merged[other], published[name]):
+            out[name], changed = merged[other].contiguous().clone(), changed + 1
+    Path(a.c).mkdir(parents=True, exist_ok=True)
     for f in Path(a.a).iterdir():
-        if f.suffix in (".json", ".jinja") and not (Path(a.c) / f.name).exists():
+        if f.suffix in (".json", ".jinja"):
             shutil.copy(f, a.c)
+    save_file(out, str(Path(a.c) / "model.safetensors"), metadata={"format": "pt"})
+    print(changed, "of", len(published), "tensors changed;", sum(not v for v in names.values()), "without a match")
 
 
 def train(a) -> None:

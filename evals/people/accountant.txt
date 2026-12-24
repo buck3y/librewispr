@@ -1,4 +1,4 @@
-# Rajesh, an accountant. Invented, and kept aside: only measured once, after everything else was finished.
+# Rajesh, an accountant. Invented, and kept aside until everything else was finished.
 == week 1
 other | Brightwell Bakery, {year end|YE} March, {profit and loss|P&L} looks fine, margin {thirty two percent|32%}.
 email | Hi Dorota, {um, |}please send me the bank statements for {quarter two|Q2}. Thanks, Rajesh

@@ -1,4 +1,4 @@
-# Aoife, a primary school teacher. Invented, and kept aside: only measured once, after everything else was finished.
+# Aoife, a primary school teacher. Invented, and kept aside until everything else was finished.
 == week 1
 other | Fionn read {twenty minutes|20 minutes} today, {learning support|LS} on Thursday.
 email | Dear Mrs Gallagher, {um, |}Caoimhe forgot her PE bag. Could you send it in tomorrow? Kind regards, Aoife Brennan

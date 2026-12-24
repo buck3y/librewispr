@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 NAMES = ("developer", "nurse", "luthier", "lawyer", "bilingual")
-ASIDE = ("teacher", "accountant")  # written before the last changes to the method and measured once, at the very end
+ASIDE = ("teacher", "accountant")  # written before the last changes to the method, and not looked at before the end
 
 
 @dataclass(frozen=True)
