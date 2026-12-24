@@ -638,6 +638,7 @@ class App:
         self.pill.raise_()
         self.card.setProperty("centre", a.x() + a.width() // 2)
         self.card.setProperty("base", a.y() + a.height() - 64)
+        self.card.raise_()  # without a compositor, the see-through part of the pill's window is black and would cover it
 
     def _follow_mouse(self) -> None:
         r, at = self.pill.property("hot"), QCursor.pos() - self.pill.position()
