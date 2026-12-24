@@ -142,7 +142,14 @@ def round_trip(name, cmd, wait, read=everything, there=True):
         return
     p = start(cmd, wait)
     try:
-        typed("before after")
+        for _ in range(8):  # a browser may still be loading, and swallow the first letters
+            typed("before after")
+            pump(0.4)
+            if read().strip().lower() == "before after":
+                break
+            pump(1)
+            key("a", "Control_L"), key("BackSpace")
+        key("End")
         for _ in range(5):
             key("Left")
         pump(0.3)

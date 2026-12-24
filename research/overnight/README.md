@@ -9,13 +9,25 @@ Week 4, words to fix per 100, and dictations that are fine as they are. 40% of t
 
 | | Five people, 303 dictations | Two more, kept aside until the end, 46 dictations |
 | --- | --- | --- |
-| No learning | 27.2, 16.5% | 44.6, 8.7% |
-| Today: dictionary and mishearings | 25.0, 21.8% | 43.2, 8.7% |
-| + habits, every night, each night only if it helps | 19.3, 27.7% | 39.3, 10.9% |
+| No learning | 26.9, 17.8% | 44.6, 8.7% |
+| Today: dictionary and mishearings | 24.8, 23.1% | 43.2, 8.7% |
+| + habits, every night, each night only if it helps | 19.4, 27.7% | 39.3, 10.9% |
 | + three earlier corrections shown to the clean-up model | **17.5, 34.0%** | **35.9, 15.2%** |
 
-The steps from today to habits (-6.9 to -4.4) and from habits to examples (-2.5 to -1.0) are more than luck, 95% sure. With every mistake corrected it goes from 24.5 to 14.6, with 15% corrected from 25.5 to 21.2.
-Habits help after 5 to 20 corrections and are nearly complete after 80. Of 240 transcripts of strangers they change two at most, and the lawyer's nine, all "don't" to "do not". The 30 tricky dictations of `evals/cleanup.py` stay at 28 (2B) and 29 (0.8B).
+The steps from today to habits (-6.9 to -4.4) and from habits to examples (-2.5 to -1.0) are more than luck, 95% sure (worked out before Sotto 0.8 was merged in, the numbers above after it).
+
+**It all depends on how much gets corrected.** Words to fix per 100, five people:
+
+| Mistakes corrected | None | 15% | 40% | All |
+| --- | --- | --- | --- | --- |
+| Today | 26.6 | 25.4 | 24.8 | 24.6 |
+| Habits | 26.6 | 22.1 | 19.4 | 15.7 |
+| And earlier corrections shown | 26.6 | 20.6 | 17.5 | 14.4 |
+
+That's why there is a key for [putting the last one right](../../docs/editing.md#put-the-last-one-right). Measured on the way: marking rare words and names finds 46% of what these people corrected, with two marks in each dictation. After a word has
+been learned, the line "Next time it's ..." came true 31 of 44 times. The others were misheard in yet another way.
+
+Habits help after 5 to 20 corrections and are nearly complete after 80. Of 240 transcripts of strangers they change two at most, and the lawyer's nine, all "don't" to "do not". The 30 tricky dictations of `evals/cleanup.py` stay at 29 with both sizes.
 
 **Tried and not built**
 
