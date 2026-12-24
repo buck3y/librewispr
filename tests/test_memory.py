@@ -98,6 +98,28 @@ def test_deleted_words_are_gone_from_the_files(tmp_path):
     assert not there(b"zeppelin")
 
 
+@pytest.mark.parametrize("question", ["What did they say about the comet?", "What was today's lecture about?", "What was said about the comet today?", "the last lecture"])
+def test_a_long_file_that_was_just_imported(kept, question):
+    """Its first minute counts as said when it was imported, so most of it seems to be still to come."""
+    s, m = kept
+    n = s.new_note("lecture")
+    s.add_part(n, 0, 0, "x", "Welcome to the observatory")
+    s.add_part(n, 1000, 100, "x", "The comet comes back in seventy-six years")
+    s.set_note(n, title="Astronomy", seconds=5400, written="### The comet (1:40)\n\nBack in 76 years")
+    assert {x.start for x in m.find(question).moments} >= {100}
+
+
+@pytest.mark.parametrize("question", ["What was the last lecture about?", "Worum ging es in der letzten Vorlesung?", "¿De qué fue la última clase?", "上次讲座讲了什么？", "What did she say about reefs in the last lecture?"])
+def test_the_last_one_of_its_kind(kept, question):
+    s, m = kept
+    record(s, "Tides", "lecture", "2026-09-14 18:00", (0, "Neap tides are weak"))
+    record(s, "Corals", "lecture", "2026-10-05 18:00", (0, "A reef is built by polyps"))
+    record(s, "Roadmap", "meeting", "2026-12-08 14:00", (0, "Holidays come first"))
+    say(s, "Read the last lecture again before the exam", "2026-10-20 09:00")
+    assert m.find(question, now=NOW).moments[0].title == "Corals"
+    assert m.find(question, now=datetime(2026, 9, 20).timestamp()).moments[0].title == "Tides"
+
+
 def test_private_can_be_switched_again_and_again(kept):
     """No agent gets it while it's private. The person finds it all the time. The column may count the switches: odd is private."""
     s, m = kept

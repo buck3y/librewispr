@@ -239,14 +239,14 @@ def plain(text: str) -> str:
 COMMON = {  # words that say nothing about what a question is about, and give its language away
     "en": "the a an and or but of to in on at for from with by about as is are was were be been am do does did have has had i you he she it we they me my your his her our their us them this that these those what which who whom whose when where why how "
           "can could would should will shall may might not no so if than then there here just also any some again ever now until each every over out off up down s t re ll ve d m",
-    "de": "der die das den dem des ein eine einer einen einem und oder aber von zu im in am an auf fur mit bei aus nach uber als ist sind war waren sein bin hat haben hatte hatten ich du er sie es wir ihr mich mir dich dir uns euch mein meine meinen unser "
+    "de": "worum woruber ging geht der die das den dem des ein eine einer einen einem und oder aber von zu im in am an auf fur mit bei aus nach uber als ist sind war waren sein bin hat haben hatte hatten ich du er sie es wir ihr mich mir dich dir uns euch mein meine meinen unser "
           "was welche welcher welches wer wen wem wann wo warum wie kann konnte sollte soll wird werden nicht kein keine so wenn dann da hier auch noch gesagt sagte gesprochen denn mal eigentlich",
-    "nl": "de het een en of maar van te in op aan voor met bij uit naar over als is zijn was waren ben heb heeft hebben had ik jij je hij zij ze wij we mij mijn jouw ons onze dit dat deze die wat welke wie wanneer waar waarom hoe kan kon zou moet zal niet geen dan er hier ook nog gezegd zei",
-    "fr": "le la les un une des du de et ou mais a au aux en dans sur pour avec par comme est sont etait etaient etre ai as avons avez ont avait je tu il elle on nous vous ils elles me moi te toi se mon ma mes notre votre ce cette ces que quel quelle quels quelles qui quand ou pourquoi "
+    "nl": "ging gaat waarover de het een en of maar van te in op aan voor met bij uit naar over als is zijn was waren ben heb heeft hebben had ik jij je hij zij ze wij we mij mijn jouw ons onze dit dat deze die wat welke wie wanneer waar waarom hoe kan kon zou moet zal niet geen dan er hier ook nog gezegd zei",
+    "fr": "agissait agit etait portait le la les un une des du de et ou mais a au aux en dans sur pour avec par comme est sont etait etaient etre ai as avons avez ont avait je tu il elle on nous vous ils elles me moi te toi se mon ma mes notre votre ce cette ces que quel quelle quels quelles qui quand ou pourquoi "
           "comment combien peut pas ne si y qu c d l j n s t m dit parle est-ce",
-    "es": "el la los las un una unos unas y o pero de del a al en para con por como es son era eran ser he has ha hemos han habia yo tu el ella nosotros ellos me mi mis te se nos nuestro nuestra este esta esto que cual cuales quien cuando donde por cuanto cuanta puede no si hay dije dijo hablamos",
-    "it": "il lo la i gli le un uno una e o ma di del della dei delle a al alla in nel nella su per con da come e sono era erano essere ho hai ha abbiamo hanno io tu lui lei noi voi loro mi mio mia ci si questo questa che quale quali chi quando dove perche come quanto quanta puo non se c ho detto parlato",
-    "pt": "o a os as um uma uns umas e ou mas de do da dos das em no na nos nas para com por como e sao era eram ser tenho tem temos eu tu ele ela nos eles me meu minha se este esta isto que qual quais quem quando onde porque quanto quanta pode nao se ha disse falamos",
+    "es": "fue trataba trato iba el la los las un una unos unas y o pero de del a al en para con por como es son era eran ser he has ha hemos han habia yo tu el ella nosotros ellos me mi mis te se nos nuestro nuestra este esta esto que cual cuales quien cuando donde por cuanto cuanta puede no si hay dije dijo hablamos",
+    "it": "trattava parlava fu il lo la i gli le un uno una e o ma di del della dei delle a al alla in nel nella su per con da come e sono era erano essere ho hai ha abbiamo hanno io tu lui lei noi voi loro mi mio mia ci si questo questa che quale quali chi quando dove perche come quanto quanta puo non se c ho detto parlato",
+    "pt": "foi tratava falou o a os as um uma uns umas e ou mas de do da dos das em no na nos nas para com por como e sao era eram ser tenho tem temos eu tu ele ela nos eles me meu minha se este esta isto que qual quais quem quando onde porque quanto quanta pode nao se ha disse falamos",
     "pl": "i lub ale z ze do w we na o od po dla przy jak jest sa byl byla bylo byly byc mam ma mamy maja ja ty on ona ono my wy oni mnie moj moja moje nasz ten ta to co ktory ktora ktore kto kiedy gdzie dlaczego jaki jaka jakie ile moze nie tak czy sie juz powiedzial mowilem mowilam",
     "el": "ο η το οι τα τον την του τησ των ενα μια και η αλλα απο σε στο στη στην στον στα για με ειναι ηταν εχω εχει ειχε εγω εσυ μου μασ σου αυτο αυτη τι ποιο ποια ποιοσ ποτε που γιατι πωσ ποσο μπορει δεν να θα αν ειπα ειπαμε",
     "ar": "في من على الى عن مع هو هي هذا هذه ذلك كان كانت يكون انا انت نحن ما ماذا من متى اين لماذا كيف كم هل لا لم لن ان او و قد قلت قلنا",
@@ -334,6 +334,8 @@ _KINDS = {"lecture": "lecture lectures seminar vorlesung vorlesungen college hoo
           "meeting": "meeting meetings call besprechung termin vergadering reunion reuniao riunione spotkanie συσκεψη اجتماع zoom teams meet", "talk": "memo memos voice"}
 _KINDS = {w: k for k, words in _KINDS.items() for w in plain(words).split()}
 _KINDS_ASIAN = {"讲座": "lecture", "講座": "lecture", "講義": "lecture", "授業": "lecture", "강의": "lecture", "会议": "meeting", "會議": "meeting", "会議": "meeting", "회의": "meeting", "bai giang": "lecture", "cuoc hop": "meeting"}
+_LATEST = frozenset(plain("last latest newest letzte letzten letzter letztes laatste dernier derniere ultimo ultima ostatni ostatnia ostatnie ostatnim ostatniej τελευταιο τελευταια الأخير الأخيرة").split())
+_LATEST_ASIAN = ("上次", "上一次", "上一堂", "最近", "前回", "最後", "지난", "마지막", "vua roi", "gan nhat")
 
 
 _PROJECT = set("project projekt proyecto projet progetto repo agent".split())
@@ -447,6 +449,8 @@ class Memory:
         if q.span and q.span.sure:
             words = words.replace(f" {plain(q.span.words)} ", " ", 1)
         q.kinds = {_KINDS[w] for w in words.split() if w in _KINDS} | {k for w, k in _KINDS_ASIAN.items() if w in folded}
+        if not q.span and q.kinds:
+            q.span, words = self._last(words, folded, q.kinds, now)
         q.place, q.there = self._place(words)
         if q.there:  # that's where to look, not what to look for
             words = " ".join(["", *(w for w in words.split() if w not in _PROJECT and w not in plain(q.place).split()), ""])
@@ -525,6 +529,14 @@ class Memory:
             found, q = look()
         return Found(found, q, (time.perf_counter() - begun) * 1000)
 
+    def _last(self, words: str, folded: str, kinds: set[str], now: float) -> tuple[when.Span | None, str]:
+        """"The last lecture" is a time as well: that of the newest one. Returns it, and the words without it."""
+        said = words.split()
+        last = next((a for i, a in enumerate(said) if a in _LATEST and any(b in _KINDS for b in said[max(0, i - 1):i + 2])), "") or next((a for a in _LATEST_ASIAN if a in folded), "")
+        found = self.db.execute("SELECT MIN(ts) AS a, MAX(ts) AS b FROM moments WHERE source<>'history' AND kind IN (SELECT value FROM json_each(?)) GROUP BY ref HAVING a<=? ORDER BY a DESC LIMIT 1",
+                                (json.dumps(sorted(kinds)), now)).fetchone() if last else None
+        return (when.Span(found["a"], found["b"] + 1, last, True), words.replace(f" {plain(last)} ", " ", 1)) if found else (None, words)
+
     def _search(self, q: Query, limit: int, now: float, private: set[int]) -> list[Moment]:
         total = self.db.execute("SELECT COUNT(*) FROM moments").fetchone()[0]
         scores: dict[int, float] = {}
@@ -558,7 +570,7 @@ class Memory:
                 scores[id_] = scores.get(id_, 0.0) + s
                 strong[id_] = strong.get(id_, 0.0) + (worth if asked else worth / 2)
         if not champions:
-            if any(idea[0][1] > LITTLE for idea in q.ideas):
+            if any(idea[0][1] > LITTLE for idea in q.ideas) and not (q.span and q.span.near):
                 return []  # "who is going to the opera?" Nothing about an opera, and "going" alone is no reason
             if q.span or q.kinds or q.place:
                 scores.clear()  # "what was yesterday's lecture about?" has nothing to look for but a time and a kind
@@ -589,6 +601,8 @@ class Memory:
         return self._pick(out, limit, champions, by_time=not scores)
 
     def _rows(self, q: Query, scores: dict[int, float], now: float, champions: list[int], fits: dict[int, set[int]]) -> list[sqlite3.Row]:
+        # Asked about an earlier time, as the tests do, nothing later may turn up. Asked now, it may: a file counts as said from when it was imported, and most of it comes after that.
+        until = now if abs(time.time() - now) > 60 else math.inf
         if scores:
             best = nlargest(300, scores, key=scores.__getitem__) + champions
             if q.span:  # those of that time must not be lost among the many
@@ -596,12 +610,12 @@ class Memory:
                 best += nlargest(100, then & scores.keys(), key=scores.__getitem__)
                 if q.span.near and not then & fits.keys():  # what was said on a certain day may be meant even if none of the words fit
                     best += sorted(then - scores.keys())[-200:]
-            return self.db.execute("SELECT * FROM moments WHERE ts<=? AND id IN (SELECT value FROM json_each(?))", (now, json.dumps(best))).fetchall()
+            return self.db.execute("SELECT * FROM moments WHERE ts<=? AND id IN (SELECT value FROM json_each(?))", (until, json.dumps(best))).fetchall()
         if not (q.span or q.kinds or q.place):
             return []
-        a, b = (q.span.start, q.span.end) if q.span else (0, now)
+        a, b = (q.span.start, q.span.end) if q.span else (0, until)
         return self.db.execute("SELECT * FROM moments WHERE ts>=? AND ts<? AND ts<=? AND (?='' OR place=?) AND (?='[]' OR kind IN (SELECT value FROM json_each(?))) ORDER BY source<>'notes', ts DESC LIMIT 400",
-                               (a, b, now, q.place, q.place, k := json.dumps(sorted(q.kinds)), k)).fetchall()
+                               (a, b, until, q.place, q.place, k := json.dumps(sorted(q.kinds)), k)).fetchall()
 
     def _pick(self, ranked: list[tuple[float, sqlite3.Row]], limit: int, champions: list[int], by_time: bool) -> list[Moment]:
         """The best ones, with room for the latest among the good ones and for the best on each word of the question, and not all from one recording."""

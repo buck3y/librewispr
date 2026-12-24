@@ -44,7 +44,7 @@ An agent that's [connected to Sotto](connect.md) gets the tool `ask_memory`. Bef
 | --- | --- |
 | "What did we decide about the price?" | What was said last counts, and it tells you if that changed |
 | "What did I say yesterday?", "in March", "last week", "three days ago" | It understands time, in all the languages Sotto listens to |
-| "What was Monday's lecture about?", "in the meeting with Priya" | It knows a lecture from a meeting and a memo |
+| "What was Monday's lecture about?", "in the last meeting", "in the meeting with Priya" | It knows a lecture from a meeting and a memo |
 | "What did I tell the api project about sessions?" | It knows which project you were talking to |
 | "What does Priya want?" | Names in your [dictionary](learning.md) are found however they were misheard back then |
 
