@@ -10,7 +10,7 @@
   ]
   let turn = 0, held = false, since = 0, timer = 0, done = 0
   const bars = [...pill.children]
-  hold.innerHTML = touch ? "<kbd>Hold this</kbd> and watch" : `Hold <kbd>${mac ? "Right Option" : "Right Ctrl"}</kbd> right here, then let go`
+  hold.innerHTML = touch ? "<kbd>Hold this</kbd> to try it" : `Hold <kbd>${mac ? "Right Option" : "Right Ctrl"}</kbd> to try it`
   pill.dataset.is = "rest"
 
   function step() {
@@ -29,7 +29,7 @@
     if (!held) return
     held = false; clearInterval(timer); hold.setAttribute("aria-pressed", "false")
     bars.forEach(b => b.style.height = "")
-    if (performance.now() - since < 500) { said.textContent = "Keep holding while you talk."; pill.dataset.is = "rest"; return }
+    if (performance.now() - since < 500) { said.textContent = "Keep the key held down while speaking."; pill.dataset.is = "rest"; return }
     pill.dataset.is = "tidy"
     const out = talks[turn][Math.max(0, done)][1]
     timer = setTimeout(() => { typed.textContent = out; pill.dataset.is = "rest"; turn = (turn + 1) % talks.length }, 500)  // about as long as it takes
@@ -42,6 +42,6 @@
   addEventListener("keyup", e => { if (ours(e)) up() })
   addEventListener("blur", up)
 
-  const system = /Win/.test(navigator.platform) ? "Windows" : /iPhone|iPad|Android/.test(navigator.userAgent) ? "" : mac ? "Mac" : /Linux/.test(navigator.platform) ? "Linux" : ""
+  const system = /Win/.test(navigator.platform) ? "Windows" : /iPhone|iPad|Android/.test(navigator.userAgent) ? "" : mac ? "Mac" : /Linux/.test(navigator.platform) ? "GNU/Linux" : ""
   if (system) get("get").textContent = `Download for ${system}`
 })()

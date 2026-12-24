@@ -2,165 +2,158 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>LibreWispr: clear transcription at the press of a key</title>
-<meta name="description" content="Hold a key, talk, and clean text lands in whatever app you are using. Free software, as in freedom, that runs on your own computer.">
+<title>LibreWispr: free software for dictation</title>
+<meta name="description" content="LibreWispr is free software for dictation on GNU/Linux, macOS and Windows. Hold a key and speak, and your words are typed into any application. Speech is recognized on your own computer.">
 <link rel="canonical" href="https://librewispr.org/">
 <meta name="theme-color" content="#F7F5E4" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#161613" media="(prefers-color-scheme: dark)">
-<meta property="og:title" content="LibreWispr"><meta property="og:description" content="Clear transcription at the press of a key. Free software, on your own computer.">
+<meta property="og:title" content="LibreWispr"><meta property="og:description" content="Free software for dictation. Speech is recognized on your own computer.">
 <meta property="og:image" content="https://librewispr.org/docs/images/social-preview.png"><meta property="og:url" content="https://librewispr.org/"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
 <body class="front">
 <a class="skip" href="#main">Skip to the text</a>
-<header class="bar"><a class="name" href="index.html"><svg viewBox="0 0 100 100" aria-hidden="true"><rect x="4" y="36" width="12" height="28" rx="6"/><rect x="25" y="21" width="12" height="58" rx="6"/><rect x="46" y="6" width="12" height="88" rx="6"/><rect x="67" y="26" width="12" height="48" rx="6"/><rect x="88" y="39" width="12" height="22" rx="6"/></svg> LibreWispr</a><a href="docs/index.html">Guides</a><a class="code" href="https://github.com/buck3y/librewispr">Source code</a><a class="press" href="#download">Download</a></header>
+<header class="bar"><a class="name" href="index.html"><svg viewBox="0 0 100 100" aria-hidden="true"><rect x="4" y="36" width="12" height="28" rx="6"/><rect x="25" y="21" width="12" height="58" rx="6"/><rect x="46" y="6" width="12" height="88" rx="6"/><rect x="67" y="26" width="12" height="48" rx="6"/><rect x="88" y="39" width="12" height="22" rx="6"/></svg> LibreWispr</a><a href="docs/index.html">Documentation</a><a class="code" href="https://github.com/buck3y/librewispr">Source code</a><a class="press" href="#download">Download</a></header>
 <main id="main">
 
 <section class="hero">
   <div>
     <h1>Clear transcription <em>at the press of a key.</em></h1>
-    <p class="what">Hold a key, talk, and clean text lands in whatever app you are using. It is free software, and it runs on your own computer.</p>
-    <p class="get"><a class="press" id="get" href="#download">Download LibreWispr</a> <a class="code" href="https://github.com/buck3y/librewispr">Read the code</a></p>
+    <p class="what">LibreWispr is free software for dictation. Hold a key and speak, and your words are typed into the application you are using. Speech is recognized on your own computer.</p>
+    <p class="get"><a class="press" id="get" href="#download">Download LibreWispr</a> <a class="code" href="https://github.com/buck3y/librewispr">Source code</a></p>
   </div>
   <div class="stage">
     <div class="sheet"><p class="to">To: Dana</p><output id="typed" aria-live="polite">Can you send me the draft by Thursday?</output></div>
     <p class="said" id="said">um can you uh send me the draft by friday no wait thursday</p>
     <div class="pill" id="pill" data-is="listen" aria-hidden="true"><i style="--n:0"></i><i style="--n:1"></i><i style="--n:2"></i><i style="--n:3"></i><i style="--n:4"></i><i style="--n:5"></i><i style="--n:6"></i><i style="--n:7"></i><i style="--n:8"></i></div>
     <button class="hold" id="hold" type="button" aria-pressed="false">Hold a key, talk, let go</button>
-    <p class="small">This page cannot hear you. It plays back a dictation.</p>
+    <p class="small">A demonstration. This page does not use your microphone.</p>
   </div>
 </section>
 
 <ul class="facts">
-  <li><b>Free as in freedom</b>GNU GPL, version 3 or later</li>
-  <li><b>No account</b>and no word limit</li>
-  <li><b>Your own computer</b>does the listening</li>
-  <li><b>Everywhere you type</b>on Windows, macOS and Linux</li>
+  <li><b>Free software</b>GNU GPL, version 3 or later</li>
+  <li><b>Private</b>Runs on your own computer</li>
+  <li><b>No account</b>No subscription, no word limit</li>
+  <li><b>Cross-platform</b>GNU/Linux, macOS and Windows</li>
 </ul>
 
 <section class="part first">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp"><img class="shot" src="docs/images/home-light.webp" loading="lazy" alt="The app's Home page. A green panel says: Hold Right Ctrl and say it. Below it are today's dictations."></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp"><img class="shot" src="docs/images/home-light.webp" loading="lazy" alt="The main window of LibreWispr, with a list of today's dictations."></picture>
+</section>
+
+<section class="part" id="free-software">
+  <div class="panel libre">
+    <h2>What is free software?</h2>
+    <p class="big">Free software respects the freedom of the people who use it. It is a matter of liberty, not price. As a user of LibreWispr, you have the four essential freedoms, as defined by the <a href="https://www.gnu.org/philosophy/free-sw.html">GNU Project</a>:</p>
+    <dl>
+      <dt>Freedom 0</dt><dd>Run the program as you wish, for any purpose.</dd>
+      <dt>Freedom 1</dt><dd>Study how the program works, and change it to suit your needs.</dd>
+      <dt>Freedom 2</dt><dd>Redistribute copies, so that you can help others.</dd>
+      <dt>Freedom 3</dt><dd>Distribute your modified versions, so that the whole community can benefit.</dd>
+    </dl>
+    <h3>Why it matters for dictation</h3>
+    <p>A dictation program hears what you say. With a proprietary service, you have to trust the company that runs it. With free software, anyone can read the source code and verify what the program does with your voice.</p>
+    <p>LibreWispr is released under the <a href="https://github.com/buck3y/librewispr/blob/main/LICENSE">GNU General Public License</a>, version 3 or later. Anyone who distributes a modified version must give its users the same freedoms. The speech and language models are separate downloads with licenses of their own.</p>
+  </div>
 </section>
 
 <section class="part">
-  <h2>It types <em>what you meant.</em></h2>
-  <p class="lead">Nobody talks the way they write. LibreWispr drops the ums, and writes down where you ended up.</p>
+  <h2>Dictation</h2>
+  <p class="lead">LibreWispr removes filler words, applies the corrections you make while speaking, and formats times, numbers and file paths.</p>
   <dl class="script">
-    <dt class="head">You say</dt><dd class="head">You get</dd>
+    <dt class="head">Spoken</dt><dd class="head">Written</dd>
     <dt>so the meeting is at two thirty, no, scratch that, three o'clock, in the small room</dt><dd>So the meeting is at 3:00 in the small room.</dd>
     <dt>open slash etc slash hosts, and, um, add a line for the new server</dt><dd>Open /etc/hosts and add a line for the new server</dd>
     <dt>hi alex thanks for the photos, i think the, the green one gets my vote</dt><dd>Hi Alex, thanks for the photos. I think the green one gets my vote.</dd>
   </dl>
+  <p class="lead">Speech is transcribed while you talk, so there is little to wait for at the end. In our test, the text of a three-minute dictation was complete 0.45 seconds after the key was released. <span class="fine">412 words, measured on a laptop with integrated graphics and the larger Cohere Transcribe model.</span></p>
 </section>
 
 <section class="part">
-  <div class="panel fast">
-    <div>
-      <h2>412 words. <em>0.45 seconds.</em></h2>
-      <p>Talk for three minutes and let go. LibreWispr listens along while you speak, so by the time you lift your finger, it is already done.</p>
-      <p class="note">Measured on a laptop with no separate graphics card: from the key going up to the last word standing in a terminal.</p>
-    </div>
-    <svg viewBox="0 0 300 210" aria-hidden="true"><rect x="4" y="40" width="10" height="130" rx="5"/><rect x="25" y="18" width="10" height="174" rx="5"/><rect x="46" y="50" width="10" height="110" rx="5"/><rect x="67" y="28" width="10" height="154" rx="5"/><rect x="88" y="18" width="10" height="174" rx="5"/><rect x="109" y="62" width="10" height="86" rx="5"/><rect x="130" y="24" width="10" height="162" rx="5"/><rect x="151" y="45" width="10" height="120" rx="5"/><rect x="172" y="40" width="10" height="130" rx="5"/><rect x="193" y="34" width="10" height="142" rx="5"/><rect x="214" y="45" width="10" height="120" rx="5"/><rect x="235" y="64" width="10" height="82" rx="5"/><rect x="256" y="80" width="10" height="50" rx="5"/><rect x="277" y="100" width="10" height="10" rx="5"/></svg>
-  </div>
-</section>
-
-<section class="part">
-  <h2>You listen. <em>It takes the notes.</em></h2>
-  <p class="lead">Is it a lecture, a webinar or a call? Hold the key and press N. It hears that window, keeps each slide once, and draws a lavender outline around it for as long as it does.</p>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/capture-dark.webp"><img class="shot" src="docs/images/capture-light.webp" loading="lazy" alt="A lecture video with a thin lavender outline around it. A label at its top edge says: LibreWispr is taking notes, 0:12, Change."></picture>
+  <h2>Notes from meetings and lectures</h2>
+  <p class="lead">LibreWispr can transcribe a window that you choose, keep the slides that are shown in it, and write a summary. A colored outline marks the window for as long as notes are being taken.</p>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/capture-dark.webp"><img class="shot" src="docs/images/capture-light.webp" loading="lazy" alt="A video call in which a slide is shared, with a lavender outline around the window. A label at its top edge says: LibreWispr is taking notes, 0:12."></picture>
+  <p class="caption">A call in Jitsi Meet, a free video conferencing program (illustration).</p>
 </section>
 
 <section class="part duo">
   <div>
-    <h2>The notes a good <em>colleague</em> would take.</h2>
-    <p class="lead">What was decided, who does what by when, and what is still open come first. Then the topics, with their times and slides.</p>
-    <p class="lead"><a href="docs/recordings.html">How recordings work</a></p>
+    <h2>Written summaries</h2>
+    <p class="lead">Decisions, tasks and open questions come first, followed by the topics with their times and slides. The notes can be saved as Markdown files.</p>
+    <p class="lead"><a href="docs/recordings.html">Documentation: recordings</a></p>
   </div>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/notes-dark.webp"><img class="shot" src="docs/images/notes-light.webp" loading="lazy" alt="The finished notes of a lecture: a summary, what there is to do, and what will be on the exam."></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/notes-dark.webp"><img class="shot" src="docs/images/notes-light.webp" loading="lazy" alt="The notes of a meeting in LibreWispr: a summary, what was decided, what there is to do, and what is still open."></picture>
 </section>
 
 <section class="part">
-  <h2>Ask it <em>what you said.</em></h2>
-  <p class="lead">Hold the key for a moment, tap the question mark, and ask. You get a short answer, and right below it is the exact moment it comes from.</p>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/answer-dark.webp"><img class="shot" src="docs/images/answer-light.webp" loading="lazy" alt="A small dark card. The question: Who has the spare key? The answer: Mrs. Halloran has the spare key. Below it is the source, a message dictated on Thursday, July 23, at 8:40 AM."></picture>
-  <p class="lead">It searches on your own computer. It can still be wrong, so the source is always one click away. <a href="docs/memory.html">How the memory works</a></p>
+  <h2>Questions about your own words</h2>
+  <p class="lead">You can ask about anything you have dictated or recorded. Each answer shows the passage it is based on. The search runs on your computer. Answers can be wrong, so the source is always given.</p>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/answer-dark.webp"><img class="shot" src="docs/images/answer-light.webp" loading="lazy" alt="A small window. The question: Who has the spare key? The answer: Mrs. Halloran has the spare key. Below it is the source, a message dictated on Thursday, July 23, at 8:40 AM."></picture>
+  <p class="lead"><a href="docs/memory.html">Documentation: memory</a></p>
 </section>
 
 <section class="part duo">
   <div>
-    <h2>Talk to your <em>coding agents.</em></h2>
-    <p class="lead">Say "open engine dot py" and you get <code>engine.py</code>, because it knows the names in your project. When an agent has a question, answer it out loud from whatever app you are in.</p>
-    <p class="lead">Anything that deletes, publishes or spends still needs you to press a key. <a href="docs/agents.html">Terminals and coding agents</a></p>
+    <h2>Coding agents</h2>
+    <p class="lead">LibreWispr recognizes the names of files and functions in the project you have open. When a connected agent asks a question, you can answer it by voice from any application.</p>
+    <p class="lead">Actions that delete, publish or install something must be confirmed with a key press. <a href="docs/agents.html">Documentation: agents</a></p>
   </div>
-<pre><code><span class="why"># plug into Claude Code, Codex, OpenCode, Pi and more</span>
+<pre><code><span class="why"># connect LibreWispr to your coding agents</span>
 librewispr connect
 
-<span class="why"># talk instead of typing the prompt</span>
+<span class="why"># dictate a prompt</span>
 claude "$(librewispr listen)"
 
-<span class="why"># closed the wrong terminal? pick up where you were</span>
+<span class="why"># continue an earlier session</span>
 claude "$(librewispr recap)"</code></pre>
 </section>
 
-<section class="part" id="libre">
-  <div class="panel libre">
-    <h2>This is free software, <em>baby.</em></h2>
-    <p class="big">Free as in freedom, not only as in price. Your voice should belong to you, and so should the program that listens to it. These four freedoms are yours, and nobody can take them back.</p>
-    <ol start="0">
-      <li><b>Run it</b><span>for anything you like, on as many computers as you like.</span></li>
-      <li><b>Study it</b><span>and change it. You do not have to take my word for what it does with your voice, you can read it.</span></li>
-      <li><b>Share it</b><span>with your friends, your class or your whole company.</span></li>
-      <li><b>Improve it</b><span>and pass your version on, so that everybody gets something out of it.</span></li>
-    </ol>
-    <p class="note">These are the <a href="https://www.gnu.org/philosophy/free-sw.html">four essential freedoms</a> as the GNU Project defines them, counted from zero as programmers do. LibreWispr's code is under the <a href="https://github.com/buck3y/librewispr/blob/main/LICENSE">GNU General Public License</a>, version 3 or later, so whoever passes it on has to pass the freedoms on too.</p>
-  </div>
+<section class="part">
+  <h2>Comparison with Wispr Flow</h2>
+  <p class="lead">Wispr Flow is a proprietary service. It has more features, and applications for mobile devices. LibreWispr is free software that runs on your own computer.</p>
+  <table class="versus">
+    <thead><tr><th></th><th scope="col">LibreWispr</th><th scope="col">Wispr Flow</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">License</th><td>Free software, GNU GPL</td><td>Proprietary</td></tr>
+      <tr><th scope="row">Price</th><td>No charge</td><td>No charge up to a weekly word limit, then $15 a month, or $12 when paid yearly</td></tr>
+      <tr><th scope="row">Speech recognition</th><td>On your computer, or on a server you choose</td><td>On Wispr's servers</td></tr>
+      <tr><th scope="row">Without internet access</th><td>Works, once the models are downloaded</td><td>Keeps the recording for a later attempt</td></tr>
+      <tr><th scope="row">Several computers</th><td>Dictionary, snippets, styles and history, encrypted, through a server you run</td><td>Dictionary and snippets</td></tr>
+      <tr><th scope="row">Mobile devices</th><td>Not supported</td><td>iPhone and Android</td></tr>
+      <tr><th scope="row">Teams</th><td>Not supported</td><td>Shared dictionary, single sign-on, administration</td></tr>
+    </tbody>
+  </table>
+  <p class="lead"><a href="docs/comparison.html">Full comparison, with sources</a><br><a href="docs/coming-from-wispr-flow.html">Switching from Wispr Flow</a></p>
+</section>
+
+<section class="part">
+  <h2>Current limitations</h2>
+  <ul class="yet">
+    <li><b>Mobile devices.</b> There are no applications for phones or tablets.</li>
+    <li><b>Speaker names.</b> LibreWispr distinguishes the speakers in a recording. You assign their names yourself.</li>
+    <li><b>Wayland.</b> Tested on GNOME, KDE Plasma 6 and Sway. Other desktops may need additional configuration.</li>
+    <li><b>Maturity.</b> Releases are tested automatically on all three systems, but there is little experience yet with daily use on Windows and macOS.</li>
+  </ul>
+</section>
+
+<section class="part" id="download">
+  <h2>Download LibreWispr</h2>
+  <ul class="files">
+    <li><a href="https://github.com/buck3y/librewispr/releases/latest"><b>GNU/Linux</b><span>Debian package or AppImage</span></a></li>
+    <li><a href="https://github.com/buck3y/librewispr/releases/latest"><b>macOS</b><span>14 or later, Apple silicon or Intel</span></a></li>
+    <li><a href="https://github.com/buck3y/librewispr/releases/latest"><b>Windows</b><span>10 and 11</span></a></li>
+    <li><a href="https://github.com/buck3y/librewispr"><b>Source code</b><span>GNU GPL, version 3 or later</span></a></li>
+  </ul>
+  <p class="lead">The installers are not signed with a commercial certificate, so Windows and macOS show a warning at first launch. The <a href="docs/install.html">installation guide</a> explains how to proceed and how to verify your download.</p>
   <div class="build">
-    <p>Build it yourself:</p>
+    <p>To build from source:</p>
 <pre><code>git clone https://github.com/buck3y/librewispr
 cd librewispr
 uv run librewispr</code></pre>
   </div>
 </section>
-
-<section class="part">
-  <h2>How does it compare to <em>Wispr Flow?</em></h2>
-  <p class="lead">In fairness, Flow is a very good app, and it does more, on more devices. LibreWispr is free, open, and works on your own computer.</p>
-  <table class="versus">
-    <thead><tr><th></th><th scope="col">LibreWispr</th><th scope="col">Wispr Flow</th></tr></thead>
-    <tbody>
-      <tr><th scope="row">Price</th><td>Free, all of it</td><td>Free with a weekly word limit, or $15 a month ($12 if you pay yearly)</td></tr>
-      <tr><th scope="row">Your voice is processed</th><td>On your computer, or on a server you choose</td><td>In Wispr's cloud</td></tr>
-      <tr><th scope="row">Without internet</th><td>Works, once the models are downloaded</td><td>Keeps the recording so you can retry later</td></tr>
-      <tr><th scope="row">Your other computers</th><td>Words, snippets, styles and history, through your own server, which cannot read any of it</td><td>Words and snippets</td></tr>
-      <tr><th scope="row">Phones</th><td>None</td><td>iPhone and Android</td></tr>
-      <tr><th scope="row">Teams</th><td>Nothing for them</td><td>Shared words, single sign-on, admin controls</td></tr>
-    </tbody>
-  </table>
-  <p class="lead"><a href="docs/comparison.html">The details, with sources</a>. Are you using Flow right now? Here is <a href="docs/coming-from-wispr-flow.html">how to switch in ten minutes</a>.</p>
-</section>
-
-<section class="part">
-  <h2>What can it <em>not</em> do yet?</h2>
-  <p class="lead">I would rather tell you now than have you find out later.</p>
-  <ul class="yet">
-    <li><b>Phones.</b> There are no apps for them yet.</li>
-    <li><b>Know who somebody is.</b> It tells the people in a call apart, but you say once in each recording who is who.</li>
-    <li><b>Wayland on every desktop.</b> It is tested on GNOME, KDE Plasma 6 and Sway.</li>
-    <li><b>A long track record.</b> Every release is tested automatically on all three systems. However, not many people have used it every day on Windows and macOS.</li>
-  </ul>
-</section>
-
-<section class="part" id="download">
-  <h2>Take it, <em>it is yours.</em></h2>
-  <ul class="files">
-    <li><a href="https://github.com/buck3y/librewispr/releases/latest"><b>Windows</b><span>10 and 11</span></a></li>
-    <li><a href="https://github.com/buck3y/librewispr/releases/latest"><b>macOS</b><span>14 or later, Apple silicon or Intel</span></a></li>
-    <li><a href="https://github.com/buck3y/librewispr/releases/latest"><b>Linux</b><span>A .deb or an AppImage</span></a></li>
-    <li><a href="https://github.com/buck3y/librewispr"><b>Source</b><span>All of it, under the GNU GPL</span></a></li>
-  </ul>
-  <p class="lead">Windows and macOS will show you a warning the first time, because the installers are not signed with a paid certificate. The <a href="docs/install.html">install guide</a> shows you what to press, and how to check that your download is the real one.</p>
-</section>
 </main>
-<footer><p>LibreWispr is free software under the <a href="https://github.com/buck3y/librewispr/blob/main/LICENSE">GNU GPL</a>, version 3 or later. This page has no cookies and counts nobody.<br>It is an independent project. It has nothing to do with Wispr, the company behind Wispr Flow, and is not part of the GNU Project.</p><nav><a href="docs/index.html">Guides</a><a href="docs/privacy.html">Privacy</a><a href="https://github.com/buck3y/librewispr">Source code</a><a href="https://github.com/buck3y/librewispr/issues/new/choose">Report a problem</a></nav></footer>
+<footer><p>LibreWispr is free software, released under the <a href="https://github.com/buck3y/librewispr/blob/main/LICENSE">GNU General Public License</a>, version 3 or later. This website uses no cookies and no analytics.<br>LibreWispr is an independent project. It is not affiliated with Wispr, the company behind Wispr Flow, or with the GNU Project.</p><nav><a href="docs/index.html">Documentation</a><a href="docs/privacy.html">Privacy</a><a href="https://github.com/buck3y/librewispr">Source code</a><a href="https://github.com/buck3y/librewispr/issues/new/choose">Report a bug</a></nav></footer>
 <script src="hold.js" defer></script>
 </body>
 </html>
