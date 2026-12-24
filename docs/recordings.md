@@ -60,7 +60,7 @@ ends the notes too. There is no way to capture a window without it. If the windo
 Sotto listens to the app you chose, not to your music or your messages. Until that app has made a sound, it records everything the computer plays, so that nothing is lost if a call's sound comes from an unexpected place.
 If the app can't be told apart, it stays that way, and the outline says "all sound". Browsers count as one app: other tabs that play something are heard as well.
 
-In calls, your microphone is kept apart from the rest, so the transcript can say **You** and **Call**. **The names of the others aren't known**, and Sotto doesn't guess them. Use headphones if you can: with speakers, your
+In calls, your microphone is kept apart from the rest, so the transcript can say **You** and **Call**, or [tell the others apart](#who-said-what) too. Use headphones if you can: with speakers, your
 microphone hears the call too. Sotto leaves out what is only an echo, but not always all of it.
 
 ### Which pictures
@@ -85,6 +85,25 @@ Sotto can turn a recording into notes: a short summary, what there is to do with
 This needs a general language model. Download **Qwen 3.5 4B** on the Models page (3.4 GB) and everything stays on this computer, or use a larger model on your own server or an API.
 
 **Check what matters.** In our tests with a lecture and a meeting, the notes had 36 of the 39 facts we looked for with the small model, and all 39 with a large one. A small model can still leave something out, or draw a conclusion that nobody drew. Every topic shows its time, so you can look it up in the transcript.
+
+## Who said what
+
+When several people talk, Sotto can tell them apart. Press **Download** next to **Tell speakers apart** under **Options** on the Recordings page (83 MB). From then on, a conversation is split up by speaker:
+
+> **Speaker 1** Can you send the budget by Thursday?
+>
+> **Speaker 2** Yes, first thing in the morning.
+
+- **Give them names.** Click "Speaker 2" in the transcript and type who it is. The name changes everywhere: in the text, in the written notes, and in the Markdown file if there is one. Two speakers who are really one person can have the same name.
+- **Sotto may guess a name** when somebody is called by it, as in "Thanks, Priya". It asks, and you say yes or no. It never fills one in by itself.
+- **To-dos get their owner.** The written notes know who said "I'll do it", also when no name was mentioned.
+- **In a call that you [take notes of](#take-notes-of-a-window),** your microphone is a sound of its own, so what you say is always **You**. The others are told apart as speakers. Without the download, they are all **Call**.
+- **One voice, no labels.** In a lecture or a voice memo nothing changes.
+- **It works for up to eight people**, for files as well as live recordings. In recordings of four real meetings, 95 out of 100 words were put with the right person.
+  Most of the others were said while two people talked at once: then the words go to whoever had the floor. Voices that are much alike get mixed up now and then.
+- **Nobody is recognised.** Sotto tells voices apart within one recording and then forgets them. It doesn't store voice prints, and it can't know that Speaker 2 today is Speaker 1 of last week. See [privacy](privacy.md).
+
+It isn't available on Intel Macs.
 
 ## Into a file, while you listen
 

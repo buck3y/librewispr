@@ -76,7 +76,7 @@ Dictations, recordings with their transcripts, slides and notes, and what you sa
 
 ## What doesn't work yet
 
-- It doesn't know who spoke in a recording, only what was said. In a captured call it knows you from the others.
+- It knows who said something only where Sotto [told the speakers apart](recordings.md#who-said-what). "What did Priya say?" finds her once you've given her voice a name.
 - It finds words, and other forms of them, not meanings. If you said "refund" and ask about "getting the money back", it takes a second look with other words that the model knows, and may still miss it.
 - "How often" and "list everything" are beyond it: it reads the best passages, not all of them.
 - A link opens the text at that moment. It doesn't play the sound.

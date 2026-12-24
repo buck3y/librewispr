@@ -302,6 +302,26 @@ def test_you_and_the_call(kept):
     assert as_data(Answer("?", sources=[got]))["sources"][0]["who"] == "You"
 
 
+def test_somebody_with_a_name(kept):
+    """Voices that were told apart get names later, here or on another device. From then on they are found by them, and the notes say them too."""
+    from sotto.recall import Recall
+    s, m = kept
+    n = record(s, "Weekly", "meeting", "2026-12-18 09:00")
+    for i, (who, words) in enumerate((("s1", "Shall we talk about how much the printer is allowed to cost this time?"), ("s2", "Not more than four hundred euros, everything included, I would say."), ("you", "Agreed."))):
+        s.add_part(n, (i + 1) * 1000, i * 9, words, words, who=who)  # numbers with gaps, as pieces are cut where the speaker changes
+    s.set_note(n, written="### Printer\n\nSpeaker 2 set the limit at four hundred euros.")
+    got = m.find("How much is the printer allowed to cost?", now=NOW).moments
+    assert {x.who for x in got if x.source == "parts"} >= {"Speaker 1"}
+    asked = next(x for x in got if x.who == "Speaker 1")
+    assert [x.who for x in m.shelf.around(asked)] == ["Speaker 1", "Speaker 2", "You"]
+    assert "Speaker 2: Not more than four hundred" in Recall(None, m).passages([asked], set())[0][1]
+    assert not any(x.who == "Speaker 2" for x in m.find("What did Priya say?", now=NOW).moments)
+    s.name_speaker(n, "s2", "Priya")
+    m.refresh()
+    got = m.find("What did Priya say about the money?", now=NOW).moments
+    assert got[0].who == "Priya" and any(x.source == "notes" and "Priya set the limit" in x.text for x in got)
+
+
 def test_notes_with_the_time_of_day(kept):
     s, m = kept
     record(s, "Standup", "meeting", "2026-12-18 14:00", (0, "Hello"), written="Short one.\n\n### Release (2:05 PM)\n\n- Ship on Tuesday")

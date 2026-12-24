@@ -532,3 +532,46 @@ def test_what_came_from_another_device_is_found_too(three):
     settle(laptop, desktop)
     assert not any("Halloran" in m.text for m in found.find("Who has the spare key?").moments)
     found.close()
+
+
+def test_who_said_what_travels_along_and_an_older_sotto_leaves_it_alone(three):
+    laptop, desktop, phone, _ = three
+    for d in three[:3]:
+        d.sync.switch("recordings", True)
+    phone.sync.items.kinds -= {"speakers"}  # an older one, that doesn't know them
+    n = laptop.store.new_note("meeting")
+    for i, (who, words) in enumerate((("s1", "Can you send the budget to everybody by Thursday?"), ("s2", "Yes, I will do that first thing in the morning."), ("you", "Thanks."))):
+        laptop.store.add_part(n, i * 1000, i * 9.0, words, words, who=who)
+    laptop.store.set_note(n, written="**To do**\n\n- [ ] Speaker 2: send the budget")
+    laptop.sync.items.kept.busy = lambda: {n}
+    settle(laptop, desktop)
+    assert not desktop.store.notes() and not desktop.store._all("SELECT * FROM speakers"), "nothing goes out while it records"
+    laptop.sync.items.kept.busy = lambda: set()
+    settle(laptop, desktop, phone)
+
+    def names(d) -> list[str]:
+        note = d.store.notes()[0]
+        return [*(p["who"] for p in d.store.parts(note["id"])), note["written"].splitlines()[-1]]
+    assert names(desktop) == ["Speaker 1", "Speaker 2", "You", "- [ ] Speaker 2: send the budget"] and names(phone)[:3] == ["", "", ""]
+    laptop.store.name_speaker(n, "s2", "Priya")
+    desktop.store.name_speaker(desktop.store.notes()[0]["id"], "s1", "Dana")
+    phone.store.set_note(phone.store.notes()[0]["id"], title="Budget")
+    settle(laptop, desktop, phone)
+    assert names(laptop) == names(desktop) == ["Dana", "Priya", "You", "- [ ] Priya: send the budget"] and laptop.store.notes()[0]["name"] == "Budget"
+    phone.again()  # it was updated
+    settle(phone, laptop, desktop)
+    assert names(phone) == names(laptop) and same(laptop, desktop, phone)
+    phone.store.delete_note(phone.store.notes()[0]["id"])
+    settle(phone, laptop, desktop)
+    assert not any(d.store.notes() or d.store._all("SELECT * FROM speakers") for d in (laptop, desktop, phone)) and same(laptop, desktop, phone)
+
+
+def test_names_can_arrive_before_their_recording(tmp_path):
+    from sotto.items import Styles
+    from sotto.kept import Kept
+    d = Device(tmp_path, "Phone")
+    kept = Kept(d.store.db, Styles(d.config))
+    kept.write("speakers", None, {"started": 1.7e9, "voices": [[0, "s1"], [1, "s2"]], "names": {"s2": "Priya"}, "device": "x"})
+    said = [[0, 0.0, "", "Can you send the budget to everybody by Thursday?", 0], [1, 9.0, "", "Yes, I will do that first thing in the morning.", 0]]
+    kept.write("note", None, {"started": 1.7e9, "title": "", "seconds": 20, "kind": "meeting", "written": "", "private": 0, "parts": said, "slides": [], "device": "x"})
+    assert [p["who"] for p in d.store.parts(d.store.notes()[0]["id"])] == ["Speaker 1", "Priya"]

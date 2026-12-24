@@ -10,6 +10,7 @@ import threading
 import time
 import wave
 from datetime import datetime
+from importlib.util import find_spec
 from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QPoint, QRect, QRectF, QStandardPaths, QTimer, QUrl, Qt, Signal, Slot
@@ -34,7 +35,7 @@ from .learn import study
 from .notes import Notes
 from .outline import real
 from .rows import Rows
-from .store import Store
+from .store import Store, label
 from .system import LINUX, MAC, desktop_entry, first_name, microphones, prefers_dark, prefers_still, start_at_login, starts_at_login, tidy
 
 UI = Path(__file__).parent / "ui"
@@ -415,7 +416,19 @@ class Hub(QObject):
     @Slot(int, result=list)
     def parts(self, note: int) -> list:
         shown = [{**s, "picture": QUrl.fromLocalFile(s["picture"]).toString()} for s in self.store.slides(note)]
-        return sorted([*shown, *({**p, "picture": ""} for p in self.store.parts(note))], key=lambda p: p["start"])
+        rows, before = sorted([*shown, *({**p, "picture": ""} for p in self.store.parts(note))], key=lambda p: p["start"]), ""
+        seen = set()
+        for p in rows:  # the name is shown where somebody starts talking, not again with every paragraph
+            who = p.get("voice", "")
+            p["speaks"], p["first"], before = p["who"] if who and who != before else "", who not in seen, who or before
+            seen.add(who)
+        return rows
+
+    @Slot(int, result=list)
+    def speakers(self, note: int) -> list:
+        """Who talks in it, with a name that may be theirs. Nobody, if it's all one voice."""
+        maybe = self.store.maybe(note)
+        return [{"voice": k, "name": v, "maybe": maybe.get(k, ""), "named": v != label(k)} for k, v in self.store.speakers(note).items()]
 
     @Slot(int, result=dict)
     def sheet(self, note: int) -> dict:
@@ -633,6 +646,9 @@ class Hub(QObject):
     notesModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "installed": locallm.installed(k)}
                                             for k, m in locallm.NOTES_MODELS.items()] if locallm.available() else [], notify=modelsChanged)
 
+    speakerModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "installed": localstt.installed(k)}
+                                              for k, m in localstt.SPEAKERS.items() if find_spec("onnxruntime")], notify=modelsChanged)
+
     @Slot()
     def checkServer(self) -> None:
         self._run(lambda: self._status.emit({**self.client.check(), "permission": permission_needed()}))
@@ -712,6 +728,8 @@ class Hub(QObject):
                 (self.client.local_llm if name in locallm.MODELS else self.client.local_big).stop()  # waits for it, if it's just starting
                 locallm.remove(name)
             else:
+                if name in localstt.SPEAKERS:
+                    self.client.ear.stop()
                 localstt.remove(name)
             self._finished.emit(name, "")
         self._run(work)
@@ -1278,7 +1296,7 @@ class App:
         self.devices.shutdown()
         self.notes.shutdown()
         self.engine.shutdown()
-        for model in (self.client.local, self.client.local_llm, self.client.local_big):
+        for model in (self.client.local, self.client.ear, self.client.local_llm, self.client.local_big):
             model.close()
         self.tray.hide()
         # Tear the interface down before the objects it is bound to.

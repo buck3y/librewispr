@@ -324,8 +324,40 @@ def test_a_recording_is_handed_to_a_running_agent(window, monkeypatch):
     assert w.wait(lambda: sent, 3) and sent[0][0] == "importer" and "Bike shop.md" in sent[0][1]
     w.hub.setPrivate(note, True)
     w.wait()
-    assert w.find("Start working on this") is None and w.find("Private: no agent gets this")
+    assert w.find("Start working on this") is None and w.find("Private: Sotto gives this to no agent")
     assert w.notes.hand_over(note) == "" and w.complaints == []
+
+
+def test_speakers_are_named_where_they_start_and_with_one_click(window):
+    w = window()
+    one, two = w.store.new_note("lecture"), w.store.new_note("meeting")
+    for i in range(3):
+        w.store.add_part(one, i, i * 20.0, "x", "All of this was said by one and the same person.", who="s1")
+    for i, (who, words) in enumerate((("s1", "Priya, could you send the budget by Thursday?"), ("s1", "And the plan for the new shop as well."), ("s2", "Yes, I will do that first thing in the morning."))):
+        w.store.add_part(two, i, i * 20.0, words, words, who=who)
+    w.store.suggest_names(two, {"s2": "Priya"})
+    w.page(1).win.setProperty("recording", one)
+    w.wait()
+    assert w.find("All of this was said by one and the same person.") and not any("Speaker" in str(c.property("text")) for c in w.items())
+    w.win.setProperty("recording", two)
+    w.wait()
+    shown = [c.property("text") for c in w.items() if c.metaObject().className().startswith("QQuickText") and c.property("text") in ("Speaker 1", "Speaker 2")]
+    assert shown == ["Speaker 1", "Speaker 2"], "once where each starts, not with every paragraph"
+    assert w.find("Is Speaker 2 Priya?")
+    next(c for c in w.items() if c.property("text") == "Yes").click()
+    w.wait()
+    assert w.store.speakers(two) == {"s1": "Speaker 1", "s2": "Priya"} and w.find("Priya") and not w.find("Speaker 2") and not w.find("Is Speaker 2 Priya?")
+    w.find("Speaker 1").click()
+    w.wait()
+    w.type("Ann")
+    w.notes.dataChanged.emit()  # another piece of text arrives meanwhile
+    w.type("a")
+    w.press(Qt.Key.Key_Return)
+    assert w.store.speakers(two) == {"s1": "Anna", "s2": "Priya"} and w.find("Anna") and not w.find("Anna and Priya")
+    w.store.set_note(two, written="All about the budget.\n\n### Budget (0:00)\n\n- Speaker 2 sends it")
+    w.notes.dataChanged.emit()
+    w.wait()
+    assert w.find("Anna and Priya") and any("Priya sends it" in str(c.property("text")) for c in w.items()) and not w.complaints
 
 
 def test_the_last_dictation_again(window, tmp_path, monkeypatch):

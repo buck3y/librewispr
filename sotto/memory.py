@@ -45,9 +45,12 @@ CREATE TRIGGER IF NOT EXISTS slides_new AFTER INSERT ON slides BEGIN INSERT INTO
 CREATE TRIGGER IF NOT EXISTS slides_changed AFTER UPDATE ON slides BEGIN INSERT INTO unread SELECT 'slides', new.note, new.n WHERE NOT EXISTS (SELECT 1 FROM unread WHERE source='slides' AND ref=new.note AND n=new.n); END;
 CREATE TRIGGER IF NOT EXISTS slides_gone AFTER DELETE ON slides BEGIN DELETE FROM moments WHERE source='slides' AND ref=old.note AND n=old.n; END;
 CREATE TRIGGER IF NOT EXISTS notes_changed AFTER UPDATE OF started, title, kind, written ON notes BEGIN INSERT INTO unread SELECT 'notes', new.id, 0 WHERE NOT EXISTS (SELECT 1 FROM unread WHERE source='notes' AND ref=new.id AND n=0); END;
+CREATE TRIGGER IF NOT EXISTS speakers_new AFTER INSERT ON speakers WHEN new.names<>'{{}}' BEGIN INSERT INTO unread SELECT 'notes', id, 0 FROM notes WHERE started=new.started AND NOT EXISTS (SELECT 1 FROM unread WHERE source='notes' AND ref=notes.id AND n=0); END;
+CREATE TRIGGER IF NOT EXISTS speakers_named AFTER UPDATE OF names ON speakers WHEN new.names<>old.names BEGIN INSERT INTO unread SELECT 'notes', id, 0 FROM notes WHERE started=new.started AND NOT EXISTS (SELECT 1 FROM unread WHERE source='notes' AND ref=notes.id AND n=0); END;
 CREATE TRIGGER IF NOT EXISTS notes_gone AFTER DELETE ON notes BEGIN
   DELETE FROM moments WHERE source IN ('parts', 'slides', 'notes') AND ref=old.id; DELETE FROM unread WHERE source IN ('parts', 'slides', 'notes') AND ref=old.id; END;
 """
+_NOBODY = re.compile(r"|You|Call|Speaker \d+")  # no name
 MANY = 2000  # matches
 SHARE = 0.3    # of a question, that the passages behind an answer need to have. In our tests, right answers had more and most made-up ones less
 LITTLE = 0.25  # what a word counts that is mostly about the asking
@@ -112,7 +115,7 @@ class Moment:
     id: int = 0
     score: float = 0.0
     extract: str = ""  # of a long one, the stretch that matters
-    who: str = ""    # You or Call, where the two were heard apart
+    who: str = ""    # who said it, where the voices were told apart: You, Call, Speaker 2 or a name
     device: str = ""  # the name of the device it came from, if that wasn't this one
 
     @property
@@ -130,14 +133,15 @@ class Moment:
     @property
     def about(self) -> str:
         """Not said, but it helps to find it. The project and the kind aren't in here: a question that names them prefers those moments, see _search()."""
-        return f"{self.title} {self.heading}".strip()
+        return f"{self.title} {self.heading} {'' if _NOBODY.fullmatch(self.who) else self.who}".strip()
 
 
 class Shelf:
     """Everything that knows where things are kept: today, tables in sotto.db. What the index and the answers need from it are these few functions."""
 
     def __init__(self, db: sqlite3.Connection):
-        self.db = db
+        from .store import Store  # which needs this
+        self.db, self.store = db, Store.reading(db)
 
     def unread(self, limit: int) -> list[tuple[str, int, int]]:
         """Entries that are new or have changed."""
@@ -151,8 +155,8 @@ class Shelf:
         for source, table in (("'history', id, 0", "history"), ("'notes', id, 0", "notes")):
             self.db.execute(f"INSERT OR IGNORE INTO unread SELECT {source} FROM {table}")
 
-    def moments(self, source: str, ref: int, n: int = 0) -> list[Moment]:
-        """What an entry says now. "notes" stands for all of a recording."""
+    def moments(self, source: str, ref: int, n: int = 0, known: dict | None = None) -> list[Moment]:
+        """What an entry says now. "notes" stands for all of a recording. `known` keeps transcripts, for whoever asks for one piece after the other."""
         if source == "history":
             r = self.db.execute("SELECT * FROM history WHERE id=?", (ref,)).fetchone()
             if not r or not r["text"].strip():
@@ -160,13 +164,14 @@ class Shelf:
             asked = r["about"] if "about" in r.keys() else ""
             agent = r["folder"] or asked or categorize(r["app"], "") == "prompts" or r["app"] == "agent"
             return [Moment("history", ref, 0, r["ts"], "agent" if agent else "dictation", r["text"], re.split(r"[\\/]", r["folder"].rstrip("\\/"))[-1] or r["app"], title=asked, device=self._device(r["device"]))]
-        note = self.db.execute("SELECT * FROM notes WHERE id=?", (ref,)).fetchone()
+        note = self.store.note(ref)
         if not note:
             return []
-        out = []
-        for table in (("parts", "slides") if source == "notes" else (source,)):
-            for r in self.db.execute(f"SELECT * FROM {table} WHERE note=? AND text<>''" + ("" if source == "notes" else " AND n=?") + " ORDER BY n", (ref,) if source == "notes" else (ref, n)):
-                out.append(Moment(table, ref, r["n"], note["started"] + r["start"], note["kind"], r["text"], start=r["start"], who={"you": "You", "call": "Call"}.get(r["who"], "") if table == "parts" else ""))
+        known, out = {} if known is None else known, []
+        if source != "slides" and ref not in known:
+            known[ref] = self.store.parts(ref)
+        for table, rows in (("parts", known[ref] if source != "slides" else ()), ("slides", self.store.slides(ref) if source != "parts" else ())):
+            out += [Moment(table, ref, r["n"], note["started"] + r["start"], note["kind"], r["text"], start=r["start"], who=r.get("who", "")) for r in rows if r["text"] and (source == "notes" or r["n"] == n)]
         if source == "notes":
             for i, (heading, start, body) in enumerate(sections(note["written"], note["started"])):
                 out.append(Moment("notes", ref, i, note["started"] + max(0, start), note["kind"], body, heading=heading, start=start))
@@ -185,7 +190,9 @@ class Shelf:
     def around(self, m: Moment, before: int = 1, after: int = 2) -> list[Moment]:
         """A moment with what was said just before and after it. For dictations that's the same project within an hour: orders to an agent come in series."""
         if m.source == "parts":
-            return [x for i in range(m.n - before, m.n + after + 1) for x in self.moments("parts", m.ref, i)]
+            said = [x for x in self.moments("notes", m.ref) if x.source == "parts"]
+            i = next((i for i, x in enumerate(said) if x.n == m.n), None)
+            return [m] if i is None else said[max(0, i - before):i + after + 1]
         r = self.db.execute("SELECT * FROM history WHERE id=?", (m.ref,)).fetchone() if m.source == "history" else None
         if not r or not r["folder"]:
             return [m]
@@ -384,10 +391,10 @@ class Memory:
         while True:
             with self._lock, self.db:
                 self.db.execute("BEGIN IMMEDIATE")
-                entries = self.shelf.unread(200)
+                entries, known = self.shelf.unread(200), {}
                 for source, ref, n in entries:
                     self.db.execute("DELETE FROM moments WHERE ref=? AND " + ("source IN ('parts', 'slides', 'notes')" if source == "notes" else "source=? AND n=?"), (ref,) if source == "notes" else (ref, source, n))
-                    for m in self.shelf.moments(source, ref, n):
+                    for m in self.shelf.moments(source, ref, n, known):
                         if (m.kind if m.source == "history" else "recording") in kinds:
                             words = plain(m.text)
                             id_ = self.db.execute("INSERT INTO moments(source,ref,n,ts,kind,place,lang) VALUES(?,?,?,?,?,?,?)", (m.source, m.ref, m.n, m.ts, m.kind, m.place, language(words))).lastrowid

@@ -150,10 +150,11 @@ Page {
         }
     }
     Heading {
-        visible: hub.notesModels.length > 0; Layout.topMargin: 38; text: "3. Notes"
+        visible: hub.notesModels.length + hub.speakerModels.length > 0; Layout.topMargin: 38; text: "3. Notes"
         note: page.s.llm_source === "server" && notes.canWrite ? "Your clean-up model writes the notes for long recordings too. With this one, they can also be written while it's away." : "Writes up long recordings and edits by voice, on this computer. Optional."
     }
     Repeater { model: hub.notesModels; Offer { chosen: true; best: false } }
+    Repeater { model: hub.speakerModels; Offer { chosen: true; best: false; Layout.topMargin: 10 } }
     RowLayout {
         visible: !page.s.setup_done; Layout.topMargin: 34; spacing: 14
         Btn { primary: true; text: "Try it out"; enabled: hub.server.ok; onClicked: hub.openPage("home") }
