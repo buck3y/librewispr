@@ -11,6 +11,7 @@ Page {
 
     Heading { text: "Dictation" }
     SettingRow { title: "Dictation key"; detail: "Hold to talk, double-tap for hands-free. With Space it starts a long recording, and with Shift it edits the text you've selected."; Dropdown { model: hub.hotkeys; value: page.s.hotkey; onPicked: v => hub.set("hotkey", v) } }
+    SettingRow { visible: capture.canSee; title: "Key for taking notes"; detail: "Hold the dictation key and press this one to take notes of the window in front, with Shift to choose one. The same again to stop."; Dropdown { width: 120; model: "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(l => ({ value: l.toLowerCase(), label: l })); value: page.s.notes_key; onPicked: v => hub.set("notes_key", v) } }
     SettingRow { title: "Microphone"; Dropdown { model: hub.microphones(); value: page.s.mic; onPicked: v => hub.set("mic", v) } }
     SettingRow {
         title: "Language"; detail: "Choosing one helps with very short dictations. Used by Cohere Transcribe and by servers that support it."

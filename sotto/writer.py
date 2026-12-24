@@ -32,9 +32,12 @@ _SECTIONS = """Task: write the notes for this stretch, in Markdown.
 - One heading for each topic, written as "### Topic (12:34)" with the time at which it starts. Start a new one only when the topic really changes; a stretch usually has one to four.
 - Under it, short bullets. Put key terms in **bold**. Use a table to compare things, but only when the speaker compared them, and a code block for code. Write formulas as plain text, without LaTeX or dollar signs.{last}"""
 _TASKS = """Task: list everything in this stretch that somebody has to do or be at, and every deadline, due date, exam and changed time.
-One per line, starting with "TODO:", saying what, when and, if it was said, who. Only what was really agreed, assigned or announced, not what was merely suggested or put off.{decided}"""
+One per line, starting with "TODO:", saying what, when and, if it was said, who. Only what was really agreed, assigned or announced, not what was merely suggested or put off.{more}"""
 _DECIDED = """
 Then list what was decided, one per line, starting with "DECIDED:". Something one person will do is a TODO instead. Something left open is neither."""
+_STUDY = """
+Then list the key terms that this stretch explains, one per line, as "TERM: the term: what it means", in the speaker's own words and in one short sentence. Leave out terms that are only mentioned.
+Then list what the speaker says will be on an exam or a test, or tells people to know by heart, one per line, starting with "EXAM:". If the speaker says nothing of the kind, list nothing."""
 _TOP = """These are notes from {kind}.
 
 Give them a title and a summary. Answer with exactly two lines:
@@ -42,7 +45,7 @@ TITLE: what it was about, in at most eight words, without the word "notes"
 SUMMARY: the main points in two to four plain sentences, using only what the notes say
 
 Write in the language of the notes."""
-_LINE = re.compile(r"^\s*(?:[-*+]\s+)?(?:\[.?\]\s*)?(\*\*)?(todo|to-do|decided|decision)\s*(?(1)(?::\s*\*\*|\*\*\s*:)|:)\s*(.+)$", re.I)
+_LINE = re.compile(r"^\s*(?:[-*+]\s+)?(?:\[.?\]\s*)?(\*\*)?(todo|to-do|decided|decision|term|exam)\s*(?(1)(?::\s*\*\*|\*\*\s*:)|:)\s*(.+)$", re.I)
 _HEAD = re.compile(r"^#{1,6}\s+(.+?)\s*#*$")
 _DAYS = r"(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day"
 _DATES = r"(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}"
@@ -74,21 +77,25 @@ class Draft:
         self.sections: list[tuple[str, str]] = []  # heading, body
         self.todo: list[str] = []
         self.decided: list[str] = []
+        self.terms: dict[str, str] = {}  # what they mean, by the term in small letters: "**Term**: meaning"
+        self.exam: list[str] = []
         self.dropped = False
 
     def messages(self, stretch: list[dict], own: str = "", shown: list[dict] = ()) -> tuple[list[dict], list[dict]]:
         """What to ask for one stretch: the notes, and what there is to do. Both begin alike, so the transcript is only read once."""
         style = f"\n\nThe reader also asked for this. Follow it where it doesn't break the rules above:\n{self.style[:2000]}" if self.style else ""
         system = _RULES.format(kind=KINDS[self.kind][1], style=style)
-        both = sorted([(p["start"], 1, f"[{p['at']}] {p['text']}") for p in stretch] + [(s["start"], 0, f"<screen>\n{s['text'][:3000]}\n</screen>") for s in shown]) \
-            if shown else [(0, 1, f"[{p['at']}] {p['text']}") for p in stretch]
+        both = sorted([(p["start"], 1, f"[{p['at']}] {p.get('said', p['text'])}") for p in stretch] + [(s["start"], 0, f"<screen>\n{s['text'][:3000]}\n</screen>") for s in shown]) \
+            if shown else [(0, 1, f"[{p['at']}] {p.get('said', p['text'])}") for p in stretch]
         said = "\n\n".join(b[2] for b in both)
         ask = f"<transcript>\n{said}\n</transcript>"
         if own.strip():
             ask = f"The reader typed this while listening. Cover what it points at with more care:\n<typed>\n{own.strip()[:3000]}\n</typed>\n\n{ask}"
+        if any(p.get("who") for p in stretch):
+            ask = f"Paragraphs that begin with \"You:\" were said by the reader, and those with \"Call:\" by the others. Their names aren't known: never guess who of them spoke.\n\n{ask}"
         last = f'\n- The last heading so far is "### {self.sections[-1][0]}". If this stretch carries on with that topic, begin with the same heading.' if self.sections else ""
         return tuple([{"role": "system", "content": system}, {"role": "user", "content": f"{ask}\n\n{task}"}] for task in (
-            _SECTIONS.format(last=last), _TASKS.format(decided=_DECIDED if self.kind == "meeting" else "")))
+            _SECTIONS.format(last=last), _TASKS.format(more={"meeting": _DECIDED, "lecture": _STUDY}.get(self.kind, ""))))
 
     def add(self, answer: str, tasks: str = "", said: str = "") -> None:
         """Take in what the model wrote about one stretch. `said` is its transcript, to check dates against."""
@@ -97,7 +104,16 @@ class Draft:
             answer, tasks = _said_days(answer, said), _said_days(tasks, said)
         for line in tasks.splitlines():
             if (m := _LINE.match(line)) and not re.fullmatch(r"\W*(nothing|none|n/a)\W*", m[3], re.I):
-                _add_new(self.decided if m[2].lower().startswith("deci") else self.todo, m[3].strip())
+                what, item = m[2].lower(), m[3].strip()
+                if what == "term":
+                    name, _, means = (t.strip(" *") for t in item.partition(":"))
+                    if means and (not said or _plain(name) in _plain(said)) and len(name) < 60:  # it has to have been said or shown
+                        self.terms.setdefault(_plain(name), f"**{name}**: {means}")
+                elif what == "exam":
+                    if not said or _heard(item, said):
+                        _add_new(self.exam, item)
+                else:
+                    _add_new(self.decided if what.startswith("deci") else self.todo, item)
         answer = re.sub(r"(?s)^\s*```(?:markdown|md)?\n(.*?)\n```\s*$", r"\1", answer.strip())
         if re.fullmatch(r"\W*nothing\W*", answer, re.I):
             return
@@ -114,7 +130,7 @@ class Draft:
                 self.sections.append((head or KINDS[self.kind][0], text))
         for line in answer.splitlines():
             code ^= line.lstrip().startswith("```")
-            if not code and (m := _LINE.match(line)):  # it was asked for these separately
+            if not code and (m := _LINE.match(line)) and m[2].lower() not in ("term", "exam"):  # it was asked for these separately
                 body.append(f"- {m[3].strip()}")
             elif not code and (m := _HEAD.match(line)):
                 close()
@@ -143,6 +159,10 @@ class Draft:
             tops.append("**Decided**\n\n" + "\n".join(f"- {d}" for d in self.decided))
         if self.todo:
             tops.append("**To do**\n\n" + "\n".join(f"- [ ] {t}" for t in self.todo))
+        if self.exam:
+            tops.append("**For the exam**\n\n" + "\n".join(f"- {t}" for t in self.exam))
+        if self.terms:
+            tops.append("**Key terms**\n\n" + "\n".join(f"- {t}" for t in self.terms.values()))
         return title[1].strip(' *".')[:80] if title else "", "\n\n".join([*tops, self.body()]).strip()
 
 
@@ -150,6 +170,16 @@ def _same(a: str, b: str) -> bool:
     def plain(h):
         return re.sub(r"\W+", " ", re.sub(r"(?i)\bcontinued\b", "", _TIME.sub("", h))).strip().lower()
     return plain(a) == plain(b)
+
+
+def _plain(s: str) -> str:
+    return re.sub(r"[\W_]+", "", s.lower())
+
+
+def _heard(item: str, said: str) -> bool:
+    """Is a line about something that was said? At least half of its longer words, by how they begin."""
+    words, low = [w[:5] for w in re.findall(r"\w{5,}", item.lower())], said.lower()
+    return not words or sum(w in low for w in words) * 2 >= len(words)
 
 
 def _add_new(to: list[str], item: str) -> None:

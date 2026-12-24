@@ -1,0 +1,77 @@
+"""The finished notes as a page: summary, lists, topics, and each slide with the topic it was shown for."""
+from sotto import sheet, writer
+
+WRITTEN = """Schedulers decide who runs next.
+
+**To do**
+
+- [ ] Read chapter 7 before Thursday
+
+**For the exam**
+
+- Turnaround and response time by hand
+
+**Key terms**
+
+- **Turnaround time**: completion minus arrival
+
+### Metrics (0:10)
+
+- **Turnaround** is from arrival to the end
+
+### FIFO (2:00)
+
+```
+### not a heading
+```
+
+### Round robin (1:05:30)
+
+- A time slice"""
+
+
+def slide(n, start):
+    return {"n": n, "start": start, "at": f"{start // 60}:{start % 60:02}", "picture": f"/x/{n}.jpg", "text": ""}
+
+
+def test_a_page():
+    p = sheet.page(WRITTEN, [slide(1, 0), slide(2, 100), slide(3, 125), slide(4, 4000)])
+    assert p["summary"] == "Schedulers decide who runs next."
+    assert [(x["title"], len(x["items"])) for x in p["lists"]] == [("To do", 1), ("For the exam", 1), ("Key terms", 1)]
+    assert p["lists"][0]["items"][0]["text"] == "Read chapter 7 before Thursday" and p["lists"][2]["items"][0] == {"text": "completion minus arrival", "term": "Turnaround time"}
+    assert [(t["title"], t["at"], [s["n"] for s in t["slides"]]) for t in p["topics"]] == [("Metrics", "0:10", [1, 2]), ("FIFO", "2:00", [3]), ("Round robin", "1:05:30", [4])]
+    assert "### not a heading" in p["topics"][1]["body"]
+    assert sheet.page("", []) == {"summary": "", "lists": [], "topics": []}
+
+
+def test_a_slide_shown_just_before_its_topic():
+    topics = sheet.page("### One (0:00)\n\n- a\n\n### Two (1:40)\n\n- b")["topics"]
+    assert [t["title"] for t in topics] == ["One", "Two"]
+    p = sheet.page("### One (0:00)\n\n- a\n\n### Two (1:40)\n\n- b", [slide(1, 0), slide(2, 95), slide(3, 200)])
+    assert [[s["n"] for s in t["slides"]] for t in p["topics"]] == [[1], [2, 3]], "it was up for most of the second one"
+
+
+def test_pictures_in_the_file():
+    out = sheet.with_pictures(WRITTEN, [slide(2, 100), slide(3, 125), slide(4, 4000)], "week 3 slides")
+    assert "### Metrics (0:10)\n\n![Slide at 1:40](week%203%20slides/1.40.jpg)\n\n- **Turnaround**" in out
+    assert out.index("Round robin (1:05:30)") < out.index("66.40.jpg") and out.count("![Slide") == 3
+    assert sheet.with_pictures(WRITTEN, [], "x") == WRITTEN
+
+
+def test_terms_and_exam_only_if_they_were_said():
+    d = writer.Draft(1, "lecture")
+    said = "Turnaround time is completion minus arrival, and you will have to compute that by hand on the midterm."
+    d.add("### Metrics (0:10)\n\n- Turnaround", "TODO: Read chapter 7\nTERM: Turnaround time: completion minus arrival\nTERM: Convoy effect: short jobs wait\nEXAM: Compute turnaround time by hand\n"
+          "EXAM: The history of Unix pipelines\nTERM: **Turnaround time:** something else", said)
+    _, body = d.finish("TITLE: x\nSUMMARY: y")
+    assert "**For the exam**\n\n- Compute turnaround time by hand\n\n" in body and "**Key terms**\n\n- **Turnaround time**: completion minus arrival\n\n" in body
+    assert "Convoy" not in body and "Unix" not in body
+    empty = writer.Draft(1, "lecture")
+    empty.add("### A (0:00)\n\n- b", "NOTHING", "b")
+    assert "exam" not in empty.finish("")[1] and "Key terms" not in empty.finish("")[1]
+
+
+def test_you_and_the_call():
+    ask = writer.Draft(1, "meeting").messages([{"start": 0, "at": "0:00", "text": "I'll do it", "who": "You", "said": "You: I'll do it"}])[1][1]["content"]
+    assert "[0:00] You: I'll do it" in ask and "never guess who" in ask
+    assert "You:" not in writer.Draft(1, "meeting").messages([{"start": 0, "at": "0:00", "text": "I'll do it"}])[1][1]["content"]

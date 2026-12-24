@@ -318,7 +318,7 @@ class Screen:
 def test_slides_are_kept_once_and_grow(qt, tmp_path, monkeypatch):
     from PySide6.QtGui import QImage
 
-    from sotto import slides
+    from sotto import shared
 
     class Seeing(Writing):
         text = ""
@@ -336,7 +336,7 @@ def test_slides_are_kept_once_and_grow(qt, tmp_path, monkeypatch):
     n.desktop.now.fill(0xFFFFFF)
     assert n.watch_named("zoom") == "Lecture 7 - Zoom Meeting" and n.watch_named("teams") == ""
     n._look.stop()
-    monkeypatch.setattr(slides.Watcher, "look", lambda self, small: next(answers))
+    monkeypatch.setattr(shared.Watcher, "look", lambda self, picture: (next(answers), picture))
 
     def show(text):
         client.text = text

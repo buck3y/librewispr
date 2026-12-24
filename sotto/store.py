@@ -72,6 +72,8 @@ class Store:
         for col, kind in (("kind", "TEXT NOT NULL DEFAULT 'lecture'"), ("written", "TEXT NOT NULL DEFAULT ''"), ("file", "TEXT NOT NULL DEFAULT ''"), ("filed", "INTEGER NOT NULL DEFAULT -1")):
             if col not in have:
                 self.db.execute(f"ALTER TABLE notes ADD COLUMN {col} {kind}")
+        if "who" not in {r["name"] for r in self.db.execute("PRAGMA table_info(parts)")}:  # you | call, where the two are heard apart
+            self.db.execute("ALTER TABLE parts ADD COLUMN who TEXT NOT NULL DEFAULT ''")
         self._personal: Personal | None = None
         if str(path) != ":memory:":
             self.db.execute("PRAGMA journal_mode=WAL")
@@ -173,10 +175,10 @@ class Store:
     def note(self, note: int) -> dict | None:
         return next(iter(self._all("SELECT * FROM notes WHERE id=?", note)), None)
 
-    def add_part(self, note: int, n: int, start: float, raw: str, text: str) -> None:
+    def add_part(self, note: int, n: int, start: float, raw: str, text: str, who: str = "") -> None:
         with self.db:
             if self.db.execute("SELECT 1 FROM notes WHERE id=?", (note,)).fetchone():  # it may have been deleted meanwhile
-                self.db.execute("INSERT OR REPLACE INTO parts VALUES(?,?,?,?,?)", (note, n, start, raw, text))
+                self.db.execute("INSERT OR REPLACE INTO parts VALUES(?,?,?,?,?,?)", (note, n, start, raw, text, who))
 
     def set_note(self, note: int, **values) -> None:
         with self.db:
@@ -197,10 +199,15 @@ class Store:
         return rows
 
     def parts(self, note: int) -> list[dict]:
-        rows = self._all("SELECT n, start, text FROM parts WHERE note=? AND text<>'' ORDER BY n", note)
+        rows = self._all("SELECT n, start, text, who FROM parts WHERE note=? AND text<>'' ORDER BY n", note)
         for r in rows:
-            r["at"] = clock(r["start"])
+            r["at"], r["who"] = clock(r["start"]), {"you": "You", "call": "Call"}.get(r["who"], "")
+            r["said"] = f"{r['who']}: {r['text']}" if r["who"] else r["text"]
         return rows
+
+    def set_part(self, note: int, n: int, text: str) -> None:
+        with self.db:
+            self.db.execute("UPDATE parts SET text=? WHERE note=? AND n=?", (text, note, n))
 
     def set_slide(self, note: int, n: int, start: float, picture: str, text: str = "") -> None:
         with self.db:

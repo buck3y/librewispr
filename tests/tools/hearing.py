@@ -1,0 +1,63 @@
+"""Is the captured app heard, and only that one? Two windows play a tone each; Sotto listens to the first, which starts later.
+
+On Linux through quiet.sh, so that nothing real is touched. On CI it runs on all three systems, with a made-up sound card."""
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+from PySide6.QtWidgets import QApplication
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from sotto import playing  # noqa: E402
+from sotto.desktop import Desktop  # noqa: E402
+
+here = Path(__file__).resolve().parent
+app = QApplication(sys.argv)
+print("permission:", playing.permission() or "none needed", "| microphone in use:", playing.mic_in_use(), flush=True)
+
+
+def player(tone, wait, title):
+    return subprocess.Popen([sys.executable, here / "player.py", str(tone), str(wait), title], stdout=subprocess.PIPE, text=True)
+
+
+other, mine = player(1500, 0, "Somebody else's music"), player(440, 9, "The lecture")
+if other.stdout.readline().strip() != "playing":
+    print("NOT PROVEN: there are no speakers on this machine")
+    mine.kill()
+    sys.exit(3)
+end = time.monotonic() + 15
+window = None
+while time.monotonic() < end and not window:
+    app.processEvents()
+    window = next((w for w in Desktop().windows() if w["pid"] == mine.pid or "lecture" in w["title"].lower()), None)
+    time.sleep(0.2)
+print("window:", window, flush=True)
+heard, source = [], playing.Mixed()
+p = playing.Playing(mine.pid, (window or {}).get("app", ""), (window or {}).get("id", 0))
+source.hear_computer(p)
+begun = time.monotonic()
+while time.monotonic() - begun < 15:
+    heard.append(source.read())
+source.stop()
+other.kill()
+mine.kill()
+
+
+def tones(a, b):
+    x = np.frombuffer(b"".join(heard[int(a * 50):int(b * 50)]), "<i2").astype(float)
+    m, f = np.abs(np.fft.rfft(x)) / len(x), np.fft.rfftfreq(len(x), 1 / playing.RATE)
+    return tuple(round(float(m[(f > t - 9) & (f < t + 9)].max()), 1) for t in (440, 1500))
+
+
+profile = [tones(t, t + 1) for t in range(1, 14)]
+print("440 Hz and 1500 Hz, second by second:", profile, flush=True)
+print("trouble:", getattr(p, "trouble", "") or "none", flush=True)
+if not any(max(t) > 20 for t in profile):
+    print("NOT PROVEN: nothing was heard at all")
+    sys.exit(3)
+first, last = profile[1:4], profile[-3:]
+ok = all(a < 20 < b for a, b in first) and all(b < 5 and a > 100 for a, b in last) and p.alone
+print("ok   everything until the app itself is heard, then only the app" if ok else "FAIL the wrong sound", flush=True)
+sys.exit(not ok)

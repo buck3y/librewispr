@@ -91,6 +91,9 @@ class KeyWatcher:
         if self.reader:
             self.reader.set_hotkey(name)
 
+    def set_letter(self, letter: str) -> None:
+        pass  # a key can't be kept from the app in front here, and there Ctrl + N may well do something. The pill and `sotto capture` do it
+
     def ignore_for(self, seconds: float) -> None:
         pass  # our own keyboard isn't among the ones being read
 
@@ -114,6 +117,8 @@ def _run(*cmd: str, stdin: str | None = None) -> str | None:
 
 
 class Desktop(x11.Desktop):
+    sees_windows = False  # Wayland keeps them apart. Only the sound can be captured, and there's nowhere to draw an outline
+
     def __init__(self):
         super().__init__()
         self._lock = threading.Lock()

@@ -1,0 +1,85 @@
+"""The finished notes as a page: what writer.py wrote, taken apart into summary, lists and topics, with each slide beside the topic during which
+it was shown. The same goes into the Markdown file, with the pictures."""
+from __future__ import annotations
+
+import re
+from urllib.parse import quote
+
+LISTS = ("Decided", "To do", "For the exam", "Key terms")
+_TIME = re.compile(r"\s*[(\[]((?:\d+:)?\d{1,2}:\d{2})[)\]]\s*$")
+
+
+def seconds(at: str) -> int:
+    n = 0
+    for part in at.split(":"):
+        n = n * 60 + int(part)
+    return n
+
+
+def _topics(written: str) -> tuple[str, list[dict]]:
+    """What stands before the first topic, and the topics. A heading inside a code block isn't one."""
+    head: list[str] = []
+    topics: list[dict] = []
+    code = False
+    for line in written.splitlines():
+        code ^= line.lstrip().startswith("```")
+        if not code and line.startswith("### "):
+            title = line[4:].strip()
+            at = _TIME.search(title)
+            topics.append({"line": line, "title": _TIME.sub("", title), "at": at[1] if at else "", "start": seconds(at[1]) if at else None, "lines": []})
+        else:
+            (topics[-1]["lines"] if topics else head).append(line)
+    for t in topics:
+        t["body"] = "\n".join(t.pop("lines")).strip()
+    return "\n".join(head).strip(), topics
+
+
+def by_topic(topics: list[dict], slides: list[dict]) -> list[list[dict]]:
+    """The slides for each topic: the one that was being talked about for most of the time the slide was up."""
+    out: list[list[dict]] = [[] for _ in topics]
+    starts = [t["start"] if t["start"] is not None else 0 for t in topics]
+    slides = sorted(slides, key=lambda s: s["start"])
+    for i, s in enumerate(slides):
+        end = slides[i + 1]["start"] if i + 1 < len(slides) else s["start"] + 600
+        shared = [min(end, starts[n + 1] if n + 1 < len(starts) else 1e9) - max(s["start"], start) for n, start in enumerate(starts)]
+        if shared:
+            out[max(range(len(shared)), key=lambda n: (shared[n], -n))].append(s)
+    return out
+
+
+def page(written: str, slides: list[dict] = ()) -> dict:
+    """{"summary", "lists": [{"title", "items": [{"text", "term"}]}], "topics": [{"title", "at", "body", "slides"}]}"""
+    head, topics = _topics(written)
+    summary, lists = [], []
+    for block in re.split(r"\n{2,}", head):
+        name = re.fullmatch(r"\*\*(.+?)\*\*", block.strip())
+        if name:
+            lists.append({"title": name[1], "items": []})
+        elif lists:
+            for line in block.splitlines():
+                item = re.sub(r"^\s*[-*+]\s+(\[.?\]\s*)?", "", line).strip()
+                term = re.match(r"\*\*(.+?)\*\*:?\s*(.*)", item) if lists[-1]["title"] == "Key terms" else None
+                if item:
+                    lists[-1]["items"].append({"text": term[2] if term else item.replace("**", ""), "term": term[1] if term else ""})
+        else:
+            summary.append(block.strip())
+    beside = by_topic(topics, list(slides))
+    return {"summary": "\n\n".join(summary), "lists": [x for x in lists if x["items"]],
+            "topics": [{"title": t["title"], "at": t["at"], "body": t["body"], "slides": s} for t, s in zip(topics, beside)]}
+
+
+def with_pictures(written: str, slides: list[dict], folder: str) -> str:
+    """The same Markdown, with links to the slides under their topics. `folder` is where the pictures are, next to the file."""
+    head, topics = _topics(written)
+    if not slides or not topics:
+        return written
+    out = [head] if head else []
+    for t, here in zip(topics, by_topic(topics, slides)):
+        shots = "\n\n".join(f"![Slide at {s['at']}]({quote(folder)}/{picture(s)})" for s in here)
+        out.append("\n\n".join(x for x in (t["line"], shots, t["body"]) if x))
+    return "\n\n".join(out)
+
+
+def picture(slide: dict) -> str:
+    """The file name of a slide's picture."""
+    return f"{slide['at'].replace(':', '.')}.jpg"

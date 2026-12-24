@@ -16,6 +16,10 @@ uv run sotto             # SOTTO_DEBUG=1 prints state changes and timings, never
 | `sotto/text.py` | The clean-up prompt, and the checks on what comes back |
 | `sotto/learn.py` | Learning and correcting personal words |
 | `sotto/notes.py` | Long recordings |
+| `sotto/capture.py`, `outline.py`, `pick.py` | Taking notes of a window: which one, the outline around it, and pointing at it |
+| `sotto/playing/` | One file per operating system: the sound of one app, or of the computer |
+| `sotto/shared.py`, `slides.py` | Finding the slide in a window, and telling slides apart |
+| `sotto/sheet.py` | The finished notes as a page |
 | `sotto/app.py`, `sotto/ui/` | Windows, tray and QML |
 | `packaging/` | Installers, built by `.github/workflows/build.yml` |
 
@@ -25,6 +29,8 @@ uv run sotto             # SOTTO_DEBUG=1 prints state changes and timings, never
 - **Changed `learn.py`?** Add the sentence that went wrong to `tests/test_learn.py`, and one that must stay untouched.
 - **Changed `engine.py` or `desktop/`?** `tests/tools/platform_e2e.py` presses real keys and pastes into a real window. It takes over the keyboard for 20 seconds.
   On Linux, `tests/tools/nested.sh` runs it on a hidden display instead. CI runs it on all three systems.
+- **Changed capture or `playing/`?** On Linux, `tests/tools/quiet.sh tests/tools/nested.sh .venv/bin/python tests/tools/capture.py MODELS_FOLDER` plays a film in a window on a hidden display with a
+  sound system of its own, and checks the outline, the sound and the notes. `tests/tools/hearing.py` checks that only the captured app is heard, and CI runs it on all three systems.
 - **Changed how the app looks?** `tests/tools/shots.py` renders every page in light and dark. `tests/tools/pictures.sh` makes the pictures in the README again, from the real app.
 - Never log or store what someone says, types or has on their clipboard, outside the history they can see and delete.
 

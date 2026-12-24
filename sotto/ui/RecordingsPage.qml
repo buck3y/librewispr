@@ -47,17 +47,14 @@ Page {
             Text { visible: page.busy; text: notes.active && notes.currentId === page.openId ? "Notes are being written as you go" : "Writing notes. This can take a few minutes"; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
             Item { Layout.fillWidth: true }
         }
-        TextEdit {
-            visible: page.reading; readOnly: true; selectByMouse: true; textFormat: TextEdit.RichText; text: page.reading ? hub.laidOut(page.open.written, Theme.line) : ""; wrapMode: TextEdit.Wrap; Layout.fillWidth: true
-            font.family: Theme.sans; font.pixelSize: 16; color: Theme.ink; selectionColor: Theme.lavender; selectedTextColor: Theme.lavenderInk
-        }
+        NotesView { visible: page.reading; Layout.fillWidth: true; sheet: page.reading ? (hub.recordings, hub.sheet(page.openId)) : { summary: "", lists: [], topics: [] } }
         Repeater {
             model: page.open && !page.reading ? (hub.recordings, hub.parts(page.openId)) : []
             RowLayout {
                 id: part
                 required property var modelData
                 Layout.fillWidth: true; Layout.bottomMargin: 16; spacing: 18
-                Text { text: part.modelData.at; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint; Layout.alignment: Qt.AlignTop; Layout.topMargin: 3; Layout.preferredWidth: 58 }
+                Text { text: part.modelData.at + (part.modelData.who ? "\n" + part.modelData.who : ""); lineHeight: 1.25; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint; Layout.alignment: Qt.AlignTop; Layout.topMargin: 3; Layout.preferredWidth: 58 }
                 Rectangle {
                     visible: part.modelData.picture !== ""; Layout.fillWidth: true; implicitHeight: shot.height + 2; radius: 12; color: Theme.hover; border.color: Theme.line; clip: true
                     Image {
@@ -94,6 +91,8 @@ Page {
                 }
             }
             Btn { visible: notes.active; text: notes.paused ? "Resume" : "Pause"; onClicked: notes.pause() }
+            Btn { visible: !notes.active; text: "Take notes of a window"; enabled: hub.server.ok; onClicked: capture.choose() }
+            Btn { visible: capture.running; text: "Change"; onClicked: capture.change() }
             Btn { primary: true; text: notes.active ? "Stop" : "Record"; enabled: notes.active || hub.server.ok; onClicked: notes.toggle() }
         }
     }
@@ -105,7 +104,7 @@ Page {
         Btn { text: "Transcribe a file"; enabled: hub.server.ok; onClicked: { const id = hub.importRecording(); if (id) page.show(id) } }
     }
     SettingRow {
-        visible: page.open === null && notes.active && notes.canWatch; Layout.bottomMargin: 14; last: true
+        visible: page.open === null && notes.active && notes.canWatch && !capture.running; Layout.bottomMargin: 14; last: true
         title: "Keep the slides"; detail: notes.watching ? "Watching only this window. Each new slide is kept with its text." : "Choose the window they're shown in. Nothing else on your screen is looked at."
         Dropdown {
             implicitWidth: 300; value: 0; model: [{ value: 0, label: "Off" }]
@@ -123,13 +122,17 @@ Page {
             Btn { visible: !notes.canWrite; text: "Add a model"; onClicked: hub.openPage("models") }
         }
         SettingRow {
-            title: "Write to a folder while you talk"; last: !hub.canHearComputer
+            title: "Write to a folder while you talk"; last: !hub.canHearComputer && !capture.canSee
             detail: page.s.notes_folder ? page.s.notes_folder : "Each recording becomes a Markdown file that fills up as people speak. Type in it too: your own lines stay."
             Row {
                 spacing: 8
                 Btn { visible: page.s.notes_folder !== ""; text: "Turn off"; onClicked: hub.set("notes_folder", "") }
                 Btn { text: page.s.notes_folder ? "Change" : "Choose folder"; onClicked: hub.chooseNotesFolder() }
             }
+        }
+        SettingRow {
+            visible: capture.canSee; title: "Offer to take notes when a call starts"; detail: "The pill asks once for each call. It never starts by itself."
+            Toggle { checked: page.s.offer_calls; onClicked: hub.set("offer_calls", checked) }
         }
         SettingRow {
             visible: hub.canHearComputer; title: "Also record what this computer plays"; detail: "For calls and videos. Tell the others that you're recording."; last: true

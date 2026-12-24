@@ -18,6 +18,54 @@ You can turn this off in Settings. On Wayland, Sotto can't tell which window is 
 - **The computer won't fall asleep by itself** while recording. Closing a laptop's lid still suspends it.
 - **Audio is deleted** once it's text, unless you turn on "Keep the sound of long recordings" (about 115 MB an hour).
 
+## Take notes of a window
+
+A lecture video, a Zoom call, a webinar: one move turns it into a transcript and notes.
+
+**Hold the dictation key and press N** (Right Ctrl + N, or Right Option + N on a Mac). Sotto starts at once with the window in front: what it plays, the slides it shows, and in calls your
+own voice too. The same again, or the pill's stop button, ends it. A minute or two later the notes are there: a summary, what was decided and what there is to do, or the key terms and what
+will be on the exam, and then the topics with their times and the slides beside them.
+
+**To choose what to capture,** press Shift as well, or use the small button that appears when the mouse is on the pill, the tray icon, or **Take notes of a window** on the Recordings page.
+Then point at it like in a screenshot tool and click. At the bottom you can switch between **Screen**, **Window** and **Selection**, where you drag a rectangle, for example around a video in a web page.
+Tab goes through the windows and Enter chooses, 1, 2 and 3 switch, Escape leaves.
+
+**The lavender outline** is around whatever Sotto is looking at, for exactly as long as it does. It follows the window, turns grey while you pause, and goes when you stop or close the window, which
+ends the notes too. There is no way to capture a window without it. If the window is minimised, the outline goes with it, and only the sound is captured until it's back.
+
+- **Pressed it by mistake?** Escape in the first 5 seconds throws everything away.
+- **The first time,** a small card asks what to take in and where to save. Your choices are remembered for lectures and for meetings, the window never is. **Change** on the outline or the pill opens the card again.
+- **Files** go to `Documents/Sotto`, one for each capture, with the pictures in a folder next to it. You can choose another folder, or keep everything only in Sotto.
+- **Another letter** instead of N: Settings, *Key for taking notes*.
+- **From a terminal:** `sotto capture Zoom --to notes.md`, and `sotto capture --stop`. With `--lecture` or `--meeting` you decide what it is.
+- **An offer when a call starts:** switch it on under Options on the Recordings page, and the pill asks once for each call. It never starts by itself.
+
+### The others aren't told
+
+**Ask them first: in many places the law requires it.** Sotto doesn't join the call and nobody on it is told. The card has a sentence to paste into the chat.
+
+### Whose sound
+
+Sotto listens to the app you chose, not to your music or your messages. Until that app has made a sound, it records everything the computer plays, so that nothing is lost if a call's sound comes from an unexpected place.
+If the app can't be told apart, it stays that way, and the outline says "all sound". Browsers count as one app: other tabs that play something are heard as well.
+
+In calls, your microphone is kept apart from the rest, so the transcript can say **You** and **Call**. **The names of the others aren't known**, and Sotto doesn't guess them. Use headphones if you can: with speakers, your
+microphone hears the call too. Sotto leaves out what is only an echo, but not always all of it.
+
+### Which pictures
+
+In a call, only the shared screen or document is kept. Faces, the chat and the app's buttons are left out where Sotto can tell them apart. Each slide is kept once. Its words also help to spell names and terms in the text.
+
+| | Linux with X11 | Windows | macOS | Linux with Wayland |
+| --- | --- | --- | --- | --- |
+| Only the app's own sound | Yes, with PulseAudio or PipeWire | Windows 10 version 2004 and later | Yes | No, everything the computer plays |
+| Slides | Yes | Yes | Yes | No |
+| Outline | Yes | Yes | Yes | No |
+
+**On a Mac,** the first capture asks for *Screen & System Audio Recording*. macOS uses this one permission both for the picture of a window and for the sound of an app. Sotto uses it only for the window inside the outline.
+
+**On Wayland,** apps can't see other windows, draw around them, or keep a key from the app in front. So only the sound is captured, and there's no N key: use the pill, the tray icon, or give `sotto capture` a key in your desktop's settings.
+
 ## Written notes
 
 Sotto can turn a recording into notes: a short summary, what there is to do with its deadlines, and the topics with their key terms, each with the time it came up. Choose **Lecture**, **Meeting** or
@@ -41,20 +89,17 @@ sotto record --stop
 
 ## Slides
 
-While it records, choose a window under **Keep the slides** on the Recordings page, such as the Zoom call or the browser. Sotto then looks at that window, keeps a picture of each new slide with its time,
+[Take notes of a window](#take-notes-of-a-window) does this by itself. You can also add a window to a recording that is already running: choose it under **Keep the slides** on the Recordings page, such as the Zoom call or the browser. Sotto then looks at that window, keeps a picture of each new slide with its time,
 and reads its text with the same model that writes the notes. Bullets that appear one by one count as one slide, and a speaker's camera in the corner is ignored.
 
-- **Only that window, only during that recording.** Nothing else on your screen is looked at, and it's off again next time.
+- **Only that window, only during that recording,** with the lavender outline around it. Nothing else on your screen is looked at, and it's off again next time.
 - With a file, the pictures go into a folder next to it. From a terminal: `sotto record --to notes.md --slides Zoom`.
 - It works on Windows, macOS and Linux with X11. On Wayland it can't see other windows. macOS asks for the Screen Recording permission.
 
-## Calls and online lectures
+## A recording that also hears the computer
 
-On Linux, turn on **Also record what this computer plays** on the Recordings page, and Sotto hears both you and the other side, in Zoom, a browser or
-any other app. It doesn't join the call or label who said what. On Windows and macOS it records only the microphone for now, so use speakers rather than
-headphones if you want the others in the text.
-
-**Ask before you record other people.** Nobody on the call is told by Sotto, and in many places the law requires everyone's consent.
+Turn on **Also record what this computer plays** under Options, and an ordinary long recording hears both you and everything the computer plays, on Linux, Windows and macOS.
+**Ask before you record other people.** Nobody on a call is told by Sotto, and in many places the law requires everyone's consent.
 
 ## Files
 

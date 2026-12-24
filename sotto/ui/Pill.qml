@@ -29,7 +29,7 @@ Window {
     }
     Rectangle {
         id: pill
-        readonly property real goalWidth: win.note ? noteRow.implicitWidth + 92 : win.open ? hint.implicitWidth + 36
+        readonly property real goalWidth: win.note ? noteRow.implicitWidth + (capture.running ? 124 : 92) : win.open ? hint.implicitWidth + 68
             : win.resting ? 46
             : win.mode === "notice" ? noticeRow.implicitWidth + (engine.action ? 26 : 40)
             : win.mode === "recording" && engine.quiet ? quietText.implicitWidth + (engine.buttons ? 100 : 40)
@@ -59,7 +59,7 @@ Window {
             on: win.open
             Row {
                 id: hint
-                anchors.centerIn: parent; spacing: 6
+                x: 18; anchors.verticalCenter: parent.verticalCenter; spacing: 6
                 Text { text: "Hold"; color: "#B9B7A8"; font.family: Theme.sans; font.pixelSize: 13 }
                 Text { text: engine.hotkeyLabel; color: "#E6CFFB"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold }
                 Text { text: "or click to dictate"; color: "#B9B7A8"; font.family: Theme.sans; font.pixelSize: 13 }
@@ -79,6 +79,10 @@ Window {
             anchors.fill: parent; cursorShape: Qt.PointingHandCursor
             enabled: win.resting && !win.note; onClicked: engine.toggle()
         }
+        Face {
+            on: win.open
+            Round { anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter } color: "#3A3A35"; glyph: "notes"; label: "Take notes of a window"; onClicked: capture.choose() }
+        }
         component Round: Rectangle {
             id: round
             property string glyph
@@ -94,9 +98,10 @@ Window {
         Face {
             on: win.note
             Round { x: 6; anchors.verticalCenter: parent.verticalCenter; color: notes.paused ? "#7A5AA6" : "#3A3A35"; glyph: notes.paused ? "mic" : "pause"; label: notes.paused ? "Resume" : "Pause"; onClicked: notes.pause() }
+            Round { visible: capture.running; anchors { right: parent.right; rightMargin: 40; verticalCenter: parent.verticalCenter } color: "#3A3A35"; glyph: "sliders"; label: "Change what Sotto takes notes of"; onClicked: capture.change() }
             Row {
                 id: noteRow
-                anchors.centerIn: parent; spacing: 11
+                x: 44; anchors.verticalCenter: parent.verticalCenter; spacing: 11
                 Bars { anchors.verticalCenter: parent.verticalCenter; count: 9; maxHeight: 20; bands: notes.bands; opacity: notes.paused ? 0.35 : 1 }
                 Text { id: noteTime; anchors.verticalCenter: parent.verticalCenter; text: notes.elapsed; color: notes.paused ? "#9C9A8B" : "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.Medium; font.features: ({ "tnum": 1 }) }
             }
