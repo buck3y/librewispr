@@ -100,6 +100,7 @@ jobs:
           hdiutil attach release/*.dmg -mountpoint /tmp/sotto-dmg -nobrowse
           cp -R /tmp/sotto-dmg/Sotto.app /Applications/
           /Applications/Sotto.app/Contents/MacOS/Sotto selftest tests/data/speech.wav
+          echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | /Applications/Sotto.app/Contents/MacOS/Sotto mcp | tee /dev/stderr | grep -q '"name": "sotto"'
 
       - name: Installer
         if: runner.os == 'Windows'
@@ -116,7 +117,11 @@ jobs:
           Start-Process (Get-Item release/*.exe) -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER' -Wait
           $p = Start-Process "$env:LOCALAPPDATA\Programs\Sotto\Sotto.exe" -ArgumentList 'selftest','tests/data/speech.wav' -Wait -PassThru
           Get-Content selftest.json
-          exit $p.ExitCode
+          if ($p.ExitCode) { exit $p.ExitCode }
+          # Coding agents talk to the console program.
+          $hello = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | & "$env:LOCALAPPDATA\Programs\Sotto\sotto-cli.exe" mcp
+          Write-Output $hello
+          if ($hello -notmatch '"name": "sotto"') { exit 1 }
       - uses: actions/upload-artifact@v4
         with: { name: "sotto-${{ matrix.name }}", path: release/*, if-no-files-found: error }
 

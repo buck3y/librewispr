@@ -24,6 +24,8 @@ for raw, t, cls in [
 ]:
     s.add(raw, t, cls, 5.2, 640, True, True)
 s.db.execute("UPDATE history SET ts=ts-86400 WHERE id=1")
+for words in ("Look at why the import fails on empty rows, and write a test for it first.", "Good. Now make the same change in reader.py and run everything.", "Update the README to match."):
+    s.add(words, words, "ghostty", 4, 600, True, True, "/home/sam/code/importer")
 for w, m in [("Cloudflare", "cloud flare, cloud flair"), ("llama-swap", "lama swap"), ("Qwen", "quen"), ("SilverBullet", "")]:
     s.add_word(w, m)
 s.learn_correction("ask cloud code about it", "ask Claude Code about it")
@@ -73,6 +75,20 @@ def pill(state, free=False, notice="", action="", bands=(0.95, 0.7, 0.85, 0.5, 0
 for name, st in {"idle": pill("idle"), "hold": pill("recording"), "free": pill("recording", True), "processing": pill("processing"),
                  "cancelled": pill("notice", notice="Cancelled", action="Undo"), "error": pill("notice", notice="Didn't catch that")}.items():
     steps += [st, lambda: None, lambda n=name: a.pill.grabWindow().save(str(out / f"pill-{n}.png"))]
+
+
+def note_pill(paused=False):
+    def go():
+        a.engine._set("idle")
+        a.notes._recorder = type("R", (), {"seconds": 754.0, "stop": lambda self: b""})()
+        a.notes._paused = paused
+        a.notes._bands = [0.9, 0.7, 0.55, 0.4, 0.3, 0.2, 0.1]
+        a.notes.changed.emit()
+        a.notes.bandsChanged.emit()
+    return go
+
+
+steps += [note_pill(), lambda: None, lambda: a.pill.grabWindow().save(str(out / "pill-note.png")), lambda: setattr(a.notes, "_recorder", None)]
 
 
 def tick():

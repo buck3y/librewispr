@@ -18,7 +18,7 @@ here = Path(__file__).parent
 scenario, pcm = sys.argv[1], os.path.abspath(sys.argv[2])
 real = json.loads((Path.home() / ".config/sotto/config.json").read_text())
 tmp = Path(tempfile.mkdtemp(prefix="sotto-e2e-"))
-cfg = {**real, "sounds": False, "mic_command": f"{sys.executable} {here}/fake_mic.py {pcm}", "hotkey": "Control_R"}
+cfg = {**real, "sound": "off", "mic_command": f"{sys.executable} {here}/fake_mic.py {pcm}", "hotkey": "Control_R"}
 if scenario in ("offline", "down"):  # the speech server is gone; "offline" still has a built-in model to fall back on
     cfg.update(stt_source="server", stt_url="http://127.0.0.1:9/v1", offline_command="", cleanup=False)
 models = tmp if scenario == "down" else os.environ.get("SOTTO_MODELS", Path.home() / ".local/share/sotto/models")

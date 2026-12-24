@@ -8,17 +8,21 @@ Every backend provides the same names:
         "space"                 Space while the dictation key is held (swallowed, so apps don't see it)
         "shift"                 Shift: with the dictation key it means "edit" rather than "type"
         "escape"                Escape, only while capture_escape(True) (also swallowed)
+        "edit" / "record"       a separate shortcut for editing, or for a long recording (Wayland)
         "other" / "click"       something else was pressed; what it was is never looked at or kept
   Desktop()                     focused(), paste(target), copy(target), press_enter(), modifiers_down(), shift_down(),
                                 key_down(name), overlay(window id)
   permission() / ask_permission()   what the user still has to allow, if anything
 """
+import os
 import sys
 
 if sys.platform == "darwin":
     from .macos import HOTKEYS, Desktop, KeyWatcher, ask_permission, permission
 elif sys.platform == "win32":
     from .windows import HOTKEYS, Desktop, KeyWatcher, ask_permission, permission
+elif os.environ.get("XDG_SESSION_TYPE") == "wayland" or os.environ.get("WAYLAND_DISPLAY"):
+    from .wayland import HOTKEYS, Desktop, KeyWatcher, ask_permission, permission
 else:
     from .x11 import HOTKEYS, Desktop, KeyWatcher, ask_permission, permission
 

@@ -5,7 +5,7 @@ import Sotto
 
 Window {
     id: win
-    width: 460; height: 96
+    width: 460; height: 150
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus | Qt.X11BypassWindowManagerHint | Qt.Tool
     title: "Sotto pill"
@@ -14,21 +14,27 @@ Window {
     readonly property bool resting: mode === "idle"
     readonly property bool note: resting && notes.active       // a long recording is running
     readonly property bool open: resting && !note && hover.hovered
-    readonly property bool noteOpen: note && hover.hovered
     // The part of the window that takes clicks; everything else is click-through.
     readonly property rect hot: resting && !note && !engine.idlePill ? Qt.rect(0, 0, 1, 1)
         : Qt.rect((width - pill.goalWidth) / 2 - 6, height - 14 - pill.goalHeight - 6, pill.goalWidth + 12, pill.goalHeight + 20)
     signal regionChanged()
     onHotChanged: regionChanged()
 
+    // A question from an agent, above the pill while the answer is being recorded.
+    Rectangle {
+        visible: engine.question !== ""
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: pill.top; bottomMargin: 10 }
+        width: Math.min(asked.implicitWidth + 36, parent.width - 8); height: asked.height + 22; radius: 16; color: "#161614"; border.color: "#3DFDFCF0"
+        Text { id: asked; anchors.centerIn: parent; width: Math.min(implicitWidth, win.width - 44); text: engine.question; textFormat: Text.PlainText; wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter; color: "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 14 }
+    }
     Rectangle {
         id: pill
-        readonly property real goalWidth: win.note ? noteTime.implicitWidth + (win.noteOpen ? 118 : 44) : win.open ? hint.implicitWidth + 36
+        readonly property real goalWidth: win.note ? noteRow.implicitWidth + 92 : win.open ? hint.implicitWidth + 36
             : win.resting ? 46
             : win.mode === "notice" ? noticeRow.implicitWidth + (engine.action ? 26 : 40)
-            : win.mode === "recording" && engine.quiet ? quietText.implicitWidth + (engine.free ? 100 : 40)
-            : win.mode === "recording" && engine.free ? 168 : win.mode === "recording" && engine.editing ? 146 : 112
-        readonly property real goalHeight: win.note ? (win.noteOpen ? 40 : 28) : win.open ? 36 : win.resting ? 10 : 40
+            : win.mode === "recording" && engine.quiet ? quietText.implicitWidth + (engine.buttons ? 100 : 40)
+            : win.mode === "recording" && engine.buttons ? 168 : win.mode === "recording" && engine.editing ? 146 : 112
+        readonly property real goalHeight: win.note ? 40 : win.open ? 36 : win.resting ? 10 : 40
         width: goalWidth; height: goalHeight
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 14 }
         radius: height / 2
@@ -87,21 +93,21 @@ Window {
         }
         Face {
             on: win.note
-            Rectangle {
-                id: dot
-                x: win.noteOpen ? 18 : 14; width: 8; height: 8; radius: 4; anchors.verticalCenter: parent.verticalCenter; color: notes.paused ? "#8C8A7B" : "#FF6B4A"
-                SequentialAnimation on opacity { running: win.note && !notes.paused; loops: Animation.Infinite; NumberAnimation { to: 0.35; duration: 900 } NumberAnimation { to: 1; duration: 900 } }
+            Round { x: 6; anchors.verticalCenter: parent.verticalCenter; color: notes.paused ? "#7A5AA6" : "#3A3A35"; glyph: notes.paused ? "mic" : "pause"; label: notes.paused ? "Resume" : "Pause"; onClicked: notes.pause() }
+            Row {
+                id: noteRow
+                anchors.centerIn: parent; spacing: 11
+                Bars { anchors.verticalCenter: parent.verticalCenter; count: 9; maxHeight: 20; bands: notes.bands; opacity: notes.paused ? 0.35 : 1 }
+                Text { id: noteTime; anchors.verticalCenter: parent.verticalCenter; text: notes.elapsed; color: notes.paused ? "#9C9A8B" : "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.Medium; font.features: ({ "tnum": 1 }) }
             }
-            Text { id: noteTime; anchors { left: dot.right; leftMargin: 8; verticalCenter: parent.verticalCenter } text: notes.elapsed; color: "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.Medium; font.features: ({ "tnum": 1 }) }
-            Round { visible: win.noteOpen; anchors { right: stopNote.left; rightMargin: 6; verticalCenter: parent.verticalCenter } color: notes.paused ? "#7A5AA6" : "#3A3A35"; glyph: notes.paused ? "mic" : "pause"; label: notes.paused ? "Resume" : "Pause"; onClicked: notes.pause() }
-            Round { id: stopNote; visible: win.noteOpen; anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } color: "#D8513A"; glyph: "stop"; label: "Stop recording"; onClicked: notes.stop() }
+            Round { anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } color: "#D8513A"; glyph: "stop"; label: "Stop and save"; onClicked: notes.stop() }
         }
         Face {
             on: win.mode === "recording" && engine.quiet
             Text { id: quietText; anchors.centerIn: parent; text: "I can't hear you. Is the microphone on?"; color: "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 14 }
         }
         Face {
-            on: win.mode === "recording" && engine.free
+            on: win.mode === "recording" && engine.buttons
             Round { x: 6; anchors.verticalCenter: parent.verticalCenter; color: "#3A3A35"; glyph: "x"; label: "Cancel"; onClicked: engine.cancel() }
             Round { anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } color: "#D8513A"; glyph: "stop"; label: "Stop and insert"; onClicked: engine.stop() }
         }

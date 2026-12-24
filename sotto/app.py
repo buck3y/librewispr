@@ -18,7 +18,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
-from . import __version__, audio, locallm, localstt, providers, text
+from . import __version__, audio, locallm, localstt, project, providers, sounds, text
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, ask_permission
@@ -27,7 +27,7 @@ from .engine import Engine
 from .learn import study
 from .notes import Notes
 from .store import Store
-from .system import LINUX, MAC, first_name, microphones, prefers_dark, start_at_login, starts_at_login
+from .system import LINUX, MAC, desktop_entry, first_name, microphones, prefers_dark, start_at_login, starts_at_login
 
 UI = Path(__file__).parent / "ui"
 SOCKET = f"sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '')}"  # one instance per display
@@ -180,6 +180,19 @@ class Hub(QObject):
 
     canHearComputer = Property(bool, lambda s: audio.can_hear_computer(), constant=True)
 
+    sessions = Property(list, lambda s: s.store.sessions(), notify=dataChanged)
+    sounds = Property(list, lambda s: [{"value": k, "label": v} for k, v in sounds.CHOICES.items()], constant=True)
+
+    @Slot(str)
+    def hear(self, style: str) -> None:
+        sounds.play("start", style)
+        QTimer.singleShot(900, lambda: sounds.play("stop", style))
+
+    @Slot(float)
+    def copySession(self, id_: float) -> None:
+        if s := next((s for s in self.store.sessions() if s["id"] == id_), None):
+            self.copy(self.store.recap(s))
+
     @Slot(int, str)
     def editEntry(self, id_: int, value: str) -> None:
         """The user corrected a transcript: keep the new text, and learn from the difference."""
@@ -331,9 +344,13 @@ class Hub(QObject):
     permission = Property(str, lambda s: s._permission, notify=statusChanged)
     _permission = permission_needed()
 
+    canAsk = Property(bool, lambda s: MAC or "`" not in s._permission, notify=statusChanged)
+
     @Slot()
     def askPermission(self) -> None:
         ask_permission()
+        for ms in (1500, 5000, 15000):  # notice soon when it has been granted
+            QTimer.singleShot(ms, self.checkServer)
 
     # --- models -------------------------------------------------------------------------------------------
     server = Property(dict, lambda s: s._server, notify=statusChanged)
@@ -460,8 +477,25 @@ class Hub(QObject):
         self.modelsChanged.emit()
 
 
+def install_menu_entry(only_if_missing: bool = False) -> Path | None:
+    """Put Sotto in the applications menu, for copies that didn't come with an installer."""
+    if only_if_missing and QStandardPaths.locate(QStandardPaths.StandardLocation.ApplicationsLocation, "sotto.desktop"):
+        return None
+    share = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    icon, path = share / "icons/hicolor/256x256/apps/sotto.png", share / "applications/sotto.desktop"
+    for f in (icon, path):
+        f.parent.mkdir(parents=True, exist_ok=True)
+    if not icon.exists() and isinstance(QGuiApplication.instance(), QGuiApplication):  # drawing needs a screen connection
+        draw_icon(256).save(str(icon))
+    path.write_text(desktop_entry(["run"], str(icon)))
+    return path
+
+
 class App:
     def __init__(self, argv: list[str], hidden: bool = False):
+        if LINUX and os.environ.get("WAYLAND_DISPLAY") and os.environ.get("DISPLAY"):
+            os.environ["QT_QPA_PLATFORM"] = "xcb"  # see desktop/wayland.py
+            install_menu_entry(only_if_missing=True)  # desktops only grant permissions to apps they can name
         QQuickStyle.setStyle("Basic")
         # Colour-fringed text only works on opaque windows. On ours it came and went as things were redrawn, like a shadow.
         os.environ["QSG_DISTANCEFIELD_ANTIALIASING"] = "gray"
@@ -483,6 +517,8 @@ class App:
         self.notes = Notes(self.config, self.store, self.client)
         self.engine.longRecording.connect(self.notes.toggle)
         self.notes.failed.connect(self.engine.tell)
+        self.notes.finished.connect(lambda note, length: self.engine.offer(
+            f"Saved to Recordings, {length}", "Paste it", lambda: self.engine.paste_text(self.notes.as_text(note))))
         self.hub = Hub(self.config, self.store, self.client, self.engine, self.notes)
 
         self.qml = QQmlApplicationEngine()
@@ -513,6 +549,7 @@ class App:
 
         self._tray()
         self._asking: dict[int, QLocalSocket] = {}
+        self._released = 0.0
         self.hub.answered.connect(self._answer)
         self._listen()
         self.hub.checkServer()
@@ -577,12 +614,29 @@ class App:
         c = self.sock.nextPendingConnection()
         c.waitForReadyRead(300)
         cmd = bytes(c.readAll().data()).decode().strip()
+        if cmd.startswith("json\t"):
+            return self._request(c, cmd[5:])
+        if cmd.startswith(("press", "release")):
+            c.disconnectFromServer()
+            return self._bound_key(*cmd.split(" "))
         if cmd.startswith("transcribe\t"):
             return self._transcribe(c, cmd.split("\t", 1)[1])
         fn = {"show": self.show, "toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "quit": self.qt.quit}.get(cmd)
         c.disconnectFromServer()
         if fn:
             fn()
+
+    def _bound_key(self, what: str, at: str = "") -> None:
+        """`sotto press` and `sotto release`, run by a desktop's key bindings. Each is a program of its own, so after a quick tap
+        the release can overtake the press. The time each one was started puts them back in order."""
+        when = float(at or time.monotonic())
+        if what == "release":
+            self._released = when
+            self.engine._on_key("up", when)
+        else:
+            self.engine._on_key("down", when)
+            if self._released > when:
+                self.engine._on_key("up", self._released)
 
     def _transcribe(self, c: QLocalSocket, path: str) -> None:
         """`sotto transcribe file.wav`: the same models, dictionary and clean-up for other programs."""
@@ -607,6 +661,48 @@ class App:
             self.hub.answered.emit(key, json.dumps(answer))
         snippets = self.store.snippets()
         threading.Thread(target=work, daemon=True).start()
+
+    def _request(self, c: QLocalSocket, body: str) -> None:
+        """What `sotto listen` and agents ask for. Only programs run by the same user can reach this socket."""
+        key = id(c)
+        self._asking[key] = c
+        c.disconnected.connect(lambda: self._asking.pop(key, None))
+
+        def reply(answer: dict) -> None:
+            self.hub.answered.emit(key, json.dumps(answer, ensure_ascii=False) + "\n")
+        try:
+            q = json.loads(body)
+            what, engine = q.get("do"), self.engine
+            if what in ("listen", "ask_by_voice"):
+                question = str(q.get("question", ""))[:300]
+                if not engine.listen("prompts", str(q.get("folder", "")), reply, question):
+                    reply({"error": "The microphone is already in use"})
+            elif what in ("stop", "cancel"):
+                engine.stop() if what == "stop" else engine.cancel(silent=True)
+                reply({"text": ""})
+            elif what == "search_dictations":
+                rows = self.store.history(str(q.get("query", "")), min(200, int(q.get("limit", 20))))
+                reply({"dictations": [{"when": f"{h['day']}, {h['time']}", "app": h["app"], "text": h["text"]} for h in rows if h["text"]]})
+            elif what in ("recap", "recall_session"):
+                where = Path(str(q.get("folder", ""))).resolve()
+                found = self.store.sessions(str(project._top(where) or where))
+                back = max(1, int(q.get("back", 1)))
+                reply({"text": self.store.recap(found[back - 1])} if len(found) >= back else {"error": "Nothing has been dictated in this project yet"})
+            elif what == "list_recordings":
+                reply({"recordings": [{"id": n["id"], "title": n["name"], "when": n["when"], "length": n["length"]} for n in self.store.notes()]})
+            elif what == "read_recording":
+                found = self.store.has_note(int(q["id"]))
+                reply({"text": self.notes.as_text(int(q["id"]), markdown=True)} if found else {"error": "There is no recording with that id"})
+            elif what == "add_words":
+                words = [str(w).strip() for w in q.get("words", []) if 1 < len(str(w).strip()) <= 60][:100]
+                for w in words:
+                    self.store.add_word(w)
+                self.hub.dataChanged.emit()
+                reply({"text": f"Added {len(words)} words"})
+            else:
+                reply({"error": "Sotto doesn't know that request"})
+        except (ValueError, KeyError, TypeError):
+            reply({"error": "That request wasn't understood"})
 
     def _answer(self, key: int, answer: str) -> None:
         if c := self._asking.pop(key, None):
