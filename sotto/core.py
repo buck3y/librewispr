@@ -39,6 +39,7 @@ class Core(QObject):
         if self.config["stt_local"] not in localstt.available() or not (self.config["setup_done"] or localstt.installed(self.config["stt_local"])):
             self.config.data["stt_local"] = localstt.recommended()
         self.store = Store()
+        self.store.by_the_clock = self.config["notes_clock"]
         self.client = Client(self.config)
         self.engine = Engine(self.config, self.store, self.client)
         self.notes = Notes(self.config, self.store, self.client)
@@ -73,6 +74,7 @@ class Core(QObject):
     # --- what the window does differently -------------------------------------------------------------------------
     def configure(self, values: dict) -> None:
         self.config.update(values)
+        self.store.by_the_clock = self.config["notes_clock"]
         self.engine.apply_config()
 
     def changed(self) -> None:

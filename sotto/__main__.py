@@ -44,9 +44,9 @@ def main() -> int:
     if cmd == "worker":
         from .localstt import worker
         return worker()
-    if cmd == "engine":
-        from . import headless
-        return headless.run("--stay" in args)
+    if cmd in ("engine", "serve"):  # `sotto-desktop engine …` is `sotto-engine …`
+        from .alone import main as engine
+        return engine(args[cmd == "engine":])
     if cmd == "selftest":
         from .selftest import run
         return run(args[1:])

@@ -20,6 +20,7 @@ SETTINGS = {
     "paste_long": ("type a long recording where it was started", None),
     "notes_folder": ("write long recordings here as Markdown too", None),
     "notes_write": ("write notes from long recordings", None),
+    "notes_clock": ("show the time of day in recordings, not the time since they began", None),
     "stt_source": ("what hears you", {"builtin": "A model on this computer", "server": "The server at stt_url"}),
     "stt_url": ("a speech server, as in https://api.example.com/v1", None),
     "stt_model": ("the model it should use", None),

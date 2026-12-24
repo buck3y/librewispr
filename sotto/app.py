@@ -482,6 +482,9 @@ class Hub(QObject):
             self.lookAtTheme()
         if "idle_pill" in values:
             self.engine.unhide()
+        if "notes_clock" in values:
+            self.store.by_the_clock = self.config["notes_clock"]
+            self.dataChanged.emit()
         if "keep_days" in values:
             self.prune()
 

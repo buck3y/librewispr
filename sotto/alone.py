@@ -2,8 +2,8 @@
 import sys
 
 
-def main() -> int:
-    args = sys.argv[1:]
+def main(args: list[str] | None = None) -> int:
+    args = sys.argv[1:] if args is None else args
     if args[:1] == ["worker"]:
         from .localstt import worker
         return worker()
@@ -14,6 +14,12 @@ def main() -> int:
         from . import __version__
         print(__version__)
         return 0
+    if args[:1] == ["serve"]:
+        import signal
+
+        from .serve import serve
+        signal.signal(signal.SIGTERM, signal.default_int_handler)
+        return serve(args[1:])
     from .headless import run as engine
     return engine("--stay" in args)
 

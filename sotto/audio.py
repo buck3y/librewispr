@@ -129,13 +129,17 @@ def split(pcm: bytes) -> list[bytes]:
     return [*out, rest] if rest else out
 
 
-class FileSource:
-    """The sound in any audio or video file, as fast as it can be decoded."""
+# A playlist can call itself talk.mp3 and have the decoder open other files or addresses. So only formats that hold their own sound are read.
+_FORMATS = ("wav,w64,mp3,mov,mp4,m4a,3gp,aac,flac,ogg,matroska,webm,asf,aiff,avi,caf,amr,au,mpeg,mpegts,flv,wv,ape,tta,ac3,eac3,dts,rm,gsm,voc")
 
-    def __init__(self, path: str):
+
+class FileSource:
+    """The sound in any audio or video file, as fast as it can be decoded. `path` can also be an open file."""
+
+    def __init__(self, path):
         import av
         try:
-            self._file = av.open(path)
+            self._file = av.open(path, options={"format_whitelist": _FORMATS, "protocol_whitelist": "file"})
             stream = self._file.streams.audio[0]
         except (av.FFmpegError, IndexError, OSError) as e:
             raise RuntimeError("There's no sound in that file that Sotto can read") from e
