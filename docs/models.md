@@ -84,7 +84,7 @@ Enter the address and pick the model under **My own server**. Sotto asks the ser
 off on the server, because it makes every dictation slower.
 
 With **llama-swap**, asking for a model can push another one off the graphics card. To stop dictation from doing that, set `llm_guard` in
-[`config.json`](privacy.md) to the name of the model that should already be loaded. When it isn't, Sotto uses basic clean-up instead.
+[`config.toml`](folder.md) to the name of the model that should already be loaded. When it isn't, Sotto uses basic clean-up instead.
 
 ### API key
 

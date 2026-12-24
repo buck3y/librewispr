@@ -13,6 +13,7 @@
 | Run the server for that, at home or on a rented computer | [Your own sync server](self-hosting.md) |
 | Change text by voice | [Editing by voice](editing.md) |
 | Use it with Claude Code, Codex and other agents | [Terminals and coding agents](agents.md) |
+| Open, change, move or back up everything that's yours | [Your folder](folder.md) |
 | Know what is stored, and where | [Privacy](privacy.md) |
 | See what changed | [Release notes](release-notes.md) |
 | Check how sync protects your text | [The sync protocol](sync-protocol.md) |

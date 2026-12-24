@@ -11,26 +11,28 @@ Sotto has no account, no analytics and no server of its own. What leaves your co
 
 The built-in models, and the engine for clean-up, are downloaded once, from Hugging Face and GitHub.
 
-**On your computer** Sotto keeps your settings (with any API keys) and one database with your history, recordings, dictionary and snippets.
-Both can be read only by your user account. They aren't encrypted, so use disk encryption if others can get at the computer. API
-keys can be kept elsewhere: enter `$VARIABLE` or `!command` instead of the key.
+**On your computer** Sotto keeps everything that's yours in [one folder](folder.md), `~/.sotto`: your words, snippets, history and recordings, and your settings with any API keys. A copy that it can search quickly, the models, and
+sound that isn't text yet are in a folder of its own. Both can be read only by your user account. They aren't encrypted, so use disk encryption if others can get at the computer. API keys can be kept elsewhere: enter `$VARIABLE` or
+`!command` instead of the key.
 
-| | Settings | Database |
+| | Yours | The program's own |
 | --- | --- | --- |
-| Linux | `~/.config/sotto` | `~/.local/share/sotto` |
-| macOS | `~/Library/Application Support/Sotto` | the same folder |
-| Windows | `%APPDATA%\Sotto` | `%LOCALAPPDATA%\Sotto` |
+| Linux | `~/.sotto` | `~/.local/share/sotto` |
+| macOS | `~/.sotto` | `~/Library/Application Support/Sotto` |
+| Windows | `%USERPROFILE%\.sotto` | `%LOCALAPPDATA%\Sotto` |
+
+An earlier version kept them elsewhere. Those files stay until you delete them; `sotto folder` says which they are.
 
 **Coding agents.** If you add Sotto to an agent, that agent can read your dictations and recordings and passes what it reads to its own model. Nothing is shared until you add one. An agent connected with `sotto connect`
 also tells Sotto which folder it works in, so that names from the project are spelled right. That stays in memory. Its questions come to Sotto on your computer, and only your answer goes back. Sotto never reads an agent's
-screen. To see when you've answered in the terminal, it looks for the result in the session's log. What Sotto is doing (ready, listening or tidying up) is in one small file in its cache folder, which only you can read,
+screen. To keep a recording or a day from all agents, [mark it as private](folder.md#keeping-something-from-agents). To see when you've answered in the terminal, it looks for the result in the session's log. What Sotto is doing (ready, listening or tidying up) is in one small file in its cache folder, which only you can read,
 for the mark in your terminal. If you use Sotto without a window, the first words of what it heard are in there too, for the second and a half in which you can still stop them. See [terminals and agents](agents.md).
 
 **The keyboard.** To notice your dictation key, Sotto gets told about every key press, as any app with a global shortcut does. It checks whether
 the key is the dictation key, Space, Escape or the key for taking notes, and otherwise notes only that *something* was pressed. Which key it was is never
 stored, logged or sent. The code is in [`sotto/desktop`](../sotto/desktop).
 
-**Sound.** While you talk, a copy of the sound is kept next to the database, and deleted the moment it has become text. If a dictation fails, or the computer
+**Sound.** While you talk, the sound is kept in the program's own folder, and deleted the moment it has become text. If a dictation fails, or the computer
 stops halfway, that copy stays so you can try again from the history, until you do or delete it. With history off, dictations are never written to disk. Long recordings are saved piece by piece and each piece is deleted once it's text, unless you choose to keep them.
 
 **Other windows.** Sotto looks at another window only while you take notes of it or keep its slides, and only at that one. A lavender outline is around it for exactly that time, on every system. Pictures of slides are kept with the recording and
@@ -47,7 +49,7 @@ Sync is off until you set it up, with a server that you or someone you know runs
 - **What is sent:** your dictionary and what Sotto learned, snippets, styles and your wishes for them, and the names of your devices. History, and the text and notes of recordings, only if you switch them on. Sound, pictures of slides, API keys and other settings are
   never sent.
 - **What the server can see:** that an account exists, how many devices it has, when each one syncs and from which network address, how many things are stored, when they change, and their size, rounded up. The server program doesn't write down addresses or times, but whoever runs it could.
-- **On each device** the keys are in `sync.json`, next to the database, readable only by your user account and not encrypted, like the database itself. The recovery phrase is shown once and not stored.
+- **On each device** the keys are in `sync.json`, in the program's own folder, readable only by your user account and not encrypted. The recovery phrase is shown once and not stored.
 - **Deleting** something deletes it on all your devices and on the server. A backup of the server keeps the sealed copy until the backup is thrown away.
 
 This is new and hasn't been independently audited. [How it works, and what it doesn't protect](sync-protocol.md)
