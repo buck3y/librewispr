@@ -10,8 +10,8 @@ case $(uname -s) in
   *) system=windows what='' ;;
 esac
 chip=$(uname -m); [ "$chip" != aarch64 ] || chip=arm64
-mkdir -p release build/engine/sotto-engine
+mkdir -p release build/pack/sotto-engine
 # Always sotto-engine/… inside, whatever the system calls its programs.
-if [ -n "$what" ]; then cp -R "dist/$what" build/engine/sotto-engine/; else cp -R dist/sotto-engine/. build/engine/sotto-engine/; fi
-tar -czf "release/sotto-engine-$version-$system-$chip.tar.gz" -C build/engine sotto-engine
+if [ -n "$what" ]; then cp -R "dist/$what" build/pack/sotto-engine/; else cp -R dist/sotto-engine/. build/pack/sotto-engine/; fi
+tar -czf "release/sotto-engine-$version-$system-$chip.tar.gz" -C build/pack sotto-engine
 ls -l release/sotto-engine-*

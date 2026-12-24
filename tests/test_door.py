@@ -1,4 +1,6 @@
 """The protocol: the CLI's own checks (sotto_cli/conformance.py) against the real socket, with stand-ins for the microphone and the models behind it."""
+import sys
+import tempfile
 import threading
 import time
 from types import SimpleNamespace
@@ -32,6 +34,8 @@ class Engine(QObject):
 @pytest.fixture
 def core(tmp_path, monkeypatch):
     qt = QCoreApplication.instance() or QApplication([])
+    short = tempfile.TemporaryDirectory(prefix="sotto-", dir=None if sys.platform == "win32" else "/tmp")  # the name of a socket can't be long
+    monkeypatch.setenv("TMPDIR", short.name)
     monkeypatch.setattr(door, "SOCKET", f"sotto-door-{time.time_ns()}")
     monkeypatch.setattr(route, "agents", lambda: [])
     config, store, engine = Config(tmp_path / "config.json"), Store(tmp_path / "db"), Engine()
@@ -68,6 +72,7 @@ def core(tmp_path, monkeypatch):
     core.door.server.close()
     core.notes.shutdown()
     presence.gone()
+    short.cleanup()
 
 
 @pytest.mark.parametrize("check", conformance.CHECKS, ids=lambda c: c.__name__)
