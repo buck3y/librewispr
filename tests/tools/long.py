@@ -2,6 +2,7 @@
 import json
 import os
 import shlex
+import signal
 import subprocess
 import sys
 import tempfile
@@ -16,7 +17,7 @@ from Xlib.ext import xtest
 here = Path(__file__).resolve().parent
 SOTTO = os.environ.get("SOTTO_TEST_APP") or Path(sys.executable).parent / "sotto"
 tmp = Path(tempfile.mkdtemp(prefix="sotto-long-"))
-env = {**os.environ, **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")}, "SOTTO_MODELS": os.path.abspath(sys.argv[1]), "SOTTO_DEBUG": "1"}
+env = {**os.environ, **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")}, "SOTTO_MODELS": os.path.abspath(sys.argv[1]), "SOTTO_DEBUG": "1", "PYTHONFAULTHANDLER": "1"}
 (tmp / "speech.pcm").write_bytes((here.parent / "data/code.wav").read_bytes()[44:])
 seconds = (tmp / "speech.pcm").stat().st_size / 32000
 (tmp / "sotto").mkdir()
@@ -123,8 +124,13 @@ expect(other.read_text() == "" and box.read_text().count("read_selection") == 2,
 second.terminate()
 term.terminate()
 app.terminate()
-app.wait(5)
+try:
+    app.wait(5)
+except subprocess.TimeoutExpired:
+    expect(False, "it quits when asked")
+    app.send_signal(signal.SIGABRT)  # says in the log where every thread is
+    app.wait(5)
 print(f"{len(failures)} failures" if failures else "all good")
 if failures:
-    print((tmp / "log").read_text()[-2500:])
+    print((tmp / "log").read_text()[-6000:])
 sys.exit(bool(failures))

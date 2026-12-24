@@ -1022,9 +1022,8 @@ class App:
         presence.gone()
         self.notes.shutdown()
         self.engine.shutdown()
-        self.client.local.stop()
-        self.client.local_llm.stop()
-        self.client.local_big.stop()
+        for model in (self.client.local, self.client.local_llm, self.client.local_big):
+            model.close()
         self.tray.hide()
         # Tear the interface down before the objects it is bound to.
         del self.qml
