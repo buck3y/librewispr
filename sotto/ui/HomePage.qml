@@ -1,11 +1,12 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import QtQuick.Window
 import Sotto
 
 Page {
     id: page
-    readonly property var stats: hub.stats
+    readonly property int words: hub.wordsSaid
     property Item edited: null  // the row being corrected
     function back() {
         if (edited) edited.leave(); else if (search.text) { search.clear(); hub.search("") } else return false
@@ -14,31 +15,13 @@ Page {
     function find() { contentY = 0; search.forceActiveFocus(); search.selectAll() }
     onContentYChanged: if (contentY + height > contentHeight - 400) hub.moreHistory()
     GridLayout {
-        id: top
-        Layout.fillWidth: true; Layout.bottomMargin: 22; columnSpacing: 8; rowSpacing: 12
-        columns: hello.implicitWidth + chips.implicitWidth + 16 > width ? 1 : 2  // the numbers go below when there's no room beside the name
-        Text { id: hello; text: hub.greeting; font.family: Theme.serif; font.pixelSize: 36; color: Theme.ink; elide: Text.ElideRight; Layout.fillWidth: true }
-        Row {
-            id: chips
-            spacing: 8
-            Repeater {
-                model: [
-                    [page.stats.streak, page.stats.streak === 1 ? "day" : "day streak", page.stats.streak > 0],
-                    [Number(page.stats.words).toLocaleString(Qt.locale(), "f", 0), "words", true],
-                    [page.stats.wpm, "wpm", page.stats.wpm > 0]
-                ]
-                Rectangle {
-                    required property var modelData
-                    visible: modelData[2]
-                    implicitWidth: chip.implicitWidth + 26; implicitHeight: 34; radius: 17; color: Theme.raised; border.color: Theme.line
-                    Row {
-                        id: chip
-                        anchors.centerIn: parent; spacing: 5
-                        Text { text: modelData[0]; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.Bold; color: Theme.ink }
-                        Text { text: modelData[1]; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
-                    }
-                }
-            }
+        Layout.fillWidth: true; Layout.bottomMargin: 22; columnSpacing: 16; rowSpacing: 4
+        columns: page.Window.width < 900 || hello.implicitWidth + count.implicitWidth + 16 > width ? 1 : 2
+        Text { id: hello; text: hub.greeting; font.family: Theme.serif; font.pixelSize: 40; color: Theme.ink; elide: Text.ElideRight; Layout.fillWidth: true; Layout.alignment: Qt.AlignBaseline }
+        Text {
+            id: count
+            visible: page.words > 0; Layout.alignment: Qt.AlignBaseline; font.family: Theme.sans; font.pixelSize: 15; color: Theme.soft
+            text: page.words.toLocaleString(Qt.locale(), "f", 0) + (page.words === 1 ? " word" : " words") + " said, not typed"
         }
     }
     Rectangle {
@@ -52,37 +35,40 @@ Page {
     }
     Rectangle {
         id: banner
-        Layout.fillWidth: true; Layout.bottomMargin: 30; implicitHeight: Math.max(176, pitch.implicitHeight + 56); radius: 20; color: Theme.green; clip: true
+        readonly property bool known: page.words >= 500  // someone who has said this much knows how it works
+        Layout.fillWidth: true; Layout.bottomMargin: 24; implicitHeight: Math.max(known ? 112 : 176, pitch.implicitHeight + (known ? 34 : 56)); radius: 20; color: Theme.green; clip: true
         Column {
             id: pitch
-            x: 32; anchors.verticalCenter: parent.verticalCenter; spacing: 10; width: wave.x + wave.width * (1 - wave.scale) - x - 24
+            x: 32; anchors.verticalCenter: parent.verticalCenter; spacing: banner.known ? 6 : 10; width: wave.x + wave.width * (1 - wave.scale) - x - 24
             Text {
                 width: parent.width; wrapMode: Text.Wrap; textFormat: Text.StyledText; lineHeight: 0.98
-                text: "Hold <i>" + engine.hotkeyLabel + "</i> and say it"; font.family: Theme.serif; font.pixelSize: Math.min(38, banner.width * 0.0615); color: "#FDFCF0"
+                text: "Hold <i>" + engine.hotkeyLabel + "</i> and say it"; font.family: Theme.serif; font.pixelSize: Math.min(34, banner.width * 0.0615); color: "#FDFCF0"
             }
             Text {
                 width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.35; font.family: Theme.sans; font.pixelSize: 15; color: "#C9DDD6"
-                text: "Let go and clean text lands wherever your cursor is. Double-tap for hands-free, or add Space for a long recording."
+                text: (banner.known ? "" : "Let go, and clean text lands wherever your cursor is. ") + "Double-tap for hands-free. Add Space for a long recording."
             }
         }
         Bars {
             id: wave
-            anchors { right: parent.right; rightMargin: 34; verticalCenter: parent.verticalCenter }
-            scale: Math.min(2.1, banner.width / 330); transformOrigin: Item.Right; count: 11; maxHeight: 40; color: "#E6CFFB"
+            anchors { right: parent.right; rightMargin: 32; verticalCenter: parent.verticalCenter }
+            scale: Math.min(banner.known ? 1.6 : 2.1, banner.width / 330); transformOrigin: Item.Right; count: 11; maxHeight: 40; color: "#E6CFFB"
             bands: engine.state === "recording" ? engine.bands : [0.92, 0.6, 0.78, 0.36, 0.5, 0.16]
         }
     }
-    Field {
-        id: search
-        Layout.fillWidth: true; Layout.bottomMargin: 8; icon: "search"; placeholderText: "Search what you've said"
-        visible: hub.history.count > 0 || text !== ""; onTextEdited: hub.search(text)
-        Component.onDestruction: hub.search("")
-    }
     property bool bySession: false
-    Segments {
-        visible: hub.hasSessions; Layout.topMargin: 8; Layout.bottomMargin: 4
-        value: page.bySession ? "sessions" : "all"; options: [{ value: "all", label: "Everything" }, { value: "sessions", label: "By project" }]
-        onPicked: v => page.bySession = v === "sessions"
+    RowLayout {
+        visible: hub.history.count > 0 || search.text !== ""; Layout.fillWidth: true; Layout.bottomMargin: 8; spacing: 12
+        Field {
+            id: search
+            Layout.fillWidth: true; icon: "search"; placeholderText: "Search what you've said"; onTextEdited: hub.search(text)
+            Component.onDestruction: hub.search("")
+        }
+        Segments {
+            visible: hub.hasSessions
+            value: page.bySession ? "sessions" : "all"; options: [{ value: "all", label: "Everything" }, { value: "sessions", label: "By project" }]
+            onPicked: v => page.bySession = v === "sessions"
+        }
     }
     Text { visible: page.bySession; Layout.fillWidth: true; Layout.topMargin: 8; Layout.bottomMargin: 6; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft; text: "Closed a terminal, or did it crash? Copy what you said there and paste it into a new session." }
     Repeater {
@@ -115,7 +101,7 @@ Page {
         }
     }
     Column {
-        visible: hub.history.count === 0; Layout.fillWidth: true; Layout.topMargin: 34; spacing: 6
+        visible: page.bySession ? hub.sessions.length === 0 : hub.history.count === 0; Layout.fillWidth: true; Layout.topMargin: 34; spacing: 6
         Text { anchors.horizontalCenter: parent.horizontalCenter; text: search.text ? "Nothing found" : "Nothing here yet"; font.family: Theme.serif; font.pixelSize: 25; color: Theme.ink }
         Text { visible: !search.text; anchors.horizontalCenter: parent.horizontalCenter; text: hub.settings.history ? "Your dictations will show up here, on this computer only." : "History is off. You can turn it on in Settings."; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
     }
@@ -154,10 +140,13 @@ Page {
                     Text { text: entry.modelData.failed + ". Your " + Math.max(1, Math.round(entry.modelData.speech_s)) + " seconds are saved"; Layout.fillWidth: true; wrapMode: Text.Wrap; font.family: Theme.sans; font.pixelSize: 15; color: Theme.bad }
                     Btn { enabled: !hub.retrying.includes(entry.modelData.id); text: enabled ? "Try again" : "Trying"; implicitHeight: 32; onClicked: hub.retryEntry(entry.modelData.id) }
                 }
+                Text {  // the project it was said in, where the buttons come
+                    visible: actions.opacity === 0; anchors { right: parent.right; rightMargin: 14 } y: 17; width: Math.min(implicitWidth, 120); elide: Text.ElideMiddle
+                    text: entry.modelData.folder.split(/[\\/]/).pop(); font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint
+                }
                 Row {
                     id: actions
                     anchors { right: parent.right; rightMargin: 6; top: parent.top; topMargin: 7 } opacity: over.hovered || entry.editing || children.some(b => b.visualFocus) ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: Theme.ms(100) } }
                     IconBtn { visible: !entry.showRaw && !entry.modelData.failed; glyph: entry.editing ? "check" : "pen"; text: entry.editing ? "Save, and learn from it" : "Fix a word"; onClicked: entry.editing ? entry.save() : entry.edit() }
                     IconBtn { visible: !entry.editing && !entry.modelData.failed; glyph: "mic"; text: entry.showRaw ? "Show cleaned text" : "Show what was heard"; onClicked: entry.showRaw = !entry.showRaw }
                     IconBtn { visible: !entry.modelData.failed; glyph: "copy"; text: "Copy"; onClicked: hub.copy(words.text) }

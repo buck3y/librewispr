@@ -117,7 +117,7 @@ def test_old_things_are_deleted_only_when_asked():
     assert s.prune(30) == [] and s.prune(7, skip=old) == [] and len(s.notes()) == 2
     s.new_note()
     assert s.prune(7) == [old] and [n["id"] for n in s.notes()].count(new) == 1
-    assert s.db.execute("SELECT COUNT(*) FROM parts").fetchone()[0] == 0 and s.history() == [] and s.stats()["words"] == 1
+    assert s.db.execute("SELECT COUNT(*) FROM parts").fetchone()[0] == 0 and s.history() == [] and s.words_said() == 1
 
 
 def test_a_file_becomes_a_recording(qt, tmp_path):

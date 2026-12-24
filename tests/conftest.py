@@ -60,6 +60,8 @@ class Window:
         self.qml.warnings.connect(lambda found: self.complaints.extend(w.toString() for w in found))
         self.qml.load(QUrl.fromLocalFile(str(app.UI / "Hub.qml")))
         self.win = self.qml.rootObjects()[0]
+        self.win.setWidth(1080)  # the screen that doesn't exist is small
+        self.win.setHeight(740)
         self.win.show()
         self.win.requestActivate()
         self.wait(lambda: self.win.isActive(), 2)

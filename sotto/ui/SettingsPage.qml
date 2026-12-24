@@ -36,7 +36,7 @@ Page {
     }
     SettingRow { title: "Keep the sound of long recordings"; detail: "Off deletes each piece of audio once it's been turned into text. On uses about 115 MB an hour."; Toggle { checked: page.s.keep_audio; onClicked: hub.set("keep_audio", checked) } }
     SettingRow {
-        title: "Delete history"; detail: "Removes every dictation. Long recordings, your word count and streak stay."
+        title: "Delete history"; detail: "Removes every dictation. Long recordings and your word count stay."
         Btn { property bool sure: false; danger: true; text: sure ? "Really delete everything" : "Delete history"; onClicked: { if (sure) hub.clearHistory(); sure = !sure } }
     }
     SettingRow {

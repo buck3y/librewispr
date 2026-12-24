@@ -1,7 +1,7 @@
 from sotto.store import Store
 
 
-def test_history_search_stats_and_delete():
+def test_history_search_count_and_delete():
     s = Store(":memory:")
     s.add("um hi there", "Hi there", "Ghostty", 60, 700, True, keep=True)
     s.add("x", "100% done", "Slack", 60, 700, True, keep=True)
@@ -9,9 +9,9 @@ def test_history_search_stats_and_delete():
     assert [h["text"] for h in s.history()] == ["100% done", "Hi there"]
     assert [h["text"] for h in s.history("0%")] == ["100% done"]
     assert s.history()[0]["first"] and not s.history()[1]["first"]
-    assert s.stats() == {"words": 6, "wpm": 2, "streak": 1}
+    assert s.words_said() == 6
     s.delete_history()
-    assert s.history() == [] and s.stats()["words"] == 6
+    assert s.history() == [] and s.words_said() == 6
 
 
 def test_dictionary_and_snippet_upsert():

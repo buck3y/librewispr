@@ -58,6 +58,7 @@ def draw_icon(size: int, bars: str = "#FDFCF0", ground: str | None = "#1A1A1A") 
 class Hub(QObject):
     """Everything the main window reads and changes."""
     dataChanged = Signal()
+    sessionsChanged = Signal()
     configChanged = Signal()
     statusChanged = Signal()
     modelsChanged = Signal()
@@ -106,6 +107,7 @@ class Hub(QObject):
         self.findMicrophones()
         self._retrying: set[int] = set()
         self.dataChanged.connect(self._show_history)
+        self.dataChanged.connect(self.sessionsChanged)
         engine.delivered.connect(self.dataChanged)
         notes.dataChanged.connect(self.dataChanged)
         self.poll = QTimer(self, interval=30000)
@@ -127,7 +129,7 @@ class Hub(QObject):
 
     greeting = Property(str, _greeting, notify=dataChanged)
     history = Property(QObject, lambda s: s._rows, constant=True)
-    stats = Property(dict, lambda s: s.store.stats(), notify=dataChanged)
+    wordsSaid = Property(int, lambda s: s.store.words_said(), notify=dataChanged)
     words = Property(list, lambda s: s.store.words(), notify=dataChanged)
     snippets = Property(list, lambda s: s.store.snippets(), notify=dataChanged)
     recordings = Property(list, lambda s: s.store.notes(), notify=dataChanged)
@@ -162,6 +164,7 @@ class Hub(QObject):
     def search(self, q: str) -> None:
         self._query, self._shown = q, PAGE
         self._show_history()
+        self.sessionsChanged.emit()
 
     @Slot(str)
     def copy(self, value: str) -> None:
@@ -224,7 +227,7 @@ class Hub(QObject):
 
     canHearComputer = Property(bool, lambda s: audio.can_hear_computer(), constant=True)
 
-    sessions = Property(list, lambda s: s.store.sessions(), notify=dataChanged)
+    sessions = Property(list, lambda s: s.store.sessions(query=s._query), notify=sessionsChanged)
     hasSessions = Property(bool, lambda s: s.store.has_sessions(), notify=dataChanged)
     sounds = Property(list, lambda s: [{"value": k, "label": v} for k, v in sounds.CHOICES.items()], constant=True)
 

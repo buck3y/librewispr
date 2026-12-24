@@ -148,3 +148,34 @@ def test_spoken_words_have_their_line_height(window):
     assert words.implicitHeight() % 22 == 0 and words.property("canUndo")
     w.press(Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
     assert not words.property("text").endswith("!") and not words.property("canUndo")  # the line height isn't something to undo
+
+
+def test_home_counts_words_and_the_banner_steps_back(window):
+    w = window()
+    assert not any("said, not typed" in str(c.property("text")) for c in w.items())  # nothing said yet, nothing to count
+    banner = next(c for c in w.items() if c.property("known") is not None)
+    w.store.add("x", "word " * 499, "", 3, 500, True, True)
+    w.hub.dataChanged.emit()
+    w.wait()
+    assert w.find("499 words said, not typed") and banner.height() == 176
+    w.store.add("x", "Hello there", "", 3, 500, True, True)
+    w.hub.dataChanged.emit()
+    w.wait()
+    line, hello = w.find("501 words said, not typed"), w.find(w.hub.greeting)
+    assert banner.height() == 112 and line.x() > hello.x() and line.y() > hello.y()  # beside it, on its baseline
+    w.win.setWidth(820)
+    w.wait()
+    assert line.x() == hello.x() and line.y() >= hello.y() + hello.height()
+
+
+def test_search_works_by_project_too(window):
+    w = window()
+    for words, folder in (("Fix the import.", "importer"), ("Order plywood.", "shed"), ("And a hinge.", "shed")):
+        w.store.add(words, words, "", 3, 500, True, True, f"/home/sam/code/{folder}")
+    w.hub.dataChanged.emit()
+    w.wait()
+    assert [c.property("text") for c in w.items() if c.property("text") in ("importer", "shed")] == ["shed", "shed", "importer"]
+    next(c for c in w.items() if c.property("bySession") is not None).setProperty("bySession", True)
+    w.hub.search("hinge")
+    w.wait()
+    assert w.find("shed") and w.find("And a hinge.") and not w.find("importer")
