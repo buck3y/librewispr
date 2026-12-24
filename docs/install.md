@@ -5,8 +5,8 @@ Get the file for your computer from the [latest release](https://github.com/buck
 | Your computer | File |
 | --- | --- |
 | Windows 10 or 11 | `Sotto-…-setup.exe` |
-| Mac with Apple silicon (M1 or newer) | `Sotto-…-apple-silicon.dmg` |
-| Mac with an Intel processor | `Sotto-…-intel.dmg` |
+| Mac with Apple silicon (M1 or newer), macOS 14 or later | `Sotto-…-apple-silicon.dmg` |
+| Mac with an Intel processor, macOS 14 or later | `Sotto-…-intel.dmg` |
 | Ubuntu, Debian, Linux Mint, Pop!_OS | `sotto_…_amd64.deb` |
 | Any other Linux | `Sotto-…-x86_64.AppImage` |
 

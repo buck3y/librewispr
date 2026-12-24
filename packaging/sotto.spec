@@ -24,10 +24,19 @@ unused = re.compile(r"Qt6?(WebEngine|3D|Charts|DataVisualization|Graphs|Pdf|Desi
                     r"|qml[/\\]Qt(Quick[/\\](VirtualKeyboard|Scene3D|Pdf|Timeline|Particles|Scene2D)|WebEngine|3D|Test)|[/\\]translations[/\\]", re.I)
 a.binaries = [b for b in a.binaries if not unused.search(b[0])]
 a.datas = [d for d in a.datas if not unused.search(d[0])]
+if sys.platform == "linux":
+    # Every Linux desktop has these, and the graphics drivers need the system's own copies: an older C++ runtime or GLib from
+    # the build machine stops the app from starting on newer systems. The GTK theme plugin goes too, as it drags in all of GTK.
+    system = re.compile(r"(^|/)(libqgtk3\.so|lib(stdc\+\+|gcc_s|glib-2|gobject-2|gio-2|gmodule-2|gthread-2|gtk-3|gdk-3|gdk_pixbuf|atk|atspi|cairo|pango|pixman|harfbuzz|graphite2"
+                        r"|datrie|thai|fribidi|epoxy|png16|jpeg|brotli|X11|Xau|Xdmcp|Xext|Xi|Xrender|Xrandr|Xcursor|Xcomposite|Xdamage|Xfixes|Xinerama"
+                        r"|xcb(?!-(cursor|icccm|image|keysyms|render-util|util)\b)|drm|gbm|fontconfig|freetype|expat|z|bsd|md|ffi|pcre|pcre2-8|dbus-1|systemd|selinux|mount|blkid|uuid|cap"
+                        r"|gcrypt|gpg-error|lz4|lzma|zstd|ncursesw|mvec)[-.0-9a-z]*\.so[.0-9]*)$")
+    a.binaries = [b for b in a.binaries if not system.search(b[0]) or re.search(r"-[0-9a-f]{8}\.so", b[0])]  # wheels' private copies have a hash
 exe = EXE(PYZ(a.pure), a.scripts, exclude_binaries=True, name="Sotto" if sys.platform != "linux" else "sotto", console=False, icon=icon, upx=False)
 files = COLLECT(exe, a.binaries, a.datas, name="sotto", upx=False)
 if sys.platform == "darwin":
     app = BUNDLE(files, name="Sotto.app", icon=icon, bundle_identifier="io.github.buck3y.sotto", version=version, info_plist={
+        "LSMinimumSystemVersion": "14.0",  # what Qt 6.12 and ONNX Runtime are built for
         "LSUIElement": True,  # lives in the menu bar
         "NSHighResolutionCapable": True,
         "NSMicrophoneUsageDescription": "Sotto turns what you say into text.",

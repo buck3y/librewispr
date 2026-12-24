@@ -116,9 +116,22 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: "sotto-${{ matrix.name }}", path: release/*, if-no-files-found: error }
 
+  distros:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: models, key: parakeet-small-1, enableCrossOsArchive: true, fail-on-cache-miss: true }
+      - uses: actions/download-artifact@v4
+        with: { name: sotto-linux, path: release }
+      - name: Start the AppImage on five distributions, and install the .deb on two
+        run: chmod +x release/*.AppImage && DEB=$(ls release/*.deb) tests/tools/distros.sh release/*.AppImage models
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, build]
+    needs: [test, build, distros]
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
