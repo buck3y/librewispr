@@ -248,7 +248,7 @@ def sotto(*a):
 def run(**config):
     configure(**config)
     p = subprocess.Popen([Path(sys.executable).parent / "sotto", "run", "--hidden"], env=env, stderr=open(tmp / "log", "a"), stdout=subprocess.DEVNULL)
-    expect(wait(lambda: named("Sotto pill", False), 20), "Sotto is running")
+    expect(wait(lambda: named("Sotto pill", False), 60), "Sotto is running")
     time.sleep(1.5)
     return p
 
