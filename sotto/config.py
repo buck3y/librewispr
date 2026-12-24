@@ -41,6 +41,7 @@ DEFAULTS: dict = {
     "idle_pill": True,
     "history": True,
     "project_names": True,  # in terminals: spell file and function names the way the open project does
+    "tool_names": True,     # in terminals, editors and AI chats: "cube control" is kubectl
     "learn": True,         # pick up the user's words from their dictations and corrections
     "dictionary_seen": -1,  # the newest word when the Dictionary page was last open; -1 = never
     "keep_days": 0,        # delete history and recordings after this many days; 0 = keep forever

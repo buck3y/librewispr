@@ -195,7 +195,7 @@ _REPEAT = re.compile(r"\b(\w+)(?:,?\s+\1\b)+", re.I)
 _KEEP_DOUBLE = {"that", "had", "very", "really", "no", "so", "bye", "ha", "yeah", "knock", "go", "wait", "ok", "okay", "is", "many", "far"}
 
 
-def _english(raw: str) -> bool:
+def is_english(raw: str) -> bool:
     words = [w for w in re.findall(r"[^\W\d_]+", raw) if not _FILLER.fullmatch(w)]
     return not words or raw.isascii() and sum(w.lower() in common() for w in words) >= 0.7 * len(words) and any(w.lower() in _ENGLISH for w in words) or len(words) < 3 and raw.isascii()
 
@@ -247,7 +247,7 @@ _AND_OH = re.compile(r"\b(and|but),? oh,?(?: right,?)? (?=\w)", re.I)
 
 def drop_fillers(t: str, start: bool = True) -> str:
     """What people say to get going, or while they think: "Okay, so", "oh and", "for like three months". Only where it can't mean anything."""
-    if not _english(t):
+    if not is_english(t):
         return t
 
     def big(m, rest: str) -> str:
@@ -278,7 +278,7 @@ _NAMED = r"(?:py|js|ts|tsx|jsx|json|csv|md|txt|ya?ml|toml|pdf|html|css|sh|xlsx|d
 
 def spelled(t: str) -> str:
     """File names as they are said: "guest underscore list dot csv" -> guest_list.csv. Small models lose the underscore."""
-    if not _english(t):
+    if not is_english(t):
         return t
     t = re.sub(r"(?<![\w-])(?!(?:to|will|would|should|must|can|could|may|might|and|not|i|we|they|you|that|which)\b)(\w+)((?: underscore \w+)+)\b", lambda m: m[1] + m[2].replace(" underscore ", "_"), t, flags=re.I)
     return re.sub(rf"\b(\w[\w-]*) dot ({_NAMED})\b(?! dot\b)", lambda m: f"{m[1]}.{m[2].lower()}", t, flags=re.I)
@@ -286,7 +286,7 @@ def spelled(t: str) -> str:
 
 def quick_clean(raw: str) -> str:
     """Fillers and stutters only. Used when the LLM is off, unavailable or too slow."""
-    if not _english(raw):  # "um" is a word in Portuguese and German, and French says "nous nous"
+    if not is_english(raw):  # "um" is a word in Portuguese and German, and French says "nous nous"
         return raw.strip()
     t = _FILLER.sub("", raw)
     t = _REPEAT.sub(lambda m: m[0] if m[1].lower() in _KEEP_DOUBLE or m[1].isdigit() else m[1], t)
@@ -296,7 +296,7 @@ def quick_clean(raw: str) -> str:
 
 def figures(t: str, words=()) -> str:
     """Spoken numbers as people type them, in English."""
-    return numbers.write(t, words) if _english(t) else t
+    return numbers.write(t, words) if is_english(t) else t
 
 
 def needs_llm(raw: str, style: str) -> bool:
@@ -414,7 +414,7 @@ _ROUGHLY = re.compile(r"\b(half|quarter|dozen|noon|midnight|hundred|thousand|gra
 def invented(raw: str, clean: str) -> list[str]:
     """Numbers of two digits or more that were typed but not said. The worst mistake there is: it looks right, and nobody checks it."""
     typed = numbers.write(raw)
-    if not _english(raw) or _ROUGHLY.search(typed):  # "half past three", "a dozen": there's too much to work out
+    if not is_english(raw) or _ROUGHLY.search(typed):  # "half past three", "a dozen": there's too much to work out
         return []
     said = numbers.said(typed)
     row = "".join(said)

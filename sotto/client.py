@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from . import audio, locallm, localstt, providers, text
+from . import audio, jargon, locallm, localstt, providers, text
 from .config import Config
 from .learn import Personal
 
@@ -403,6 +403,9 @@ class Client:
             return text.join(d[0] for d in done), all(d[1] for d in done)
         fixed, hints = personal.fix(project.fix(raw) if project else raw)
         done, named = None, personal.relevant(fixed)
+        tools = category == "prompts" and self.config["tool_names"] and text.is_english(raw)
+        if tools:
+            fixed = jargon.fix(fixed, named)
         own_way = bool(self.config["style_notes"].get(category))  # they may want their numbers written out
         if not self.polisher or text.is_tuned(self._polish_model):  # a small model does better with these done
             fixed = text.spelled(text.drop_fillers(fixed, not before))
@@ -416,4 +419,6 @@ class Client:
         if not own_way:
             out = text.figures(out, named)
         out = text.drop_fillers(out, not before)
+        if tools:
+            out = jargon.fix(out, named)
         return personal.fix(out)[0], done is not None
