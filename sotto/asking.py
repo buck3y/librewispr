@@ -256,5 +256,5 @@ class Asking(QObject):
 
     def apply_config(self) -> None:
         """A switch was changed: take in or drop that part of the index."""
-        threading.Thread(target=partial(self.recall.memory.refresh, 0.005), daemon=True).start()
+        threading.Thread(target=self.recall.memory.refresh, daemon=True).start()
         self.changed.emit()

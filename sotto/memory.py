@@ -391,8 +391,8 @@ class Memory:
     def _made(self) -> str:
         return json.dumps([FORMAT, sorted(self._kinds())])
 
-    def refresh(self, pause: float = 0.0) -> int:
-        """Take in what is new. Returns how much that was. `pause` leaves the database to others between two portions."""
+    def refresh(self) -> int:
+        """Take in what is new. Returns how much that was."""
         done = 0
         with self._lock:
             if not self.ready:
@@ -406,6 +406,7 @@ class Memory:
                 if not self.shelf.unread(1):  # without a wait for another program that is writing
                     return done
                 self.db.execute("BEGIN IMMEDIATE")
+                since = time.monotonic()
                 entries, known = self.shelf.unread(200), {}
                 for source, ref, n in entries:
                     self.db.execute("DELETE FROM moments WHERE ref=? AND " + ("source IN ('parts', 'slides', 'notes')" if source == "notes" else "source=? AND n=?"), (ref,) if source == "notes" else (ref, source, n))
@@ -420,7 +421,7 @@ class Memory:
                 self._places = None
             if len(entries) < 200:
                 return done
-            time.sleep(pause)
+            time.sleep(min(0.12, time.monotonic() - since))  # whoever waits looks again every tenth of a second. A dictation must not wait until everything is read
 
     # --- taking a question apart ------------------------------------------------------------------------------
     def _matches(self, phrases: str) -> int:

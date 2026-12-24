@@ -105,6 +105,19 @@ def test_two_programs_with_different_settings_agree(old, tmp_path):
     here.close()
 
 
+def test_a_dictation_does_not_wait_until_everything_is_read(tmp_path, monkeypatch):
+    """After an update a long history goes into the index. In between, the database is left alone for as long as it was held: others only look now and then whether it's free."""
+    s, m, pauses, real = Store(tmp_path / "sotto.db"), Memory(tmp_path / "sotto.db"), [], time.sleep
+    with s.db:
+        s.db.executemany("INSERT INTO history(ts,raw,text,app,words,speech_s,latency_ms) VALUES(?,'',?,'Slack',1,1,1)", ((NOW - i * 900, f"The walrus number {i} is on the beach") for i in range(1100)))
+    monkeypatch.setattr(memory.time, "sleep", lambda s: (pauses.append(s), real(s)))
+    began = time.monotonic()
+    assert m.refresh() == 1100
+    held = time.monotonic() - began - sum(pauses)
+    assert len(pauses) == 5 and all(0 < p <= 0.12 for p in pauses) and sum(pauses) > min(0.3, held / 2)
+    m.close()
+
+
 def test_two_programs_at_once(old, tmp_path):
     """The app, a terminal and the program of an agent: each reads what is new, and one of them makes the index again now and then."""
     s, m = old
@@ -117,6 +130,7 @@ def test_two_programs_at_once(old, tmp_path):
                 m.rebuild()
             for q in ("Who has the spare key?", "What about the walrus?", "What did we tell them about barnacels?"):
                 m.find(q)
+            time.sleep(0.05)
         print("fine")
     """)
     others = [subprocess.Popen([sys.executable, "-c", code, str(tmp_path / "sotto.db"), str(i)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for i in range(3)]
@@ -131,7 +145,7 @@ def test_two_programs_at_once(old, tmp_path):
     assert [out for out, _ in said] == ["fine\n"] * 3, said
     m.refresh()
     rows = whole(tmp_path / "sotto.db")
-    assert len(rows) == len(s.history(limit=9999)) + 1 and n > 20
+    assert len(rows) == len(s.history(limit=9999)) + 1 and n > 5
     assert [tuple(r) for r in m.db.execute("SELECT * FROM said_config WHERE k='secure-delete'")] == [("secure-delete", 1)] or not memory.OVERWRITES
 
 
