@@ -2,12 +2,18 @@
 
 A keyboard you talk to. Hold the button, say it, let go, and clean text lands at the cursor, in any app. Everything happens on the phone.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/dark.webp">
+  <img src="pictures/light.webp" width="100%" alt="Five screens: the Home page with a searchable history, the keyboard while listening and after typing a sentence into another app, the dictionary, and the speech models.">
+</picture>
+
 This is a first version. It has been tested on emulators with Android 9 and 17, not yet on a real phone.
 
 | | |
 | --- | --- |
 | Needs | Android 9 or later, and a 64-bit phone |
-| Size | About 45 MB, plus the speech model you choose (108 to 663 MB) |
+| Size | 30 MB (the debug build is 84 MB), plus the speech model you choose (108 to 663 MB) |
+| Memory while in use | About 300 MB with the small model, and up to 1.2 GB with the large ones. Given back after five minutes without use |
 | Uses the internet | Only to download a speech model, when you tap Download |
 
 ## Try it
@@ -52,8 +58,14 @@ to lose a dictation, and a picture of every screen in light and dark (in `build/
 
 ```sh
 ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
-PHONE=emulator-5554 tools/phone.sh
+PHONE=emulator-5554 tools/phone.sh          # about ten minutes
+PHONE=emulator-5554 tools/phone.sh models   # the two large models too: downloads more than a gigabyte
 ```
+
+### How fast it is
+
+Measured with the emulator on a laptop, which says little about a phone: a sentence of five seconds was in the text field about half a second after letting
+go with the small model, and the large ones took 1.3 seconds. Loading a model takes 2 to 3 seconds and starts as soon as the keyboard opens.
 
 ### Where things are
 
@@ -87,7 +99,7 @@ built from source too, instead of the ready-made library used here.
 
 ## What's missing
 
-- **A test on a real phone.** Speed, battery, heat, Bluetooth microphones and other makers' versions of Android are untested. So are the two large models on Android.
+- **A test on a real phone.** The microphone with a real voice, speed, battery, heat, Bluetooth headsets and other makers' versions of Android are all untested.
 - The clean-up model of the desktop app, which applies corrections ("Friday, no wait, Thursday") and formats lists. Only basic clean-up is here.
 - Snippets, styles for each app, editing by voice, long recordings and learning from notes.
 - Keys for letters. It is meant to sit next to your usual keyboard, and the key at the bottom left takes you back to that one.
