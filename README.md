@@ -99,8 +99,8 @@ Is it a video, a webinar or a call? Hold the dictation key and press N. Sotto ta
 sotto capture Zoom --to notes.md
 ```
 
-When the call is over, press **Start working on this**. Sotto hands the notes to the coding agent you already have open, and it tells you what it would start with. If a call should stay between you and the other person, mark it as private and
-no agent will ever get it. [Long recordings and notes](docs/recordings.md) shows you how.
+When the call is over, press **Start working on this**. Sotto hands the notes to the coding agent you already have open, and it tells you what it would start with. If a call should stay between you and the other person, mark it as private, and
+Sotto will never hand it to an agent. [Long recordings and notes](docs/recordings.md) shows you how.
 
 ### It learns your words
 

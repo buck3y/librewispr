@@ -19,7 +19,7 @@ Notes of any window, who said what, and the same Sotto on all your computers.
   With Shift you choose a window, a screen or an area, like in a screenshot tool. Sotto doesn't join the call, so [tell the others](https://github.com/buck3y/sotto/blob/main/docs/recordings.md#the-others-arent-told).
 - **Who said what.** Conversations are split up by speaker, on your own computer. Click "Speaker 2" and type a name, and it's right in the transcript, the notes and the file. Sotto forgets the voices afterwards and recognises nobody.
 - **From a call to work.** Open a recording and press **Start working on this**: your coding agent gets the notes and the full text, says what it would start with, and asks before anything that can't be undone.
-- **Private recordings.** One switch, and no agent gets it, whatever you ask.
+- **Private recordings.** One switch, and Sotto never hands it to an agent, whatever you ask.
 - **The same Sotto on all your computers.** Words, snippets, styles and, if you want, your history, through [a server you run yourself](https://github.com/buck3y/sotto/blob/main/docs/self-hosting.md). It takes about five minutes, and the server can't read any of it.
   This is new, and nobody outside the project has audited it yet.
 

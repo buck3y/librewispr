@@ -324,7 +324,7 @@ def test_a_recording_is_handed_to_a_running_agent(window, monkeypatch):
     assert w.wait(lambda: sent, 3) and sent[0][0] == "importer" and "Bike shop.md" in sent[0][1]
     w.hub.setPrivate(note, True)
     w.wait()
-    assert w.find("Start working on this") is None and w.find("Private: no agent gets this")
+    assert w.find("Start working on this") is None and w.find("Private: Sotto gives this to no agent")
     assert w.notes.hand_over(note) == "" and w.complaints == []
 
 
