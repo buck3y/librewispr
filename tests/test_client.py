@@ -176,3 +176,30 @@ def test_a_proxy_gets_nothing_that_stays_on_this_computer(proxy, client):
         Client(c).transcribe(PCM)
     assert proxy and all(p.startswith("http://192.0.2.7/") for p in proxy), "what goes through the network still follows the computer's settings"
 
+
+def test_a_connection_that_drops_as_it_is_used_is_made_again(tmp_path):
+    """llama.cpp closes a kept-alive connection now and then, just as the next question arrives."""
+    import socket
+    body = b'data: {"choices": [{"delta": {"content": "Yes."}}]}\n\ndata: [DONE]\n\n'
+    door, answered, dropped = socket.create_server(("127.0.0.1", 0)), [], []
+
+    def serve():
+        while True:
+            c, _ = door.accept()
+            for turn in (1, 2):  # the second question on the same connection is read, and then there's silence
+                got = b""
+                while b"\r\n\r\n" not in got or len(got.split(b"\r\n\r\n", 1)[1]) < int(got.lower().split(b"content-length: ")[1].split(b"\r\n")[0]):
+                    if not (more := c.recv(65536)):
+                        break
+                    got += more
+                if turn == 1 and got:
+                    c.sendall(b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: %d\r\n\r\n" % len(body) + body)
+                    answered.append(1)
+                else:
+                    dropped.append(1)
+            c.close()
+    threading.Thread(target=serve, daemon=True).start()
+    c = Client(Config(tmp_path / "config.json"))
+    c._editor_up = lambda: True
+    c.config.data.update(llm_source="server", llm_url=f"http://127.0.0.1:{door.getsockname()[1]}/v1", llm_model="big")
+    assert [c.ask([{"role": "user", "content": "?"}], 50) for _ in range(4)] == ["Yes."] * 4 and dropped
