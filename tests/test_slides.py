@@ -61,3 +61,10 @@ def test_video_and_blank_screens_are_not_slides():
     assert not [a for _ in range(30) if (a := w.look(rng.integers(0, 255, (54, 96)).astype(np.int16)))]
     w = slides.Watcher()
     assert not [a for _ in range(10) if (a := w.look(np.full((54, 96), 20, np.int16)))]
+
+
+def test_answers_are_unwrapped():
+    assert slides.tidy("```markdown\n# Metrics\n\n- a\n```") == "# Metrics\n\n- a"
+    assert slides.tidy("```markdown\n# Metrics\n```\nThe chart shows a river.") == "# Metrics\n\nThe chart shows a river."
+    assert slides.tidy("Run this:\n```sh\nls\n```") == "Run this:\n```sh\nls\n```", "code on a slide stays code"
+    assert slides.tidy("NOTHING.") == "" == slides.tidy("  ")

@@ -30,7 +30,7 @@ Rules for every task:
 - Answer with the result and nothing else. If there is nothing to write, answer NOTHING.{style}"""
 _SECTIONS = """Task: write the notes for this stretch, in Markdown.
 - One heading for each topic, written as "### Topic (12:34)" with the time at which it starts. Start a new one only when the topic really changes; a stretch usually has one to four.
-- Under it, short bullets. Put key terms in **bold**. Use a table to compare things, but only when the speaker compared them, and a code block for code.{last}"""
+- Under it, short bullets. Put key terms in **bold**. Use a table to compare things, but only when the speaker compared them, and a code block for code. Write formulas as plain text, without LaTeX or dollar signs.{last}"""
 _TASKS = """Task: list everything in this stretch that somebody has to do or be at, and every deadline, due date, exam and changed time.
 One per line, starting with "TODO:", saying what, when and, if it was said, who. Only what was really agreed, assigned or announced, not what was merely suggested or put off.{decided}"""
 _DECIDED = """

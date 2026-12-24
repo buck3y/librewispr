@@ -528,7 +528,7 @@ class Notes(QObject):
                 if version < self._newest.get((note, n), 0):
                     continue  # a fuller version of it is already waiting
                 words = self.client.look(last, slides.PROMPT)
-                words = words if words is None else "" if re.fullmatch(r"\W*nothing\W*", words, re.I) else words.strip()
+                words = words if words is None else slides.tidy(words)
                 if words:
                     self._shown.setdefault(note, {})[n] = {"start": start, "text": words}
                 self._seen.emit(note, n, words)
