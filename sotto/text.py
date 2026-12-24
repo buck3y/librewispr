@@ -239,7 +239,7 @@ _TALK = re.compile(_EDGE + r"(?:(?:ok(?:ay)?|right|alright|yeah|oh|well),? (?:ok
 _LIKE = re.compile(r"\b(?P<a>is|was|are|were|it's|that's|be|been|for|at|in|by|to|up|takes?|took|got|have|has|had|need|than|and|after|only|with|costs?|spent|gives? me|gets?)(?P<c>,?) like,? "
                    r"(?=(?:\d|\$|maybe\b|about\b|around\b|under\b|over\b|really\b|super\b|at least\b|(?:one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|a (?:hundred|thousand|million|couple|few|bit))\b))"
                    r"|, like,? (?=(?:\d|\$|maybe|about|around|after|before|under|over|only|really|super|at least|probably|literally|i can|it's|it was)\b)", re.I)
-_YEAH = re.compile(r",? so,? yeah(?=[.!?]?\s*$)|(?<=\w), so,? yeah(?=, \w)", re.I)
+_YEAH = re.compile(r"(?:, so,? yeah| so yeah)(?=[.!?]?\s*$)|(?<=\w), so,? yeah(?=, \w)", re.I)
 _MEAN = re.compile(r"\b(and|but|so|because),? i mean,? (?=\w)", re.I)
 _AND_OH = re.compile(r"\b(and|but),? oh,?(?: right,?)? (?=\w)", re.I)
 
