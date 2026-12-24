@@ -631,7 +631,10 @@ class Engine(QObject):
         if self.desktop.paste({**target, "text": mine.text()}) is False:  # not allowed to press keys: leave it ready to paste by hand
             self._pasting, self._ours, self._saved, self._parts = False, None, None, []
             QGuiApplication.clipboard().setText(self._last_text or mine.text())
-            self.tell("Copied. Press Ctrl+V to paste it")
+            if getattr(self.desktop, "may_ask", False):
+                self.offer("Copied. Press Ctrl+V to paste it", "Paste for me", self.desktop.ask_soon)
+            else:
+                self.tell("Copied. Press Ctrl+V to paste it")
             return self._flush()
         log("paste: keys sent")
         now = time.monotonic()

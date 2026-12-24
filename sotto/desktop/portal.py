@@ -16,6 +16,7 @@ _BUS, _PATH = "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop
 SHORTCUTS, REMOTE = "org.freedesktop.portal.GlobalShortcuts", "org.freedesktop.portal.RemoteDesktop"
 APP_ID = "sotto"  # must match an installed sotto.desktop, or some desktops refuse
 ASK_S = 120       # how long the user may take over a dialog
+AGAIN_S = (2, 3, 5, 10, 20)
 
 
 class PortalError(Exception):
@@ -121,8 +122,13 @@ class Shortcuts(threading.Thread):
     def run(self) -> None:
         try:
             p = Portal()
-            if not p.version(SHORTCUTS):
-                return self.on_state("missing")
+            for wait in (*AGAIN_S, 0):  # started at login, Sotto can be ahead of the desktop's services
+                if p.version(SHORTCUTS):
+                    break
+                self.on_state("missing" if not wait else "asking")
+                if not wait or not self._running:
+                    return p.close()
+                time.sleep(wait)
             session = p.session(SHORTCUTS)
             bound = p.request(SHORTCUTS, "BindShortcuts", "oa(sa{sv})sa{sv}", lambda o: (
                 session, [(i, {"description": ("s", what), "preferred_trigger": ("s", keys)}) for i, what, keys in self.wanted], "", o))

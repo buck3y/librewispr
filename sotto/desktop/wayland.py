@@ -146,6 +146,13 @@ class Desktop(x11.Desktop):
             with self._lock:
                 self.can_type = self._remote.open()
 
+    @property
+    def may_ask(self) -> bool:
+        return self._remote is not None and not self.can_type
+
+    def ask_soon(self) -> None:
+        threading.Thread(target=self.ask, daemon=True).start()
+
     def _press(self, keys: list[str]) -> bool:
         if self._keyboard:
             return self._keyboard.press(keys)
@@ -225,4 +232,4 @@ def ask_permission() -> None:
     if keys and keys.state != "ready":
         keys.ask()
     elif desktop:
-        threading.Thread(target=desktop.ask, daemon=True).start()
+        desktop.ask_soon()
