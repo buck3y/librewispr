@@ -7,7 +7,7 @@
   }
   const box = document.querySelector(".search input"), list = document.querySelector(".search ol"), menu = document.querySelector(".menu details")
   if (matchMedia("(min-width: 901px)").matches) menu.open = true
-  let all
+  const all = () => window.sections || new Promise(done => document.head.append(Object.assign(document.createElement("script"), { src: "search.js", onload: () => done(window.sections) })))
   const plain = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
   function snippet(text, words) {
     const low = plain(text), at = Math.max(0, Math.min(...words.map(w => low.indexOf(w)).filter(i => i >= 0), text.length)), from = Math.max(0, text.lastIndexOf(" ", Math.max(0, at - 30)))
@@ -17,8 +17,7 @@
   }
   async function look() {
     const words = plain(box.value).split(/\s+/).filter(w => w.length > 1)
-    all ??= await (await fetch("search.json")).json()
-    const found = !words.length ? [] : all.map(s => {
+    const found = !words.length ? [] : (await all()).map(s => {
       const title = plain(s.title), of = plain(s.of), text = plain(s.text)
       const score = words.map(w => title.includes(w) ? 5 : of.includes(w) ? 3 : text.includes(w) ? 1 : 0)
       return [score.includes(0) ? 0 : score.reduce((a, b) => a + b), s]
