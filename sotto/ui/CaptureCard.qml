@@ -12,7 +12,7 @@ Window {
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Dialog
     title: capture.running ? "Change what Sotto takes notes of" : "Take notes of a window"
-    readonly property var job: hub.jobs["qwen3.5-4b"]
+    readonly property var job: hub.jobs[capture.model]
     readonly property color cream: "#FDFCF0"
     readonly property color soft: "#B9B7A8"
     readonly property color line: "#3D3D37"

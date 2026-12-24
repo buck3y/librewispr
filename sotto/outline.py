@@ -42,9 +42,10 @@ def on_screen(rect: tuple[int, int, int, int]) -> tuple[QRect, QRect]:
     return window, room
 
 
-def real(window) -> QRect:
-    """Where one of our own windows is, in the system's numbers."""
+def real(window, part: QRect | None = None) -> QRect:
+    """Where one of our own windows is, or a part of it, in the system's numbers."""
     g, o, k = window.geometry(), window.screen().geometry().topLeft(), 1.0 if MAC else window.devicePixelRatio()
+    g = part.translated(g.topLeft()) if part else g
     return QRect(o + (g.topLeft() - o) * k, g.size() * k)
 
 

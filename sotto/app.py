@@ -27,6 +27,7 @@ from .desktop import permission as permission_needed
 from .engine import Engine
 from .learn import study
 from .notes import Notes
+from .outline import real
 from .store import Store
 from .system import LINUX, MAC, desktop_entry, first_name, microphones, prefers_dark, start_at_login, starts_at_login
 
@@ -598,7 +599,7 @@ class App:
         self.capture.picking_starts.connect(self._make_way)
         self.capture.picking_ended.connect(self._picked)
         self.capture.changed.connect(self._place_bar)
-        self.capture.ours = lambda: [self.pill, self.card]
+        self.capture.ours = self._ours
         self.card = self.bar = None  # loaded when they're first needed
         self.notes.written.connect(lambda note: self.engine.offer("Your notes are ready", "Open", lambda: self._open_recording(note)))
 
@@ -787,6 +788,11 @@ class App:
             self.bar.hide()
         if self._was_open and not something:
             self.show()
+
+    def _ours(self) -> list[QRect]:
+        """Where the pill and the capture card cover the screen."""
+        parts = [r.toAlignedRect() for r in (self.pill.property("hot"), self.pill.property("hotAbove")) if r and r.width() > 1]
+        return [real(self.pill, p) for p in parts] + ([real(self.card)] if self.card and self.card.isVisible() else [])
 
     def _place_bar(self) -> None:
         """The three choices, at the bottom of the screen the pointer is on."""

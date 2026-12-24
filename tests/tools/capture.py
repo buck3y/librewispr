@@ -42,7 +42,7 @@ SLIDE_S = 9
 
 def configure(**more):
     (tmp / "sotto/config.json").write_text(json.dumps({
-        "setup_done": True, "sound": "off", "language": "en", "stt_source": "builtin", "stt_local": os.environ.get("SOTTO_TEST_MODEL", "parakeet-small"), "cleanup": False, "learn": False,
+        "setup_done": True, "sound": "off", "language": "en", "stt_source": "builtin", "stt_local": os.environ.get("SOTTO_TEST_MODEL", "parakeet-small"), "cleanup": False, "learn": False, "name": "Sam",
         "llm_source": "server", "llm_url": url, "llm_model": "stand-in", "capture_folder": str(docs), "hotkey": "Control_R", "theme": os.environ.get("SOTTO_TEST_THEME", "light"),
         "mic_command": f"{sys.executable} {here / 'fake_mic.py'} {tmp / 'mic.pcm'}", **more}))
 

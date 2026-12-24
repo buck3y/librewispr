@@ -249,6 +249,7 @@ class Desktop:
         """The window in front, as in windows()."""
         return int((self.focused() or {}).get("window", 0))
 
+    moves = Moves  # tells when a window has moved
     glance = 1000  # ms between looks at where a window is. Here the system says when it moves, so this is only to be sure
 
     def place(self, window: int) -> dict | None:

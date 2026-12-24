@@ -208,6 +208,7 @@ class Playing:
         self.pid = 0 if name.lower() == "applicationframehost" else pid
         self.alone = self._stopped = False
         self.trouble = ""
+        self.ways: list[str] = []  # how each sound is recorded, for the test
 
     def start(self, new_lane: Callable) -> None:
         if self.pid:
@@ -226,10 +227,12 @@ class Playing:
                 try:
                     try:
                         client = _process_client(self.pid if own else _us, others=not own)
+                        self.ways.append("app" if own else "everything but Sotto")
                     except (OSError, AttributeError):
                         if own:
                             return
                         client = _speaker_client()
+                        self.ways.append("speakers")
                     _record(client, put, lambda: not self._stopped and (own or not self.alone))
                 except OSError as e:
                     self.trouble = str(e)

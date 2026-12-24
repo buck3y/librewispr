@@ -55,7 +55,7 @@ def tones(a, b):
 
 profile = [tones(t, t + 1) for t in range(1, 14)]
 print("440 Hz and 1500 Hz, second by second:", profile, flush=True)
-print("trouble:", getattr(p, "trouble", "") or "none", flush=True)
+print("trouble:", getattr(p, "trouble", "") or "none", "| recorded:", getattr(p, "ways", ""), flush=True)
 if not any(max(t) > 20 for t in profile):
     print("NOT PROVEN: nothing was heard at all")
     sys.exit(3)

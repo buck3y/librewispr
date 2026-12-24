@@ -153,7 +153,7 @@ class Capture(QObject):
         self._asked: set[int] = set()
         self._calling.connect(self._offer_call)
         notes.trim = self._without_us
-        self.ours = lambda: []  # the pill and the card, set by the app
+        self.ours = lambda: []  # where the pill and the card are, set by the app
         notes.changed.connect(self._follow)
         notes.stopped.connect(self._ended)
         engine.takeNotes.connect(lambda choose: self.choose() if choose else self.toggle())
@@ -199,6 +199,7 @@ class Capture(QObject):
     folders = Property(list, _folders, notify=changed)
     folder = Property(str, lambda s: s._folder, notify=changed)
     offersModel = Property(bool, lambda s: s.config["notes_write"] and not s.notes.client.writer and locallm.available(), notify=changed)
+    model = Property(str, lambda s: locallm.NOTES, constant=True)
     modelSize = Property(str, lambda s: f"{locallm.NOTES_MODELS[locallm.NOTES]['mb'] / 1000:.1f} GB", constant=True)
 
     @Slot(str, "QVariant")
@@ -368,7 +369,7 @@ class Capture(QObject):
     def change(self) -> None:
         """The same card during a capture."""
         if self.note:
-            self._windows = self.desktop.windows() if self.sees else []
+            self._windows = [*([self._window] if self._window.get("area") else []), *(self.desktop.windows() if self.sees else [])]
             self._show_card()
 
     @Slot()
@@ -388,7 +389,7 @@ class Capture(QObject):
             self.changed.emit()
 
     def _remember(self) -> None:
-        now = {"screen": self._screen, "sound": self._sound, "voice": self._voice}
+        now = {"screen": self._screen, "sound": self._sound or not playing.available(), "voice": self._voice}
         self.config.update({"capture": {**self.config["capture"], self._kind: now}, "capture_folder": "auto" if self._folder == documents() else self._folder,
                             "capture_known": sorted({*self.config["capture_known"], self._kind})})
 
@@ -530,7 +531,7 @@ class Capture(QObject):
         k = picture.width() / wide if w.get("area") else 1
         out = QImage(picture)
         p = QPainter(out)
-        for r in [real(o) for o in [*self.outline.windows, *self.ours()] if o and o.isVisible()]:
+        for r in [*(real(o) for o in self.outline.windows if o.isVisible()), *self.ours()]:
             r = QRect(round((r.x() - x) * k), round((r.y() - y) * k), round(r.width() * k), round(r.height() * k)) & out.rect()
             if r.isEmpty():
                 continue
@@ -551,9 +552,8 @@ class Capture(QObject):
             self._notifier.deleteLater()
             self._moves[1].close()
             self._moves = self._notifier = None
-        if window and self.desktop.glance >= 1000:
-            from .desktop.x11 import Moves
-            moves = Moves(window)
+        if window and hasattr(self.desktop, "moves"):
+            moves = self.desktop.moves(window)
             self._moves, self._notifier = (window, moves), QSocketNotifier(moves.fileno(), QSocketNotifier.Type.Read, self)
             self._notifier.activated.connect(self._moved)
 
