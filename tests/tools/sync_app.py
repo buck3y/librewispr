@@ -100,9 +100,13 @@ until(lambda: s.state["stage"] == "phrase" and not s.state["busy"])
 assert len(s.state["words"].split()) == 12
 shot("phrase")
 phrase = s.state["words"]
-s.wordsWritten()
+s.dropWords()  # as if Sotto was closed now: nobody has said that they are on paper
 until(lambda: s.state["on"] and s.state["stage"] == "" and s.state["last"])
-assert s.state["words"] == ""
+assert s.state["words"] == "" and s.state["unwritten"]
+shot("unwritten")
+assert "haven't written down" in said(cli())
+assert "Nothing was changed" in said(cli("phrase"), 1) and s.state["unwritten"]
+assert "12." in said(cli("phrase", say="y\n")) and not s.state["unwritten"] and "haven't written down" not in said(cli())
 
 s.connectDevice(True)
 until(lambda: s.state["qr"])

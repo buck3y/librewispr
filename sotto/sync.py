@@ -208,11 +208,11 @@ class Sync:
             os.fsync(f.fileno())
         tmp.replace(self.file)
 
-    def _begin(self, server: str, name: str, me: Keys, account: bytes, pages: list, keys: dict[int, bytes]) -> None:
+    def _begin(self, server: str, name: str, me: Keys, account: bytes, pages: list, keys: dict[int, bytes], **more) -> None:
         """This device now belongs to an account."""
         self.items.stop()  # whatever an earlier attempt left
         self._open({"v": 1, "server": server, "name": name, "sign": b64(me.sign_seed), "box": b64(me.box_secret), "account": b64(account),
-                    "on": {"history": False, "recordings": False}, "pages": [p.wire() for p in pages], "keys": {str(e): b64(k) for e, k in keys.items()}})
+                    "on": {"history": False, "recordings": False}, "pages": [p.wire() for p in pages], "keys": {str(e): b64(k) for e, k in keys.items()}, **more})
         self._save()
 
     @property
@@ -245,9 +245,18 @@ class Sync:
         phrase = sealed.phrase_keys(entropy)
         page = sealed.write_page(me, None, account, {1: key}, {me.sign: me.box}, {phrase.sign: ("phrase", phrase.box)}, 0, b"", (phrase,))
         server.call("POST", "/v1/accounts", {"invitation": invitation.strip(), "page": page.wire()})
-        self._begin(server.address, name, me, account, [page], {1: key})
+        self._begin(server.address, name, me, account, [page], {1: key}, unwritten=True)
         self._name(self.id, name)
         return sealed.phrase_of(entropy)
+
+    @property
+    def unwritten(self) -> bool:
+        """Does the account still depend on the words from its set-up, and nobody has said that they are on paper?"""
+        return bool(self.data.get("unwritten") and self.pages[0].ways.keys() & self.page.ways.keys())
+
+    def written(self) -> None:
+        if self.data.pop("unwritten", None):
+            self._save()
 
     @_sensible
     def recover(self, address: str, words: str, name: str) -> None:

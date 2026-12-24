@@ -73,7 +73,7 @@ ColumnLayout {
     Box {
         visible: root.s.stage === "phrase"
         Text { text: "Write these 12 words down"; font.family: Theme.serif; font.pixelSize: 23; color: Theme.ink }
-        Body { text: "On paper, and somewhere safe. They're the only way back if you lose all your devices, and they give access to everything. They won't be shown again, and nobody can reset them for you." + (root.s.replaces ? " Until you say that you have them, the old ones work." : "") }
+        Body { text: "On paper, and somewhere safe. They're the only way back if you lose all your devices, and they give access to everything. They won't be shown again, and nobody can reset them for you." + (root.s.replaces && !root.s.unwritten ? " Until you say that you have them, the old ones work." : "") }
         GridLayout {
             columns: 4; columnSpacing: 22; rowSpacing: 10; Layout.topMargin: 4; Layout.bottomMargin: 4
             Repeater {
@@ -90,7 +90,7 @@ ColumnLayout {
         Flow {
             Layout.fillWidth: true; spacing: 8
             Btn { primary: true; enabled: !root.s.busy; text: root.s.busy ? "One moment" : "I've written them down"; onClicked: devices.wordsWritten() }
-            Btn { visible: root.s.replaces; enabled: !root.s.busy; text: "Keep the old ones"; onClicked: devices.dropWords() }
+            Btn { visible: root.s.replaces; enabled: !root.s.busy; text: root.s.unwritten ? "Not now" : "Keep the old ones"; onClicked: devices.dropWords() }
         }
     }
 
@@ -131,6 +131,12 @@ ColumnLayout {
     // --- on
     ColumnLayout {
         visible: root.s.on && root.s.stage === ""; Layout.fillWidth: true; spacing: 0
+        Rectangle {
+            visible: root.s.unwritten
+            Layout.fillWidth: true; Layout.topMargin: 6; Layout.bottomMargin: 8; implicitHeight: Math.max(reminder.implicitHeight, 32) + 28; radius: 14; color: Theme.lavender
+            Btn { id: again; anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } text: "Show me new ones"; implicitHeight: 32; enabled: !root.s.busy; onClicked: devices.newPhrase() }
+            Text { textFormat: Text.PlainText; id: reminder; anchors { left: parent.left; right: again.left; margins: 16; verticalCenter: parent.verticalCenter } text: "You haven't written down your 12 words yet. Without them, nobody can get your things back if you lose your devices."; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.lavenderInk }
+        }
         Repeater {
             model: root.s.devices
             SettingRow {
