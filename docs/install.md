@@ -14,6 +14,15 @@ Sotto isn't signed with a paid Apple or Microsoft certificate yet, so both syste
 time. You can check a download against `SHA256SUMS.txt` in the release, and every file is built in public by
 [GitHub Actions](https://github.com/buck3y/sotto/actions) from the source in this repository.
 
+## Linux and macOS, from the terminal
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/buck3y/sotto/main/packaging/install.sh | sh
+```
+
+downloads the right file, checks it against `SHA256SUMS.txt`, and installs it in your home folder without root. It offers the `.deb` where there is apt, and to [connect your coding agents](connect.md). Run it again to update, or with
+`| sh -s -- --uninstall` to take Sotto away. [The script](../packaging/install.sh) is short, if you'd like to read it first.
+
 ## Windows
 
 Run the installer. If you see "Windows protected your PC", choose **More info**, then **Run anyway**. It installs

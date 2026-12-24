@@ -1,0 +1,54 @@
+"""Claude Code: a plugin folder of Sotto's own in ~/.claude/skills, which it loads by itself. The mark is drawn by a mod inside that plugin.
+
+https://code.claude.com/docs/en/plugins/loading.md and https://code.claude.com/docs/en/plugins/mods/overview.md"""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+from ... import __version__
+from . import Agent, Change, Me, pretty, server, skill, status_line, template
+
+MODS = (2, 1, 287)  # older ones get the mark through the status line setting
+
+# Event: (which tools, whether Claude Code waits for the answer)
+EVENTS = {"SessionStart": ("", False), "UserPromptSubmit": ("", False), "PreToolUse": ("AskUserQuestion", True), "PermissionRequest": ("", True), "Stop": ("", False), "SessionEnd": ("", False)}
+
+
+class Claude(Agent):
+    key, name, program = "claude", "Claude Code", "claude"
+    oldest = (2, 1, 157)
+    gives = ("tools", "names", "recap", "icon")
+    look = "in the status line under the prompt, after your own if you have one"
+    after = "Open sessions pick it up with /reload-plugins. Type /sotto:recap to go on where you left off."
+    proof = ("plugin", "list")
+    listed = "sotto@skills-dir"
+    litter = ("plugins/data/sotto-skills-dir",)
+
+    def home(self) -> Path:
+        return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+
+    def hint(self, home: Path) -> str:
+        path = home / ".claude.json" if os.environ.get("CLAUDE_CONFIG_DIR") else home.with_name(".claude.json")
+        try:
+            twice = "sotto" in json.loads(path.read_text(encoding="utf-8")).get("mcpServers", {})
+        except (OSError, ValueError, AttributeError):
+            return ""
+        return "You added Sotto here by hand before, so its tools would show up twice. Take the old one away with: claude mcp remove sotto" if twice else ""
+
+    def changes(self, home: Path, me: Me, version: tuple[int, ...]) -> list[Change]:
+        own, mods = home / "skills/sotto", version >= MODS
+        hooks = {}
+        for event, (tool, waits) in EVENTS.items():
+            run = {"type": "command", "command": str(me.launcher), "args": ["hook", self.key], "timeout": 5, **({} if waits else {"async": True})}
+            hooks[event] = [{**({"matcher": tool} if tool else {}), "hooks": [run]}]
+        return [
+            Change(own / ".claude-plugin/plugin.json", "Sotto as a plugin", pretty({
+                "name": "sotto", "version": __version__, "description": "Sotto: talk instead of typing. Written by `sotto connect`, taken away by `sotto disconnect`.",
+                "author": {"name": "Sotto contributors"}, "homepage": "https://github.com/buck3y/sotto", "license": "GPL-3.0-or-later"})),
+            Change(own / ".mcp.json", "its tools", pretty({"mcpServers": {"sotto": server(me)}})),
+            Change(own / "hooks/hooks.json", "tells Sotto which project a session is in", pretty({**({"modules": ["./mark.js"]} if mods else {}), "hooks": hooks})),
+            *([Change(own / "hooks/mark.js", "the mark", template("claude-mark.js"))] if mods else []),
+            Change(own / "skills/recap/SKILL.md", "/sotto:recap", skill(me)),
+            status_line(home / "settings.json", me, {"refreshInterval": 1}, wanted=not mods)]

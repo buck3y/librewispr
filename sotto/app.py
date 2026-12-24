@@ -18,7 +18,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
-from . import __version__, audio, locallm, localstt, project, providers, sounds, text
+from . import __version__, audio, connect, locallm, localstt, presence, project, providers, sounds, text
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, ask_permission
@@ -612,6 +612,11 @@ class App:
         self._released = 0.0
         self.hub.answered.connect(self._answer)
         self._listen()
+        self.engine.changed.connect(self._presence)  # for the mark in coding agents
+        self.notes.changed.connect(self._presence)
+        self.hub.poll.timeout.connect(presence.alive)
+        self._presence()
+        threading.Thread(target=connect.refresh, daemon=True).start()
         self.hub.checkServer()
         self.hub.poll.start()
         if not hidden or not self.config["setup_done"]:
@@ -622,6 +627,9 @@ class App:
         self._beat = QTimer(interval=400)
         self._beat.timeout.connect(lambda: None)
         self._beat.start()
+
+    def _presence(self) -> None:
+        presence.tell("recording" if self.notes.active and not self.notes.paused else self.engine.state, self.sock.fullServerName())
 
     def _place(self, *_) -> None:
         screen = QGuiApplication.screenAt(QCursor.pos()) or self.qt.primaryScreen()
@@ -779,6 +787,9 @@ class App:
                 found = self.store.sessions(str(project._top(where) or where))
                 back = max(1, int(q.get("back", 1)))
                 reply({"text": self.store.recap(found[back - 1])} if len(found) >= back else {"error": "Nothing has been dictated in this project yet"})
+            elif what == "session":  # an agent says which folder it works in, see `sotto hook`
+                project.tell(str(q["id"]), str(q["folder"]), str(q.get("terminal", "")), q.get("names"), bool(q.get("ended")))
+                reply({"text": ""})
             elif what == "list_recordings":
                 reply({"recordings": [{"id": n["id"], "title": n["name"], "when": n["when"], "length": n["length"]} for n in self.store.notes()]})
             elif what == "read_recording":
@@ -810,6 +821,7 @@ class App:
 
     def run(self) -> int:
         code = self.qt.exec()
+        presence.gone()
         self.notes.shutdown()
         self.engine.shutdown()
         self.client.local.stop()

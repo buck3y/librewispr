@@ -17,6 +17,7 @@ uv run sotto             # SOTTO_DEBUG=1 prints state changes and timings, never
 | `sotto/learn.py` | Learning and correcting personal words |
 | `sotto/notes.py` | Long recordings |
 | `sotto/app.py`, `sotto/ui/` | Windows, tray and QML |
+| `sotto/connect/` | `sotto connect`: one small file for each coding agent, see [docs/connect.md](docs/connect.md) |
 | `packaging/` | Installers, built by `.github/workflows/build.yml` |
 
 ## Before you open a pull request
