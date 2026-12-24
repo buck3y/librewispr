@@ -61,21 +61,23 @@ mic = f"{sys.executable} {here / 'fake_mic.py'} {pcm}"
     "setup_done": True, "sound": "off", "mic_command": mic, "stt_source": "builtin" if len(sys.argv) > 1 else "server", "stt_local": os.environ.get("SOTTO_TEST_MODEL", "parakeet-small"),
     "capture_known": ["lecture", "meeting"], "capture_folder": str(tmp / "notes"), "stt_url": url, "stt_model": "x", "llm_source": "server", "llm_url": url, "llm_model": "x"}))
 
-from PySide6.QtGui import QGuiApplication  # noqa: E402
+from PySide6.QtGui import QGuiApplication, QTextCursor  # noqa: E402
 from PySide6.QtWidgets import QPlainTextEdit  # noqa: E402
 
 from sotto import app, desktop  # noqa: E402
 
 if sys.platform == "win32":
     from sotto.desktop import windows as W
-    CODES = {"hot": 0xA3, "space": 0x20, "escape": 0x1B, "shift": 0xA0, "reply": 0xA4, "enter": 0x0D, "two": 0x32, "n": 0x4E, "tab": 0x09}
+    CODES = {"hot": 0xA3, "space": 0x20, "escape": 0x1B, "shift": 0xA0, "reply": 0xA4, "enter": 0x0D, "two": 0x32, "z": 0x5A, "n": 0x4E, "tab": 0x09}
+    LAST = ("reply", "shift", "z")
 
     def key(name, down):
         W.send_keys([(CODES[name], down)], tag=0)
 elif sys.platform == "darwin":
     import Quartz as Q
-    CODES = {"hot": 61, "space": 49, "escape": 53, "shift": 56, "reply": 55, "enter": 36, "two": 19, "n": 45, "tab": 48}
-    FLAGS = {"hot": Q.kCGEventFlagMaskAlternate | 0x40, "shift": Q.kCGEventFlagMaskShift | 0x2, "reply": Q.kCGEventFlagMaskCommand | 0x8}
+    CODES = {"hot": 61, "space": 49, "escape": 53, "shift": 56, "reply": 55, "enter": 36, "two": 19, "control": 59, "v": 9, "n": 45, "tab": 48}
+    LAST = ("control", "reply", "v")
+    FLAGS = {"hot": Q.kCGEventFlagMaskAlternate | 0x40, "shift": Q.kCGEventFlagMaskShift | 0x2, "reply": Q.kCGEventFlagMaskCommand | 0x8, "control": Q.kCGEventFlagMaskControl | 0x1}
     held = set()
 
     def key(name, down):
@@ -89,7 +91,8 @@ else:
     from Xlib import XK, X, display
     from Xlib.ext import xtest
     _d = display.Display()
-    CODES = {"hot": "Control_R", "space": "space", "escape": "Escape", "shift": "Shift_L", "reply": "Alt_L", "enter": "Return", "two": "2", "n": "n", "tab": "Tab"}
+    CODES = {"hot": "Control_R", "space": "space", "escape": "Escape", "shift": "Shift_L", "reply": "Alt_L", "enter": "Return", "two": "2", "z": "z", "n": "n", "tab": "Tab"}
+    LAST = ("reply", "shift", "z")
 
     def key(name, down):
         xtest.fake_input(_d, X.KeyPress if down else X.KeyRelease, _d.keysym_to_keycode(XK.string_to_keysym(CODES[name])))
@@ -145,6 +148,33 @@ if h := a.store.history():
     print(f"     heard: {h[0]['raw']!r}", flush=True)
     expect("report by" in h[0]["raw"].lower(), "speech was recognised")
 expect(pump(9, lambda: QGuiApplication.clipboard().text() == "ORIGINAL"), "the clipboard is put back")
+
+
+def last():
+    """The shortcut for the last dictation, pressed and let go by hand."""
+    for k in LAST:
+        key(k, True)
+        pump(0.05)
+    pump(0.8)  # long enough for the keyboard to repeat it
+    for k in reversed(LAST):
+        key(k, False)
+        pump(0.05)
+
+
+last()
+expect(pump(3, lambda: box.toPlainText().count(CLEAN) == 2), f"{a.engine.lastLabel} pastes it again: {box.toPlainText()!r}")
+pump(0.5)
+expect(box.toPlainText().replace(CLEAN, "").strip() == "" and a.engine.recorder is None and box.isActiveWindow(), "and does nothing else")
+box.setPlainText("")
+sound = tmp / "failed.wav"
+sound.write_bytes((here.parent / "data/speech.wav").read_bytes())
+failed = a.store.add_failed("", 5.5, "The server didn't answer", str(sound))
+last()
+expect(pump(15, lambda: "report" in box.toPlainText()), f"when the last dictation failed, the same keys try it again and paste it: {box.toPlainText()!r}")
+expect(not a.store.entry(failed)["failed"] and not sound.exists(), "and it's in the history like any other")
+pump(9, lambda: QGuiApplication.clipboard().text() == "ORIGINAL")
+box.setPlainText(CLEAN)
+box.moveCursor(QTextCursor.MoveOperation.End)
 
 tap("hot")
 pump(0.12)

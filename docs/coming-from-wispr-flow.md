@@ -22,7 +22,7 @@ You already know how this works: hold a key, talk, let go. This page is for the 
 | Double-tap for hands-free | The same. Tap once to finish |
 | Esc cancels, and Undo brings it back | The same |
 | Flow Bar | The pill at the bottom of the screen. To see it only while you talk, turn off **Settings > Always show the pill** |
-| Paste last transcript | **Paste my last dictation** in the menu of the tray or menu bar icon, or `sotto paste` on a key of your choice |
+| Paste last transcript | The same keys: Control + Command + V on a Mac, Alt + Shift + Z on Windows and Linux. If the last dictation failed, it is tried again first. On Wayland, put `sotto paste` on a key of your choice |
 | Command Mode | [Editing by voice](editing.md): hold Shift and the key. It needs a general model, which Sotto can download |
 | "Press enter" | Turn it on in Settings |
 | Styles | **Style**, for chats, work, email, agents and everything else, with your own instructions |
