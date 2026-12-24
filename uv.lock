@@ -948,6 +948,7 @@ dependencies = [
     { name = "pyside6-essentials" },
     { name = "python-xlib", marker = "sys_platform == 'linux'" },
     { name = "sherpa-onnx" },
+    { name = "sotto-cli" },
     { name = "sounddevice" },
 ]
 
@@ -973,6 +974,7 @@ requires-dist = [
     { name = "pyside6-essentials", specifier = ">=6.8" },
     { name = "python-xlib", marker = "sys_platform == 'linux'", specifier = ">=0.33" },
     { name = "sherpa-onnx", specifier = ">=2.0" },
+    { name = "sotto-cli", directory = "../sotto-cli" },
     { name = "sounddevice", specifier = ">=0.5" },
 ]
 
@@ -981,6 +983,15 @@ build = [
     { name = "pillow", specifier = ">=10" },
     { name = "pyinstaller", specifier = ">=6.10" },
 ]
+dev = [{ name = "pytest", specifier = ">=8" }]
+
+[[package]]
+name = "sotto-cli"
+source = { directory = "../sotto-cli" }
+
+[package.metadata]
+
+[package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=8" }]
 
 [[package]]

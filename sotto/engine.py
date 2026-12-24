@@ -191,6 +191,8 @@ class Engine(QObject):
         self._parts: list[str] = []  # what is left of a long text being pasted in pieces
         self.cards = None  # what agents are waiting for: cards.py
         self._offer = None  # what the notice's button does, when it isn't Undo or Retry
+        self.buttons_shown = True  # False without a window: then there is nothing to click
+        self._mark_in_view = False
         self._recover()
 
         self._show = self._timer(SHOW_AFTER_MS, self._reveal)
@@ -222,7 +224,7 @@ class Engine(QObject):
     buttons = Property(bool, lambda s: s._free or bool(getattr(s.keys, "label", "")), notify=changed)  # the pill's own cancel and stop
     hotkeyLabel = Property(str, lambda s: getattr(s.keys, "label", "") or HOTKEYS.get(s.config["hotkey"], s.config["hotkey"]), notify=changed)
     replyLabel = Property(str, lambda s: f"{s.keys.REPLY} + {s.hotkeyLabel}" if s.keys.REPLY else "", notify=changed)  # "" where there is no such key
-    idlePill = Property(bool, lambda s: s.config["idle_pill"], notify=changed)
+    idlePill = Property(bool, lambda s: s.config["idle_pill"] and not s._mark_in_view, notify=changed)
     bands = Property(list, lambda s: s._bands, notify=bandsChanged)
 
     def _set(self, state: str, notice: str = "", action: str = "") -> None:
@@ -670,7 +672,7 @@ class Engine(QObject):
             self._pasting, self._ours, self._saved, self._parts = False, None, None, []
             QGuiApplication.clipboard().setText(self._last_text or mine.text())
             if getattr(self.desktop, "may_ask", False):
-                self.offer("Copied. Press Ctrl+V to paste it", "Paste for me", lambda: self.desktop.ask_soon(self._allowed.emit))
+                self.offer("Copied. Press Ctrl+V to paste it", "Paste for me", lambda: self.desktop.ask_soon(self._allowed.emit), ask=True)
             else:
                 self.tell("Copied. Press Ctrl+V to paste it")
             return self._flush()
@@ -717,8 +719,17 @@ class Engine(QObject):
         if not self.recorder:
             self._set("notice", message)
 
-    def offer(self, message: str, button: str, do) -> None:
-        """A message with a button of its own."""
+    def set_mark_in_view(self, on: bool) -> None:
+        """The terminal in front has a coding agent with Sotto's mark in it, so the resting pill makes room."""
+        if on != self._mark_in_view:
+            self._mark_in_view = on
+            self.changed.emit()
+
+    def offer(self, message: str, button: str, do, ask: bool = False) -> None:
+        """A message with a button of its own. `ask`: it only leads to a question of the system, so without buttons it's done right away."""
+        if not self.buttons_shown:
+            self.tell(message)
+            return do() if ask else None
         if not self.recorder:
             self._set("notice", message, button)
             self._offer = do

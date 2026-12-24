@@ -15,7 +15,19 @@ env:
   SOTTO_MODELS: ${{ github.workspace }}/models
 
 jobs:
+  cli:  # goes away once the CLI has a public repository, see "The sotto command" in CONTRIBUTING.md
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Is the CLI's repository public yet?
+        run: |
+          if grep -q '^sotto-cli = { path' pyproject.toml; then
+            echo "::error::Sotto needs sotto-cli, which is still taken from the folder next door. Nothing can be built here before that has a public repository."
+            exit 1
+          fi
+
   test:
+    needs: cli
     strategy:
       fail-fast: false
       matrix:
@@ -44,6 +56,9 @@ jobs:
         run: |
           sudo apt-get install -y --no-install-recommends xterm
           SOTTO_TEST_TERMINAL="xterm -e" xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; .venv/bin/python tests/tools/connect.py models'
+      - name: The protocol, the engine by itself, and the app taking over (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; .venv/bin/python tests/tools/split.py models'
       - name: Every known way to lose a dictation (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; .venv/bin/python tests/tools/losses.py models'
@@ -60,6 +75,7 @@ jobs:
         with: { name: "shots-${{ matrix.os }}", path: shots, if-no-files-found: ignore }
 
   build:
+    needs: cli
     strategy:
       fail-fast: false
       matrix:
@@ -84,6 +100,14 @@ jobs:
           uv run python -c "from sotto import localstt as m; m.installed('parakeet-small') or m.download('parakeet-small', lambda *a: None)"
       - run: uv run python packaging/icon.py
       - run: uv run pyinstaller --noconfirm --log-level WARN packaging/sotto.spec
+      - name: The engine by itself, for the CLI
+        run: uv run pyinstaller --noconfirm --log-level WARN packaging/engine.spec && packaging/engine.sh
+      - name: Does it start, answer and hear?
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then dist/sotto-engine.app/Contents/MacOS/sotto-engine selftest tests/data/speech.wav
+          elif [ "$RUNNER_OS" = Linux ]; then xvfb-run -a dist/sotto-engine/sotto-engine selftest tests/data/speech.wav
+          else dist/sotto-engine/sotto-engine.exe selftest tests/data/speech.wav; fi
+          cat selftest.json
 
       - name: AppImage and .deb
         if: runner.os == 'Linux'

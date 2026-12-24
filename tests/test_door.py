@@ -1,0 +1,148 @@
+"""The protocol: the CLI's own checks (sotto_cli/conformance.py) against the real socket, with stand-ins for the microphone and the models behind it."""
+import threading
+import time
+from types import SimpleNamespace
+
+import pytest
+from PySide6.QtCore import QCoreApplication, QObject, Signal
+from PySide6.QtWidgets import QApplication
+from sotto_cli import conformance, wire
+
+from sotto import cards, door, mark, presence, route
+from sotto.client import Client
+from sotto.config import Config
+from sotto.notes import Notes
+from sotto.store import Store
+
+
+class Engine(QObject):
+    changed, raisePill = Signal(), Signal()
+    replyLabel, hotkeyLabel, free, state, quiet, bands, session, recorder = "Alt + Right Ctrl", "Right Ctrl", False, "idle", False, [0.0] * 7, None, None
+
+    def __init__(self):
+        super().__init__()
+        self.did, self.keys = [], SimpleNamespace(capture_escape=lambda on: None)
+
+    def __getattr__(self, name):
+        if name.startswith("_"):
+            raise AttributeError(name)
+        return lambda *a, **k: self.did.append((name, *a))
+
+
+@pytest.fixture
+def core(tmp_path, monkeypatch):
+    qt = QCoreApplication.instance() or QApplication([])
+    monkeypatch.setattr(door, "SOCKET", f"sotto-door-{time.time_ns()}")
+    monkeypatch.setattr(route, "agents", lambda: [])
+    config, store, engine = Config(tmp_path / "config.json"), Store(tmp_path / "db"), Engine()
+    client = Client(config)
+    core = SimpleNamespace(config=config, store=store, engine=engine, client=client, qt=qt, name="Sotto engine", version="1.2.3", has_window=False, changed=lambda: None, models_changed=lambda: None,
+                           prune=lambda: None, show=lambda: None, configure=config.update)
+    core.notes = Notes(config, store, client, tmp_path / "recordings")
+    core.cards = cards.Cards(engine)
+    core.door = door.Door(core)
+    core.door.listen()
+    path = core.door.address
+    monkeypatch.setattr(wire, "doors", lambda here=False: [path])
+    presence.tell("idle", path, mark.shown(engine, core.notes, core.cards, words=True))
+
+    def ask(fn):  # from another thread, while this one keeps the socket going
+        out = {}
+
+        def work():
+            try:
+                out["got"] = fn()
+            except BaseException as e:
+                out["wrong"] = e
+        t = threading.Thread(target=work)
+        t.start()
+        end = time.monotonic() + 20
+        while t.is_alive() and time.monotonic() < end:
+            qt.processEvents()
+            time.sleep(0.001)
+        if "wrong" in out:
+            raise out["wrong"]
+        return out["got"]
+    core.ask = ask
+    yield core
+    core.door.server.close()
+    core.notes.shutdown()
+    presence.gone()
+
+
+@pytest.mark.parametrize("check", conformance.CHECKS, ids=lambda c: c.__name__)
+def test_the_protocol(core, check):
+    core.ask(check)
+
+
+def test_everything_it_can_do_is_announced(core):
+    can = core.ask(wire.hello)["can"]
+    assert {"hello", "listen", "hook", "words", "settings", "models", "history", "microphone", "checkup"} <= set(can) and not [c for c in can if c.startswith("_")]
+
+
+def test_words(core):
+    add = lambda **q: core.ask(lambda: wire.ask({"do": "words", **q}))
+    assert add(add=[{"word": "Qwen", "sounds": "quen"}]) == {"words": [{"word": "Qwen", "sounds": "quen"}]}
+    assert "Not in" in add(remove=["Kwen"])["error"] and add(remove=["qwen"]) == {"words": []}
+
+
+def test_history(core):
+    core.store.add("raw", "Open engine.py", "", 1, 1, True, True)
+    ask = lambda **q: core.ask(lambda: wire.ask({"do": "history", **q}))
+    row, = ask(query="engine")["dictations"]
+    assert row["text"] == "Open engine.py" and ask(query="nope")["dictations"] == []
+    assert "error" in ask(delete=999) and ask(delete=row["id"]) == {"text": "Deleted"} and ask()["dictations"] == []
+
+
+def test_settings(core):
+    change = lambda key, value: core.ask(lambda: wire.ask({"do": "settings", "set": {key: value}}))
+    now = lambda got: {s["key"]: s["value"] for s in got["settings"]}
+    assert now(change("sound", "off"))["sound"] == "off" and now(change("cleanup", "off"))["cleanup"] is False and now(change("keep_days", "30"))["keep_days"] == 30
+    for key, value in (("sound", "drums"), ("cleanup", "maybe"), ("keep_days", "soon"), ("offline_command", "rm x"), ("mic_command", "x"), ("nope", "1")):
+        assert "error" in change(key, value)
+    assert core.config["offline_command"] == "" and core.config["mic_command"] == ""
+    secret = now(change("stt_key", "sk-secret"))
+    assert secret["stt_key"] == "set" and now(change("stt_key", "$MY_KEY"))["stt_key"] == "$MY_KEY"  # a key is never shown
+
+
+def test_models(core):
+    got = core.ask(lambda: wire.ask({"do": "models"}))["models"]
+    assert {"speech"} <= {m["for"] for m in got} and sum(m["best"] for m in got if m["for"] == "speech") == 1
+    assert "no model" in core.ask(lambda: wire.ask({"do": "models", "use": "nope"}))["error"] and "Get it first" in core.ask(lambda: wire.ask({"do": "models", "use": got[0]["id"]}))["error"]
+
+
+def test_getting_a_model_shows_how_far_it_is(core, monkeypatch):
+    monkeypatch.setattr(door.localstt, "download", lambda name, progress, stopped: [progress(n / 4, "Downloading") for n in range(5)])
+    steps = []
+    name = core.ask(lambda: wire.ask({"do": "models"}))["models"][0]["id"]
+    assert "is here" in core.ask(lambda: wire.ask({"do": "models", "get": name}, 10, step=steps.append))["text"]
+    assert [s["progress"] for s in steps] == [0, 0.25, 0.5, 0.75, 1]
+
+
+def test_an_older_cli_gets_the_answers_it_knows(core):
+    """What it was given up to 0.6 has to stay as it was, to the letter: it passes these on to agents."""
+    core.store.add("raw", "Open engine.py", "", 1, 1, True, True)
+    old = lambda **q: core.ask(lambda: next(iter(conformance._raw(conformance._json(q)))))
+    assert set(old(do="search_dictations", query="")["dictations"][0]) == {"when", "app", "text"}
+    assert old(do="add_words", words=["Anoushka"]) == {"text": "Added 1 words"} and old(do="cancel") == {"text": ""}
+
+
+def test_a_voice_in_the_mark():
+    engine, notes = Engine(), SimpleNamespace(active=False, paused=False, elapsed="0:07")
+    view = {"id": 0, "who": "", "text": "", "choices": []}
+    queue = SimpleNamespace(view=view, waiting=lambda: [])
+    say = lambda **k: ([setattr(engine, n, v) for n, v in k.items()], mark.shown(engine, notes, queue, words=True))[1]
+    assert say() == "▂▄▆▃▁"
+    assert say(state="recording", bands=[0, 0.2, 0.9, 1, 0.5, 0, 0]) == "▂▇█▅▁ listening"
+    queue.view = {**view, "id": 99, "who": "api"}
+    assert say().endswith("listening, for api")
+    queue.view = view
+    assert say(state="processing") == "▂▄▆▃▁ tidying up"
+    assert say(state="notice", notice="Didn't catch that") == "▂▄▆▃▁ didn't catch that" and say(notice="Sent to api") == "▂▄▆▃▁ sent to api"
+    queue.waiting = lambda: ["api", "docs"]
+    assert say(state="idle") == "▂▄▆▃▁ api and docs ask"
+    queue.view = {**view, "id": 1, "who": "→ api", "text": "Run the tests " * 9}
+    assert say().startswith("▂▄▆▃▁ → api: Run the tests") and len(say()) < 95 and "Esc stops it" in say()
+    assert "Run" not in mark.shown(engine, notes, queue, words=False)  # with a window, the card shows it
+    queue.view, queue.waiting, notes.active = view, lambda: [], True
+    assert say() == "▂▄▆▃▁ recording 0:07"

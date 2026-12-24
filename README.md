@@ -98,6 +98,8 @@ claude "$(sotto recap)"             # closed the wrong terminal? start again wit
 
 [Terminals and coding agents](docs/agents.md)
 
+Live in the terminal, and want no window at all? [Sotto CLI](https://github.com/buck3y/sotto-cli) is the same engine with nothing on your screen but the mark.
+
 ### Writes the notes for you
 
 Record a lecture, a meeting or a long thought, for hours if you like. Sotto writes the summary, the to-do list with its deadlines, and the topics with their key terms. It can
@@ -190,8 +192,9 @@ With [uv](https://docs.astral.sh/uv/) installed:
 
 ```sh
 git clone https://github.com/buck3y/sotto && cd sotto
+git clone https://github.com/buck3y/sotto-cli ../sotto-cli    # the `sotto` command, a project of its own
 uv sync
-uv run sotto
+uv run sotto-desktop
 ```
 
 ## Contributing

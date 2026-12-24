@@ -1,0 +1,120 @@
+"""The engine: everything but the window. Settings, history, models, the key, long recordings, what agents ask, the socket and the small file for the mark.
+
+App (app.py) puts a window, a pill, cards and a tray icon around it. Headless (headless.py) is for people who live in the terminal, and shows nothing."""
+from __future__ import annotations
+
+import signal
+
+from PySide6.QtCore import QObject, QTimer
+from PySide6.QtGui import QGuiApplication
+
+from . import __version__, localstt, mark, presence, project
+from .cards import Cards
+from .client import Client
+from .config import DATA_DIR, Config
+from .door import Door
+from .engine import Engine
+from .notes import Notes
+from .store import Store
+
+
+def prune(config: Config, store: Store, notes: Notes) -> None:
+    """Delete what the user doesn't want to keep any longer."""
+    gone = store.prune(int(config["keep_days"]), skip=notes.current if notes.active else 0)
+    notes.forget_audio(gone)
+    kept = store.kept_audio()  # sound whose history entry was deleted
+    for f in (DATA_DIR / "untranscribed").glob("*.wav"):
+        if str(f) not in kept:
+            f.unlink(missing_ok=True)
+
+
+class Core(QObject):
+    name, has_window = "Sotto engine", False
+    version = __version__
+
+    def __init__(self, qt: QGuiApplication):
+        super().__init__()
+        self.qt = qt
+        self.config = Config()
+        if self.config["stt_local"] not in localstt.available() or not (self.config["setup_done"] or localstt.installed(self.config["stt_local"])):
+            self.config.data["stt_local"] = localstt.recommended()
+        self.store = Store()
+        self.client = Client(self.config)
+        self.engine = Engine(self.config, self.store, self.client)
+        self.notes = Notes(self.config, self.store, self.client)
+        self.engine.longRecording.connect(self.notes.toggle)
+        self.cards = Cards(self.engine)
+        self.notes.desktop = self.engine.desktop
+        self.notes.failed.connect(self.engine.tell)
+        self.notes.stopped.connect(lambda: self.engine.busy(True))
+        self._slow = QTimer(self, interval=30_000, singleShot=True)  # the speech server is away or there's a lot to do: don't keep the user waiting
+        self._slow.timeout.connect(lambda: self.engine.busy(False))
+        self.notes.stopped.connect(self._slow.start)
+        self.notes.finished.connect(self._recorded)
+        self.door = Door(self)
+        self._voice = QTimer(self, interval=150, singleShot=True)  # how often the mark moves with it
+        self._voice.timeout.connect(self._presence)
+        for changed in (self.engine.changed, self.notes.changed, self.cards.changed):
+            changed.connect(self._presence)
+        self.engine.bandsChanged.connect(lambda: None if self._voice.isActive() or not project.live() else self._voice.start())
+        self._minute = QTimer(self, interval=30_000)
+        self._minute.timeout.connect(presence.alive)
+        self._minute.start()
+        self._sweep = QTimer(self, interval=3600_000)
+        self._sweep.timeout.connect(self.prune)
+        self._sweep.start()
+        # Let Python see Ctrl+C / SIGTERM while Qt's loop is running.
+        signal.signal(signal.SIGINT, lambda *_: self.qt.quit())
+        signal.signal(signal.SIGTERM, lambda *_: self.qt.quit())
+        self._beat = QTimer(self, interval=400)
+        self._beat.timeout.connect(lambda: None)
+        self._beat.start()
+
+    # --- what the window does differently -------------------------------------------------------------------------
+    def configure(self, values: dict) -> None:
+        self.config.update(values)
+        self.engine.apply_config()
+
+    def changed(self) -> None:
+        """Something in the history, the dictionary or the recordings is different now."""
+
+    def models_changed(self) -> None:
+        """A model came or went."""
+
+    def show(self) -> None:
+        pass
+
+    def prune(self) -> None:
+        prune(self.config, self.store, self.notes)
+
+    def _recorded(self, note: int, length: str) -> None:
+        """A long recording has ended and is transcribed."""
+        self._slow.stop()
+        self.engine.busy(False)
+        if not length:
+            return self.engine.tell("Didn't catch that")
+        words = self.notes.as_text(note)
+        if self.notes.belongs_in(note, self.engine.desktop.focused()):
+            return self.engine.paste_text(words)
+        self._saved(note, length, words)
+
+    def _saved(self, note: int, length: str, words: str) -> None:
+        self.engine.tell(f"Saved to your recordings, {length}")
+
+    # --- the mark -------------------------------------------------------------------------------------------------
+    def _presence(self) -> None:
+        state = "recording" if self.notes.active and not self.notes.paused else self.engine.state
+        presence.tell(state, self.door.address, mark.shown(self.engine, self.notes, self.cards, words=not self.has_window))
+
+    # --- the end --------------------------------------------------------------------------------------------------
+    def run(self) -> int:
+        self.door.listen()
+        self._presence()
+        code = self.qt.exec()
+        presence.gone()
+        self.notes.shutdown()
+        self.engine.shutdown()
+        self.client.local.stop()
+        self.client.local_llm.stop()
+        self.client.local_big.stop()
+        return code

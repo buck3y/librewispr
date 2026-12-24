@@ -20,7 +20,7 @@ time. You can check a download against `SHA256SUMS.txt` in the release, and ever
 curl -fsSL https://raw.githubusercontent.com/buck3y/sotto/main/packaging/install.sh | sh
 ```
 
-downloads the right file, checks it against `SHA256SUMS.txt`, and installs it in your home folder without root. It offers the `.deb` where there is apt, and to [connect your coding agents](connect.md). Run it again to update, or with
+downloads the right file, checks it against `SHA256SUMS.txt`, and installs it in your home folder without root. It offers the `.deb` where there is apt, and to [connect your coding agents](https://github.com/buck3y/sotto-cli/blob/main/docs/connect.md). Run it again to update, or with
 `| sh -s -- --uninstall` to take Sotto away. [The script](../packaging/install.sh) is short, if you'd like to read it first.
 
 ## Windows
@@ -74,6 +74,7 @@ The AppImage needs `parecord` (from `pulseaudio-utils`) or `pw-record`, which ne
 
 ```sh
 git clone https://github.com/buck3y/sotto && cd sotto
+git clone https://github.com/buck3y/sotto-cli ../sotto-cli
 uv sync
-uv run sotto
+uv run sotto-desktop
 ```

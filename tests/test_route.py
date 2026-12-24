@@ -3,6 +3,8 @@ import json
 
 import pytest
 
+from sotto_cli import terminals
+
 from sotto import route
 
 
@@ -15,7 +17,7 @@ def ran(monkeypatch):
             return True, PS[args[-1]]
         calls.append((name, *args, *([stdin] if stdin is not None else [])))
         return answers.get((name, args[0]), answers.get((name, *args[:2]), (True, "")))
-    monkeypatch.setattr(route, "_run", run)
+    monkeypatch.setattr(terminals, "run", run)
     monkeypatch.setattr(route.time, "sleep", lambda s: None)
     return calls, answers
 
@@ -25,17 +27,6 @@ HERDR = {"result": {"agents": [{"agent": "claude", "agent_status": "blocked", "c
 TMUX = "".join("/tmp/t/default:" + "\t".join(row) + "\n" for row in (
     ("%1", "2.1.356", "2.1.356", "/p/api", "/dev/pts/1"), ("%2", "bash", "bash", "/p", "/dev/pts/2"), ("%3", "node", "tests", "/p/web", "/dev/pts/3"), ("%4", "node", "node", "/p/web", "/dev/pts/4")))
 PS = {"pts/3": "Ss   -bash\nSl+  node /usr/bin/codex --yolo\n", "pts/4": "Ss   -bash\nS    node /usr/bin/codex\nR+   node server.js\n"}
-
-
-def test_who_is_running(ran):
-    ran[1].update({("herdr", "agent", "list"): (True, json.dumps(HERDR)), ("tmux", "list-panes"): (True, TMUX)})
-    assert [(a.name, a.kind, a.pane, a.waiting) for a in route.agents()] == [
-        ("api", "claude", "herdr:w1:p1", True), ("docs", "codex", "herdr:w1:p2", False), ("api", "claude", "tmux:/tmp/t/default:%1", None), ("tests", "codex", "tmux:/tmp/t/default:%3", None)]
-
-
-def test_nothing_installed_or_an_unknown_version(ran):
-    ran[1].update({("herdr", "agent", "list"): (True, "{}"), ("tmux", "list-panes"): (False, "")})
-    assert route.agents() == []
 
 
 def test_tmux_gets_the_words_and_then_enter(ran):
@@ -61,17 +52,9 @@ def test_words_never_reach_a_shell_where_the_agent_was(ran):
 def test_herdr_refuses_while_a_question_is_open(ran):
     calls, answers = ran
     answers.update({("herdr", "agent", "list"): (True, json.dumps(HERDR)), ("herdr", "agent", "prompt"): (False, '{"error":{"code":"agent_blocked"}}')})
-    api = route.Herdr().agents()[0]
+    api = terminals.Herdr().agents()[0]
     assert route.send(api, "--wait") == "api is waiting for an answer"
     assert calls[-1] == ("herdr", "agent", "prompt", "w1:p1", " --wait")
-
-
-def test_an_agents_own_name(ran, monkeypatch):
-    assert route.my_pane() == "" and route.my_name("/p/shop") == "shop"
-    ran[1][("tmux", "list-panes")] = (True, TMUX)
-    monkeypatch.setenv("TMUX", "/tmp/t/default,123,0")
-    monkeypatch.setenv("TMUX_PANE", "%3")
-    assert route.my_pane() == "tmux:/tmp/t/default:%3" and route.my_name("/p/web") == "tests"
 
 
 API, DOCS, DOCS2, WEB, ANOTHER = (route.Agent(n, "claude", f"/p/{n}", f"tmux:s:%{i}", None) for i, n in enumerate(("api", "docs", "docs-2", "web-shop", "api")))

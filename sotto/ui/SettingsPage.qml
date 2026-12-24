@@ -19,7 +19,7 @@ Page {
     SettingRow { title: "Type long recordings too"; detail: "When one ends, its text goes into the window you started it in, if that's still in front. Always saved to Recordings as well."; Toggle { checked: page.s.paste_long; onClicked: hub.set("paste_long", checked) } }
     SettingRow { title: "Say \"press enter\" to send"; detail: "At the end of a dictation, it presses Enter instead of typing the words."; Toggle { checked: page.s.press_enter; onClicked: hub.set("press_enter", checked) } }
     SettingRow { title: "Sound"; detail: "When recording starts and stops. Choose one to hear it."; Dropdown { width: 200; model: hub.sounds; value: page.s.sound; onPicked: v => { hub.set("sound", v); hub.hear(v) } } }
-    SettingRow { last: true; title: "Always show the pill"; detail: "Off hides it until you start dictating."; Toggle { checked: page.s.idle_pill; onClicked: hub.set("idle_pill", checked) } }
+    SettingRow { last: true; title: "Always show the pill"; detail: "Off hides it until you start dictating. In a terminal with a connected coding agent it makes room for the mark there."; Toggle { checked: page.s.idle_pill; onClicked: hub.set("idle_pill", checked) } }
 
     Heading { text: "App" }
     SettingRow { title: "Appearance"; Segments { value: page.s.theme; options: [{ value: "system", label: "Match my system" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]; onPicked: v => hub.set("theme", v) } }

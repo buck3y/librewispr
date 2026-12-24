@@ -7,14 +7,14 @@ Hold the dictation key and talk, as anywhere else. Two things are different in a
 - **Names come out the way your project spells them.** Say "open engine dot py and fix the read selection function" and you get
   `open engine.py and fix the read_selection function`. Sotto looks at which folder the terminal is in and reads the file names there, and the names of functions and classes in recently changed files.
   That stays on your computer and nothing is stored. A function's name needs a word such as "function", "method" or "class" next to it, or at least three words, so that
-  ordinary sentences are left alone. You can turn this off in Settings. On Linux with X11 it works in any terminal. On Wayland, Windows and macOS, and over SSH, a [connected agent](connect.md) tells Sotto the folder.
+  ordinary sentences are left alone. You can turn this off in Settings. On Linux with X11 it works in any terminal. On Wayland, Windows and macOS, and over SSH, a [connected agent](https://github.com/buck3y/sotto-cli/blob/main/docs/connect.md) tells Sotto the folder.
 - **Long dictations are pasted in short parts**, so that agents such as Claude Code show your words instead of "[Pasted text]".
 
 ## Answer your agents from any window
 
 When an agent has a question or needs your permission, a card appears above the pill. It opens no microphone and takes no focus, so carry on until you're ready. Then **hold Alt and the dictation key**
 (on a Mac, Command and the dictation key), say your answer and let go. It goes to that agent, and the next card appears. A normal dictation, without Alt, still goes to the app you're in, cards or not.
-The agent has to tell Sotto when it needs you, through [hooks in its settings](#the-hooks-behind-it).
+The agent has to tell Sotto when it needs you, through [hooks in its settings](https://github.com/buck3y/sotto-cli/blob/main/docs/agents.md#the-hooks-behind-it), which `sotto connect` puts there.
 
 - **Later:** hold the two keys and press Esc before you've said anything, or click the ×. The question is still open in the agent's own terminal, and as long as it is, the resting pill shows a small lavender bar.
 - **In the terminal:** Claude Code's own prompt stays there too. Answer it there and the card goes away by itself. Codex shows its own once you've set the card aside, or after two minutes.
@@ -53,96 +53,35 @@ An agent is called what you named it in Herdr, or its tmux window, or else its p
 
 - **Wayland:** cards appear, but the reply key doesn't work there, because a Wayland desktop lets no app keep a key from the others. Click **Answer** on the card and talk. What needs a key press has to be allowed in the terminal, and "say who" isn't available.
 - **Windows and macOS:** the cards and the reply key are there but new. Try them on something unimportant first.
-- **Agents:** Claude Code asks questions and permission through cards. Codex only asks permission, and since it mostly asks to leave its sandbox, that always takes the key press. Other agents can use the `ask_by_voice` tool below.
+- **Agents:** Claude Code asks questions and permission through cards. Codex only asks permission, and since it mostly asks to leave its sandbox, that always takes the key press. Other agents can use the [`ask_by_voice` tool](https://github.com/buck3y/sotto-cli/blob/main/docs/agents.md#what-agents-can-read).
   One prompt of Claude Code never reaches its hooks: the one for a sandboxed command that wants to use the network.
 - **Terminals:** other terminals, tmux servers with a name of their own and Herdr's new app aren't searched for agents. Their questions still come through.
 - **Yes and no** are understood in English. In other languages use the key.
 - `claude -p`, which scripts use, puts up no cards: there may be nobody to answer them.
 
-## Speak into any command
+## The `sotto` command
 
-`sotto listen` records until you press Enter, then prints the text:
-
-```sh
-claude "$(sotto listen)"
-sotto listen >> notes.md
-```
-
-## Pick up a session that closed
-
-Closed the wrong terminal, or did it crash? Sotto remembers which project each dictation was for. In the project's folder:
-
-```sh
-claude "$(sotto recap)"
-```
-
-That starts a new session with everything you said in the last one, in order, and asks the agent to check what's been done already. `sotto recap 2` goes one session further back. A session ends after an hour and a half
-without dictating. You can also open **Home > By project** and press **Copy for a new session**, or just tell an agent that has Sotto to pick up where you left off.
-
-It covers what you dictated, not what you typed or what the agent answered. It needs history to be on, and Sotto has to know the project: on Linux with X11 it always does, on Windows and macOS while an [agent is connected](connect.md). On Wayland
-Sotto can't tell which window your words went to, so it doesn't file them under a project.
-
-## Let agents use Sotto
+Sotto Desktop brings a command along. `sotto connect` plugs Sotto into Claude Code, Codex, Antigravity, OpenCode, Pi and other agents on this computer, shows a small mark in each while you dictate, and can be undone. `sotto listen` prints what
+you say, and `sotto recap` starts a closed session again with everything you said in it:
 
 ```sh
 sotto connect
+claude "$(sotto listen)"
+claude "$(sotto recap)"
 ```
 
-plugs Sotto into Claude Code, Codex, Antigravity, OpenCode, Pi and other agents on this computer, shows a small mark in each while you dictate, and can be undone. [How it works, and what it changes](connect.md).
+It is a project of its own, [Sotto CLI](https://github.com/buck3y/sotto-cli), and everything about it is explained there: [what agents can read](https://github.com/buck3y/sotto-cli/blob/main/docs/agents.md#what-agents-can-read), [what `connect` changes](https://github.com/buck3y/sotto-cli/blob/main/docs/connect.md), and how it works over SSH.
+If you live in the terminal and don't want a window at all, you can use it without this app.
 
-By hand, any agent that speaks [MCP](https://modelcontextprotocol.io) can start `sotto mcp`. This is what they get:
-
-| Tool | What it does |
-| --- | --- |
-| `ask_by_voice` | Puts a question on a card, and gets what you answer. Agents with [hooks](#the-hooks-behind-it) don't need it: their own questions come through |
-| `recall_session` | Gets back what you said in this project's last session |
-| `search_dictations` | Searches what you've dictated |
-| `list_recordings`, `read_recording` | Finds and reads your long recordings |
-| `add_words` | Teaches Sotto how to spell names from the project |
-
-An agent you add can read everything you've dictated and recorded, and sends what it reads to its own model. Add only agents you trust with that. The microphone never starts without the pill showing.
-
-## The hooks behind it
-
-Agents tell Sotto what they need by running `sotto hook AGENT` from their own hooks. It reads the hook's input, passes it on to the running app and prints your answer the way that agent expects it.
-It takes a few hundredths of a second, and prints nothing and exits with 0 if Sotto isn't running or anything is wrong. Only while you have a card to answer does it wait.
-
-**Claude Code**, `hooks` in `~/.claude/settings.json`. The command is `sotto`, or whatever starts your copy, with `hook` and `claude-code` as its arguments:
-
-| Event | Matcher | Timeout | For |
-| --- | --- | --- | --- |
-| `PermissionRequest` | none, so every tool | 14400 | Questions and approvals |
-| `PostToolUse` | `AskUserQuestion` | 10 | Taking the card away when you answered in the terminal |
-| `Stop` | none | 10 | "Finished" |
-| `SessionStart` | `startup\|resume` | 10 | Knowing which agent is in which terminal |
-
-```json
-{"type": "command", "command": "sotto", "args": ["hook", "claude-code"], "timeout": 14400}
-```
-
-Don't use `PreToolUse` for questions: Claude Code hides its own question for as long as such a hook waits. With `PermissionRequest` the question stays in the terminal as well, and whoever answers first decides.
-
-**Codex**, `~/.codex/hooks.json`, with the command `sotto hook codex`:
-
-| Event | Matcher | Timeout | For |
-| --- | --- | --- | --- |
-| `PermissionRequest` | none | 120 | Approvals |
-| `Stop` | none | 10 | "Finished" |
-| `SessionStart` | `startup\|resume` | 10 | Knowing which agent is in which terminal |
-
-Codex only runs hooks that you have looked at and trusted, with `/hooks`. Its own prompt only appears once the hook has given up. So Sotto lets go after 110 seconds, and at once if you typed in that terminal
-in the last 20 seconds (Linux). Codex has no hook for questions.
-
-Tried with Claude Code 2.1.356 and Codex 0.180.
-
-## Where the command is
-
-| Installed with | Use |
+| Installed with | The command |
 | --- | --- |
 | `.deb` | `sotto` |
+| The installer script | `sotto`, in `~/.local/bin` |
 | AppImage | the AppImage file itself, such as `~/Sotto.AppImage listen` |
 | macOS | `/Applications/Sotto.app/Contents/MacOS/Sotto` |
 | Windows | `%LOCALAPPDATA%\Programs\Sotto\sotto-cli.exe` |
 | Source | `uv run sotto` |
 
-Sotto has to be running.
+If you have Sotto CLI as well, installed by itself, both work with this app, whatever their age. `sotto --version` shows which one you are using, and which app is running.
+
+When the window in front is a terminal with a connected agent, the resting pill makes room, because the mark there shows the same.

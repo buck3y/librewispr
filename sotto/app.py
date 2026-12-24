@@ -1,11 +1,8 @@
-"""The desktop app: tray icon, floating pill, main window, and the `sotto <command>` socket."""
+"""The desktop app: a window, a floating pill, cards and a tray icon around the engine (core.py)."""
 from __future__ import annotations
 
-import getpass
-import itertools
 import json
 import os
-import signal
 import threading
 import time
 import wave
@@ -14,13 +11,12 @@ from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QRect, QRectF, QStandardPaths, QTimer, QUrl, Qt, Signal, Slot
 from PySide6.QtGui import QAction, QColor, QCursor, QDesktopServices, QFont, QFontDatabase, QGuiApplication, QIcon, QPainter, QPixmap, QTextBlockFormat, QTextCharFormat, QTextCursor, QTextDocument
-from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
+from sotto_cli import connect, places
 
-from . import __version__, audio, connect, locallm, localstt, presence, project, providers, sounds, text
-from .cards import Cards
+from . import __version__, audio, core, locallm, localstt, project, providers, sounds
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, ask_permission
@@ -29,10 +25,10 @@ from .engine import Engine
 from .learn import study
 from .notes import Notes
 from .store import Store
-from .system import LINUX, MAC, desktop_entry, first_name, microphones, prefers_dark, start_at_login, starts_at_login
+from .system import LINUX, MAC, Login, command, desktop_entry, first_name, microphones, prefers_dark
 
 UI = Path(__file__).parent / "ui"
-SOCKET = f"sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '')}"  # one instance per display
+LOGIN = Login("sotto", command("run", "--hidden"))
 
 
 def draw_icon(size: int, bars: str = "#FDFCF0", ground: str | None = "#1A1A1A") -> QPixmap:
@@ -73,7 +69,6 @@ class Hub(QObject):
     _tried = Signal(dict)
     _studied = Signal(list)
     _retried = Signal(int, str, str, str)
-    answered = Signal(object, str)
 
     def __init__(self, config: Config, store: Store, client: Client, engine: Engine, notes: Notes):
         super().__init__()
@@ -100,9 +95,6 @@ class Hub(QObject):
         notes.dataChanged.connect(self.dataChanged)
         self.poll = QTimer(self, interval=30000)
         self.poll.timeout.connect(self.checkServer)
-        self._sweep = QTimer(self, interval=3600_000)
-        self._sweep.timeout.connect(self.prune)
-        self._sweep.start()
         self.prune()
 
     def _run(self, fn) -> None:
@@ -238,12 +230,7 @@ class Hub(QObject):
 
     @Slot()
     def prune(self) -> None:
-        gone = self.store.prune(int(self.config["keep_days"]), skip=self.notes.current if self.notes.active else 0)
-        self.notes.forget_audio(gone)
-        kept = self.store.kept_audio()  # sound whose history entry was deleted
-        for f in (DATA_DIR / "untranscribed").glob("*.wav"):
-            if str(f) not in kept:
-                f.unlink(missing_ok=True)
+        core.prune(self.config, self.store, self.notes)
         self.dataChanged.emit()
 
     @Slot(str, str)
@@ -344,7 +331,7 @@ class Hub(QObject):
 
     # --- settings -----------------------------------------------------------------------------------------
     settings = Property(dict, lambda s: {**s.config.data, "stt_key": "", "llm_key": "", "has_stt_key": bool(s.config["stt_key"]),
-                                         "has_llm_key": bool(s.config["llm_key"]), "autostart": starts_at_login()}, notify=configChanged)
+                                         "has_llm_key": bool(s.config["llm_key"]), "autostart": LOGIN.on()}, notify=configChanged)
     dark = Property(bool, lambda s: s._dark if s.config["theme"] == "system" else s.config["theme"] == "dark", notify=themeChanged)
 
     @Slot()
@@ -369,7 +356,7 @@ class Hub(QObject):
     @Slot(str, "QVariant")
     def set(self, key: str, value) -> None:
         if key == "autostart":
-            start_at_login(bool(value))
+            LOGIN.set(bool(value))
             self.configChanged.emit()
         else:
             self.configure({key: value})
@@ -543,11 +530,13 @@ def install_menu_entry(only_if_missing: bool = False) -> Path | None:
         f.parent.mkdir(parents=True, exist_ok=True)
     if not icon.exists() and isinstance(QGuiApplication.instance(), QGuiApplication):  # drawing needs a screen connection
         draw_icon(256).save(str(icon))
-    path.write_text(desktop_entry(["run"], str(icon)))
+    path.write_text(desktop_entry(command("run"), str(icon)))
     return path
 
 
-class App:
+class App(core.Core):
+    name, has_window = "Sotto Desktop", True
+
     def __init__(self, argv: list[str], hidden: bool = False):
         if LINUX and os.environ.get("WAYLAND_DISPLAY") and os.environ.get("DISPLAY"):
             os.environ["QT_QPA_PLATFORM"] = "xcb"  # see desktop/wayland.py
@@ -555,31 +544,16 @@ class App:
         QQuickStyle.setStyle("Basic")
         # Colour-fringed text only works on opaque windows. On ours it came and went as things were redrawn, like a shadow.
         os.environ["QSG_DISTANCEFIELD_ANTIALIASING"] = "gray"
-        self.qt = QApplication(argv)
-        self.qt.setApplicationName("sotto")
-        self.qt.setApplicationDisplayName("Sotto")
-        self.qt.setDesktopFileName("sotto")
-        self.qt.setQuitOnLastWindowClosed(False)
-        self.qt.setWindowIcon(QIcon(draw_icon(256)))
+        qt = QApplication(argv)
+        qt.setApplicationName("sotto")
+        qt.setApplicationDisplayName("Sotto")
+        qt.setDesktopFileName("sotto")
+        qt.setQuitOnLastWindowClosed(False)
+        qt.setWindowIcon(QIcon(draw_icon(256)))
         for f in (UI / "fonts").glob("*.ttf"):
             QFontDatabase.addApplicationFont(str(f))
 
-        self.config = Config()
-        if self.config["stt_local"] not in localstt.available() or not (self.config["setup_done"] or localstt.installed(self.config["stt_local"])):
-            self.config.data["stt_local"] = localstt.recommended()
-        self.store = Store()
-        self.client = Client(self.config)
-        self.engine = Engine(self.config, self.store, self.client)
-        self.notes = Notes(self.config, self.store, self.client)
-        self.engine.longRecording.connect(self.notes.toggle)
-        self.cards = Cards(self.engine)
-        self.notes.desktop = self.engine.desktop
-        self.notes.failed.connect(self.engine.tell)
-        self.notes.stopped.connect(lambda: self.engine.busy(True))
-        self._slow = QTimer(interval=30_000, singleShot=True)  # the speech server is away or there's a lot to do: don't keep the pill waiting
-        self._slow.timeout.connect(lambda: self.engine.busy(False))
-        self.notes.stopped.connect(self._slow.start)
-        self.notes.finished.connect(self._recorded)
+        super().__init__(qt)
         self.hub = Hub(self.config, self.store, self.client, self.engine, self.notes)
         self.hub.configChanged.connect(self.notes.changed)
         self.notes.written.connect(lambda note: self.engine.offer("Your notes are ready", "Open", lambda: self._open_recording(note)))
@@ -599,8 +573,8 @@ class App:
         self.pill.regionChanged.connect(self._region)
         self.engine.raisePill.connect(self._place)
         self.qt.primaryScreenChanged.connect(self._place)
-        for s in self.qt.screens():
-            s.availableGeometryChanged.connect(self._place)
+        for screen in self.qt.screens():
+            screen.availableGeometryChanged.connect(self._place)
         self._place()
         self.pill.show()
         for w in (self.pill, self.card):
@@ -614,29 +588,39 @@ class App:
             self._mouse.start()
 
         self._tray()
-        self._asking: dict[int, QLocalSocket] = {}
-        self._serial = itertools.count(1)
-        self._released = 0.0
-        self.hub.answered.connect(self._answer)
-        self._listen()
-        self.engine.changed.connect(self._presence)  # for the mark in coding agents
-        self.notes.changed.connect(self._presence)
-        self.hub.poll.timeout.connect(presence.alive)
-        self._presence()
-        threading.Thread(target=connect.refresh, daemon=True).start()
+        self._glance = QTimer(self, interval=600)  # is the mark of a coding agent in view? Then the resting pill isn't needed
+        self._glance.timeout.connect(self._look)
+        self._glance.start()
+        threading.Thread(target=self._bring_cli, daemon=True).start()
         self.hub.checkServer()
         self.hub.poll.start()
         if not hidden or not self.config["setup_done"]:
             self.show()
-        # Let Python see Ctrl+C / SIGTERM while Qt's loop is running.
-        signal.signal(signal.SIGINT, lambda *_: self.qt.quit())
-        signal.signal(signal.SIGTERM, lambda *_: self.qt.quit())
-        self._beat = QTimer(interval=400)
-        self._beat.timeout.connect(lambda: None)
-        self._beat.start()
 
-    def _presence(self) -> None:
-        presence.tell("recording" if self.notes.active and not self.notes.paused else self.engine.state, self.sock.fullServerName())
+    @staticmethod
+    def _bring_cli() -> None:
+        """This app brings the `sotto` command along. Say where it is, so that a CLI that was installed by itself finds it, and bring the files in people's agents up to date."""
+        try:
+            places.write(DATA_DIR / "app.json", json.dumps({"start": command(), "version": __version__}).encode(), 0o600)
+            connect.refresh()
+        except OSError:
+            pass
+
+    def configure(self, values: dict) -> None:
+        self.hub.configure(values)
+
+    def changed(self) -> None:
+        self.hub.dataChanged.emit()
+
+    def models_changed(self) -> None:
+        self.hub.modelsChanged.emit()
+        self.hub.checkServer()
+
+    def _look(self) -> None:
+        if self.engine.state != "idle":
+            return
+        window = (self.engine.desktop.focused() or {}) if self.config["idle_pill"] and project.live() else {}
+        self.engine.set_mark_in_view(bool(window.get("terminal")) and project.agent_in_front(window.get("pid", 0)))
 
     def _place(self, *_) -> None:
         screen = QGuiApplication.screenAt(QCursor.pos()) or self.qt.primaryScreen()
@@ -681,172 +665,12 @@ class App:
         self.tray.activated.connect(lambda why: self.show() if why == QSystemTrayIcon.ActivationReason.Trigger else None)
         self.tray.show()
 
-    def _listen(self) -> None:
-        QLocalServer.removeServer(SOCKET)
-        self.sock = QLocalServer()
-        self.sock.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
-        self.sock.listen(SOCKET)
-        self.sock.newConnection.connect(self._command)
-
-    def _command(self) -> None:
-        c = self.sock.nextPendingConnection()
-        c.waitForReadyRead(300)
-        cmd = bytes(c.readAll().data())
-        while cmd.startswith(b"json") and not cmd.endswith(b"\n") and c.waitForReadyRead(300):
-            cmd += bytes(c.readAll().data())
-        cmd = cmd.decode().strip()
-        if cmd.startswith("json\t"):
-            return self._request(c, cmd[5:])
-        if cmd.startswith(("press", "release")):
-            c.disconnectFromServer()
-            return self._bound_key(*cmd.split(" "))
-        if cmd.startswith("transcribe\t"):
-            return self._transcribe(c, cmd.split("\t", 1)[1])
-        fn = {"show": self.show, "toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "quit": self.qt.quit}.get(cmd)
-        c.disconnectFromServer()
-        if fn:
-            fn()
-
-    def _bound_key(self, what: str, at: str = "") -> None:
-        """`sotto press` and `sotto release`, run by a desktop's key bindings. Each is a program of its own, so after a quick tap
-        the release can overtake the press. The time each one was started puts them back in order."""
-        when = float(at or time.monotonic())
-        if what == "release":
-            self._released = when
-            self.engine._on_key("up", when)
-        else:
-            self.engine._on_key("down", when)
-            if self._released > when:
-                self.engine._on_key("up", self._released)
-
-    def _transcribe(self, c: QLocalSocket, path: str) -> None:
-        """`sotto transcribe file.wav`: the same models, dictionary and clean-up for other programs."""
-        key, personal = next(self._serial), self.store.personal()
-        self._asking[key] = c
-        c.disconnected.connect(lambda: self._asking.pop(key, None))
-
-        def work():
-            try:
-                with wave.open(path) as f:
-                    if (f.getframerate(), f.getnchannels(), f.getsampwidth()) != (16000, 1, 2):
-                        raise ValueError
-                    pcm = f.readframes(f.getnframes())
-                self.client.check(warm=True)
-                raw = self.client.transcribe(pcm)
-                out = self.client.clean(raw, "prompts", self.config["styles"]["prompts"], personal)[0] if raw else ""
-                answer = {"text": text.expand_snippets(out, snippets), "raw": raw}
-            except ServerError as e:
-                answer = {"error": str(e)}
-            except (OSError, EOFError, ValueError, wave.Error):
-                answer = {"error": "Needs a 16 kHz mono 16-bit WAV file"}
-            self.hub.answered.emit(key, json.dumps(answer))
-        snippets = self.store.snippets()
-        threading.Thread(target=work, daemon=True).start()
-
-    def _recorded(self, note: int, length: str) -> None:
-        """A long recording has ended and is transcribed."""
-        self._slow.stop()
-        self.engine.busy(False)
-        if not length:
-            return self.engine.tell("Didn't catch that")
-        words = self.notes.as_text(note)
-        if self.notes.belongs_in(note, self.engine.desktop.focused()):
-            return self.engine.paste_text(words)
+    def _saved(self, note: int, length: str, words: str) -> None:
         self.engine.offer(f"Saved to Recordings, {length}", "Paste it", lambda: self.engine.paste_text(words))
 
     def _open_recording(self, note: int) -> None:
         self.show()
         self.hub.openRecording.emit(note)
-
-    @staticmethod
-    def _session(q: dict) -> None:
-        """An agent says which folder it works in."""
-        project.tell(str(q["id"]), str(q["folder"]), str(q.get("terminal", "")), q.get("names"), bool(q.get("ended")))
-
-    def _request(self, c: QLocalSocket, body: str) -> None:
-        """What `sotto listen` and agents ask for. Only programs run by the same user can reach this socket."""
-        key = next(self._serial)  # never used again, so a late answer can't reach somebody else
-        self._asking[key] = c
-        c.disconnected.connect(lambda: self._asking.pop(key, None))
-
-        def reply(answer: dict) -> None:
-            self.hub.answered.emit(key, json.dumps(answer, ensure_ascii=False) + "\n")
-        try:
-            q = json.loads(body)
-            what, engine = q.get("do"), self.engine
-            if what == "listen":
-                if not engine.listen(str(q.get("folder", "")), reply):
-                    reply({"error": "The microphone is already in use"})
-            elif what == "hook":
-                if w := q.pop("where", None):
-                    self._session(w)
-                def answer(got: dict) -> None:  # set aside, the hook stays connected for as long as the agent's own prompt is open
-                    if "later" not in got or q.get("hides"):
-                        return reply(got)
-                    c.write(b'{"later": true}\n')
-                    c.flush()
-                if card := self.cards.news(q, answer):
-                    c.disconnected.connect(lambda: self.cards.drop(card))
-                    c.write(b'{"card": true}\n')  # so that the agent knows it's worth waiting
-                    c.flush()
-                else:
-                    reply({})
-            elif what == "ask_by_voice":
-                aside = {"error": "The user set this question aside. Ask it in the conversation instead."}
-                card = self.cards.news({**q, "event": "asks", "questions": [{"text": q["question"]}]},
-                                       lambda got: reply({"text": got["answers"][0]} if "answers" in got else aside))
-                c.disconnected.connect(lambda: self.cards.drop(card))
-            elif what == "record":
-                notes, to = self.notes, str(q.get("to", ""))
-                if q.get("stop"):
-                    was = notes.active
-                    notes.stop()
-                    return reply({"text": "Stopped"} if was else {"error": "Nothing is being recorded"})
-                if notes.active and (to or q.get("slides")):
-                    to and notes.save_to(notes.current, to)
-                elif notes.active:
-                    return reply({"error": "Already recording. Add --to to give it a file, or --stop to end it"})
-                else:
-                    notes.start(to, str(q.get("kind", "")))
-                if q.get("slides") and notes.active and not notes.watch_named(str(q["slides"])):
-                    return reply({"error": f"Recording, but there's no window called \"{q['slides']}\" to read slides from"})
-                info = self.store.note(notes.current) if notes.active else None
-                reply({"text": f"Recording to {info['file']}" if info["file"] else "Recording"} if info else {"error": "Can't open the microphone"})
-            elif what in ("stop", "cancel"):
-                engine.stop() if what == "stop" else engine.cancel(silent=True)
-                reply({"text": ""})
-            elif what == "search_dictations":
-                rows = self.store.history(str(q.get("query", "")), min(200, int(q.get("limit", 20))))
-                reply({"dictations": [{"when": f"{h['day']}, {h['time']}", "app": h["app"], "text": h["text"]} for h in rows if h["text"]]})
-            elif what in ("recap", "recall_session"):
-                where = Path(str(q.get("folder", ""))).resolve()
-                found = self.store.sessions(str(project._top(where) or where))
-                back = max(1, int(q.get("back", 1)))
-                reply({"text": self.store.recap(found[back - 1])} if len(found) >= back else {"error": "Nothing has been dictated in this project yet"})
-            elif what == "session":  # an agent says which folder it works in, see `sotto hook`
-                self._session(q)
-                reply({"text": ""})
-            elif what == "list_recordings":
-                reply({"recordings": [{"id": n["id"], "title": n["name"], "when": n["when"], "length": n["length"]} for n in self.store.notes()]})
-            elif what == "read_recording":
-                found = self.store.has_note(int(q["id"]))
-                reply({"text": self.notes.as_text(int(q["id"]), markdown=True)} if found else {"error": "There is no recording with that id"})
-            elif what == "add_words":
-                words = [str(w).strip() for w in q.get("words", []) if 1 < len(str(w).strip()) <= 60][:100]
-                for w in words:
-                    self.store.add_word(w)
-                self.hub.dataChanged.emit()
-                reply({"text": f"Added {len(words)} words"})
-            else:
-                reply({"error": "Sotto doesn't know that request"})
-        except (ValueError, KeyError, TypeError):
-            reply({"error": "That request wasn't understood"})
-
-    def _answer(self, key: int, answer: str) -> None:
-        if c := self._asking.pop(key, None):
-            c.write(answer.encode())
-            c.flush()
-            c.disconnectFromServer()
 
     def show(self) -> None:
         self.hub.dataChanged.emit()
@@ -856,44 +680,8 @@ class App:
         self.hub.lookAtTheme()
 
     def run(self) -> int:
-        code = self.qt.exec()
-        presence.gone()
-        self.notes.shutdown()
-        self.engine.shutdown()
-        self.client.local.stop()
-        self.client.local_llm.stop()
-        self.client.local_big.stop()
+        code = super().run()
         self.tray.hide()
         # Tear the interface down before the objects it is bound to.
         del self.qml
         return code
-
-
-def ask(cmd: str, seconds: int = 90) -> dict | None:
-    """Send a command that has an answer. None when Sotto isn't running."""
-    s = QLocalSocket()
-    s.connectToServer(SOCKET)
-    if not s.waitForConnected(300):
-        return None
-    s.write(cmd.encode())
-    s.waitForBytesWritten(300)
-    got = b""
-    while s.waitForReadyRead(seconds * 1000):
-        got += bytes(s.readAll().data())
-        if got.endswith(b"}"):
-            break
-    try:
-        return json.loads(got)
-    except ValueError:
-        return {"error": "Sotto didn't answer"}
-
-
-def send(cmd: str) -> bool:
-    s = QLocalSocket()
-    s.connectToServer(SOCKET)
-    if not s.waitForConnected(300):
-        return False
-    s.write(cmd.encode())
-    s.waitForBytesWritten(300)
-    s.waitForDisconnected(500)
-    return True

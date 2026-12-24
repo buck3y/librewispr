@@ -14,7 +14,7 @@ import traceback
 import wave
 
 
-def run(args: list[str]) -> int:
+def run(args: list[str], window: bool = True) -> int:
     report: dict = {"system": platform.platform(), "python": platform.python_version()}
     ok = True
 
@@ -90,7 +90,32 @@ def run(args: list[str]) -> int:
     from . import locallm
     if any(map(locallm.installed, locallm.MODELS)):
         step("clean-up", cleanup)
-    step("interface", interface)
+
+    def headless():
+        """The engine starts, answers over its socket, and has loaded nothing that draws."""
+        from sotto_cli import wire
+
+        from . import __version__
+        import threading
+        got = {}
+
+        def ask():
+            import time
+            for _ in range(100):
+                try:
+                    got.update(wire.hello())
+                    break
+                except wire.NotRunning:
+                    time.sleep(0.1)
+            wire.tell("quit")
+        threading.Thread(target=ask, daemon=True).start()
+        from .headless import run as engine
+        code = engine(stay=True)
+        assert code == 0 and got["version"] == __version__ and not got["window"], got
+        drawn = [m for m in ("PySide6.QtWidgets", "PySide6.QtQml", "PySide6.QtQuick") if m in sys.modules]
+        assert not drawn, drawn
+        return f"answers, {len(got['can'])} requests, version {__version__}"
+    step("interface", interface) if window else step("engine by itself", headless)
     report["ok"] = ok
     out = json.dumps(report, indent=2)
     print(out)

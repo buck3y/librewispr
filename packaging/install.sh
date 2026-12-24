@@ -1,12 +1,13 @@
 #!/bin/sh
-# Installs Sotto, or brings it up to date. Read it first if you like: it is short, and nothing runs before the last line.
+# Installs Sotto Desktop, or brings it up to date. Read it first if you like: it is short, and nothing runs before the last line.
 #
 #   curl -fsSL ADDRESS/install.sh | sh
 #   curl -fsSL ADDRESS/install.sh | sh -s -- --uninstall
 #
 # It downloads the latest release from GitHub, checks it against the release's SHA256SUMS.txt, and puts it in your home folder:
-#   Linux   ~/.local/bin/sotto (the AppImage), or the .deb with apt if you choose that, which asks for your password
-#   macOS   /Applications/Sotto.app, or ~/Applications if you may not write there, and a "sotto" command in ~/.local/bin
+#   Linux   ~/.local/bin/sotto-desktop (the AppImage), or the .deb with apt if you choose that, which asks for your password
+#   macOS   /Applications/Sotto.app, or ~/Applications if you may not write there
+# The "sotto" command comes along, in ~/.local/bin. If you have Sotto CLI already, that one stays.
 # Then it offers to connect Sotto to your coding agents. It never uses sudo unless you say yes to the .deb.
 set -eu
 
@@ -61,7 +62,7 @@ download() {  # ENDING OF THE NAME: finds the file in the release's list, downlo
 latest() { sed -n 's/^[0-9a-f]* [ *][Ss]otto[-_]\([0-9][0-9.]*[0-9]\)[-_].*/\1/p' "$tmp/sums" | head -n 1; }
 
 is_here() {  # COMMAND: is that Sotto, and the latest one already?
-  [ -x "$1" ] && [ "$("$1" --version 2>/dev/null </dev/null)" = "$(latest)" ]
+  [ -x "$1" ] && "$1" --version 2>/dev/null </dev/null | grep -q -e "^$(latest)\$" -e "Desktop $(latest),"
 }
 
 with_apt() { have dpkg-query && dpkg-query -W -f '${Status}' sotto 2>/dev/null | grep -q 'ok installed'; }
@@ -74,7 +75,7 @@ linux() {
     kind=appimage
     if [ -n "$from_apt" ]; then
       kind=deb
-    elif have apt-get && [ ! -e "$BIN/sotto" ] && ask "Install the .deb with apt? That asks for your password. Otherwise Sotto goes into your home folder. [y/N]"; then
+    elif have apt-get && [ ! -e "$BIN/sotto-desktop" ] && [ ! -e "$BIN/sotto" ] && ask "Install the .deb with apt? That asks for your password. Otherwise Sotto goes into your home folder. [y/N]"; then
       kind=deb
     fi
   fi
@@ -90,20 +91,27 @@ linux() {
     return
   fi
   [ -z "$from_apt" ] || stop "Sotto is already installed with apt. Take that away first (sudo apt remove sotto), or run this with --deb"
-  sotto=$BIN/sotto
+  sotto=$BIN/sotto-desktop
   if [ -e "$sotto" ] && ! ours "$sotto"; then stop "$sotto is something else. Move it away first"; fi
-  if is_here "$sotto"; then say "Sotto $(latest) is already installed."; return; fi
+  if [ ! -e "$sotto" ] && [ ! -L "$BIN/sotto" ] && is_app "$BIN/sotto"; then mv "$BIN/sotto" "$sotto"; fi  # where it was up to 0.6
+  if is_here "$sotto"; then bring_command; say "Sotto $(latest) is already installed."; return; fi
   download '-x86_64\.AppImage'
   chmod +x "$file"
   "$file" --version >/dev/null 2>&1 </dev/null || stop "it doesn't start here. AppImages need FUSE: on Debian and Ubuntu, sudo apt install fuse3. To see what is wrong: APPIMAGE_EXTRACT_AND_RUN=1 with the file from https://github.com/buck3y/sotto/releases"
   mkdir -p "$BIN"
   mv -f "$file" "$sotto"
-  "$sotto" install >/dev/null 2>&1 </dev/null || say "It couldn't be added to the applications menu. Start it with: sotto"
+  bring_command
+  "$sotto" install >/dev/null 2>&1 </dev/null || say "It couldn't be added to the applications menu. Start it with: sotto-desktop"
 }
 
-ours() {  # is this file an AppImage of Sotto, or the starter that this script writes?
-  if [ "$(head -c 10 "$1" 2>/dev/null | tail -c 2)" = AI ]; then "$1" --help 2>/dev/null </dev/null | grep -q '^usage: sotto'
-  else grep -q 'Written by the Sotto installer' "$1" 2>/dev/null; fi
+is_app() {  # is this file an AppImage of Sotto?
+  [ "$(head -c 10 "$1" 2>/dev/null | tail -c 2)" = AI ] && "$1" --help 2>/dev/null </dev/null | grep -q '^usage: sotto'
+}
+
+ours() { is_app "$1" || grep -q 'Written by the Sotto installer' "$1" 2>/dev/null; }  # or the starter that this script writes
+
+bring_command() {  # the "sotto" command inside the app, unless there is one already
+  [ -e "$BIN/sotto" ] || ln -sf "$sotto" "$BIN/sotto"
 }
 
 mac() {
@@ -112,8 +120,8 @@ mac() {
   apps=/Applications
   [ -w $apps ] || apps=$HOME/Applications
   sotto=$BIN/sotto
+  if [ -e "$sotto" ] && ! ours "$sotto"; then mine=''; else mine=1; fi  # Sotto CLI, installed by itself: it stays, and finds the app
   if is_here "$apps/Sotto.app/Contents/MacOS/Sotto"; then say "Sotto $(latest) is already installed."; starter; return; fi
-  if [ -e "$sotto" ] && ! ours "$sotto"; then stop "$sotto is something else. Move it away first"; fi
   download "$chip"
   mkdir -p "$apps" "$tmp/disk"
   hdiutil attach -quiet -nobrowse -readonly -mountpoint "$tmp/disk" "$file"
@@ -129,19 +137,21 @@ mac() {
 }
 
 starter() {
+  [ -n "$mine" ] || return 0
   mkdir -p "$BIN"
   printf '#!/bin/sh\n# Written by the Sotto installer.\nexec "%s/Sotto.app/Contents/MacOS/Sotto" "$@"\n' "$apps" > "$sotto"
   chmod +x "$sotto"
 }
 
 uninstall() {
-  found=
-  for sotto in "$BIN/sotto" /usr/bin/sotto; do
+  found='' cli=''
+  for sotto in "$BIN/sotto" "$BIN/sotto-desktop" /usr/bin/sotto; do
     [ -x "$sotto" ] || continue
     if [ "$sotto" = /usr/bin/sotto ] && ! with_apt; then continue; fi
-    if [ "$sotto" = "$BIN/sotto" ] && ! ours "$sotto"; then say "$sotto isn't from this installer, so it stays."; continue; fi
+    if [ "$sotto" = "$BIN/sotto" ] && ! ours "$sotto"; then cli=1; say "$sotto isn't from this installer, so it stays."; continue; fi
+    if [ -L "$sotto" ]; then rm -f "$sotto"; continue; fi
     found=1
-    if "$sotto" --help </dev/null | grep -q disconnect; then
+    if [ -z "$cli" ] && "$sotto" --help </dev/null | grep -q disconnect; then
       "$sotto" disconnect </dev/null || say "Some of your coding agents may still be connected, see above."
     fi
     "$sotto" quit >/dev/null 2>&1 </dev/null || true
@@ -197,7 +207,7 @@ main() {
     *) stop "there is no build for $(uname -s)" ;;
   esac
   say "Sotto $(latest) is in $sotto"
-  case :$PATH: in *":${sotto%/*}:"*) command=sotto ;; *)
+  case :$PATH: in *":${sotto%/*}:"*) command=${sotto##*/} ;; *)
     command=$sotto
     say "Your shell doesn't look in ${sotto%/*} yet. Add this to its settings, such as ~/.profile:  export PATH=\"\$HOME/.local/bin:\$PATH\"" ;;
   esac
@@ -206,7 +216,7 @@ main() {
     say "Your coding agents:"
     "$sotto" connect || true  # shows what it would change, and asks
   elif [ -n "$connect" ]; then
-    say "To plug it into your coding agents: $command connect"
+    say "To plug it into your coding agents: ${command%-desktop} connect"
   fi
   say ""
   say "Start it from your applications menu, or with: $command"

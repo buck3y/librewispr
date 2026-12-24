@@ -1,14 +1,13 @@
-"""What agents tell Sotto about where they are, and what it makes of that."""
-import io
-import json
+"""What the engine makes of what agents say about where they are, and what it says itself."""
 import os
 import subprocess
 import sys
 import time
 
 import pytest
+from sotto_cli import presence as reader
 
-from sotto import agent, project
+from sotto import presence, project
 
 
 @pytest.fixture(autouse=True)
@@ -29,46 +28,9 @@ def repo(tmp_path):
     return make
 
 
-def hook(monkeypatch, said, *args):
-    heard = []
-    monkeypatch.setattr(agent, "ask", lambda q, timeout: heard.append(q) or {"text": ""})
-    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(said if isinstance(said, bytes) else json.dumps(said).encode())))
-    assert agent.hook([*args]) == 0
-    return heard
-
-
-@pytest.mark.parametrize("said", [
-    {"hook_event_name": "SessionStart", "session_id": "7", "cwd": "/work"},                     # Claude Code, Codex, Gemini, Copilot
-    {"hookEventName": "SessionStart", "sessionId": "7", "cwd": "/work"},                        # Grok
-    {"hookEventName": "Stop", "conversationId": "7", "cwd": "", "workspacePaths": ["/work"]},   # Antigravity
-])
-def test_every_agent_says_it_in_its_own_way(monkeypatch, said):
-    monkeypatch.delenv("SSH_CONNECTION", raising=False)
-    q, = hook(monkeypatch, said, "x")
-    assert (q["do"], q["agent"], q["id"], q["folder"], q["ended"]) == ("session", "x", "7", "/work", False)
-    assert hook(monkeypatch, {**said, "hook_event_name": "SessionEnd", "hookEventName": "SessionEnd"}, "x")[0]["ended"]
-
-
-@pytest.mark.parametrize("said", [b"", b"not json", b"[]", b'{"cwd": 3}', b"\xff\xfe", {}, {"cwd": ""}])
-def test_a_hook_is_quiet_whatever_happens(monkeypatch, capsys, said):
-    hook(monkeypatch, said)
-    out = capsys.readouterr()
-    assert not out.out and not out.err
-
-
-def test_quiet_and_quick_when_sotto_is_not_running(tmp_path):
-    env = {**os.environ, "DISPLAY": ":nothing-here", "TMPDIR": str(tmp_path)}
-    start = time.monotonic()
-    r = subprocess.run([sys.executable, "-m", "sotto", "hook", "claude"], input='{"cwd": "/work"}', capture_output=True, text=True, env=env)
-    assert (r.returncode, r.stdout, r.stderr) == (0, "", "") and time.monotonic() - start < 3
-
-
-def test_over_ssh_the_names_come_along(monkeypatch, repo):
-    monkeypatch.setenv("SSH_CONNECTION", "1 2 3 4")
-    q, = hook(monkeypatch, {"cwd": str(repo("far", "engine.py")), "session_id": "1"}, "claude")
-    q = json.loads(json.dumps(q))
-    assert "pass" not in json.dumps(q["names"])  # names, and nothing that is in the files
-    project.tell(q["id"], "/not/here", names=q["names"])
+def test_over_ssh_the_names_come_along(repo):
+    from sotto_cli import project as names
+    project.tell("1", "/not/here", names=names.read(repo("far", "engine.py")))
     assert project.of_session().fix("open engine dot py and the read selection function") == "open engine.py and the read_selection function"
     assert project.of_session(remote=True)
 
@@ -101,54 +63,39 @@ def test_a_terminal_says_it_itself_when_it_can(repo):
     assert project.of_terminal(0, told=True) is not None
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="no terminals like that")
-def test_the_terminal_of_a_hook():
-    """Agents run hooks with pipes, without a terminal of their own."""
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc")
+def test_is_the_agent_in_front():
+    """Then its mark is in view: no pill, and no notification."""
     import pty
-    code = "import subprocess, sys; subprocess.run([sys.executable, '-c', 'from sotto import agent; print(agent._terminal())'], stdin=subprocess.DEVNULL, start_new_session=True)"
     pid, fd = pty.fork()
     if not pid:
-        os.execv(sys.executable, [sys.executable, "-c", code])
-    said = b""
-    while True:
-        try:
-            chunk = os.read(fd, 1000)
-        except OSError:
-            break
-        if not chunk:
-            break
-        said += chunk
+        os.execvp("sh", ["sh"])
+    os.write(fd, b"sleep 9\n")
+    time.sleep(0.4)
+    here = f"/proc/{pid}/fd/0"
+    tty = os.readlink(here)
+    assert not project.agent_in_front(os.getpid())
+    project.tell("1", "/work", terminal=tty)
+    assert project.agent_in_front(os.getpid()) and project.agent_in_front(os.getpid(), tty) and project.live()
+    assert not project.agent_in_front(os.getpid(), "/dev/pts/9999")
+    os.kill(pid, 9)
     os.waitpid(pid, 0)
-    assert said.strip().startswith(b"/dev/")
+    os.close(fd)
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="named pipes have one place")
-def test_agents_that_change_the_temporary_folder(tmp_path, monkeypatch):
-    """Copilot does, and Codex leaves out DISPLAY. The app writes down where its socket is."""
-    import socket
-    import tempfile
-    import threading
-
-    from sotto import presence
-    short = tempfile.TemporaryDirectory(dir="/tmp")  # the name of a socket can't be long
-    door = f"{short.name}/door"
-    server = socket.socket(socket.AF_UNIX)
-    server.bind(door)
-    server.listen()
-
-    def answer():
-        c, _ = server.accept()
-        c.recv(1000)
-        c.sendall(b'{"text": "hello"}\n')
-        c.close()
-    threading.Thread(target=answer, daemon=True).start()
-    monkeypatch.setattr(presence, "FILE", tmp_path / "state")
+def test_presence(tmp_path, monkeypatch):
+    for module in (presence, reader):
+        monkeypatch.setattr(module, "FILE", tmp_path / "x/state")
     monkeypatch.setattr(presence, "_said", "")
-    monkeypatch.setenv("DISPLAY", ":nothing-here")
-    monkeypatch.setattr(agent.tempfile, "gettempdir", lambda: str(tmp_path / "elsewhere"))
-    with pytest.raises(agent.NotRunning):
-        agent.ask({})
-    presence.tell("idle", door)
-    assert agent.ask({"do": "x"}, 5) == {"text": "hello"}
-    assert presence.now() == "ready" and presence.door() == door
-    short.cleanup()
+    assert reader.now() == ("", "")
+    for state, word in {"idle": "ready", "recording": "listening", "processing": "tidying up", "notice": "ready"}.items():
+        presence.tell(state, "/tmp/door")
+        assert reader.now() == (word, reader.MARK if word == "ready" else f"{reader.MARK} {word}") and reader.door() == "/tmp/door"
+    presence.tell("idle", shown="▂▄▆▃▁ → api: Run\nthe \x1b[2Jtests")
+    assert reader.now() == ("ready", "▂▄▆▃▁ → api: Runthe [2Jtests") and reader.door() == "/tmp/door"
+    assert sys.platform == "win32" or presence.FILE.stat().st_mode & 0o777 == 0o600
+    presence.FILE.unlink()
+    presence.alive()
+    assert reader.now()[0] == "ready"
+    presence.gone()
+    assert not presence.FILE.exists()

@@ -1,6 +1,6 @@
 """What agents are waiting for, as cards by the pill, and what is on its way to one.
 
-A card shows a question or a request. It opens no microphone: that takes the reply key, and whatever is said while it's held belongs to the card
+A card shows a question or a request. Without a window it is a notification and a word in the mark (headless.py). It opens no microphone: that takes the reply key, and whatever is said while it's held belongs to the card
 that was in front when it was pressed, even if that card has gone by then. Without a card, it's for an agent that the user names."""
 from __future__ import annotations
 
@@ -33,6 +33,8 @@ class Card:
     ask: str = ""        # which of its requests this is
     hides: bool = False  # the agent's own prompt only appears once this has been set aside
     pane: str = ""
+    terminal: str = ""
+    told: bool = False   # without a window: could all of it be read, in a notification or the agent's own terminal?
     answers: list[str] = field(default_factory=list)
     busy: bool = False   # the user is answering it, or has just done so
     since: float = 0.0   # when it came into view
@@ -60,7 +62,8 @@ class Cards(QObject):
         self._running: list[route.Agent] | None = None
         self._said = ""                     # for an agent, while still finding out which ones there are
         self._ask: tuple[str, str, list[tuple[str, Callable]]] | None = None  # a question for the user, the words it's about, and the choices
-        self._outgoing: tuple[route.Agent, str] | None = None
+        self._outgoing: tuple[str, str, str, Callable] | None = None  # for whom, where that is, the words, and what sends them
+        self.strict = False                # there is no window: what was heard is shown for a moment first, and no key allows anything
         self._last = ""                     # the pane of the agent spoken to before
         self._open: set[tuple] = set()      # prompts that are open in a terminal, as far as hooks have told: (pane, session, ask)
         self._known: set[str] = set()       # panes whose hooks tell
@@ -81,7 +84,7 @@ class Cards(QObject):
         event, session, ask, pane = q.get("event"), (str(q.get("session", "")), str(q.get("sub", ""))), str(q.get("ask", "")), str(q.get("pane", ""))
         self._known.add(pane)
         if event in ("asks", "permission"):
-            card = Card(str(q.get("name") or "An agent")[:40], reply, folder=str(q.get("folder", "")), session=session, ask=ask, pane=pane, hides=bool(q.get("hides")))
+            card = Card(str(q.get("name") or "An agent")[:40], reply, folder=str(q.get("folder", "")), session=session, ask=ask, pane=pane, hides=bool(q.get("hides")), terminal=str(q.get("terminal", "")))
             for old in [c for c in self._aside if c.hides and c.session == session]:  # asking again, it can't still be waiting there
                 self._aside.remove(old)
                 self._open.discard((old.pane, old.session, old.ask))
@@ -107,6 +110,36 @@ class Cards(QObject):
         self._cards.append(card)
         self.engine.raisePill.emit()
         self.changed.emit()
+
+    def settle(self, card: Card) -> None:
+        """Without a window, an agent that hides its own prompt gets it back at once, unless a spoken yes can be enough."""
+        if self.strict and card.hides and not card.questions and not self._short(card) and card in self._cards:
+            self._aside.append(card)
+            self._cards.remove(card)
+            card.reply({"later": True})
+            self.changed.emit()
+
+    @staticmethod
+    def _short(card: Card) -> bool:
+        """Harmless, and short enough to be read in any notification."""
+        return card.by_voice and len(card.wants) <= 60 and "\n" not in card.wants
+
+    def all(self) -> list[Card]:
+        return [*self._cards, *(c for c in self._aside if c.hides)]
+
+    def waiting(self) -> list[str]:
+        """The names of the agents that need the user."""
+        return list(dict.fromkeys(c.agent for c in (*self._cards, *self._aside) if not c.busy))
+
+    def in_words(self, card: Card) -> tuple[str, str, bool]:
+        """For a notification: its title, its text, and whether that is all of it."""
+        keys = self.engine.replyLabel
+        if card.questions:
+            q = card.questions[len(card.answers)]
+            return f"{card.agent} asks", "\n".join([q["text"], *(f"{i}. {o}" for i, o in enumerate(q["options"], 1))]) + (f"\nHold {keys} and answer" if keys else ""), True
+        does = "wants to run a command" if card.does in ("run", "Bash") else f"wants to use {card.does}"
+        whole = self._short(card)
+        return f"{card.agent} {does}", (card.wants if len(card.wants) <= 200 else card.wants[:200] + "…") + (f"\nHold {keys} and say yes or no" if whole and keys else "\nAllow it in its terminal"), whole
 
     def drop(self, card: Card) -> None:
         """Its hook is gone without a word. Is the prompt still open? There's no telling."""
@@ -168,18 +201,34 @@ class Cards(QObject):
         if card not in self._cards:
             return self._unsent(f"{card.agent} has moved on", words)
         if card.questions:
-            return self._answer(card, words)
+            return self._settled(card, self._option(card, words), partial(self._answer, card, words))
         decided = consent.verdict(words)
         if decided is None:
             self.engine.tell("Say a clear yes or no")
+        elif decided and self.strict and not (self._short(card) and card.told):
+            self.engine.tell(f"Allow that in {card.agent}'s terminal")
         elif decided and not (card.by_voice and self._shown):
             self.engine.tell("That takes a key press")
         else:
-            self._done(card, {"allow": decided, "why": "" if decided else consent.reason(words)}, "Allowed" if decided else f"Told {card.agent} no")
+            self._settled(card, words, partial(self._done, card, {"allow": decided, "why": "" if decided else consent.reason(words)}, "Allowed" if decided else f"Told {card.agent} no"))
+
+    def _settled(self, card: Card, words: str, do: Callable) -> None:
+        """Without a card to look at, what was heard is shown for a moment, and Esc stops it."""
+        if not self.strict:
+            return do()
+
+        def go() -> None:
+            card.busy = False
+            do() if card in self._cards else self._unsent(f"{card.agent} has moved on", words)
+        card.busy = True
+        self._moment(card.agent, "", words, go)
+
+    @staticmethod
+    def _option(card: Card, words: str) -> str:
+        return next((o for o in card.questions[len(card.answers)]["options"] if route.same(o, words)), words)
 
     def _answer(self, card: Card, words: str) -> None:
-        options = card.questions[len(card.answers)]["options"]
-        card.answers.append(next((o for o in options if route.same(o, words)), words))
+        card.answers.append(self._option(card, words))
         card.since = 0.0  # the next question is a new one: a second click mustn't answer that too
         if len(card.answers) == len(card.questions):
             self._done(card, {"answers": card.answers}, f"Sent to {card.agent}")
@@ -201,6 +250,8 @@ class Cards(QObject):
             return self.pick(0) if len(self._ask[2]) == 1 else None
         if not card or card.questions or not card.seen:
             return
+        if self.strict:
+            return self.engine.tell(f"Allow that in {card.agent}'s terminal")
         if card.whole and self._shown:
             self._done(card, {"allow": True}, "Allowed")
         else:
@@ -281,14 +332,17 @@ class Cards(QObject):
 
     def _soon(self, agent: route.Agent, words: str) -> None:
         """Show who gets what, and leave a moment to stop it."""
-        if self._outgoing:
-            self._send()
         waiting = self._is_waiting(agent)
         if waiting:
             return self._unsent(f"{agent.name} is waiting for an answer", words)
         if waiting is None:  # Enter in an open prompt could allow something
             return self._choose(f"{agent.name} may have a question open, and this could answer it", words, [("Send it anyway", partial(self._deliver, agent, words))])
-        self._outgoing = agent, words
+        self._moment(agent.name, agent.via, words, partial(self._go, agent, words))
+
+    def _moment(self, who: str, where: str, words: str, do: Callable) -> None:
+        if self._outgoing:
+            self._send()
+        self._outgoing = who, where, words, do
         self._stop.start()
         self.engine.keys.capture_escape(True)
         self.engine.raisePill.emit()
@@ -300,15 +354,20 @@ class Cards(QObject):
         """Esc."""
         if self._outgoing:
             self._stop.stop()
-            (_, words), self._outgoing = self._outgoing, None
+            (_, _, words, _), self._outgoing = self._outgoing, None
+            for card in self._cards:  # it is still waiting
+                card.busy = card is self._held and self._talking
             self.engine.keys.capture_escape(False)
             self._unsent("Stopped", words)
 
     def _send(self) -> None:
         self._stop.stop()
-        (agent, words), self._outgoing = self._outgoing, None
+        (*_, do), self._outgoing = self._outgoing, None
         self.engine.keys.capture_escape(bool(self.engine.recorder))
         self.changed.emit()
+        do()
+
+    def _go(self, agent: route.Agent, words: str) -> None:
         if self._is_waiting(agent):  # it asked something just now
             return self._unsent(f"{agent.name} is waiting for an answer", words)
         self._deliver(agent, words)
@@ -354,8 +413,8 @@ class Cards(QObject):
         listening = "Listening. Press stop when you're done" if self.engine.free else "Listening. Let go to send it"
         view = {"id": 0, "who": "", "verb": "", "next": "", "text": "", "exact": False, "choices": [], "keys": [], "enter": False, "hint": "", "sending": 0, "talk": False, "later": False}
         if self._outgoing and not talking:
-            to, words = self._outgoing
-            return {**view, "id": 1, "who": f"→ {to.name}", "next": to.via, "text": words, "keys": ["Esc"], "hint": "to stop it", "sending": STOP_MS}
+            who, where, words, _ = self._outgoing
+            return {**view, "id": 1, "who": f"→ {who}", "next": where, "text": words, "keys": ["Esc"], "hint": "to stop it", "sending": STOP_MS}
         if self._ask:
             question, words, choices = self._ask
             view |= {"id": 2, "who": question, "text": words, "choices": [label for label, _ in choices], "keys": keys, "later": True}
