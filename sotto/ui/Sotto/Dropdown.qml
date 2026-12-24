@@ -4,6 +4,8 @@ import QtQuick.Controls.Basic
 ComboBox {
     id: root
     property var value
+    property string label  // its row's title, for screen readers
+    Accessible.name: label ? label + ": " + displayText : displayText
     signal picked(var value)
     textRole: "label"; valueRole: "value"
     implicitHeight: 40; implicitWidth: 260

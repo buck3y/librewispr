@@ -8,6 +8,12 @@ Page {
     objectName: "recordingsPage"
     readonly property int openId: Window.window ? Window.window.recording : 0  // kept by the window, so it survives changing pages
     function show(id) { Window.window.recording = id; contentY = 0; tab = "notes" }
+    function back() {
+        if (name.activeFocus && open && name.text !== open.name) { name.text = Qt.binding(() => page.open ? page.open.name : ""); forceActiveFocus() }
+        else if (open) show(0)
+        else return false
+        return true
+    }
     property string tab: "notes"
     property bool options: hub.recordings.length === 0
     readonly property bool reading: open !== null && open.written !== "" && tab === "notes"  // the written notes are showing, not the transcript
@@ -148,15 +154,13 @@ Page {
     Text { visible: page.open === null && notes.waiting > 0 && !notes.active; text: "Still transcribing. " + notes.waiting + (notes.waiting === 1 ? " piece" : " pieces") + " to go"; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft; Layout.bottomMargin: 12 }
     Repeater {
         model: page.open === null ? hub.recordings : []
-        Rectangle {
+        RowBtn {
             id: row
             required property var modelData
-            Layout.fillWidth: true; implicitHeight: col.implicitHeight + 28; radius: 14; color: over.hovered ? Theme.hover : "transparent"
-            HoverHandler { id: over; cursorShape: Qt.PointingHandCursor }
-            TapHandler { onTapped: page.show(row.modelData.id) }
-            ColumnLayout {
-                id: col
-                anchors { left: parent.left; right: parent.right; margins: 14; verticalCenter: parent.verticalCenter } spacing: 3
+            onClicked: page.show(modelData.id)
+            Accessible.name: modelData.name + ", " + modelData.when + ", " + modelData.length
+            contentItem: ColumnLayout {
+                spacing: 3
                 RowLayout {
                     Text { text: row.modelData.name; Layout.fillWidth: true; elide: Text.ElideRight; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
                     Text { text: notes.active && notes.currentId === row.modelData.id ? "Recording" : row.modelData.length; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }

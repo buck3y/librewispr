@@ -22,7 +22,10 @@ Window {
     Binding { target: Theme; property: "still"; value: hub.still }
     onPageChanged: stack.currentItemFade()
 
-    Shortcut { sequences: ["Ctrl+W", "Escape"]; onActivated: win.close() }
+    Shortcut { sequence: "Ctrl+W"; onActivated: win.close() }
+    // One step back at a time: a page undoes, clears or leaves something first, and only then does the window close.
+    Shortcut { sequence: "Escape"; onActivated: if (!content.item.back()) win.close() }
+    Shortcut { sequence: "Ctrl+F"; onActivated: { win.page = 0; content.item.find() } }
     Repeater { model: win.pageCount; Item { required property int index; Shortcut { sequence: "Ctrl+" + (index + 1); onActivated: win.page = index } } }
 
     Rectangle {
@@ -53,6 +56,7 @@ Window {
                     readonly property bool here: win.page === index
                     Layout.fillWidth: true; implicitHeight: 40
                     onClicked: win.page = index
+                    Keys.onReturnPressed: click()
                     Accessible.name: modelData[1]
                     background: Rectangle {
                         radius: 11; color: nav.here ? Theme.paper : nav.hovered ? Theme.hover : "transparent"
@@ -99,7 +103,7 @@ Window {
                 anchors { fill: parent; margins: 1; topMargin: 46 }
                 function currentItemFade() { fade.restart() }
                 NumberAnimation { id: fade; target: stack; property: "opacity"; from: 0; to: 1; duration: Theme.ms(180); easing.type: Easing.OutCubic }
-                Loader { anchors.fill: parent; source: (win.page === 0 && !hub.settings.setup_done ? "WelcomePage" : win.pages[win.page][2]) + ".qml" }
+                Loader { id: content; anchors.fill: parent; source: (win.page === 0 && !hub.settings.setup_done ? "WelcomePage" : win.pages[win.page][2]) + ".qml" }
             }
             Row {
                 anchors { right: parent.right; top: parent.top; margins: 9 } spacing: 2

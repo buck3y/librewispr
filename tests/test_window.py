@@ -1,6 +1,9 @@
 import re
 from pathlib import Path
 
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtGui import QAccessible
+
 from sotto import system
 
 UI = Path(system.__file__).parent / "ui"
@@ -41,3 +44,92 @@ def test_the_window_opens_without_complaints(window):
     w.still = True
     w.hub.lookAtTheme()
     assert w.wait(lambda: theme.property("quick") == 0, 2)
+
+
+def test_escape_goes_back_one_step_at_a_time(window):
+    w = window()
+    w.store.add("so lets meet on tuesday", "So let's meet on Tuesday.", "", 3, 500, True, True)
+    w.store.add("the plywood is here", "The plywood is here.", "", 3, 500, True, True)
+    w.hub.dataChanged.emit()
+    page = next(c for c in w.items() if c.property("bySession") is not None)
+    search = next(c for c in w.items() if c.property("placeholderText") == "Search what you've said")
+
+    w.press(Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
+    w.type("plywood")
+    assert w.wait(lambda: w.hub._rows.count == 1, 1)
+    row = next(c for c in w.items() if c.property("showRaw") is not None)
+    row.edit()
+    w.wait()
+    words = w.win.activeFocusItem()
+    w.type(" not")
+    assert words.property("text") == "The plywood is here. not" and page.property("edited")
+
+    w.press(Qt.Key.Key_Escape)  # 1: the correction
+    assert words.property("text") == "The plywood is here." and not row.property("editing") and search.property("text") == "plywood" and w.win.isVisible()
+    w.press(Qt.Key.Key_Escape)  # 2: the search
+    assert search.property("text") == "" and w.hub._rows.count == 2 and w.win.isVisible()
+    w.press(Qt.Key.Key_Escape)  # 3: the window
+    assert not w.win.isVisible()
+
+
+def test_escape_leaves_an_open_recording_before_the_window(window):
+    w = window()
+    note = w.store.new_note()
+    w.store.add_part(note, 0, 0, "x", "Notes for the shed.")
+    w.hub.dataChanged.emit()
+    w.page(1)
+    w.win.setProperty("recording", note)
+    w.wait()
+    title = next(c for c in w.items() if c.property("text") == "Notes for the shed" and c.property("readOnly") is not None)
+    title.forceActiveFocus()
+    w.type("!")
+    w.press(Qt.Key.Key_Escape)
+    assert title.property("text") == "Notes for the shed" and w.win.property("recording") == note
+    w.press(Qt.Key.Key_Escape)
+    assert w.win.property("recording") == 0 and w.win.isVisible()
+    w.press(Qt.Key.Key_Escape)
+    assert not w.win.isVisible()
+
+
+def test_escape_closes_an_open_list_first(window):
+    w = window().page(6)
+    dropdown = next(c for c in w.items() if c.property("displayText"))
+    dropdown.forceActiveFocus()
+    w.press(Qt.Key.Key_Space)
+    w.wait(seconds=0.3)
+    assert dropdown.property("down")
+    w.press(Qt.Key.Key_Escape)
+    w.wait(seconds=0.3)
+    assert not dropdown.property("down") and w.win.isVisible()
+
+
+def test_everything_the_keyboard_reaches_has_a_name(window):
+    QAccessible.setActive(True)  # as when a screen reader is running
+    w = window()
+    w.store.add("x", "The plywood is here.", "", 3, 500, True, True, "/home/sam/code/importer")
+    w.store.add_word("Cloudflare", "cloud flare")
+    w.store.add_snippet("my calendar link", "https://cal.example.com")
+    w.store.add_part(w.store.new_note(), 0, 0, "x", "Notes for the shed.")
+    w.hub.dataChanged.emit()
+    seen = set()
+    for n in range(w.win.property("pageCount")):
+        w.page(n)
+        for c in w.items():
+            if c.activeFocusOnTab() and c.isEnabled():
+                name = QAccessible.queryAccessibleInterface(c).text(QAccessible.Text.Name) or c.property("label")  # Qt keeps the name of a password field to itself
+                assert name, f"page {n}: {c.metaObject().className()}, {c.property('label')!r}, {c.property('placeholderText')!r}"
+                seen.add(name)
+    assert {"Say \"press enter\" to send", "Sound: None", "Appearance: Light", "Notes for the shed, Today" } <= {re.sub(r", \d.*", "", s) for s in seen}
+
+
+def test_the_keyboard_brings_what_it_reaches_into_view(window):
+    w = window().page(6)
+    page = next(c for c in w.items() if c.property("contentY") is not None and c.property("subtitle") is not None)
+    assert page.property("contentY") == 0
+    for _ in range(60):
+        w.press(Qt.Key.Key_Tab)
+        at = w.win.activeFocusItem()
+        if at.property("text") == "Delete history":
+            break
+    top = at.mapToItem(page, QPointF(0, 0)).y()
+    assert page.property("contentY") > 100 and 0 <= top <= page.height() - at.height()

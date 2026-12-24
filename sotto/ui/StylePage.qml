@@ -30,7 +30,9 @@ Page {
                 required property var modelData
                 required property int index
                 implicitHeight: 34; implicitWidth: t.implicitWidth + 28; onClicked: page.tab = index
-                background: Rectangle { radius: 17; color: page.tab === tabBtn.index ? Theme.ink : tabBtn.hovered ? Theme.hover : "transparent"; border.color: page.tab === tabBtn.index ? Theme.ink : Theme.line }
+                Keys.onReturnPressed: click()
+                Accessible.name: modelData.name
+                background: Rectangle { radius: 17; color: page.tab === tabBtn.index ? Theme.ink : tabBtn.hovered ? Theme.hover : "transparent"; border.width: tabBtn.visualFocus ? 2 : 1; border.color: page.tab === tabBtn.index || tabBtn.visualFocus ? Theme.ink : Theme.line }
                 contentItem: Text { id: t; text: tabBtn.modelData.name; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.Medium; color: page.tab === tabBtn.index ? Theme.paper : Theme.soft; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
             }
@@ -49,9 +51,10 @@ Page {
                 Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 1; padding: 12
                 implicitHeight: Math.max(268, sub.y + sub.height + sample.implicitHeight + 28 + 38)
                 onClicked: hub.setStyle(page.kind.key, modelData[0])
+                Keys.onReturnPressed: click()
                 Accessible.name: modelData[1]
                 background: Rectangle {
-                    radius: 18; color: Theme.raised; border.width: card.on ? 2 : 1; border.color: card.on ? Theme.ink : card.hovered ? Theme.faint : Theme.line
+                    radius: 18; color: Theme.raised; border.width: card.visualFocus ? 3 : card.on ? 2 : 1; border.color: card.on || card.visualFocus ? Theme.ink : card.hovered ? Theme.faint : Theme.line
                     Rectangle { visible: card.on; anchors { right: parent.right; top: parent.top; margins: 14 } width: 24; height: 24; radius: 12; color: Theme.lavender; Icon { anchors.centerIn: parent; name: "check"; size: 13; stroke: 2.6; color: Theme.lavenderInk } }
                 }
                 contentItem: Item {

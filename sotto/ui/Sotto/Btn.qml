@@ -8,6 +8,7 @@ AbstractButton {
     implicitHeight: 38
     implicitWidth: label.implicitWidth + 32
     focusPolicy: Qt.TabFocus
+    Keys.onReturnPressed: click()
     opacity: enabled ? 1 : 0.4
     background: Rectangle {
         radius: 11

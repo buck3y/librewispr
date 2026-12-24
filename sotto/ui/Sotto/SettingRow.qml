@@ -8,6 +8,7 @@ Item {
     property bool last: false
     default property alias control: slot.data
     Layout.fillWidth: true
+    Component.onCompleted: slot.children.forEach(c => { if (c.label === "") c.label = Qt.binding(() => root.title) })
     implicitHeight: Math.max(texts.implicitHeight, slot.childrenRect.height) + 30
     ColumnLayout {
         id: texts

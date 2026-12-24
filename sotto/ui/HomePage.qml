@@ -6,6 +6,12 @@ import Sotto
 Page {
     id: page
     readonly property var stats: hub.stats
+    property Item edited: null  // the row being corrected
+    function back() {
+        if (edited) edited.leave(); else if (search.text) { search.clear(); hub.search("") } else return false
+        return true
+    }
+    function find() { contentY = 0; search.forceActiveFocus(); search.selectAll() }
     onContentYChanged: if (contentY + height > contentHeight - 400) hub.moreHistory()
     GridLayout {
         id: top
@@ -67,7 +73,7 @@ Page {
         }
     }
     Field {
-        id: find
+        id: search
         Layout.fillWidth: true; Layout.bottomMargin: 8; icon: "search"; placeholderText: "Search what you've said"
         visible: hub.history.count > 0 || text !== ""; onTextEdited: hub.search(text)
         Component.onDestruction: hub.search("")
@@ -81,16 +87,14 @@ Page {
     Text { visible: page.bySession; Layout.fillWidth: true; Layout.topMargin: 8; Layout.bottomMargin: 6; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft; text: "Closed a terminal, or did it crash? Copy what you said there and paste it into a new session." }
     Repeater {
         model: page.bySession ? hub.sessions : []
-        Rectangle {
+        RowBtn {
             id: session
             required property var modelData
             property bool shown: false
-            Layout.fillWidth: true; implicitHeight: inside.implicitHeight + 28; radius: 14; color: near.hovered ? Theme.hover : "transparent"
-            HoverHandler { id: near }
-            TapHandler { onTapped: session.shown = !session.shown }
-            ColumnLayout {
-                id: inside
-                anchors { left: parent.left; right: parent.right; margins: 14; verticalCenter: parent.verticalCenter } spacing: 3
+            onClicked: shown = !shown
+            Accessible.name: modelData.name + ", " + modelData.when + ". " + (shown ? "Hide" : "Show") + " what you said"
+            contentItem: ColumnLayout {
+                spacing: 3
                 RowLayout {
                     spacing: 12
                     Text { text: session.modelData.name; elide: Text.ElideRight; Layout.maximumWidth: session.width * 0.4; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
@@ -107,8 +111,8 @@ Page {
     }
     Column {
         visible: hub.history.count === 0; Layout.fillWidth: true; Layout.topMargin: 34; spacing: 6
-        Text { anchors.horizontalCenter: parent.horizontalCenter; text: find.text ? "Nothing found" : "Nothing here yet"; font.family: Theme.serif; font.pixelSize: 25; color: Theme.ink }
-        Text { visible: !find.text; anchors.horizontalCenter: parent.horizontalCenter; text: hub.settings.history ? "Your dictations will show up here, on this computer only." : "History is off. You can turn it on in Settings."; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
+        Text { anchors.horizontalCenter: parent.horizontalCenter; text: search.text ? "Nothing found" : "Nothing here yet"; font.family: Theme.serif; font.pixelSize: 25; color: Theme.ink }
+        Text { visible: !search.text; anchors.horizontalCenter: parent.horizontalCenter; text: hub.settings.history ? "Your dictations will show up here, on this computer only." : "History is off. You can turn it on in Settings."; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
     }
     Repeater {
         model: page.bySession ? null : hub.history
@@ -117,7 +121,10 @@ Page {
             required property var modelData
             property bool showRaw: false
             property bool editing: false
-            function save() { editing = false; if (words.text.trim() && words.text !== modelData.text) hub.editEntry(modelData.id, words.text) }
+            function edit() { editing = true; page.edited = entry; words.forceActiveFocus(); words.cursorPosition = words.length }
+            function leave() { editing = false; page.edited = null; words.text = Qt.binding(() => showRaw ? modelData.raw : modelData.text) }
+            function save() { editing = false; page.edited = null; if (words.text.trim() && words.text !== modelData.text) hub.editEntry(modelData.id, words.text) }
+            Component.onDestruction: if (page.edited === entry) page.edited = null
             Layout.fillWidth: true; spacing: 0
             Text {
                 visible: entry.modelData.first; text: entry.modelData.day; Layout.topMargin: 20; Layout.bottomMargin: 8
@@ -135,7 +142,6 @@ Page {
                     text: entry.showRaw ? entry.modelData.raw : entry.modelData.text
                     font.family: Theme.sans; font.pixelSize: 15; font.italic: entry.showRaw; color: entry.showRaw ? Theme.soft : Theme.ink
                     Keys.onReturnPressed: e => { if (e.modifiers & Qt.ShiftModifier) e.accepted = false; else entry.save() }
-                    Keys.onEscapePressed: { entry.editing = false; text = Qt.binding(() => entry.showRaw ? entry.modelData.raw : entry.modelData.text) }
                     Rectangle { visible: entry.editing; z: -1; anchors { fill: parent; margins: -8 } radius: 9; color: Theme.raised; border.color: Theme.ink }
                 }
                 RowLayout {
@@ -145,9 +151,10 @@ Page {
                     Btn { enabled: !hub.retrying.includes(entry.modelData.id); text: enabled ? "Try again" : "Trying"; implicitHeight: 32; onClicked: hub.retryEntry(entry.modelData.id) }
                 }
                 Row {
-                    anchors { right: parent.right; rightMargin: 8; top: parent.top; topMargin: 7 } opacity: over.hovered || entry.editing ? 1 : 0
+                    id: actions
+                    anchors { right: parent.right; rightMargin: 8; top: parent.top; topMargin: 7 } opacity: over.hovered || entry.editing || children.some(b => b.visualFocus) ? 1 : 0
                     Behavior on opacity { NumberAnimation { duration: Theme.ms(100) } }
-                    IconBtn { visible: !entry.showRaw && !entry.modelData.failed; glyph: entry.editing ? "check" : "pen"; text: entry.editing ? "Save, and learn from it" : "Fix a word"; onClicked: { if (entry.editing) entry.save(); else { entry.editing = true; words.forceActiveFocus(); words.cursorPosition = words.length } } }
+                    IconBtn { visible: !entry.showRaw && !entry.modelData.failed; glyph: entry.editing ? "check" : "pen"; text: entry.editing ? "Save, and learn from it" : "Fix a word"; onClicked: entry.editing ? entry.save() : entry.edit() }
                     IconBtn { visible: !entry.editing && !entry.modelData.failed; glyph: "mic"; text: entry.showRaw ? "Show cleaned text" : "Show what was heard"; onClicked: entry.showRaw = !entry.showRaw }
                     IconBtn { visible: !entry.modelData.failed; glyph: "copy"; text: "Copy"; onClicked: hub.copy(words.text) }
                     IconBtn { glyph: "trash"; text: "Delete"; onClicked: hub.deleteEntry(entry.modelData.id) }

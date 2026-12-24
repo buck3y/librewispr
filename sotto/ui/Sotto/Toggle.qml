@@ -3,7 +3,9 @@ import QtQuick.Controls.Basic
 
 AbstractButton {
     id: root
+    property string label  // its row's title, for screen readers
     checkable: true
+    Accessible.role: Accessible.CheckBox; Accessible.name: label
     implicitWidth: 44; implicitHeight: 26
     background: Rectangle {
         radius: 13; color: root.checked ? (Theme.dark ? Theme.good : Theme.green) : Theme.line

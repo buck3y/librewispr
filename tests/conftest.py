@@ -82,6 +82,12 @@ class Window:
         QTest.keyClick(self.win, key, modifiers or Qt.KeyboardModifier.NoModifier)
         self.wait()
 
+    def type(self, text: str) -> None:
+        from PySide6.QtTest import QTest
+        for c in text:
+            QTest.keyClick(self.win, c)
+        self.wait()
+
     def items(self, at=None):
         """Everything on the page that can be seen, in the order in which it is drawn."""
         for c in (at or self.win.contentItem()).childItems():

@@ -16,7 +16,7 @@ Page {
                 Layout.fillWidth: true; Layout.preferredHeight: 92
                 TextArea {
                     id: body
-                    placeholderText: "Type this"; wrapMode: TextEdit.Wrap; padding: 13; textFormat: TextEdit.PlainText
+                    placeholderText: "Type this"; Accessible.name: placeholderText; wrapMode: TextEdit.Wrap; padding: 13; textFormat: TextEdit.PlainText
                     font.family: Theme.sans; font.pixelSize: 14; color: Theme.ink; placeholderTextColor: Theme.faint
                     selectionColor: Theme.lavender; selectedTextColor: Theme.lavenderInk
                     KeyNavigation.priority: KeyNavigation.BeforeItem; KeyNavigation.tab: save
@@ -44,7 +44,7 @@ Page {
                 Text { text: row.modelData.text; textFormat: Text.PlainText; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft; width: parent.width; wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight }
             }
             Row {
-                anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter } opacity: over.hovered ? 1 : 0
+                anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter } opacity: over.hovered || children.some(b => b.visualFocus) ? 1 : 0
                 IconBtn { glyph: "type"; text: "Edit"; onClicked: { trigger.text = row.modelData.trigger; body.text = row.modelData.text; body.forceActiveFocus() } }
                 IconBtn { glyph: "trash"; text: "Delete"; onClicked: hub.deleteSnippet(row.modelData.id) }
             }
