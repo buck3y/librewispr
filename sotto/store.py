@@ -36,6 +36,10 @@ CREATE TABLE IF NOT EXISTS clocks(kind TEXT NOT NULL, note INTEGER NOT NULL REFE
 CREATE TABLE IF NOT EXISTS speakers(id INTEGER PRIMARY KEY, started REAL NOT NULL UNIQUE, voices TEXT NOT NULL DEFAULT '{}', names TEXT NOT NULL DEFAULT '{}',
   maybe TEXT NOT NULL DEFAULT '{}', device TEXT NOT NULL DEFAULT '');
 CREATE TRIGGER IF NOT EXISTS speakers_gone AFTER DELETE ON notes BEGIN DELETE FROM speakers WHERE started=OLD.started; END;
+-- The highest number that a deleted recording had. SQLite would give it to the next one, and what is still being worked out for the old one would end up there.
+CREATE TABLE IF NOT EXISTS last_note(one INTEGER PRIMARY KEY CHECK(one=1), id INTEGER NOT NULL);
+CREATE TRIGGER IF NOT EXISTS notes_number AFTER DELETE ON notes BEGIN
+  INSERT INTO last_note VALUES(1, OLD.id) ON CONFLICT(one) DO UPDATE SET id=max(id, excluded.id); END;
 CREATE TABLE IF NOT EXISTS inbox(path TEXT PRIMARY KEY, size INTEGER NOT NULL);  -- files in the watched folder that need nothing more
 -- Totals survive deleting history, and work when history is switched off.
 CREATE TABLE IF NOT EXISTS daily(day TEXT PRIMARY KEY, words INTEGER NOT NULL, speech_s REAL NOT NULL, count INTEGER NOT NULL);
@@ -84,6 +88,7 @@ def opening(text: str) -> tuple[str, str]:
     return text[:words[6]].strip().rstrip(",;:") + "\u2026", text[words[6]:].strip()
 
 
+NEXT_NOTE = "(SELECT max(coalesce((SELECT max(id) FROM notes), 0), coalesce((SELECT id FROM last_note), 0)) + 1)"  # a number that no recording has had
 SESSION_GAP_S = 90 * 60
 FEW_LETTERS = 40  # somebody who said less than this in a whole recording doesn't make it a conversation
 _NAMES = "COALESCE((SELECT names FROM speakers WHERE started=n.started), '{}') AS names"
@@ -225,7 +230,7 @@ class Store:
         while self._all("SELECT 1 FROM notes WHERE started=?", at):  # it tells recordings apart
             at += 0.001
         with self.db:
-            return self.db.execute("INSERT INTO notes(started, kind) VALUES(?,?)", (at, kind)).lastrowid
+            return self.db.execute(f"INSERT INTO notes(id, started, kind) VALUES({NEXT_NOTE},?,?)", (at, kind)).lastrowid
 
     def note(self, note: int) -> dict | None:
         return next((_named(r) for r in self._all(f"SELECT n.*, {_NAMES} FROM notes n WHERE id=?", note)), None)

@@ -8,6 +8,7 @@ import json
 import sqlite3
 
 from .config import DEFAULTS, Config
+from .store import NEXT_NOTE
 
 KINDS = {  # kind -> its table, and what tells its rows apart. Styles are in the settings, not in a table
     "device": ("devices", "{}.id"), "word": ("dictionary", "{}.id"), "heard": ("confusions", "{0}.heard || char(10) || {0}.typed"), "ignored": ("ignored", "{}.word"),
@@ -138,7 +139,8 @@ class Kept:
 
     def _set(self, table: str, local: str | None, row: dict) -> str:
         if local is None:
-            return str(self.db.execute(f"INSERT INTO {table}({','.join(row)}) VALUES({','.join('?' * len(row))})", list(row.values())).lastrowid)
+            id_ = NEXT_NOTE if table == "notes" else "NULL"
+            return str(self.db.execute(f"INSERT INTO {table}(id,{','.join(row)}) VALUES({id_},{','.join('?' * len(row))})", list(row.values())).lastrowid)
         self.db.execute(f"UPDATE {table} SET {','.join(f'{f}=?' for f in row)} WHERE id=?", [*row.values(), local])
         return local
 
