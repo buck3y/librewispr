@@ -93,6 +93,16 @@ def listen(args: list[str]) -> int:
     return 0 if result.get("text") else 1
 
 
+def recap(args: list[str]) -> int:
+    """Print what was said in this project's last session, as a prompt for a new one."""
+    try:
+        got = ask({"do": "recap", "folder": os.getcwd(), "back": int(args[0]) if args and args[0].isdigit() else 1})
+    except NotRunning:
+        got = {"error": "Sotto isn't running"}
+    print(got.get("text") or got["error"], file=sys.stderr if "error" in got else sys.stdout)
+    return int("error" in got)
+
+
 # --- Model Context Protocol, over standard input and output -------------------------------------------------
 
 _TEXT, _INT = {"type": "string"}, {"type": "integer"}
@@ -100,6 +110,8 @@ TOOLS = [
     ("ask_by_voice", "Ask the user a question that they answer by speaking. Shows the question on their screen, starts the microphone and returns what they said. "
      "Use it when you need a decision or details from them, especially if they are away from the keyboard.",
      {"question": {**_TEXT, "description": "One short question"}}, ["question"]),
+    ("recall_session", "Everything the user dictated in this project's last working session, in order. Use it when they ask to pick up where they left off, or say that a session "
+     "closed or crashed.", {"back": {**_INT, "description": "1 for the latest session, 2 for the one before it, and so on"}}, []),
     ("search_dictations", "Search the text the user has dictated with Sotto, newest first.",
      {"query": {**_TEXT, "description": "Words to look for. Leave out to get the latest"}, "limit": {**_INT, "description": "At most this many, 20 by default"}}, []),
     ("list_recordings", "List the user's long recordings: lectures, meetings and voice notes, newest first.", {}, []),

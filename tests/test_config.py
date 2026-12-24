@@ -15,9 +15,9 @@ def test_settings_from_0_1_keep_working(tmp_path):
     assert c["llm_source"] == "server"
     assert c.secret("stt_key") == c.secret("llm_key") == "k"
     assert c["setup_done"] and c["hotkey"] == "F9" and c["styles"]["chat"] == "formal" and c["styles"]["email"] == "formal"
-    c.set("sounds", False)
+    c.set("sound", "drop")
     again = Config(p)
-    assert "server_url" not in json.loads(p.read_text()) and again["stt_url"] == "http://rig:8080/v1" and again["sounds"] is False
+    assert "server_url" not in json.loads(p.read_text()) and again["stt_url"] == "http://rig:8080/v1" and again["sound"] == "drop"
 
 
 def test_new_users_start_with_the_built_in_model(tmp_path):

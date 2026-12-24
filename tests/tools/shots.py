@@ -24,6 +24,8 @@ for raw, t, cls in [
 ]:
     s.add(raw, t, cls, 5.2, 640, True, True)
 s.db.execute("UPDATE history SET ts=ts-86400 WHERE id=1")
+for words in ("Look at why the import fails on empty rows, and write a test for it first.", "Good. Now make the same change in reader.py and run everything.", "Update the README to match."):
+    s.add(words, words, "ghostty", 4, 600, True, True, "/home/sam/code/importer")
 for w, m in [("Cloudflare", "cloud flare, cloud flair"), ("llama-swap", "lama swap"), ("Qwen", "quen"), ("SilverBullet", "")]:
     s.add_word(w, m)
 s.learn_correction("ask cloud code about it", "ask Claude Code about it")

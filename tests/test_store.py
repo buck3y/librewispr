@@ -56,3 +56,28 @@ def test_a_dictionary_from_0_1_is_upgraded(tmp_path):
     c.commit()
     c.close()
     assert Store(tmp_path / "s.db").personal().fix("the cloud flair tunnel")[0] == "the Cloudflare tunnel"
+
+
+def test_a_closed_session_can_be_picked_up_again():
+    s = Store(":memory:")
+    for words, folder in (("Look at the parser", "/w/site"), ("Unrelated", ""), ("Now fix the tests", "/w/site"), ("Other project", "/w/site_two"), ("Ship it", "/w/site")):
+        s.add(words, words, "ghostty", 2, 1, True, True, folder)
+    s.db.execute("UPDATE history SET ts=ts-90000 WHERE id=1")  # yesterday: a session of its own
+    got = s.sessions("/w/site")
+    assert [[x["text"] for x in g["said"]] for g in got] == [["Now fix the tests", "Ship it"], ["Look at the parser"]]
+    assert len(s.sessions()) == 3 and got[0]["name"] == "site"
+    recap = s.recap(got[0])
+    assert "1. (" in recap and recap.index("fix the tests") < recap.index("Ship it") and "Unrelated" not in recap
+
+
+def test_the_sounds_are_soft():
+    import numpy as np
+
+    from sotto import sounds
+    for style in ("felt", "drop", "wood"):
+        for name in ("start", "stop"):
+            x = sounds.render(style, name)
+            power = np.abs(np.fft.rfft(x)) ** 2
+            hz = np.fft.rfftfreq(len(x), 1 / 48000)
+            assert (power * hz).sum() / power.sum() < 520, "low pitched"
+            assert np.abs(x).max() < 0.1 and abs(x[0]) < 1e-3 and abs(x[-1]) < 1e-3 and len(x) < 0.45 * 48000, "quiet, short, no clicks"

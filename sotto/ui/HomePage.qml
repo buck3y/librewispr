@@ -60,13 +60,46 @@ Page {
         visible: hub.history.length > 0 || text !== ""; onTextEdited: hub.search(text)
         Component.onDestruction: hub.search("")
     }
+    property bool bySession: false
+    Segments {
+        visible: hub.sessions.length > 0; Layout.topMargin: 8; Layout.bottomMargin: 4
+        value: page.bySession ? "sessions" : "all"; options: [{ value: "all", label: "Everything" }, { value: "sessions", label: "By project" }]
+        onPicked: v => page.bySession = v === "sessions"
+    }
+    Text { visible: page.bySession; Layout.fillWidth: true; Layout.topMargin: 8; Layout.bottomMargin: 6; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft; text: "Closed a terminal, or did it crash? Copy what you said there and paste it into a new session." }
+    Repeater {
+        model: page.bySession ? hub.sessions : []
+        Rectangle {
+            id: session
+            required property var modelData
+            property bool shown: false
+            Layout.fillWidth: true; implicitHeight: inside.implicitHeight + 28; radius: 14; color: near.hovered ? Theme.hover : "transparent"
+            HoverHandler { id: near }
+            TapHandler { onTapped: session.shown = !session.shown }
+            ColumnLayout {
+                id: inside
+                anchors { left: parent.left; right: parent.right; margins: 14; verticalCenter: parent.verticalCenter } spacing: 3
+                RowLayout {
+                    spacing: 12
+                    Text { text: session.modelData.name; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
+                    Text { Layout.fillWidth: true; elide: Text.ElideRight; text: session.modelData.when + ", " + session.modelData.count + (session.modelData.count === 1 ? " dictation" : " dictations"); font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
+                    Btn { text: "Copy for a new session"; implicitHeight: 32; onClicked: hub.copySession(session.modelData.id) }
+                }
+                Text { visible: !session.shown; Layout.fillWidth: true; elide: Text.ElideRight; text: session.modelData.preview; textFormat: Text.PlainText; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
+                Repeater {
+                    model: session.shown ? session.modelData.said : []
+                    Text { required property var modelData; Layout.fillWidth: true; Layout.topMargin: 5; wrapMode: Text.Wrap; lineHeight: 1.3; textFormat: Text.PlainText; text: modelData.time + "   " + modelData.text; font.family: Theme.sans; font.pixelSize: 14; color: Theme.ink }
+                }
+            }
+        }
+    }
     Column {
         visible: hub.history.length === 0; Layout.fillWidth: true; Layout.topMargin: 34; spacing: 6
         Text { anchors.horizontalCenter: parent.horizontalCenter; text: "Nothing here yet"; font.family: Theme.serif; font.pixelSize: 25; color: Theme.ink }
         Text { anchors.horizontalCenter: parent.horizontalCenter; text: hub.settings.history ? "Your dictations will show up here, on this computer only." : "History is off. You can turn it on in Settings."; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
     }
     Repeater {
-        model: hub.history
+        model: page.bySession ? [] : hub.history
         ColumnLayout {
             id: entry
             required property var modelData

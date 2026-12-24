@@ -19,7 +19,7 @@ env = {**os.environ, **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "C
 (tmp / "speech.pcm").write_bytes((here.parent / "data/code.wav").read_bytes()[44:])
 seconds = (tmp / "speech.pcm").stat().st_size / 32000
 (tmp / "sotto").mkdir()
-(tmp / "sotto/config.json").write_text(json.dumps({"setup_done": True, "sounds": False, "cleanup": False, "stt_source": "builtin", "stt_local": "parakeet-small",
+(tmp / "sotto/config.json").write_text(json.dumps({"setup_done": True, "sound": "off", "cleanup": False, "stt_source": "builtin", "stt_local": "parakeet-small",
                                                    "mic_command": f"{sys.executable} {here / 'fake_mic.py'} {tmp / 'speech.pcm'}"}))
 repo = tmp / "repo"
 repo.mkdir()
@@ -96,7 +96,14 @@ found = json.loads(json.loads(mcp.stdout.readline())["result"]["content"][0]["te
 expect(len(found) == 3, f"it can search what was dictated: {len(found)} found")
 rpc(5, "tools/call", name="add_words", arguments={"words": ["Anoushka"]})
 expect("1" in json.loads(mcp.stdout.readline())["result"]["content"][0]["text"], "it can add words")
+rpc(6, "tools/call", name="recall_session", arguments={})
+back = json.loads(mcp.stdout.readline())["result"]["content"][0]["text"]
+expect("earlier session" in back and "1. (" in back and "read_selection" in back, "it can pick up a session that was closed")
 mcp.stdin.close()
+again = subprocess.run([bin_ / "sotto", "recap"], env=env, cwd=repo, capture_output=True, text=True).stdout
+expect(again.strip() == back.strip() and again.count("engine.py") == 3, f"and so can a fresh shell, with sotto recap: {again.splitlines()[-1]!r}")
+elsewhere = subprocess.run([bin_ / "sotto", "recap"], env=env, cwd=tmp, capture_output=True, text=True)
+expect(elsewhere.returncode == 1 and "Nothing" in elsewhere.stderr, "another folder has nothing of it")
 app.terminate()
 app.wait(5)
 print(f"{len(failures)} failures" if failures else "all good")

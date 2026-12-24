@@ -37,7 +37,7 @@ DEFAULTS: dict = {
     "mic": "",          # empty = system default
     "mic_command": "",  # advanced: a command that writes 16 kHz mono s16le PCM to stdout
     "press_enter": False,  # "press enter" at the end of a dictation presses it
-    "sounds": True,
+    "sound": "felt",  # felt | drop | wood | off
     "idle_pill": True,
     "history": True,
     "project_names": True,  # in terminals: spell file and function names the way the open project does
@@ -59,6 +59,8 @@ def migrate(stored: dict) -> dict:
         url, key = stored.pop("server_url"), stored.pop("api_key", "")
         stored = {"stt_source": "server", "stt_url": url, "stt_key": key, "llm_url": url, "llm_key": key,
                   "stt_model": "stt", "setup_done": True, **stored}
+    if stored.pop("sounds", True) is False:
+        stored.setdefault("sound", "off")
     if stored.get("llm_url"):  # up to 0.3 there was no built-in clean-up
         stored.setdefault("llm_source", "server")
     if stored.pop("appearance", "") == "dark":  # up to 0.3, "light" was only ever the default

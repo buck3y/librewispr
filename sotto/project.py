@@ -51,6 +51,11 @@ def folder_of(pid: int) -> Path | None:
         return None
 
 
+def _top(folder: Path) -> Path | None:
+    """The folder that holds .git, if any."""
+    return next((p for p in (folder, *folder.parents) if (p / ".git").exists()), None)
+
+
 def _files(folder: Path) -> list[Path]:
     try:
         r = subprocess.run(["git", "-C", str(folder), "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--full-name", ":/"],
@@ -87,6 +92,7 @@ def _parts(name: str) -> list[str]:
 @dataclass
 class Project:
     files: dict[str, dict[str, str]] = field(default_factory=dict)  # ending -> {letters of the stem: file name}
+    folder: str = ""  # the top of the project
     names: dict[str, str] = field(default_factory=dict)  # letters of an identifier with several words -> the identifier
 
     def fix(self, said: str) -> str:
@@ -145,6 +151,7 @@ class Project:
 def _read(folder: Path, _minute: int) -> Project:
     end, project = time.monotonic() + 0.8, Project()
     files = _files(folder)
+    project.folder = str(_top(folder) or folder)
     counts: Counter = Counter(f.name for f in files)
     for f in sorted(files, key=lambda f: (counts[f.name], len(f.parts))):
         stem, dot, ending = f.name.rpartition(".")

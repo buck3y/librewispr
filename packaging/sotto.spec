@@ -32,8 +32,11 @@ if sys.platform == "linux":
                         r"|xcb(?!-(cursor|icccm|image|keysyms|render-util|util)\b)|drm|gbm|fontconfig|freetype|expat|z|bsd|md|ffi|pcre|pcre2-8|dbus-1|systemd|selinux|mount|blkid|uuid|cap"
                         r"|gcrypt|gpg-error|lz4|lzma|zstd|ncursesw|mvec)[-.0-9a-z]*\.so[.0-9]*)$")
     a.binaries = [b for b in a.binaries if not system.search(b[0]) or re.search(r"-[0-9a-f]{8}\.so", b[0])]  # wheels' private copies have a hash
-exe = EXE(PYZ(a.pure), a.scripts, exclude_binaries=True, name="Sotto" if sys.platform != "linux" else "sotto", console=False, icon=icon, upx=False)
-files = COLLECT(exe, a.binaries, a.datas, name="sotto", upx=False)
+pyz = PYZ(a.pure)
+exe = EXE(pyz, a.scripts, exclude_binaries=True, name="Sotto" if sys.platform != "linux" else "sotto", console=False, icon=icon, upx=False)
+# A windowed program on Windows has no input or output, which `sotto listen` and coding agents need. Same program, with a console.
+extra = [EXE(pyz, a.scripts, exclude_binaries=True, name="sotto-cli", console=True, icon=icon, upx=False)] if sys.platform == "win32" else []
+files = COLLECT(exe, *extra, a.binaries, a.datas, name="sotto", upx=False)
 if sys.platform == "darwin":
     app = BUNDLE(files, name="Sotto.app", icon=icon, bundle_identifier="io.github.buck3y.sotto", version=version, info_plist={
         "LSMinimumSystemVersion": "14.0",  # what Qt 6.12 and ONNX Runtime are built for

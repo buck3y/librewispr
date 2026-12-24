@@ -25,6 +25,6 @@ sentence whether it fits.
 
 ## What it doesn't do
 
-It never reads your keyboard, your screen or other apps. Everything it learns is in one file on your computer (see
+It never reads your keyboard, your screen or what's in other apps. (In a terminal it does look at the names of files and functions in the open folder, only for the dictation at hand. See [terminals](agents.md).) Everything it learns is in one file on your computer (see
 [privacy](privacy.md)). If you use a cloud clean-up model, up to 40 of your words are sent along with each dictation so it can spell them.
 You can delete any word, turn learning off, or make it forget everything in Settings.

@@ -4,7 +4,7 @@ mkdir -p -m 700 $XDG_RUNTIME_DIR $HOME/.config/sotto
 S=/src/.venv/bin/sotto P=/src/.venv/bin/python W=/src/tests/tools/wayland
 tail -c +45 /src/tests/data/speech.wav > /tmp/speech.pcm
 cat > $HOME/.config/sotto/config.json <<C
-{"setup_done": true, "sounds": false, "cleanup": false, "stt_source": "builtin", "stt_local": "parakeet-small", "mic_command": "$P /src/tests/tools/fake_mic.py /tmp/speech.pcm"${EXTRA_CONFIG:-}}
+{"setup_done": true, "sound": "off", "cleanup": false, "stt_source": "builtin", "stt_local": "parakeet-small", "mic_command": "$P /src/tests/tools/fake_mic.py /tmp/speech.pcm"${EXTRA_CONFIG:-}}
 C
 export SOTTO_MODELS=/models
 bad=0

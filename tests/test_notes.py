@@ -54,7 +54,7 @@ def make(tmp_path, client, store, **settings):
             "o.flush()\nimport time; time.sleep(30)")
     script = tmp_path / "mic.py"
     script.write_text(code)
-    c.update({"sounds": False, "mic_command": f"{sys.executable} {script}", **settings})
+    c.update({"sound": "off", "mic_command": f"{sys.executable} {script}", **settings})
     return Notes(c, store, client, tmp_path / "recordings")
 
 

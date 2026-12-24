@@ -334,8 +334,7 @@ class Engine(QObject):
             self._on_level([0.0] * audio.BANDS)
             self._set("recording")
             self.keys.capture_escape(True)
-            if self.config["sounds"]:
-                sounds.play("start")
+            sounds.play("start", self.config["sound"])
         else:
             self.changed.emit()
 
@@ -362,8 +361,7 @@ class Engine(QObject):
         rec, session = self._end_recording()
         self.pending.append(session)
         self._set("processing")
-        if self.config["sounds"]:
-            sounds.play("stop")
+        sounds.play("stop", self.config["sound"])
         if session.editing:
             self._read_selection(session)
 
@@ -455,7 +453,8 @@ class Engine(QObject):
         if session.reply:
             session.reply({"error": result["error"]} if "error" in result else {"text": result["text"].strip()})
             if "error" not in result and result["text"].strip():
-                self.store.add(result["raw"], result["text"], "", session.seconds, 0, result["polished"], self.config["history"])
+                self.store.add(result["raw"], result["text"], "", session.seconds, 0, result["polished"], self.config["history"],
+                               session.project.folder if session.project else "")
                 self.delivered.emit()
             return show("idle")
         if "error" in result:
@@ -475,7 +474,7 @@ class Engine(QObject):
         latency = round((time.monotonic() - session.released) * 1000)
         edit = result.get("edit", False)
         self.store.add(result["raw"], out, (target or {}).get("class", ""), session.seconds, latency,
-                       result["polished"], self.config["history"])
+                       result["polished"], self.config["history"], session.project.folder if session.project else "")
         if self.config["learn"] and not edit:
             self.store.learn_use(out)
         self.delivered.emit()

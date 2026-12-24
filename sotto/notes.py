@@ -104,8 +104,7 @@ class Notes(QObject):
         self._recorder.start()
         self._awake = StayAwake()
         self._tick.start()
-        if self.config["sounds"]:
-            sounds.play("start")
+        sounds.play("start", self.config["sound"])
         self.changed.emit()
         self.dataChanged.emit()
 
@@ -157,8 +156,7 @@ class Notes(QObject):
         self._awake.release()
         self.store.set_note(self.current, seconds=rec.seconds)
         self._ending = self.current
-        if self.config["sounds"]:
-            sounds.play("stop")
+        sounds.play("stop", self.config["sound"])
         self.changed.emit()
         self.dataChanged.emit()
 

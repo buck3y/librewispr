@@ -10,6 +10,7 @@ USAGE = """usage: sotto [command]
   paste            type the last dictation again
   cancel           throw away the current dictation
   listen           speak, press Enter, and print the text: claude "$(sotto listen)"
+  recap [N]        print what you said in this project's last session: claude "$(sotto recap)"
   mcp              let coding agents use Sotto: claude mcp add sotto -- sotto mcp
   transcribe FILE  print the text of a 16 kHz mono WAV file, using the running app
   show             open the window
@@ -56,8 +57,10 @@ def main() -> int:
         from . import __version__
         print(__version__)
         return 0
-    if cmd in ("listen", "mcp"):
+    if cmd in ("listen", "recap", "mcp"):
         from . import agent
+        if cmd == "recap":
+            return agent.recap(args[1:])
         return agent.listen(args[1:]) if cmd == "listen" else agent.mcp()
     if cmd in COMMANDS and sys.platform.startswith("linux"):
         if quick(cmd):

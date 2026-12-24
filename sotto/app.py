@@ -18,7 +18,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
-from . import __version__, audio, locallm, localstt, providers, text
+from . import __version__, audio, locallm, localstt, project, providers, sounds, text
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, ask_permission
@@ -179,6 +179,19 @@ class Hub(QObject):
         self.configure({"style_notes": {**self.config["style_notes"], category: note.strip()}})
 
     canHearComputer = Property(bool, lambda s: audio.can_hear_computer(), constant=True)
+
+    sessions = Property(list, lambda s: s.store.sessions(), notify=dataChanged)
+    sounds = Property(list, lambda s: [{"value": k, "label": v} for k, v in sounds.CHOICES.items()], constant=True)
+
+    @Slot(str)
+    def hear(self, style: str) -> None:
+        sounds.play("start", style)
+        QTimer.singleShot(900, lambda: sounds.play("stop", style))
+
+    @Slot(float)
+    def copySession(self, id_: float) -> None:
+        if s := next((s for s in self.store.sessions() if s["id"] == id_), None):
+            self.copy(self.store.recap(s))
 
     @Slot(int, str)
     def editEntry(self, id_: int, value: str) -> None:
@@ -670,6 +683,11 @@ class App:
             elif what == "search_dictations":
                 rows = self.store.history(str(q.get("query", "")), min(200, int(q.get("limit", 20))))
                 reply({"dictations": [{"when": f"{h['day']}, {h['time']}", "app": h["app"], "text": h["text"]} for h in rows if h["text"]]})
+            elif what in ("recap", "recall_session"):
+                where = Path(str(q.get("folder", ""))).resolve()
+                found = self.store.sessions(str(project._top(where) or where))
+                back = max(1, int(q.get("back", 1)))
+                reply({"text": self.store.recap(found[back - 1])} if len(found) >= back else {"error": "Nothing has been dictated in this project yet"})
             elif what == "list_recordings":
                 reply({"recordings": [{"id": n["id"], "title": n["name"], "when": n["when"], "length": n["length"]} for n in self.store.notes()]})
             elif what == "read_recording":
