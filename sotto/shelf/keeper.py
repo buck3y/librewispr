@@ -49,6 +49,8 @@ class _Worker(QObject):
         self.later.start(self._wait * 1000 or LOOK_MS)
         want = {str(p) for p in self.mirror.watched()}
         have = {*self.watcher.files(), *self.watcher.directories()}
+        if old := have - want:
+            self.watcher.removePaths(sorted(old))
         if new := want - have:
             self.watcher.addPaths(sorted(new))
             self.seen()  # somebody may have been quicker than that
@@ -60,7 +62,8 @@ class _Worker(QObject):
     def do(self, job) -> None:
         """Something that the user has asked for: job(mirror)."""
         job(self.mirror)
-        self.report()
+        self.shelf.home = self.mirror.home
+        self.work()
 
     def close(self) -> None:
         self.mirror.round(last=True)
@@ -86,7 +89,7 @@ class Shelf(QObject):
         self.state: dict = {"trouble": {}, "notices": [], "left": 0}
         self._said: set[str] = set()
         self._seen = (store.db.total_changes, config.saves)
-        self._over = False
+        self._over, self._ready = False, threading.Event()
         self._told.connect(self._tell)
         self._came.connect(self._news)
         self._put.connect(self._set)
@@ -101,6 +104,7 @@ class Shelf(QObject):
         self._nudge.connect(worker.nudge)
         self._close.connect(worker.close)
         self._ask.connect(worker.do)
+        self._ready.set()
         if self._over:
             return worker.close()
         worker.work()
@@ -116,8 +120,20 @@ class Shelf(QObject):
     def nudge(self) -> None:
         self._nudge.emit()
 
-    def ask(self, job) -> None:
-        self._ask.emit(job)
+    def ask(self, job, wait: float = 600) -> dict:
+        """job(mirror) runs on the folder's thread. For any other thread but the interface's: returns the job's answer, or {"error": …}."""
+        done, got = threading.Event(), {}
+
+        def run(mirror: Mirror) -> None:
+            try:
+                got.update(job(mirror) or {})
+            except OSError as e:
+                got["error"] = e.strerror or str(e)
+            finally:
+                done.set()
+        if self._ready.wait(30):  # it begins a moment after the app
+            self._ask.emit(run)
+        return got if done.wait(wait if self._ready.is_set() else 0) else {"error": "The folder doesn't answer. Is it on a drive that has gone?"}
 
     def _tell(self, state: dict) -> None:
         if state != self.state:

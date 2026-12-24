@@ -189,7 +189,7 @@ class Store:
         """private: also what no agent may have"""
         like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         rows = self._all(f"SELECT * FROM history WHERE text LIKE ? ESCAPE '\\' {'' if private else f'AND {OPEN} '}ORDER BY ts DESC LIMIT ?", like, limit)
-        today, names = date.today(), self._device_names()
+        today, names, private_days = date.today(), self._device_names(), self.private_days()
         prev = None
         for r in rows:
             d = datetime.fromtimestamp(r["ts"])
@@ -197,6 +197,8 @@ class Store:
             day = d.date()
             r["day"] = day_name(day, today)
             r["first"] = r["day"] != prev
+            r["date"] = day.isoformat()
+            r["private"] = r["date"] in private_days
             r["from"] = names.get(r["device"], "")
             prev = r["day"]
         return rows

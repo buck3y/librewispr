@@ -119,9 +119,15 @@ Page {
             function save() { editing = false; page.edited = null; if (words.text.trim() && words.text !== modelData.text) hub.editEntry(modelData.id, words.text) }
             Component.onDestruction: if (page.edited === entry) page.edited = null
             Layout.fillWidth: true; spacing: 0
-            Text {
-                visible: entry.modelData.first; text: entry.modelData.day; Layout.topMargin: 20; Layout.bottomMargin: 8
-                font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.faint
+            RowLayout {
+                visible: entry.modelData.first; Layout.topMargin: 12; Layout.fillWidth: true; spacing: 4
+                HoverHandler { id: top }
+                Text { text: entry.modelData.day; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.dim(top.hovered) }
+                IconBtn {
+                    glyph: "lock"; size: 13; opacity: entry.modelData.private || top.hovered || visualFocus ? 1 : 0; tint: entry.modelData.private ? Theme.ink : Theme.soft
+                    text: entry.modelData.private ? "Private: no agent gets this day. Click to change that" : "Keep this day from agents"
+                    onClicked: hub.setPrivateDay(entry.modelData.date, !entry.modelData.private)
+                }
             }
             Rectangle {
                 Layout.fillWidth: true; Layout.leftMargin: -14; Layout.rightMargin: -14; implicitHeight: Math.max(entry.modelData.from ? 60 : 46, entry.modelData.failed ? failed.implicitHeight + 14 : words.implicitHeight + (heard.item ? heard.item.implicitHeight + 6 : 0) + 24); radius: 12

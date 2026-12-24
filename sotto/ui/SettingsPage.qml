@@ -45,6 +45,18 @@ Page {
         last: true; title: "Forget what you've learned"; detail: "Keeps only the dictionary words you added yourself."
         Btn { property bool sure: false; danger: true; text: sure ? "Really forget" : "Forget"; onClicked: { if (sure) hub.forgetLearned(); sure = !sure } }
     }
+    Heading { visible: hub.folder.path !== ""; text: "Your folder" }
+    SettingRow {
+        visible: hub.folder.path !== ""; title: hub.folder.path
+        detail: hub.folder.trouble || "Your words, snippets, styles, settings, history and recordings, as files. Change them there if you like." + (hub.folder.old ? " Everything from before was copied, and " + hub.folder.old + " can go." : "")
+        Row {
+            spacing: 8
+            Btn { visible: hub.folder.vanished; text: "Put back"; onClicked: hub.settleFolder(true) }
+            Btn { visible: hub.folder.vanished; property bool sure: false; danger: true; text: sure ? "Really delete" : "Delete"; onClicked: { if (sure) hub.settleFolder(false); sure = !sure } }
+            Btn { visible: !hub.folder.vanished; text: "Move"; onClicked: hub.moveFolder() }
+            Btn { text: "Open"; onClicked: hub.openFolder() }
+        }
+    }
     SyncSection {}
     Text { Layout.topMargin: 26; text: "Sotto " + hub.version + ", free software under the GNU GPL"; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
 }

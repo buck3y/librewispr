@@ -2,6 +2,7 @@
 import json
 import os
 import random
+import shutil
 import string
 import time
 
@@ -471,3 +472,81 @@ def test_what_was_learned_is_not_lost_while_a_file_has_a_mistake(desk):
     assert not desk.look() and not desk.round(last=True) and learned.read_bytes() == was
     desk.put("words.txt", text)
     assert desk.look() and desk.round(last=True) and json.loads(learned.read_bytes())["words"]["Zed"][0] == 1
+
+
+# --- the folder moves ----------------------------------------------------------------------------------------------
+def moving_desk(desk, monkeypatch, tmp_path):
+    from sotto_cli import places
+    from test_shelf_history import say
+    from test_shelf_recordings import record
+    monkeypatch.delenv("SOTTO_HOME", raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    desk.store.add_word("Zed")
+    record(desk)
+    say(desk, "Said")
+    desk.round(look=True, last=True)
+    return places
+
+
+@pytest.mark.parametrize("another_drive", [False, True])
+def test_moving_the_folder(desk, monkeypatch, tmp_path, another_drive):
+    places, old, new = moving_desk(desk, monkeypatch, tmp_path), desk.home, tmp_path / "drive/My folder"
+    before = {str(p.relative_to(old)): p.read_bytes() for p in old.rglob("*") if p.is_file()}
+    if another_drive:
+        real = os.rename
+        monkeypatch.setattr(os, "rename", lambda a, b: real(a, b) if str(a) != str(old) else (_ for _ in ()).throw(OSError(18, "Invalid cross-device link")))
+    desk.mirror.move(new)
+    assert places.home() == new and before.items() <= {str(p.relative_to(new)): p.read_bytes() for p in new.rglob("*") if p.is_file()}.items()
+    assert old.exists() == another_drive and [p.name for p in new.parent.iterdir()] == ["My folder"]
+    desk.home = new
+    desk.store.add_word("Later")
+    assert desk.look() and "Later" in desk.file("words.txt") and all(os.path.exists(s["picture"]) and str(new) in s["picture"] for s in desk.store.slides(1))
+    assert len(desk.store.notes()) == 1 and len(desk.store.history()) == 1 and len(list((new / "recordings").iterdir())) == 1
+    if another_drive:  # what is left at the old place isn't taken for it again
+        desk.home = old
+        assert not desk.open().look() and "isn't there" in desk.mirror.trouble[""]
+
+
+def test_a_move_that_can_not_be_changes_nothing(desk, monkeypatch, tmp_path):
+    places, old = moving_desk(desk, monkeypatch, tmp_path), desk.home
+    places.set_home(old)
+    (tmp_path / "full").mkdir()
+    (tmp_path / "full/theirs").write_text("x")
+    for to in (tmp_path / "full", old / "inside", old.parent):
+        with pytest.raises(OSError):
+            desk.mirror.move(to)
+    real, real_copy = os.rename, shutil.copyfile
+    monkeypatch.setattr(os, "rename", lambda a, b: real(a, b) if str(a) != str(old) else (_ for _ in ()).throw(OSError(18, "Invalid cross-device link")))
+    for bad in (lambda a, b, **k: (_ for _ in ()).throw(OSError(28, "No space left on device")), lambda a, b, **k: (real_copy(a, b), open(b, "ab").write(b"!"), b)[2]):
+        with monkeypatch.context() as c:
+            c.setattr(shutil, "copyfile", bad)
+            c.setattr(shutil, "copy2", bad)
+            c.setattr(shutil.copytree, "__kwdefaults__", None) if shutil.copytree.__kwdefaults__ else None
+            c.setattr(shutil.copytree, "__defaults__", tuple(bad if d is real_copy or getattr(d, "__name__", "") == "copy2" else d for d in shutil.copytree.__defaults__))
+            with pytest.raises(OSError):
+                desk.mirror.move(tmp_path / "new")
+        assert places.home() == old and not (tmp_path / "new").exists() and not list(tmp_path.glob(".sotto-*")) and desk.look()
+
+
+def test_the_power_goes_while_it_moves(desk, monkeypatch, tmp_path):
+    places, old, new = moving_desk(desk, monkeypatch, tmp_path), desk.home, tmp_path / "new"
+    places.set_home(new, old)
+    assert places.home() == old  # before
+    old.rename(new)
+    assert places.home() == new  # and after
+
+
+# --- for agents --------------------------------------------------------------------------------------------------------
+def test_the_guide_for_agents(desk, monkeypatch):
+    from sotto.shelf import guide
+    assert desk.file("AGENTS.md") == guide.TEXT
+    monkeypatch.setattr(guide, "TEXT", guide.TEXT + "\nMore.\n")
+    desk.look()
+    assert desk.file("AGENTS.md").endswith("More.\n")
+    desk.put("AGENTS.md", "My own rules\n")
+    monkeypatch.setattr(guide, "TEXT", guide.TEXT + "\nEven more.\n")
+    desk.look()
+    assert desk.file("AGENTS.md") == "My own rules\n"
+    (desk.home / "AGENTS.md").unlink()
+    desk.look()
+    assert not (desk.home / "AGENTS.md").exists()

@@ -25,6 +25,7 @@ from . import audio, checkup, locallm, localstt, project, settings, text
 from .capture import the_screen
 from .client import ServerError
 from .library import Library
+from .shelf import moving
 
 SOCKET = f"sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '')}"  # one for each display
 Reply = Callable[[dict], None]
@@ -301,6 +302,36 @@ class Door(QObject, Library):
         self.core.devices.then(recap)  # the last session may have been on another device, a minute ago
 
     do_recall_session = do_recap
+
+    # --- the folder with everything -------------------------------------------------------------------------------
+    def do_folder(self, q: dict, reply: Reply) -> None:
+        """`check`: read all of it again. `move`: to another place. `keep` or `forget`: what to do about things that were suddenly missing. `again`: make a new folder.
+        `index`: make a new index from the folder, at the next start."""
+        shelf = self.core.shelf
+        if not shelf:
+            return reply({"error": "There was no room to set it up, so Sotto still uses the old places. It tries again at the next start"})
+
+        def job(mirror) -> dict:
+            says = ""
+            if q.get("move"):
+                mirror.move(Path(str(q["move"])))
+            elif q.get("keep") or q.get("forget"):
+                names = [n for n in mirror.trouble if n in (str(q.get("keep") or q.get("forget")), *([n] if q.get("keep") == "all" or q.get("forget") == "all" else []))]
+                for name in names:
+                    mirror.decide(name, keep=bool(q.get("keep")))
+                mirror.round(look=True, last=True)
+            elif q.get("again"):
+                mirror.again()
+                mirror.round(look=True, last=True)
+            elif q.get("check"):
+                says = mirror.check()
+            return {"path": str(mirror.home), "trouble": mirror.trouble, "notices": mirror.notices[-5:], "left": mirror.left(), "says": says, "old": [str(p) for p in moving.old()]}
+        if q.get("index"):
+            moving.REMAKE.touch()
+            return reply({"path": str(shelf.home), "trouble": {}, "notices": [], "left": 0, "says": "", "old": []})
+        if set(q) & {"check", "move", "keep", "forget", "again"}:
+            return self._later(reply, lambda: shelf.ask(job))
+        reply({"path": str(shelf.home), "says": "", "old": [str(p) for p in moving.old()], **shelf.state})
 
     # --- settings and models ------------------------------------------------------------------------------------
     def do_settings(self, q: dict, reply: Reply) -> None:

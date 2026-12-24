@@ -268,7 +268,11 @@ class Learned(Unit):
 
     def __init__(self, home: Path, store: Store, me: str):
         super().__init__(home, store)
-        self.path = home / ".kept" / f"learned-{me}.json"
+        self.me = me
+
+    @property
+    def path(self) -> Path:
+        return self.home / ".kept" / f"learned-{self.me}.json"
 
     def paths(self) -> list[Path]:
         return [self.path]

@@ -247,3 +247,40 @@ def test_a_voice_in_the_mark():
     assert "Run" not in mark.shown(engine, notes, queue, words=False)  # with a window, the card shows it
     queue.view, queue.waiting, notes.active = view, lambda: [], True
     assert say() == "▂▄▆▃▁ recording 0:07"
+
+
+def test_private(core):
+    note = core.store.new_note()
+    core.store.set_note(note, title="Weekly call")
+    core.store.add("raw", "Secret plan", "app", 1, 1, True, True, "/x")
+    ask = lambda **q: core.ask(lambda: wire.ask({"do": "private", **q}))
+    assert "Weekly call is private" in ask(what="weekly")["text"] and core.store.note(note)["private"] == 1
+    today = time.strftime("%Y-%m-%d")
+    with core.store.db:  # shelf/ writes these
+        core.store.db.execute("INSERT INTO lines SELECT id, ?, '10:00:00' FROM history", (today,))
+    assert "private" in ask(what="today")["text"] and ask() == {"days": [today], "recordings": [{"id": note, "title": "Weekly call"}]}
+    assert core.ask(lambda: wire.ask({"do": "search_dictations", "query": "plan"}))["dictations"] == [] and "error" in core.ask(lambda: wire.ask({"do": "recap", "folder": "/x"}))
+    assert len(core.ask(lambda: wire.ask({"do": "history"}))["dictations"]) == 1  # for the person at the terminal
+    assert "isn't" in ask(what=today, on=False)["text"] and "isn't" in ask(what=str(note), on=False)["text"] and ask() == {"days": [], "recordings": []} and "error" in ask(what="nothing")
+    assert core.ask(lambda: wire.ask({"do": "search_dictations", "query": "plan"}))["dictations"]
+
+
+def test_the_folder(core, tmp_path, monkeypatch):
+    from sotto.shelf import keeper, moving
+    monkeypatch.setenv("SOTTO_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(moving, "REMAKE", tmp_path / "remake")
+    hub = QObject()
+    hub.dataChanged, hub.configure = SimpleNamespace(emit=lambda: None), core.config.update
+    ask = lambda **q: core.ask(lambda: wire.ask({"do": "folder", **q}))
+    assert "error" in ask()
+    core.shelf = keeper.Shelf(core.config, core.store, hub, core.notes.unfinished)
+    core.shelf.begin()
+    core.store.add_word("Zed")
+    got = ask(check=True)
+    assert got["says"] == "1 word, 0 snippets, 0 dictations, 0 recordings" and got["trouble"] == {} and "Zed" in (tmp_path / "home/words.txt").read_text()
+    assert "inside" in ask(move=str(tmp_path / "home/x"))["error"]
+    assert ask(move=str(tmp_path / "new"))["path"] == str(tmp_path / "new") and (tmp_path / "new/words.txt").exists() and not (tmp_path / "home").exists()
+    assert ask()["path"] == str(tmp_path / "new")
+    ask(index=True)
+    assert moving.REMAKE.exists()
+    core.shelf.shutdown()

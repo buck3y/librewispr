@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import wave
 from collections.abc import Callable
+from datetime import date, timedelta
 from pathlib import Path
 
 from . import bring, route
@@ -126,6 +127,29 @@ class Library:
             return reply({"text": self.notes.as_text(note, markdown=True)})
         self.core.changed()
         reply({"text": said})
+
+    def do_private(self, q: dict, reply: Reply) -> None:
+        """What no agent gets: a day ("today", "2026-12-23") or a recording, by its number or a part of its title. Without `what`, all of it."""
+        what, on = str(q.get("what") or "").strip(), bool(q.get("on", True))
+        if what:
+            day = {"today": date.today(), "yesterday": date.today() - timedelta(days=1)}.get(what.lower())
+            try:
+                day = day or date.fromisoformat(what)
+            except ValueError:
+                pass
+            if day:
+                self.store.set_private_day(day.isoformat(), on)
+                found = f"{day:%B} {day.day}, {day.year}"
+            else:
+                rows = self.store.notes()
+                fits = [n for n in rows if str(n["id"]) == what] or [n for n in rows if n["name"].lower() == what.lower()] or [n for n in rows if what.lower() in n["name"].lower()]
+                if len(fits) != 1:
+                    return reply({"error": f"There is no recording or day called {what}" if not fits else "That could be more than one: " + ", ".join(f"{n['name']} ({n['id']})" for n in fits[:5])})
+                self.store.set_note(fits[0]["id"], private=int(on))
+                found = fits[0]["name"]
+            self.core.changed()
+            return reply({"text": f"{found} is private: no agent gets it through Sotto" if on else f"{found} isn't private any more"})
+        reply({"days": sorted(self.store.private_days(), reverse=True), "recordings": [{"id": n["id"], "title": n["name"]} for n in self.store.notes() if n["private"]]})
 
     def do_add_words(self, q: dict, reply: Reply) -> None:
         words = [str(w).strip() for w in q.get("words", []) if 1 < len(str(w).strip()) <= 60][:100]

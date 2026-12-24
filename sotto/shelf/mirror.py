@@ -12,15 +12,17 @@ import errno
 import hashlib
 import json
 import os
+import shutil
 import socket
 import time
 from collections.abc import Callable
 from pathlib import Path
 
+from sotto_cli import places
 from sotto_cli.places import short
 
 from ..store import Store
-from . import history, recordings, swap, tapes, units
+from . import guide, history, recordings, swap, tapes, units
 from .history import Day
 from .recordings import Recording
 from .units import CONFLICT, Learned, Settings, Snippets, Unit, Words, spares
@@ -120,10 +122,16 @@ class Mirror:
             said = (json.dumps({"version": 1, "id": os.urandom(8).hex()}) + "\n").encode()
             if (found := swap.write(kept / MARKER, said, None)) is not None:
                 said = found
+            swap.write(self.home / guide.NAME, guide.TEXT.encode(), None)
+            self._set("guide", swap.mark(guide.TEXT.encode()))
         try:
             id_ = str(json.loads(said)["id"])
         except (ValueError, KeyError, TypeError):
             id_ = swap.mark(said)
+        if (new := swap.mark(guide.TEXT.encode())) != self._meta("guide"):  # a later version says more
+            if (old := swap.read(self.home / guide.NAME)) is not None and swap.mark(old) == self._meta("guide"):
+                swap.write(self.home / guide.NAME, guide.TEXT.encode(), old)
+            self._set("guide", new)
         if id_ == self._meta("folder"):
             return False
         with self.db:
@@ -148,6 +156,54 @@ class Mirror:
                 self.db.execute("UPDATE shelf SET base='{}', dirty=dirty+1 WHERE name=?", (name,))
         else:
             self._set(f"let go {name}", "1")
+
+    # --- what somebody asks for -------------------------------------------------------------------------------------
+    def check(self) -> str:
+        """Reads everything again, however old it looks, and compares it with the index. Returns what is there, in words."""
+        with self.db:
+            self.db.execute("UPDATE shelf SET look=''")
+        self.round(look=True, last=True)
+        count = lambda table: self.db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        parts = [(count("dictionary"), "word"), (count("snippets"), "snippet"), (count("history WHERE text<>''"), "dictation"), (count("notes"), "recording")]
+        return ", ".join(f"{n:,} {what}{'' if n == 1 else 's'}" for n, what in parts)
+
+    def move(self, to: Path) -> None:
+        """Everything goes to another place. Raises OSError if that can't be, and then nothing has changed."""
+        if to.is_relative_to(self.home) or self.home.is_relative_to(to):
+            raise OSError(errno.EINVAL, "One of these folders would be inside the other")
+        if to.exists() and any(to.iterdir()):
+            raise OSError(errno.ENOTEMPTY, "There's something in that folder already. Give one that's empty, or a new name")
+        if not self.round(look=True, last=True):
+            raise OSError(errno.EBUSY, next(iter(self.trouble.values())))
+        old, on_the_way = self.home, to.with_name(f"{swap.OURS}{to.name}")
+        to.parent.mkdir(parents=True, exist_ok=True)
+        if to.exists():
+            to.rmdir()
+        places.set_home(to, old)  # if the power goes from here on, it's found in the place where it is
+        try:
+            os.rename(old, to)
+        except OSError:  # another drive: copy it, compare, and only then use it
+            shutil.rmtree(on_the_way, ignore_errors=True)
+            try:
+                shutil.copytree(old, on_the_way)
+                there = {p.relative_to(on_the_way): p for p in on_the_way.rglob("*") if p.is_file()}
+                for p in old.rglob("*"):
+                    if p.is_file() and swap.mark(swap.read(there[p.relative_to(old)])) != swap.mark(p.read_bytes()):
+                        raise OSError(errno.EIO, f"The copy of {p.name} isn't the same")
+                os.sync() if hasattr(os, "sync") else None
+                os.rename(on_the_way, to)
+            except (OSError, KeyError, shutil.Error) as e:
+                shutil.rmtree(on_the_way, ignore_errors=True)
+                places.set_home(old)
+                raise e if isinstance(e, OSError) and e.strerror else OSError(errno.EIO, "Not everything could be copied") from None
+            (old / ".kept" / MARKER).rename(old / ".kept" / "moved.json")  # what is left there isn't used again by accident
+        places.set_home(to)
+        self.home = to
+        for u in self.units:
+            u.home = to
+        with self.db:
+            self.db.execute("UPDATE slides SET picture=? || substr(picture, ?) WHERE substr(picture, 1, ?)=?", (str(to), len(str(old)) + 1, len(str(old)) + 1, f"{old}{os.sep}"))
+            self.db.execute("UPDATE shelf SET look=''")
 
     # --- one unit -----------------------------------------------------------------------------------------------
     def _look(self, unit: Unit) -> str:

@@ -1,4 +1,5 @@
 import re
+import time
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, Qt
@@ -324,3 +325,36 @@ def test_a_recording_is_handed_to_a_running_agent(window, monkeypatch):
     w.wait()
     assert w.find("Start working on this") is None and w.find("Private: no agent gets this")
     assert w.notes.hand_over(note) == "" and w.complaints == []
+
+
+def test_a_day_can_be_kept_from_agents_and_the_folder_is_in_the_settings(window):
+    from types import SimpleNamespace
+
+    from PySide6.QtCore import QObject, Signal
+
+    class Shelf(QObject):
+        changed = Signal()
+        state = {"trouble": {}, "notices": [], "left": 0}
+        home = "/home/sam/.sotto"
+
+        def ask(self, job):
+            job(SimpleNamespace(trouble=self.state["trouble"], decide=lambda name, keep: asked.append((name, keep))))
+            return {}
+    asked, w = [], window()
+    w.store.add("x", "The plywood is here.", "", 3, 500, True, True, "")
+    w.hub.dataChanged.emit()
+    w.page(0)
+    lock = next(c for c in w.items() if c.property("glyph") == "lock")
+    lock.click()
+    w.wait()
+    assert w.store.private_days() == {time.strftime("%Y-%m-%d")} and next(c for c in w.items() if c.property("glyph") == "lock").property("opacity") == 1
+    shelf = Shelf()
+    w.hub.keep(shelf)
+    w.hub.folderChanged.emit()
+    w.page(w.win.property("pageCount") - 1)
+    assert w.find("Your folder") and w.find("/home/sam/.sotto") and not w.find("Put back")
+    shelf.state = {"trouble": {"history": "~/.sotto/history: 9 of your days are suddenly missing from it, so nothing has been deleted"}, "notices": [], "left": 0}
+    shelf.changed.emit()
+    w.wait()
+    w.find("Put back").click()
+    assert w.wait(lambda: asked == [("history", True)], 2) and w.complaints == []

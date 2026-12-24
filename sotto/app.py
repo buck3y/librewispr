@@ -27,6 +27,8 @@ from .learn import study
 from .notes import Notes
 from .outline import real
 from .rows import Rows
+from .shelf import moving
+from .shelf.keeper import Shelf
 from .store import Store
 from .system import LINUX, MAC, Login, command, desktop_entry, first_name, microphones, prefers_dark, prefers_still
 
@@ -80,6 +82,8 @@ class Hub(QObject):
     agentsChanged = Signal()
     _agents_found = Signal(list)
     _handed = Signal(str, str)
+    folderChanged = Signal()
+    _moved = Signal(str)
 
     def __init__(self, config: Config, store: Store, client: Client, engine: Engine, notes: Notes):
         super().__init__()
@@ -110,6 +114,8 @@ class Hub(QObject):
         self._heard.connect(self._set_mics)
         self.findMicrophones()
         self._retrying: set[int] = set()
+        self._shelf: Shelf | None = None
+        self._moved.connect(lambda text: (self.toast.emit(text), self.folderChanged.emit()))
         self.dataChanged.connect(self._show_history)
         self.dataChanged.connect(self.sessionsChanged)
         engine.delivered.connect(self.dataChanged)
@@ -466,6 +472,47 @@ class Hub(QObject):
         self.store.set_note(note, private=int(on))
         self.dataChanged.emit()
 
+    @Slot(str, bool)
+    def setPrivateDay(self, day: str, on: bool) -> None:
+        self.store.set_private_day(day, on)
+        self.dataChanged.emit()
+
+    # --- the folder with everything -------------------------------------------------------------------------
+    def keep(self, shelf: Shelf | None) -> None:
+        self._shelf = shelf
+        if shelf:
+            shelf.changed.connect(self.folderChanged)
+
+    def _folder(self) -> dict:
+        if not self._shelf:
+            return {"path": "", "trouble": "", "vanished": False, "old": ""}
+        state = self._shelf.state
+        wrong = [*state["trouble"].values(), *state["notices"]]
+        return {"path": places.short(self._shelf.home), "trouble": "\n".join(wrong), "vanished": any("suddenly missing" in w for w in state["trouble"].values()),
+                "old": "" if wrong or state["left"] else ", ".join(places.short(p) for p in moving.old())}
+
+    folder = Property(dict, _folder, notify=folderChanged)
+
+    @Slot()
+    def openFolder(self) -> None:
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(places.home())))
+
+    @Slot()
+    def moveFolder(self) -> None:
+        to = QFileDialog.getExistingDirectory(None, "Choose where your folder goes", str(Path.home()))
+        if to:
+            path = Path(to)
+            path = path if not any(path.iterdir()) else path / "Sotto"
+            self._in_folder(lambda mirror: mirror.move(path), lambda: f"It's in {places.short(path)} now")
+
+    @Slot(bool)
+    def settleFolder(self, keep: bool) -> None:
+        """After things were suddenly missing from it: put them back, or let them go."""
+        self._in_folder(lambda mirror: [mirror.decide(name, keep) for name, why in mirror.trouble.items() if "suddenly missing" in why] and None, lambda: "Put back" if keep else "Deleted")
+
+    def _in_folder(self, job, done) -> None:
+        self._run(lambda: self._moved.emit(self._shelf.ask(job).get("error") or done()))
+
     @Slot()
     def chooseInbox(self) -> None:
         folder = QFileDialog.getExistingDirectory(None, "Choose the folder to watch", self.config["inbox"] or str(Path.home()))
@@ -767,6 +814,7 @@ class App(core.Core):
         self.hub.configChanged.connect(self.configChanged)
         self.hub.dataChanged.connect(self.dataChanged)
         self.attach(self.hub)
+        self.hub.keep(self.shelf)
         self.hub.configChanged.connect(self.capture.apply_config)
         self.capture.needModel.connect(lambda: self.hub.downloadModel(locallm.NOTES))
         self.hub.modelsChanged.connect(self.write_waiting)
