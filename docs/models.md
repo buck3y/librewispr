@@ -3,7 +3,7 @@
 Sotto uses two. A **speech** model turns your voice into text, and an optional **clean-up** model turns that text into what you meant to
 type. Set both on the **Models** page. Each can run on your computer, on a server you own, or through an API key.
 
-If you just want it to work: on the **Models** page, press **Download** on the suggested speech model, then on the suggested clean-up model. That's all.
+If you just want it to work: press **Download** when you first open Sotto. It picks a speech model and a clean-up model that suit your computer. That's all.
 
 ## Speech
 
@@ -13,24 +13,28 @@ Choose a model and press **Download**. It runs on the processor, so you don't ne
 
 | Model | Languages | Download | Word errors* | Time for a 5-second sentence** |
 | --- | --- | --- | --- | --- |
-| **Cohere Transcribe** | 14, see below | 954 MB | **5.7%** | 0.5 s |
+| **Cohere Transcribe, full size** | 14, see below | 2.3 GB | **5.3%** | 0.4 s with a graphics chip, 0.8 to 1 s without |
+| **Cohere Transcribe** | 14, see below | 954 MB | 5.7% | 0.5 s |
 | **Parakeet Unified** | English | 663 MB | 6.4% | **0.2 s** |
 | **Ribbon 1** | 25 European languages | 508 MB | 6.3% | 0.3 s |
 | **Parakeet small** | English | 108 MB | 8.7% | 0.1 s |
 
 \* On 240 real recordings from eight public test sets: meetings, earnings calls, podcasts, speeches, readings and noisy rooms. Differences of
-less than about one point could be luck. \*\* On a Framework 13 laptop (AMD),
-processor only.
+less than about one point could be luck. \*\* On a Framework 13 laptop (AMD), on the processor unless it says otherwise.
 
-Choose **Cohere** for accuracy, or **Parakeet Unified** if you want text the instant you let go, or have an older computer. The first three use
-about 1 to 1.4 GB of memory while loaded, and the small one half that. Cohere speaks Arabic, Chinese, Dutch, English, French, German, Greek, Italian,
-Japanese, Korean, Polish, Portuguese, Spanish and Vietnamese. It isn't available on Intel Macs.
+- **Cohere Transcribe, full size** is the most accurate, and the difference shows in real dictation: out of 151 spoken messages, 40 had a word wrong with it, 59 with the smaller Cohere and
+  66 with Parakeet Unified. Choose it on a Mac with Apple silicon, or on a computer with a graphics chip (a laptop's built-in one is enough) and 16 GB of memory. It uses about 3 GB of that while loaded.
+- **Cohere Transcribe** runs well on any fairly recent processor.
+- **Parakeet Unified** gives you the text the instant you let go, and suits older computers.
+
+The other models use about 1 to 1.4 GB of memory while loaded, and the small one half that. Cohere speaks Arabic, Chinese, Dutch, English, French, German, Greek, Italian,
+Japanese, Korean, Polish, Portuguese, Spanish and Vietnamese. Neither size is available on Intel Macs.
 
 After half an hour without dictation the model leaves memory, and it loads again while you start talking.
 
 ### My own server
 
-Any server with OpenAI's `/v1/audio/transcriptions`. Enter its address up to and including `/v1`, for example
+Another computer with Sotto can be that server: [`sotto serve`](serve.md) sets it up in a minute. Otherwise, any server with OpenAI's `/v1/audio/transcriptions` works. Enter its address up to and including `/v1`, for example
 `http://192.168.1.20:8080/v1`, then choose the model. If the server can't be reached and you've also downloaded a built-in model,
 Sotto uses that one, so it's worth having both on a laptop.
 
@@ -38,10 +42,15 @@ Sotto uses that one, so it's worth having both on a laptop.
 
 OpenAI and Groq work with a key. Your audio is sent to them.
 
+## Telling speakers apart
+
+An optional download of 83 MB that shows [who said what](recordings.md#who-said-what) in long recordings. It's NVIDIA's Nemotron 3 Diarization, and it runs on the processor next to any speech model, also when that is on a server.
+An hour of sound takes it about two minutes on a Framework 13 laptop (AMD), and it uses about 400 MB of memory while a recording runs. Not available on Intel Macs.
+
 ## Clean-up
 
-Without a clean-up model, Sotto still removes ums and repeated words and fixes [the words it knows you use](learning.md). With one, it also applies corrections ("no
-wait, Thursday"), punctuates properly, formats lists, and writes numbers and paths the way you'd type them.
+Without a clean-up model, Sotto still removes ums and repeated words, writes numbers, times and amounts the way you'd type them ("eighty dollars" becomes $80, in English), and fixes
+[the words it knows you use](learning.md). With one, it also applies corrections ("no wait, Thursday"), punctuates properly, and formats lists and paths.
 
 ### On this computer (recommended)
 
@@ -80,7 +89,7 @@ Enter the address and pick the model under **My own server**. Sotto asks the ser
 off on the server, because it makes every dictation slower.
 
 With **llama-swap**, asking for a model can push another one off the graphics card. To stop dictation from doing that, set `llm_guard` in
-[`config.json`](privacy.md) to the name of the model that should already be loaded. When it isn't, Sotto uses basic clean-up instead.
+[`config.toml`](folder.md) to the name of the model that should already be loaded. When it isn't, Sotto uses basic clean-up instead.
 
 ### API key
 

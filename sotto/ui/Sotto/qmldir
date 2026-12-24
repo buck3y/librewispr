@@ -3,6 +3,12 @@ singleton Theme 1.0 Theme.qml
 Icon 1.0 Icon.qml
 Btn 1.0 Btn.qml
 IconBtn 1.0 IconBtn.qml
+RowBtn 1.0 RowBtn.qml
+Said 1.0 Said.qml
+SaidShort 1.0 SaidShort.qml
+Heard 1.0 Heard.qml
+Detail 1.0 Detail.qml
+Empty 1.0 Empty.qml
 Field 1.0 Field.qml
 Toggle 1.0 Toggle.qml
 Dropdown 1.0 Dropdown.qml

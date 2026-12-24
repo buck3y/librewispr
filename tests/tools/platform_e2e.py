@@ -15,6 +15,7 @@ here = Path(__file__).resolve().parent
 tmp = Path(tempfile.mkdtemp(prefix="sotto-platform-"))
 for v in ("CONFIG", "DATA", "CACHE"):
     os.environ[f"XDG_{v}_HOME"] = str(tmp)
+os.environ["SOTTO_HOME"] = f"{tmp}/home"
 os.environ["SOTTO_DEBUG"] = "1"
 if len(sys.argv) > 1:
     os.environ["SOTTO_MODELS"] = sys.argv[1]
@@ -59,23 +60,25 @@ mic = f"{sys.executable} {here / 'fake_mic.py'} {pcm}"
 (tmp / "sotto").mkdir()
 (tmp / "sotto/config.json").write_text(json.dumps({
     "setup_done": True, "sound": "off", "mic_command": mic, "stt_source": "builtin" if len(sys.argv) > 1 else "server", "stt_local": os.environ.get("SOTTO_TEST_MODEL", "parakeet-small"),
-    "stt_url": url, "stt_model": "x", "llm_source": "server", "llm_url": url, "llm_model": "x"}))
+    "capture_known": ["lecture", "meeting"], "capture_folder": str(tmp / "notes"), "stt_url": url, "stt_model": "x", "llm_source": "server", "llm_url": url, "llm_model": "x"}))
 
-from PySide6.QtGui import QGuiApplication  # noqa: E402
+from PySide6.QtGui import QGuiApplication, QTextCursor  # noqa: E402
 from PySide6.QtWidgets import QPlainTextEdit  # noqa: E402
 
 from sotto import app, desktop  # noqa: E402
 
 if sys.platform == "win32":
     from sotto.desktop import windows as W
-    CODES = {"hot": 0xA3, "space": 0x20, "escape": 0x1B, "shift": 0xA0}
+    CODES = {"hot": 0xA3, "space": 0x20, "escape": 0x1B, "shift": 0xA0, "reply": 0xA4, "enter": 0x0D, "two": 0x32, "z": 0x5A, "n": 0x4E, "tab": 0x09}
+    LAST = ("reply", "shift", "z")
 
     def key(name, down):
         W.send_keys([(CODES[name], down)], tag=0)
 elif sys.platform == "darwin":
     import Quartz as Q
-    CODES = {"hot": 61, "space": 49, "escape": 53, "shift": 56}
-    FLAGS = {"hot": Q.kCGEventFlagMaskAlternate | 0x40, "shift": Q.kCGEventFlagMaskShift | 0x2}
+    CODES = {"hot": 61, "space": 49, "escape": 53, "shift": 56, "reply": 55, "enter": 36, "two": 19, "control": 59, "v": 9, "n": 45, "tab": 48}
+    LAST = ("control", "reply", "v")
+    FLAGS = {"hot": Q.kCGEventFlagMaskAlternate | 0x40, "shift": Q.kCGEventFlagMaskShift | 0x2, "reply": Q.kCGEventFlagMaskCommand | 0x8, "control": Q.kCGEventFlagMaskControl | 0x1}
     held = set()
 
     def key(name, down):
@@ -89,7 +92,8 @@ else:
     from Xlib import XK, X, display
     from Xlib.ext import xtest
     _d = display.Display()
-    CODES = {"hot": "Control_R", "space": "space", "escape": "Escape", "shift": "Shift_L"}
+    CODES = {"hot": "Control_R", "space": "space", "escape": "Escape", "shift": "Shift_L", "reply": "Alt_L", "enter": "Return", "two": "2", "z": "z", "n": "n", "tab": "Tab"}
+    LAST = ("reply", "shift", "z")
 
     def key(name, down):
         xtest.fake_input(_d, X.KeyPress if down else X.KeyRelease, _d.keysym_to_keycode(XK.string_to_keysym(CODES[name])))
@@ -146,6 +150,33 @@ if h := a.store.history():
     expect("report by" in h[0]["raw"].lower(), "speech was recognised")
 expect(pump(9, lambda: QGuiApplication.clipboard().text() == "ORIGINAL"), "the clipboard is put back")
 
+
+def last():
+    """The shortcut for the last dictation, pressed and let go by hand."""
+    for k in LAST:
+        key(k, True)
+        pump(0.05)
+    pump(0.8)  # long enough for the keyboard to repeat it
+    for k in reversed(LAST):
+        key(k, False)
+        pump(0.05)
+
+
+last()
+expect(pump(3, lambda: box.toPlainText().count(CLEAN) == 2), f"{a.engine.lastLabel} pastes it again: {box.toPlainText()!r}")
+pump(0.5)
+expect(box.toPlainText().replace(CLEAN, "").strip() == "" and a.engine.recorder is None and box.isActiveWindow(), "and does nothing else")
+box.setPlainText("")
+sound = tmp / "failed.wav"
+sound.write_bytes((here.parent / "data/speech.wav").read_bytes())
+failed = a.store.add_failed("", 5.5, "The server didn't answer", str(sound))
+last()
+expect(pump(15, lambda: "report" in box.toPlainText()), f"when the last dictation failed, the same keys try it again and paste it: {box.toPlainText()!r}")
+expect(not a.store.entry(failed)["failed"] and not sound.exists(), "and it's in the history like any other")
+pump(9, lambda: QGuiApplication.clipboard().text() == "ORIGINAL")
+box.setPlainText(CLEAN)
+box.moveCursor(QTextCursor.MoveOperation.End)
+
 tap("hot")
 pump(0.12)
 tap("hot")
@@ -191,8 +222,98 @@ else:
     if picture and os.environ.get("SOTTO_SHOTS"):
         Path(os.environ["SOTTO_SHOTS"]).mkdir(exist_ok=True)
         picture.save(os.environ["SOTTO_SHOTS"] + "/other-window.png")
-show.kill()
+
+# capture: the outline, in the right place, on every system
+import numpy as np  # noqa: E402
+from PySide6.QtCore import QRect  # noqa: E402
+
+from sotto import outline, playing, shared  # noqa: E402
+
+shots = Path(os.environ.get("SOTTO_SHOTS", tmp))
+shots.mkdir(exist_ok=True)
+
+
+def screen(name):
+    if sys.platform == "darwin":
+        subprocess.run(["screencapture", "-x", str(shots / f"{name}.png")])
+    else:
+        QGuiApplication.primaryScreen().grabWindow(0).save(str(shots / f"{name}.png"))
+
+
+def framed(window):
+    """Is the outline just around this window?"""
+    place = a.engine.desktop.place(window)
+    where, room = outline.on_screen(place["rect"]) if place else (QRect(), QRect())
+    sides = a.capture.outline.windows[:4]
+    union = QRect()
+    for w in sides:
+        union |= w.geometry()
+    want = where.adjusted(-3, -3, 3, 3) & room
+    print(f"     window {place}, outline {union.getRect()}, expected {want.getRect()}", flush=True)
+    return len(sides) == 4 and all(w.isVisible() for w in sides) and union == want
+
+
+print("     sound:", playing.available(), "| permission:", playing.permission() or "none needed", "| front:", a.engine.desktop.front(), flush=True)
+box.raise_()
+box.activateWindow()
 pump(0.5)
+before = box.toPlainText()
+key("hot", True)
+pump(0.15)
+tap("n")
+pump(0.05)
+key("hot", False)
+expect(pump(4, lambda: a.capture.running), "the key plus N takes notes of the window in front")
+if a.capture.running:
+    pump(0.8)
+    front = a.notes.window.get("id", 0)
+    expect(framed(front), "with an outline around it")
+    screen(f"{sys.platform}-outline")
+    expect(box.toPlainText() == before, "and the N isn't typed")
+    box.move(box.x() + 60, box.y() + 40)
+    expect(pump(2, lambda: framed(front)), "the outline follows the window")
+    tap("escape")
+    expect(pump(3, lambda: not a.capture.running and not a.capture.outline.visible), "Escape throws it away, outline and all")
+    expect(not list((tmp / "notes").glob("*.md")), "without a file left behind")
+if other:
+    begun = time.perf_counter()
+    for _ in range(200):
+        a.engine.desktop.place(other["id"])
+    one = (time.perf_counter() - begun) / 200
+    print(f"     looking where a window is takes {one * 1e6:.0f} µs, {1000 / a.engine.desktop.glance:.0f} times a second at rest: {one * 1000 / a.engine.desktop.glance * 100:.2f} % of one processor", flush=True)
+    a.capture.begin(other["id"])
+    pump(1)
+    expect(a.capture.running and framed(other["id"]), "another app's window has its outline too")
+    seen = a.engine.desktop.picture(other["id"])
+    if seen is not None:
+        p = shared.pixels(seen, 1)
+        edge = np.concatenate([x.reshape(-1, 3) for x in (p[:26], p[-4:], p[:, :4], p[:, -4:])])  # where the frame and its label would be
+        lavender = int((np.abs(edge - np.array([0xEE, 0xA9, 0xC9])).sum(1) < 40).sum())
+        expect(lavender < 50, f"which isn't in the picture of the window: {lavender}")  # macOS puts a small purple sign of its own in the title bar
+    screen(f"{sys.platform}-capture")
+    a.notes.stop()
+    expect(not a.capture.outline.visible, "and it's gone at the end")
+pump(1)
+key("hot", True)
+pump(0.1)
+key("shift", True)
+pump(0.1)
+tap("n")
+key("shift", False)
+key("hot", False)
+expect(pump(4, lambda: a.capture.picker.is_open), "with Shift, pick mode opens")
+pump(0.5)
+tap("tab")
+pump(0.4)
+screen(f"{sys.platform}-pick")
+expect(bool(a.capture.picker.hot), f"Tab goes to a window: {a.capture.picker.words!r}")
+tap("escape")
+expect(pump(3, lambda: not a.capture.picker.is_open), "Escape leaves it")
+pump(0.5)
+show.kill()
+box.raise_()
+box.activateWindow()
+pump(0.8)
 
 
 def edit(select, first, second):
@@ -213,8 +334,7 @@ def edit(select, first, second):
     key(first, True)
     pump(0.1)
     key(second, True)
-    pump(2, lambda: a.engine.state == "recording")
-    editing = a.engine.editing
+    editing = pump(1, lambda: a.engine.state == "recording" and a.engine.editing)
     pump(1.6)
     key(second, False)
     key(first, False)
@@ -228,22 +348,81 @@ for order in (("shift", "hot"), ("hot", "shift")):
     expect(pump(9, lambda: QGuiApplication.clipboard().text() == "ORIGINAL"), "the clipboard is put back")
 edit(False, "shift", "hot")
 expect(pump(10, lambda: "WRITTEN" in box.toPlainText()) and box.toPlainText() == "keep this. change thisWRITTEN", f"with nothing selected it writes at the cursor: {box.toPlainText()!r}")
-from sotto import agent  # noqa: E402
+from PySide6.QtCore import QObject  # noqa: E402
 
+from sotto_cli import wire  # noqa: E402
+
+from sotto import consent  # noqa: E402
+
+shots = Path(os.environ.get("SOTTO_SHOTS", tmp))
+shots.mkdir(exist_ok=True)
 answers = []
-threading.Thread(target=lambda: answers.append(agent.ask({"do": "search_dictations", "query": "report"})), daemon=True).start()
+threading.Thread(target=lambda: answers.append(wire.ask({"do": "search_dictations", "query": "report"})), daemon=True).start()
 expect(pump(5, lambda: answers) and "report" in json.dumps(answers), "agents can reach the app and search what was dictated")
 answers.clear()
-threading.Thread(target=lambda: answers.append(agent.ask({"do": "ask_by_voice", "question": "Which report?"})), daemon=True).start()
-expect(pump(3, lambda: a.engine.question == "Which report?"), "a question from an agent is shown")
+threading.Thread(target=lambda: answers.append(wire.ask({"do": "ask_by_voice", "question": "Which report?"})), daemon=True).start()
+expect(pump(3, lambda: a.cards.view["text"] == "Which report?") and a.card.isVisible(), "a question from an agent is shown")
+pump(1)
+expect(a.engine.recorder is None, "and opens no microphone")
+a._place()  # as happens with every dictation
+pump(0.3)
+seen = QGuiApplication.primaryScreen().grabWindow(0)
+seen.save(str(shots / f"{sys.platform}-card.png"))
+k = seen.width() / QGuiApplication.primaryScreen().geometry().width()
+spot = seen.toImage().pixelColor(round((a.card.x() + 60) * k), round((a.card.y() + a.card.height() - 14) * k))
+expect(8 < min(spot.red(), spot.green(), spot.blue()) and max(spot.red(), spot.green(), spot.blue()) < 60, f"nothing covers it: {spot.name()}")
+before = box.toPlainText()
+key("reply", True)
+pump(0.05)
+key("hot", True)
+pump(5.4)
+key("hot", False)
+key("reply", False)
+expect(pump(10, lambda: answers) and "text" in answers[0] and answers[0]["text"], f"the reply key answers it: {answers}")
+got = []
+a.cards.news({"event": "asks", "name": "api", "questions": [{"text": "And this one?"}]}, got.append)
+pump(1)
+a.cards.talk()  # the card's button, for desktops without a reply key
+expect(pump(2, lambda: a.engine.state == "recording") and a.engine.free, "the button on a card starts recording")
 pump(5.4)
 a.engine.stop()
-expect(pump(10, lambda: answers) and "text" in answers[0] and answers[0]["text"], f"and the spoken answer goes back to it: {answers}")
+expect(pump(10, lambda: got) and got[0]["answers"][0], f"and answers that card: {got}")
+got = []
+a.cards.news({"event": "asks", "name": "api", "questions": [{"text": "Which one?", "options": ["This", "That"]}]}, got.append)
+pump(1)
+key("reply", True)
+pump(0.05)
+key("hot", True)
+pump(0.4)
+tap("two")
+pump(0.2)
+key("hot", False)
+key("reply", False)
+expect(got == [{"answers": ["That"]}] and box.toPlainText() == before, f"a digit with the reply key picks an answer: {got}")
+code = a.card.findChild(QObject, "command")
+for text in ("x" * consent.ACROSS * consent.LINES, ("y" * 30 + " ") * consent.LINES):
+    a.cards.news({"event": "permission", "name": "api", "does": "run", "text": text.strip()}, lambda got: None)
+    pump(0.5)
+    expect(consent.fits(text.strip()) and code.property("text") == "\n".join(consent.rows(text.strip())) and code.property("lineCount") <= consent.LINES and not code.property("truncated") and a.cards.shown,
+           f"the longest command that can be allowed is all there: {code.property('lineCount')} lines")
+    a.cards.later()
+got = []
+a.cards.news({"event": "permission", "name": "api", "does": "run", "text": "git push"}, got.append)
+pump(1)
+key("hot", True)  # in the other order
+pump(0.05)
+key("reply", True)
+pump(0.5)
+tap("enter")
+pump(0.2)
+key("reply", False)
+key("hot", False)
+expect(got == [{"allow": True}], f"Enter with the reply key allows what is on a card: {got}")
+pump(1)
+expect(box.toPlainText() == before, "and none of it reaches the focused app")
 print(f"     {a.store.notes()[0]['name']!r}, {a.store.notes()[0]['length']}", flush=True)
 a.window.show()
 pump(0.6)
-shots = Path(os.environ.get("SOTTO_SHOTS", tmp))
-shots.mkdir(exist_ok=True)
 a.window.grabWindow().save(str(shots / f"{sys.platform}-window.png"))
 QGuiApplication.primaryScreen().grabWindow(0).save(str(shots / f"{sys.platform}-screen.png"))
 a.notes.shutdown()

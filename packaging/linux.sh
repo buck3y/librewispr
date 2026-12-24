@@ -4,12 +4,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 version=$(sed -nE 's/.*"(.+)".*/\1/p' sotto/__init__.py)
 mkdir -p release
-desktop() { printf '[Desktop Entry]\nType=Application\nName=Sotto\nComment=Talk instead of typing\nExec=sotto\nIcon=sotto\nCategories=Utility;AudioVideo;\nStartupWMClass=sotto\nTerminal=false\n'; }
+desktop() { printf '[Desktop Entry]\nType=Application\nName=Sotto\nComment=Talk instead of typing\nExec=sotto-desktop\nIcon=sotto\nCategories=Utility;AudioVideo;\nStartupWMClass=sotto\nTerminal=false\n'; }
 
 deb=build/deb
 rm -rf $deb && mkdir -p $deb/DEBIAN $deb/opt $deb/usr/{bin,share/{applications,icons/hicolor/256x256/apps,doc/sotto}}
 cp -a dist/sotto $deb/opt/sotto
-ln -s /opt/sotto/sotto $deb/usr/bin/sotto
+ln -s /opt/sotto/sotto $deb/usr/bin/sotto-desktop
+ln -s /opt/sotto/sotto $deb/usr/bin/sotto  # the CLI that comes along
 desktop > $deb/usr/share/applications/sotto.desktop
 cp build/icon-256.png $deb/usr/share/icons/hicolor/256x256/apps/sotto.png
 printf 'Sotto is free software under the GNU GPL, version 3 or later.\nSee /usr/share/common-licenses/GPL-3. Bundled fonts: SIL OFL, see /opt/sotto/_internal/sotto/ui/fonts.\n' > $deb/usr/share/doc/sotto/copyright

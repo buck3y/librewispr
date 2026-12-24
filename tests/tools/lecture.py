@@ -16,7 +16,7 @@ from notes import CHECKS  # noqa: E402
 
 bin_, speech, speed = Path(sys.executable).parent, Path(sys.argv[2]).resolve(), float(sys.argv[3]) if len(sys.argv) > 3 else 8
 tmp = Path(tempfile.mkdtemp(prefix="sotto-lecture-"))
-env = {**os.environ, **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")}, "SOTTO_MODELS": os.path.abspath(sys.argv[1]), "SOTTO_DEBUG": "1", "SOTTO_MIC_SPEED": str(speed)}
+env = {**os.environ, **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")}, "SOTTO_HOME": str(tmp / "home"), "SOTTO_MODELS": os.path.abspath(sys.argv[1]), "SOTTO_DEBUG": "1", "SOTTO_MIC_SPEED": str(speed)}
 url = os.environ.get("SOTTO_NOTES_URL", "")
 (tmp / "sotto").mkdir()
 (tmp / "sotto/config.json").write_text(json.dumps({

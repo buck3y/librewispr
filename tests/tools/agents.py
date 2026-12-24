@@ -15,7 +15,7 @@ from Xlib.ext import xtest
 here = Path(__file__).resolve().parent
 bin_ = Path(sys.executable).parent
 tmp = Path(tempfile.mkdtemp(prefix="sotto-agents-"))
-env = {**os.environ, **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")}, "SOTTO_MODELS": os.path.abspath(sys.argv[1]), "SOTTO_DEBUG": "1"}
+env = {**os.environ, **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")}, "SOTTO_HOME": str(tmp / "home"), "SOTTO_MODELS": os.path.abspath(sys.argv[1]), "SOTTO_DEBUG": "1"}
 (tmp / "speech.pcm").write_bytes((here.parent / "data/code.wav").read_bytes()[44:])
 seconds = (tmp / "speech.pcm").stat().st_size / 32000
 (tmp / "sotto").mkdir()
@@ -51,7 +51,16 @@ box = tmp / "box.txt"
 box.write_text("")
 term = subprocess.Popen([*shlex.split(os.environ.get("SOTTO_TEST_TERMINAL", "ghostty --gtk-single-instance=false -e")), "bash", "-c",
                          f"cd {repo} && exec {sys.executable} {here / 'ttybox.py'} {box}"], env=env, stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
-time.sleep(3)
+
+
+def terminal_is_open():
+    """In front, with its program running. Ghostty's window can be there for a second or two before that, and then nobody can know which folder it is about."""
+    window = d.screen().root.get_full_property(d.intern_atom("_NET_ACTIVE_WINDOW"), X.AnyPropertyType)
+    return bool(window and window.value and window.value[0]) and Path(f"{box}.ready").exists()
+
+
+expect(wait(terminal_is_open, 40), "a terminal is open")
+time.sleep(0.5)
 key("Control_R", True)
 time.sleep(seconds + 0.2)
 key("Control_R", False)
@@ -84,11 +93,15 @@ expect(hello["result"]["serverInfo"]["name"] == "sotto", "an agent can connect")
 rpc(2, "tools/list")
 expect({t["name"] for t in json.loads(mcp.stdout.readline())["result"]["tools"]} >= {"ask_by_voice", "search_dictations"}, "and sees the tools")
 rpc(3, "tools/call", name="ask_by_voice", arguments={"question": "Which file should I look at first?"})
+before = (tmp / "log").read_text().count("state recording")
 time.sleep(1.5)
 subprocess.run(["import", "-window", "root", os.environ.get("SOTTO_SHOTS", str(tmp)) + "/agent-question.png"])
-time.sleep(seconds)
+expect((tmp / "log").read_text().count("state recording") == before, "a question from an agent opens no microphone")
+key("Alt_L", True)
 key("Control_R", True)
+time.sleep(seconds + 0.3)
 key("Control_R", False)
+key("Alt_L", False)
 said = json.loads(mcp.stdout.readline())
 expect("engine.py" in said["result"]["content"][0]["text"] and not said["result"]["isError"], f"it can ask, and hear the answer: {said['result']['content'][0]['text']!r}")
 rpc(4, "tools/call", name="search_dictations", arguments={"query": "engine"})

@@ -1,38 +1,41 @@
-Lectures and meetings that write their own notes, on your own computer.
+Notes of any window, who said what, and the same Sotto on all your computers.
 
 ## Which file?
 
 | Your computer | File |
 | --- | --- |
-| Windows 10 or 11 | `Sotto-0.6.0-setup.exe` |
-| Mac, Apple silicon, macOS 14+ | `Sotto-0.6.0-apple-silicon.dmg` |
-| Mac, Intel, macOS 14+ | `Sotto-0.6.0-intel.dmg` |
-| Ubuntu, Debian, Mint | `sotto_0.6.0_amd64.deb` |
-| Other Linux | `Sotto-0.6.0-x86_64.AppImage` |
+| Windows 10 or 11 | `Sotto-0.8.0-setup.exe` |
+| Mac, Apple silicon, macOS 14+ | `Sotto-0.8.0-apple-silicon.dmg` |
+| Mac, Intel, macOS 14+ | `Sotto-0.8.0-intel.dmg` |
+| Ubuntu, Debian, Mint | `sotto_0.8.0_amd64.deb` |
+| Other Linux | `Sotto-0.8.0-x86_64.AppImage` |
 
 **These files aren't signed with a paid certificate**, so Windows and macOS will ask you to confirm. The
 [install guide](https://github.com/buck3y/sotto/blob/main/docs/install.md) shows how.
 
 ## New
 
-- **Written notes.** Record a lecture, a meeting or a long thought, and get a summary, a to-do list with the deadlines, and the topics with their key terms. A 3.4 GB model does it on your own computer, without internet, or you can use your own server.
-- **Into a file, live.** Choose a folder, or run `sotto record --to notes.md`, and a Markdown file fills up while people talk. Type your own remarks in it meanwhile: they stay, and the notes follow them.
-- **Slides.** Choose the window they're shown in, and each new slide is kept with its time, picture and text. Nothing else on your screen is looked at.
-- **Long recordings are typed where you started them.** Stop, and the text is in your chat or terminal, like any dictation. If you've moved to another window, Sotto asks first.
-- **Edit by voice without a server**, using the same new model.
+- **Take notes of a window.** Hold your key and press N, and Sotto writes down the lecture, webinar or call in front of you: what is said, the slides, and in calls your own voice too. A lavender outline shows what it's looking at, for as long as it does.
+  With Shift you choose a window, a screen or an area, like in a screenshot tool. Sotto doesn't join the call, so [tell the others](https://github.com/buck3y/sotto/blob/main/docs/recordings.md#the-others-arent-told).
+- **Who said what.** Conversations are split up by speaker, on your own computer. Click "Speaker 2" and type a name, and it's right in the transcript, the notes and the file. Sotto forgets the voices afterwards and recognises nobody.
+- **From a call to work.** Open a recording and press **Start working on this**: your coding agent gets the notes and the full text, says what it would start with, and asks before anything that can't be undone.
+- **Private recordings.** One switch, and Sotto never hands it to an agent, whatever you ask.
+- **The same Sotto on all your computers.** Words, snippets, styles and, if you want, your history, through [a server you run yourself](https://github.com/buck3y/sotto/blob/main/docs/self-hosting.md). It takes about five minutes, and the server can't read any of it.
+  This is new, and nobody outside the project has audited it yet.
 
-[How it all works](https://github.com/buck3y/sotto/blob/main/docs/recordings.md)
+## Better
 
-## Fixed
-
-- After a crash, the clean-up model could stay behind and keep using memory
-- In a terminal, long recordings now spell your project's names right, as dictation already did
+- To-dos have the right name next to them far more often, now that Sotto knows who was talking
+- Long recordings can hear both sides of a call on Windows and macOS too, not only on Linux
+- The documentation says what every part does with your data, and how to check it
 
 New to Sotto? [Here's everything it does](https://github.com/buck3y/sotto#readme).
 
 ## Known limits
 
-- Wayland on GNOME and KDE is experimental. Project names in terminals work on Linux with X11 only.
-- Windows and macOS were tested by automated runs on real machines: key presses, speech, pasting and installing. They haven't had
+- **Speakers:** voices that sound alike can end up as one, and very short answers sometimes go to the wrong person.
+- **Taking notes of a window on Wayland:** only the sound. Apps can't see other windows there.
+- **Sync has no phone app yet,** and an older Sotto on one of your computers won't show speaker names until you update it.
+- Cards for agents appear on Wayland, but the reply key doesn't work there: click **Answer**.
+- Windows and macOS were tested by automated runs on real machines: key presses, speech, pasting, installing and capturing. They haven't had
   much everyday use, so please [report](https://github.com/buck3y/sotto/issues) what's off.
-- On Windows and macOS, long recordings hear your microphone but not the other side of a call.

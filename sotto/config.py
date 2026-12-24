@@ -1,9 +1,10 @@
-"""Settings, stored as JSON in the user's config folder, readable only by them."""
+"""The settings. The user's copy is config.toml in ~/.sotto, and shelf/ keeps the two the same: this one is on this computer's own disk, so that starting never waits for another."""
 from __future__ import annotations
 
 import copy
 import json
 import os
+import secrets
 import subprocess
 from pathlib import Path
 
@@ -36,20 +37,32 @@ DEFAULTS: dict = {
     "paste_token": "",  # Wayland: the desktop's record that it may let Sotto press the paste keys
     "mic": "",          # empty = system default
     "mic_command": "",  # advanced: a command that writes 16 kHz mono s16le PCM to stdout
+    "paste_key": True,  # Alt + Shift + Z, or Control + Command + V on a Mac, pastes the last dictation again
     "press_enter": False,  # "press enter" at the end of a dictation presses it
     "sound": "felt",  # felt | drop | wood | off
     "idle_pill": True,
     "history": True,
     "project_names": True,  # in terminals: spell file and function names the way the open project does
+    "tool_names": True,     # in terminals, editors and AI chats: "cube control" is kubectl
     "learn": True,         # pick up the user's words from their dictations and corrections
+    "dictionary_seen": -1,  # the newest word when the Dictionary page was last open; -1 = never
     "keep_days": 0,        # delete history and recordings after this many days; 0 = keep forever
     "computer_sound": False,  # long recordings also hear what the computer plays (Linux)
     "keep_audio": False,   # keep the sound of long recordings, not just their text
     "paste_long": True,    # when a long recording ends, type it into the window it was started in
     "notes_folder": "",    # long recordings are also written here as Markdown, while they run; empty = only in Sotto
+    "inbox": "",           # a folder whose new recordings become text by themselves
     "notes_kind": "lecture",  # lecture | meeting | talk
     "notes_write": True,   # write notes from a long recording, if there's a model that can
+    "notes_clock": False,  # show the time of day in recordings, not the time since they began
+    "notes_speakers": True,  # tell the voices in them apart, if the model for it is there
     "notes_style": "",     # the user's own instructions for them
+    "notes_key": "n",      # with the dictation key: take notes of the window in front
+    # What to take in when a window is captured, for each kind, as chosen last. The window itself is never remembered.
+    "capture": {"lecture": {"screen": True, "sound": True, "voice": False}, "meeting": {"screen": True, "sound": True, "voice": True}},
+    "capture_folder": "auto",  # where its file goes: a folder, "auto" for Documents/Sotto, or empty for only in Sotto
+    "capture_known": [],   # the kinds that have been captured before: the card with the choices is only shown the first time
+    "offer_calls": False,  # when a call starts, ask whether to take notes
     "theme": "system",  # system | light | dark
     "name": "",
     "setup_done": False,
@@ -75,13 +88,15 @@ def migrate(stored: dict) -> dict:
 
 class Config:
     def __init__(self, path: Path | None = None):
-        self.path = path or CONFIG_DIR / "config.json"
+        self.path = path or DATA_DIR / "settings.json"
+        self.saves = 0  # how often they have changed
         self.data = copy.deepcopy(DEFAULTS)
         self._keys: dict[str, str] = {}
         try:
             stored = migrate(json.loads(self.path.read_text(encoding="utf-8")))
-        except FileNotFoundError:
+        except (FileNotFoundError, ValueError):
             stored = {}
+        self.id = str(stored.get("id") or secrets.token_hex(8))  # a new one when they were lost, so that they aren't taken for the user's wishes
         styles = {**DEFAULTS["styles"], **stored.pop("styles", {})}
         self.data.update({k: v for k, v in stored.items() if k in DEFAULTS})
         self.data["styles"] = styles
@@ -105,15 +120,19 @@ class Config:
         tmp = self.path.with_suffix(".tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(self.data, f, indent=2)
+            json.dump({"id": self.id, **self.data}, f, indent=2)
         tmp.replace(self.path)
+        self.saves += 1
 
     def secret(self, name: str) -> str:
         """The value of stt_key or llm_key, looked up once."""
         if name not in self._keys:
             raw = str(self.data[name]).strip()
             if raw.startswith("!"):
-                raw = subprocess.run(raw[1:], shell=True, capture_output=True, text=True, timeout=10).stdout.strip()
+                try:
+                    raw = subprocess.run(raw[1:], shell=True, capture_output=True, text=True, timeout=10).stdout.strip()
+                except subprocess.TimeoutExpired:  # such as a password manager waiting to be unlocked: go on without, and ask again next time
+                    return ""
             elif raw.startswith("$"):
                 raw = os.environ.get(raw[1:], "")
             self._keys[name] = raw

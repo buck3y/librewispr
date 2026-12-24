@@ -17,7 +17,8 @@ HOTKEYS = {
 }
 _VK = {"Control_R": 0xA3, "Alt_R": 0xA5, "Shift_R": 0xA1, "Menu": 0x5D, "Pause": 0x13, "Insert": 0x2D, "Scroll_Lock": 0x91,
        **{f"F{n}": 0x6F + n for n in range(1, 25)}}
-_ESC, _SPACE = 0x1B, 0x20
+_ESC, _SPACE, _ALTS = 0x1B, 0x20, (0xA4, 0xA5)
+_WITH_REPLY = {0x0D: "enter", **{first + n: str(n) for first in (0x30, 0x60) for n in range(1, 10)}}  # both rows of digits
 _OURS = 0x50770  # marks our own synthetic keys, so they aren't taken for the user typing
 _LRESULT = ctypes.c_ssize_t
 _ULONG_PTR = ctypes.c_size_t
@@ -51,10 +52,14 @@ user32.CallNextHookEx.restype = _LRESULT
 user32.UnhookWindowsHookEx.argtypes = [w.HHOOK]
 user32.SendInput.argtypes = [w.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
 user32.GetForegroundWindow.restype = w.HWND
+user32.IsWindow.argtypes = user32.IsWindowVisible.argtypes = user32.IsIconic.argtypes = [ctypes.c_void_p]
 user32.GetWindowTextW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
 user32.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
 user32.GetWindowThreadProcessId.argtypes = [w.HWND, ctypes.POINTER(w.DWORD)]
-user32.GetAsyncKeyState.restype = ctypes.c_short
+user32.GetAsyncKeyState.restype = user32.GetKeyState.restype = user32.VkKeyScanExW.restype = ctypes.c_short
+user32.GetKeyboardLayout.argtypes, user32.GetKeyboardLayout.restype = [w.DWORD], ctypes.c_void_p
+user32.VkKeyScanExW.argtypes = [w.WCHAR, ctypes.c_void_p]
+user32.MapVirtualKeyExW.argtypes, user32.MapVirtualKeyExW.restype = [w.UINT, w.UINT, ctypes.c_void_p], w.UINT
 user32.GetWindowLongPtrW.argtypes = [w.HWND, ctypes.c_int]
 user32.GetWindowLongPtrW.restype = _LRESULT
 user32.SetWindowLongPtrW.argtypes = [w.HWND, ctypes.c_int, _LRESULT]
@@ -85,24 +90,34 @@ def send_keys(events: list[tuple[int, bool]], tag: int = _OURS) -> None:
 
 
 class KeyWatcher(threading.Thread):
+    REPLY, LAST = "Alt", "Alt + Shift + Z"
+
     def __init__(self, hotkey: str, on_key: Callable[[str, float], None]):
         super().__init__(name="sotto-keys", daemon=True)
         self.on_key = on_key
-        self._escape = self._down = False
+        self._escape = self._down = self._reply = self._last = False
         self._swallowed: set[int] = set()  # keys whose release must be swallowed too
         self._thread_id = 0
         self._ready = threading.Event()
+        self._letter = 0
         self.set_hotkey(hotkey)
 
     def set_hotkey(self, name: str) -> None:
         self.code = _VK.get(name, _VK["Control_R"])
         self._down = False
 
+    def set_letter(self, letter: str) -> None:
+        """The key that takes notes of a window, together with the dictation key."""
+        self._letter = ord(letter.upper()) if letter else 0
+
     def ignore_for(self, seconds: float) -> None:
         pass  # our own keys carry a tag instead
 
     def capture_escape(self, on: bool) -> None:
         self._escape = on
+
+    def set_last(self, on: bool) -> None:
+        self._last = on
 
     def stop(self) -> None:
         if self._ready.wait(1):
@@ -117,7 +132,8 @@ class KeyWatcher(threading.Thread):
         if k.vk == self.code:
             if down != self._down:  # holding a key repeats it
                 self._down = down
-                self.on_key("down" if down else "up", now)
+                self._reply = down and any(user32.GetAsyncKeyState(vk) & 0x8000 for vk in _ALTS if vk != self.code)
+                self.on_key("reply" if self._reply else "down" if down else "up", now)
             return False
         if not down:
             swallow = k.vk in self._swallowed
@@ -125,10 +141,20 @@ class KeyWatcher(threading.Thread):
             return swallow
         if k.vk in self._swallowed:
             return True
-        if k.vk == _ESC and self._escape or k.vk == _SPACE and self._down:
+        if k.vk == _ESC and self._escape or k.vk in (_SPACE, self._letter) and self._down and not self._reply or k.vk in _WITH_REPLY and self._reply:
             self._swallowed.add(k.vk)
-            self.on_key("escape" if k.vk == _ESC else "space", now)
+            note = "choose" if user32.GetAsyncKeyState(0x10) & 0x8000 else "notes"
+            self.on_key({_ESC: "escape", _SPACE: "space", **_WITH_REPLY}.get(k.vk, note), now)
             return True
+        if k.vk == 0x5A and self._last and not self._down and [bool(user32.GetAsyncKeyState(vk) & 0x8000) for vk in (0x12, 0x10, 0x11, 0x5B, 0x5C)] == [True, True, False, False, False]:
+            self._swallowed.add(k.vk)
+            send_keys([(0xE8, True), (0xE8, False)])  # a key without a meaning: letting go of Alt alone opens a menu, and of Alt with Shift changes the language
+            self.on_key("last", now)
+            return True
+        if k.vk in _ALTS and self._down:
+            self._reply = True
+            self.on_key("reply", now)
+            return False
         self.on_key("shift" if k.vk in (0x10, 0xA0, 0xA1) else "other", now)
         return False
 
@@ -148,7 +174,22 @@ class KeyWatcher(threading.Thread):
             user32.UnhookWindowsHookEx(hook)
 
 
+def _program(hwnd) -> tuple[str, int]:
+    """The program a window belongs to, and its process number."""
+    pid, name, buf = w.DWORD(), "", ctypes.create_unicode_buffer(512)
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    proc = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if proc:
+        size = w.DWORD(512)
+        if kernel32.QueryFullProcessImageNameW(proc, 0, buf, ctypes.byref(size)):
+            name = PureWindowsPath(buf.value).stem
+        kernel32.CloseHandle(proc)
+    return name, pid.value
+
+
 class Desktop:
+    sees_windows = True  # can other windows be looked at here?
+
     def focused(self) -> dict | None:
         hwnd = user32.GetForegroundWindow()
         if not hwnd:
@@ -158,20 +199,13 @@ class Desktop:
         if buf.value in ("Progman", "WorkerW", "Shell_TrayWnd"):  # the desktop and the taskbar
             return None
         user32.GetWindowTextW(hwnd, buf, 512)
-        title, pid, name = buf.value, w.DWORD(), ""
-        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        proc = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
-        if proc:
-            size = w.DWORD(512)
-            if kernel32.QueryFullProcessImageNameW(proc, 0, buf, ctypes.byref(size)):
-                name = PureWindowsPath(buf.value).stem
-            kernel32.CloseHandle(proc)
+        title, (name, _) = buf.value, _program(hwnd)
         low = name.lower()
         return {"class": name, "title": title, "terminal": low in ("alacritty", "wezterm-gui", "ghostty", "kitty", "hyper", "tabby"),
                 "mintty": low == "mintty", "window": int(hwnd)}
 
     def windows(self) -> list[dict]:
-        """[{"id", "app", "title"}] of the windows someone could be showing slides in."""
+        """[{"id", "app", "title", "pid"}] of the windows someone could be showing slides in, the one in front first."""
         out = []
 
         @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
@@ -182,18 +216,54 @@ class Desktop:
             tool = user32.GetWindowLongW(ctypes.c_void_p(hwnd), -20) & 0x80
             if user32.IsWindowVisible(ctypes.c_void_p(hwnd)) and title.value and not tool and title.value not in ("Sotto", "Program Manager") \
                     and box.right - box.left >= 300 and box.bottom - box.top >= 200:
-                out.append({"id": int(hwnd), "app": title.value.rsplit(" - ", 1)[-1], "title": title.value})
+                app, pid = _program(hwnd)
+                out.append({"id": int(hwnd), "app": app or title.value.rsplit(" - ", 1)[-1], "title": title.value, "pid": pid})
             return True
         user32.EnumWindows(each, None)
         return out
 
+    def front(self) -> int:
+        """The window in front, as in windows()."""
+        return int(user32.GetForegroundWindow() or 0)
+
+    glance = 50  # ms between looks at where a window is. One costs a few millionths of a second
+
+    def place(self, window: int) -> dict | None:
+        """Where a window is on the screen, in the screen's own pixels: {"rect", "shown"}. None once it's closed."""
+        hwnd, box, cloaked = ctypes.c_void_p(window), w.RECT(), w.DWORD()
+        if not user32.IsWindow(hwnd):
+            return None
+        dwm = ctypes.windll.dwmapi
+        # What can be seen of it. GetWindowRect includes a border that hasn't been visible since Windows 10.
+        if dwm.DwmGetWindowAttribute(hwnd, 9, ctypes.byref(box), ctypes.sizeof(box)):
+            user32.GetWindowRect(hwnd, ctypes.byref(box))
+        dwm.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(cloaked), 4)  # on another virtual desktop
+        return {"rect": (box.left, box.top, box.right - box.left, box.bottom - box.top),
+                "shown": bool(user32.IsWindowVisible(hwnd)) and not user32.IsIconic(hwnd) and not cloaked.value}
+
+    def composited(self) -> bool:
+        return True
+
+    def to_front(self, window_id: int) -> None:
+        """Windows only lets a program take the keyboard if it was the last to get a key press. So it presses one that means nothing."""
+        send_keys([(0xE8, True), (0xE8, False)])
+        user32.SetForegroundWindow(ctypes.c_void_p(window_id))
+
     def picture(self, window: int):
         """What a window shows, even behind others. None if it can't be read, such as when it is minimised."""
-        from PySide6.QtGui import QImage
         hwnd, box = ctypes.c_void_p(window), w.RECT()
         if not user32.IsWindow(hwnd) or user32.IsIconic(hwnd) or not user32.GetClientRect(hwnd, ctypes.byref(box)) or not box.right or not box.bottom:
             return None
-        gdi, wide, high = ctypes.windll.gdi32, box.right, box.bottom
+        return self._draw(box.right, box.bottom, lambda dc, screen: user32.PrintWindow(hwnd, dc, 3))  # the inside only, and also what the graphics card drew
+
+    def area(self, x: int, y: int, width: int, height: int):
+        """What a part of the screen shows, in the screen's own pixels."""
+        return self._draw(width, height, lambda dc, screen: ctypes.windll.gdi32.BitBlt(dc, 0, 0, width, height, screen, x, y, 0x00CC0020))
+
+    @staticmethod
+    def _draw(wide: int, high: int, draw):
+        from PySide6.QtGui import QImage
+        gdi = ctypes.windll.gdi32
         for f in (user32.GetDC, gdi.CreateCompatibleDC, gdi.CreateDIBSection, gdi.SelectObject):
             f.restype = ctypes.c_void_p
         screen = ctypes.c_void_p(user32.GetDC(None))
@@ -203,7 +273,7 @@ class Desktop:
         bitmap = ctypes.c_void_p(gdi.CreateDIBSection(dc, head, 0, ctypes.byref(bits), None, 0))
         try:
             old = ctypes.c_void_p(gdi.SelectObject(dc, bitmap))
-            ok = bitmap and user32.PrintWindow(hwnd, dc, 3)  # the inside only, and also what the graphics card drew
+            ok = bitmap and draw(dc, screen)
             gdi.GdiFlush()
             image = QImage(ctypes.string_at(bits, wide * high * 4), wide, high, wide * 4, QImage.Format.Format_RGB32).copy() if ok else None
             gdi.SelectObject(dc, old)
@@ -234,6 +304,35 @@ class Desktop:
         # Plain Ctrl+C would interrupt the program running in a terminal.
         shell = target.get("terminal") or target["class"].lower() in ("windowsterminal", "conhost", "cmd", "powershell", "pwsh")
         self._chord([0x11, 0x2D] if target.get("mintty") else [0x11, 0x10, 0x43] if shell else [0x11, 0x43])
+
+    @staticmethod
+    def type_out(words: str, stopped=lambda: False) -> bool:
+        """Press a key for every character, for windows that refuse a paste. Remote desktops and virtual machines pass on which key it was
+        (its scan code), so the real one is used wherever the keyboard has it."""
+        shift, control, alt = 0x10, 0x11, 0x12
+        layout = user32.GetKeyboardLayout(user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), None))  # that window's, not ours
+        for ch in words.replace("\r\n", "\n"):
+            if stopped():
+                break
+            if user32.GetKeyState(0x14) & 1 and ch.isalpha():  # Caps Lock is on
+                found = user32.VkKeyScanExW(ch.swapcase() if len(ch.swapcase()) == 1 else ch, layout)
+            else:
+                found = user32.VkKeyScanExW("\r" if ch == "\n" else ch, layout) if ord(ch) < 0x10000 else -1
+            events = []
+            if found != -1 and not user32.MapVirtualKeyExW(found & 0xFF, 2, layout) & 0x80000000:  # that bit: a dead key, which would join the next letter
+                key, held = found & 0xFF, [k for bit, k in ((1, shift), (2, control), (4, alt)) if found >> 8 & bit]
+                for vk, up in [*((k, 0) for k in held), (key, 0), (key, 2), *((k, 2) for k in reversed(held))]:
+                    events.append(_KeyInput(vk, user32.MapVirtualKeyW(vk, 0), up, 0, _OURS))
+            else:  # not on this keyboard: the character itself
+                units = ch.encode("utf-16-le")
+                events = [_KeyInput(0, int.from_bytes(units[i:i + 2], "little"), 4 | up, 0, _OURS) for up in (0, 2) for i in range(0, len(units), 2)]
+            arr = (INPUT * len(events))()
+            for slot, e in zip(arr, events):
+                slot.type, slot.u.ki = 1, e
+            if user32.SendInput(len(events), arr, ctypes.sizeof(INPUT)) != len(events):
+                return False  # the window in front belongs to an administrator
+            time.sleep(0.014)
+        return True
 
     def press_enter(self) -> None:
         self._chord([0x0D])

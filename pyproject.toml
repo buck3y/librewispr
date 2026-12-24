@@ -7,6 +7,7 @@ license = "GPL-3.0-or-later"
 license-files = ["LICENSE", "sotto/ui/fonts/OFL-*.txt"]
 requires-python = ">=3.11"
 dependencies = [
+  "sotto-cli==0.1.0",  # brings the `sotto` command along, and what both use. Its version is fixed here
   "PySide6-Essentials>=6.8",
   "numpy>=1.26",
   "httpx>=0.27",
@@ -19,13 +20,21 @@ dependencies = [
   "pyobjc-framework-Quartz>=10; sys_platform == 'darwin'",
   "pyobjc-framework-Cocoa>=10; sys_platform == 'darwin'",
   "pyobjc-framework-ApplicationServices>=10; sys_platform == 'darwin'",
+  "pynacl>=1.5",  # sync: libsodium
+  "certifi",      # sync: which certificates to trust
+  "segno>=1.6",   # sync: QR codes
+  "pyobjc-framework-ScreenCaptureKit>=10; sys_platform == 'darwin'",
 ]
 
 [project.scripts]
-sotto = "sotto.__main__:main"
+sotto-desktop = "sotto.__main__:main"
+sotto-engine = "sotto.alone:main"
+
+[tool.uv.sources]
+sotto-cli = { path = "../sotto-cli" }  # the folder next door, until it has a public repository. CONTRIBUTING.md says what to change then
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "pytest-xdist>=3.6", "waitress>=3"]
 build = ["pyinstaller>=6.10", "pillow>=10"]
 
 [build-system]

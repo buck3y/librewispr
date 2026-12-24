@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from . import audio, locallm, localstt, providers, text
+from . import audio, jargon, locallm, localstt, providers, text
 from .config import Config
 from .learn import Personal
 
@@ -30,6 +30,7 @@ class Client:
         self.config = config
         self.http = httpx.Client(timeout=httpx.Timeout(60, connect=3), limits=httpx.Limits(keepalive_expiry=120), follow_redirects=True)
         self.local = localstt.Recognizer()
+        self.ear = localstt.Recognizer()  # tells speakers apart, next to the speech model
         self.local_llm = locallm.LocalServer()
         self.local_big = locallm.LocalServer(idle=300)  # the notes model takes a lot of memory: let go of it soon
         self.llm_ready = False   # the clean-up model on a server can be used right now
@@ -57,6 +58,10 @@ class Client:
         if c["llm_source"] == "server" and self.has_server_llm and self.llm_ready:
             return "server"
         return "builtin" if self._built_in() else ""  # chosen, or standing in for a server that is away
+
+    @property
+    def _polish_model(self) -> str:
+        return self._built_in() if self.polisher == "builtin" else self.config["llm_model"]
 
     def _built_in(self) -> str:
         c = self.config
@@ -256,8 +261,29 @@ class Client:
             break
         if out is None:
             return None
-        clean = text.tidy(out, style)
-        return clean if text.plausible(raw, clean, [*words, *(h.word for h in hints)]) else None
+        clean, known = text.tidy(out, style), [*words, *(h.word for h in hints)]
+        if not text.plausible(raw, clean, known):
+            return None
+        if wrong := text.invented(raw, clean):
+            if text.is_tuned(model):
+                return None
+            again = [*msgs, {"role": "assistant", "content": clean}, {"role": "user", "content":
+                     f"{', '.join(wrong)}: that isn't what was said. Return the whole text again with every number exactly as it was spoken."}]
+            _, out = self._stream(self._body(again, limit, plain, url, model), limit, builtin=builtin)
+            second = text.tidy(out or "", style)
+            if not text.corrects(clean, second) or text.invented(raw, second):
+                return None
+            clean = second
+        if gone := text.lost(raw, clean):  # nothing that was said may disappear
+            if text.is_tuned(model):  # it can't be asked for more
+                return clean if len(gone) < 3 else None
+            again = [*msgs, {"role": "assistant", "content": clean}, {"role": "user", "content":
+                     f"This is missing: {', '.join(dict.fromkeys(gone))}. Return the whole text again with nothing left out, except what the speaker took back."}]
+            _, out = self._stream(self._body(again, limit, plain, url, model), limit, builtin=builtin)
+            second = text.tidy(out or "", style)
+            if text.completes(clean, second, gone):
+                clean = second
+        return clean
 
     def edit(self, instruction: str, selection: str, category: str, personal: Personal) -> str:
         """Carry out a spoken instruction on the selected text, or write something new."""
@@ -377,11 +403,27 @@ class Client:
                 done.append(self.clean(b, category, style, personal, " ".join(d[0] for d in done)[-300:], project))
             return text.join(d[0] for d in done), all(d[1] for d in done)
         fixed, hints = personal.fix(project.fix(raw) if project else raw)
-        done = None
+        done, named = None, personal.relevant(fixed)
+        tools = category == "prompts" and self.config["tool_names"] and text.is_english(raw)
+        if tools:
+            fixed = jargon.fix(fixed, named)
+        own_way = bool(self.config["style_notes"].get(category))  # they may want their numbers written out
+        rules = not self.polisher or text.is_tuned(self._polish_model)  # small models need the help. Large ones know better than any rule
+        if rules:
+            fixed = text.spelled(text.drop_fillers(fixed, not before))
+            fixed = fixed if own_way else text.figures(fixed, named)
+        elif not before:
+            fixed = text.drop_opener(fixed)  # before the model sees it: of "okay so remember" it often leaves the "okay"
         if self.polisher:
             if hints or self.config["style_notes"].get(category) or text.needs_llm(fixed, style):
-                done = self.polish(fixed, category, style, personal.relevant(fixed), before, hints)
+                done = self.polish(fixed, category, style, named, before, hints)
             else:
                 done = fixed
         out = done if done is not None else text.quick_clean(fixed)
+        if rules or done is None:
+            out = out if own_way else text.figures(out, named)
+            out = text.drop_fillers(out, not before)
+            out = jargon.fix(out, named) if tools else out
+        elif not before:
+            out = text.drop_opener(out)
         return personal.fix(out)[0], done is not None

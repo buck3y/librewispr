@@ -18,6 +18,7 @@ stage = sys.argv[1]
 tmp = Path(tempfile.mkdtemp(prefix="sotto-pictures-"))
 for v in ("CONFIG", "DATA", "CACHE"):
     os.environ[f"XDG_{v}_HOME"] = str(tmp)
+os.environ["SOTTO_HOME"] = f"{tmp}/home"
 os.environ["QT_SCALE_FACTOR"] = "2" if stage == "art" else "3"
 sys.path.insert(0, str(here.parents[1]))
 speech = here.parent / "data/speech.wav"
@@ -157,10 +158,10 @@ def pages() -> None:
     e = a.engine
     for name, state, free, quiet, notice, action in (("hold", "recording", False, False, "", ""), ("free", "recording", True, False, "", ""), ("thinking", "processing", False, False, "", ""),
                                                      ("undo", "notice", False, False, "Cancelled", "Undo"), ("quiet", "recording", False, True, "", "")):
-        e._free, e._quiet = free, quiet
+        e._free, e._quiet, e._live = free, quiet, True
         e._set(state, notice, action)
-        e._on_level([0.95, 0.7, 0.85, 0.5, 0.6, 0.3, 0.2])
-        pump(0.8)
+        e._on_level([0.0] * 7 if quiet else [0.95, 0.7, 0.85, 0.5, 0.6, 0.3, 0.2])
+        pump(0.4)
         a.pill.grabWindow().save(str(out / f"pill-{name}.png"))
 
 
@@ -203,8 +204,8 @@ def art() -> None:
         for name, shown in (("home", 1), ("dictionary", 0.97), ("style", 0.96)):
             make(f"art-{name}-{theme}", "Shot.qml", dark, image=file(f"{name}-{theme}"), shown=shown)
         make(f"art-pill-{theme}", "Pills.qml", dark, pills=[
-            [file("pill-hold"), "Listening", 112], [file("pill-free"), "Hands-free", 168], [file("pill-thinking"), "Tidying up", 112],
-            [file("pill-undo"), "After pressing Esc", 170], [file("pill-quiet"), "Six seconds of silence", 300]])
+            [file("pill-hold"), "Listening", 77, 30], [file("pill-free"), "Hands-free", 129, 30], [file("pill-thinking"), "Tidying up", 77, 30],
+            [file("pill-undo"), "After pressing Esc", 205, 68], [file("pill-quiet"), "Six seconds of silence", 293, 82]])
     make("art-social-preview", "Banner.qml", wave=bars, card=True)
     for name in ("Windows", "macOS", "Linux"):
         make(f"art-download-{name.lower()}", "Button.qml", name=name)
