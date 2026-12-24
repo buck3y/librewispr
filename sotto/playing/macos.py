@@ -14,6 +14,9 @@ import Quartz as Q
 from AppKit import NSObject
 
 
+_HEARD = 30  # of 32768: quieter than this is silence
+
+
 def available() -> bool:
     try:
         import ScreenCaptureKit  # noqa: F401
@@ -139,7 +142,7 @@ class Playing:
         over = threading.Event()
 
         def put(pcm: bytes) -> None:
-            if own and not self.alone and any(pcm):
+            if own and not self.alone and np.abs(np.frombuffer(pcm, "<i2").astype(np.int32)).max(initial=0) > _HEARD:
                 self.alone = True  # from here on, only the app is heard
                 self._wake.set()
             if own == self.alone:

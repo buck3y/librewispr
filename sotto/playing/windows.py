@@ -22,6 +22,7 @@ _kernel.CloseHandle.argtypes = [w.HANDLE]
 _us = os.getpid()  # left out when everything is recorded, with everything it started
 _LOOPBACK, _EVENT, _CONVERT, _GOOD = 0x00020000, 0x00040000, 0x80000000, 0x08000000  # AUDCLNT_STREAMFLAGS_…
 _SILENT = 2  # AUDCLNT_BUFFERFLAGS_SILENT
+_HEARD = 30  # of 32768: converting the sound leaves a trace of noise in perfect silence
 
 
 class _GUID(ctypes.Structure):
@@ -217,7 +218,7 @@ class Playing:
 
     def _run(self, lane, own: bool) -> None:
         def put(pcm: bytes) -> None:
-            if own and not self.alone and any(pcm):
+            if own and not self.alone and np.abs(np.frombuffer(pcm, "<i2").astype(np.int32)).max(initial=0) > _HEARD:
                 self.alone = True  # from here on, only the app is heard
             if own == self.alone:
                 lane.put(pcm)
