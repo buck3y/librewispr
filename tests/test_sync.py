@@ -512,6 +512,7 @@ def test_what_came_from_another_device_is_found_too(three):
     laptop, desktop, _, _ = three
     for d in (laptop, desktop):
         d.sync.switch("history", True)
+        d.sync.switch("recordings", True)
     settle(laptop, desktop)
     found = Memory(desktop.folder / "sotto.db")
     laptop.say("The spare key is with Mrs. Halloran", "/home/sam/api")
