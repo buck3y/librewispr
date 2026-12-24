@@ -400,7 +400,7 @@ class Notes(QObject):
                     if draft.dropped or self._closing.is_set():
                         break
                     notes, tasks = draft.messages(stretch, own)
-                    draft.add(self.client.ask(notes, 2500), self.client.ask(tasks, 600))
+                    draft.add(self.client.ask(notes, 2500), self.client.ask(tasks, 600), " ".join(p["text"] for p in stretch))
                 else:
                     if last and not draft.dropped:
                         title, body = draft.finish(self.client.ask(draft.top_messages(), 400)) if draft.sections else ("", "")

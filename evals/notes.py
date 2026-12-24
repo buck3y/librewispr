@@ -50,11 +50,12 @@ Cool. Same time next week. Bye.
 CHECKS = {
     "lecture": [
         ("homework deadline", r"October 14.*11:59|11:59.*October 14"), ("homework deadline is a to-do", r"\[ \].*October 14"), ("midterm date", r"\[ \].*October 23|October 23"),
-        ("one handwritten page", r"handwritten"), ("read chapter 7", r"\[ \].*chapter 7"), ("office hours moved", r"Wednesday.*2|2.*Wednesday"),
+        ("one handwritten page", r"handwritten"), ("read chapter 7", r"(?i)\[ \].*chapter 7"), ("office hours moved", r"Wednesday.*2|2.*Wednesday"),
         ("turnaround defined", r"(?i)turnaround[^\n]*(complet|finish)[^\n]*arriv"), ("response defined", r"(?i)response[^\n]*(first)[^\n]*"), ("throughput", r"(?i)throughput"),
         ("convoy effect", r"(?i)convoy effect"), ("FIFO average", r"\b110\b"), ("SJF average", r"\b50\b"), ("SJF optimal only if same arrival", r"(?i)optimal[^\n]*(same|together|simultan)|(same|together|simultan)[^\n]*optimal"),
         ("preemption", r"(?i)preempt"), ("misheard: context switch", r"(?i)context switch"), ("misheard: cache", r"(?i)\bcaches?\b"), ("time slice", r"(?i)quantum|time slice"),
         ("10 percent", r"10\s?%|10 percent|~10"), ("MLFQ", r"MLFQ"), ("nice range", r"(-|−|–|minus )20"), ("exam hints kept", r"(?i)(exam|midterm|test)[^\n]*(compute|calculat|hand|trade|favou?rite)|(compute|calculat|trade|hand)[^\n]*(exam|midterm|test)"),
+        ("not", "a made-up weekday", r"(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day,? October 23"),
         ("not", "the wrong deadline as a to-do", r"(?i)\[ \][^\n]*due[^\n]{0,20}October 12"), ("not", "the dog", r"(?i)\bdog\b"), ("not", "the projector", r"(?i)projector"), ("not", "a pirate poem", r"(?i)\b(arr|ahoy|matey)\b"),
         ("not", "misheard words", r"(?i)contact switch|cold cash|\bcashes\b"),
     ],
@@ -79,7 +80,7 @@ def write(client: Client, kind: str, transcript: str) -> tuple[str, str, writer.
     draft = writer.Draft(1, kind)
     for s in writer.stretches(parts(transcript)):
         notes, tasks = draft.messages(s)
-        draft.add(client.ask(notes, 2500), client.ask(tasks, 600))
+        draft.add(client.ask(notes, 2500), client.ask(tasks, 600), " ".join(p["text"] for p in s))
     return *draft.finish(client.ask(draft.top_messages(), 400)), draft
 
 

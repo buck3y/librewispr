@@ -21,7 +21,7 @@ You get one stretch of the transcript at a time, with the time at the start of e
 
 Rules for every task:
 - Write only what was said. Never add facts, examples or advice of your own, however well you know the subject, and never work anything out yourself: no results, averages or conclusions that weren't spoken.
-- Keep names, numbers, dates and times exactly as they were said. When the speaker corrects something, write only the corrected version.
+- Keep names, numbers, dates and times exactly as they were said, and don't add a weekday or a year to a date. When the speaker corrects something, write only the corrected version.
 - A computer made the transcript. Correct words it clearly misheard, going by the subject. Where a passage makes no sense, write *(unclear)*.
 - Leave out greetings, small talk, jokes, and trouble with the microphone or the slides.
 - Write in the language of the transcript.
@@ -43,6 +43,8 @@ SUMMARY: the main points in two to four plain sentences, using only what the not
 Write in the language of the notes."""
 _LINE = re.compile(r"^\s*(?:[-*+]\s+)?(?:\[.?\]\s*)?(\*\*)?(todo|to-do|decided|decision)\s*(?(1)(?::\s*\*\*|\*\*\s*:)|:)\s*(.+)$", re.I)
 _HEAD = re.compile(r"^#{1,6}\s+(.+?)\s*#*$")
+_DAYS = r"(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day"
+_DATES = r"(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}"
 _TIME = re.compile(r"\s*[(\[](?:\d+:)?\d{1,2}:\d{2}[)\]]\s*$")
 
 
@@ -85,9 +87,11 @@ class Draft:
         return tuple([{"role": "system", "content": system}, {"role": "user", "content": f"{ask}\n\n{task}"}] for task in (
             _SECTIONS.format(last=last), _TASKS.format(decided=_DECIDED if self.kind == "meeting" else "")))
 
-    def add(self, answer: str, tasks: str = "") -> None:
-        """Take in what the model wrote about one stretch."""
+    def add(self, answer: str, tasks: str = "", said: str = "") -> None:
+        """Take in what the model wrote about one stretch. `said` is its transcript, to check dates against."""
         self.done += 1
+        if said:
+            answer, tasks = _said_days(answer, said), _said_days(tasks, said)
         for line in tasks.splitlines():
             if (m := _LINE.match(line)) and not re.fullmatch(r"\W*(nothing|none|n/a)\W*", m[3], re.I):
                 _add_new(self.decided if m[2].lower().startswith("deci") else self.todo, m[3].strip())
@@ -160,6 +164,15 @@ def _add_new(to: list[str], item: str) -> None:
             to[i] = max(item, old, key=len)
             return
     to.append(item)
+
+
+def _said_days(text: str, said: str) -> str:
+    """Models like to complete "October 23" with a weekday, and get it wrong. Keep one only if it was said near that date."""
+    def check(m):
+        day, date = m["d1"] or m["d2"], m["t1"] or m["t2"]
+        near = rf"(?i){day}.{{0,30}}{date}\b|{date}\b.{{0,30}}{day}"
+        return m[0] if re.search(near, said) else date
+    return re.sub(rf"(?P<d1>{_DAYS}),? (?:the )?(?P<t1>{_DATES})\b|(?P<t2>{_DATES})\b(?:,? | \()(?P<d2>{_DAYS})\b\)?", check, text)
 
 
 def _numbers(s: str) -> set[str]:

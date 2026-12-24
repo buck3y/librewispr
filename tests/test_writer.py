@@ -28,3 +28,12 @@ def test_stretches_never_change_once_full():
     for n in range(1, 13):
         some = writer.stretches(parts[:n])
         assert sum(some, []) == parts[:n] and [s for s in some if writer.full(s)] == writer.stretches(parts)[:sum(map(writer.full, some))]
+
+
+def test_weekdays_nobody_said_are_removed():
+    said = "Homework 4 is due Tuesday, October 14. The midterm is on October 23, in class. Office hours are Wednesday at 2. The break starts November 26, a Thursday."
+    fix = lambda t: writer._said_days(t, said)  # noqa: E731
+    assert fix("Midterm: Wednesday, October 23, in class") == "Midterm: October 23, in class"
+    assert fix("Midterm on October 23 (Wednesday), in class") == "Midterm on October 23, in class"
+    for right in ("Due Tuesday, October 14 at 11:59", "Break from Thursday, November 26", "Office hours Wednesday at 2", "Due October 14, Tuesday night", "October 23, 75 minutes"):
+        assert fix(right) == right
