@@ -33,7 +33,7 @@
 </p>
 
 > [!NOTE]
-> **LibreWispr was called Sotto until December 24, 2026.** The current download still carries the old name, including the file names below and the command `sotto`. The next version will use the new name and keep your settings and history.
+> **LibreWispr was called Sotto until December 24, 2026.** The current download still uses the old name in the application and in the command `sotto`. The next version will use the new name and keep your settings and history.
 
 ## Download
 
@@ -41,11 +41,11 @@ The installers are on the **[latest release](https://github.com/librewispr-org/l
 
 | Your computer | Choose |
 | --- | --- |
-| Windows 10 or 11 | `Sotto-…-setup.exe` |
-| Mac with Apple silicon, macOS 14 or later | `Sotto-…-apple-silicon.dmg` |
-| Mac with an Intel processor, macOS 14 or later | `Sotto-…-intel.dmg` |
-| Ubuntu, Debian, Linux Mint, Pop!_OS | `sotto_…_amd64.deb` |
-| Other GNU/Linux systems | `Sotto-…-x86_64.AppImage` |
+| Windows 10 or 11 | `LibreWispr-…-setup.exe` |
+| Mac with Apple silicon, macOS 14 or later | `LibreWispr-…-apple-silicon.dmg` |
+| Mac with an Intel processor, macOS 14 or later | `LibreWispr-…-intel.dmg` |
+| Ubuntu, Debian, Linux Mint, Pop!_OS | `librewispr_…_amd64.deb` |
+| Other GNU/Linux systems | `LibreWispr-…-x86_64.AppImage` |
 
 Windows and macOS show a warning at first launch, because the installers are not signed with a commercial certificate. The
 [installation guide](docs/install.md) explains how to proceed and how to verify your download.

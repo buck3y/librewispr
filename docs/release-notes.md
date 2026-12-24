@@ -4,11 +4,11 @@ One important fix. If you use Sotto's built-in clean-up, please update.
 
 | Your computer | File |
 | --- | --- |
-| Windows 10 or 11 | `Sotto-0.6.1-setup.exe` |
-| Mac, Apple silicon, macOS 14+ | `Sotto-0.6.1-apple-silicon.dmg` |
-| Mac, Intel, macOS 14+ | `Sotto-0.6.1-intel.dmg` |
-| Ubuntu, Debian, Mint | `sotto_0.6.1_amd64.deb` |
-| Other Linux | `Sotto-0.6.1-x86_64.AppImage` |
+| Windows 10 or 11 | `LibreWispr-0.6.1-setup.exe` |
+| Mac, Apple silicon, macOS 14+ | `LibreWispr-0.6.1-apple-silicon.dmg` |
+| Mac, Intel, macOS 14+ | `LibreWispr-0.6.1-intel.dmg` |
+| Ubuntu, Debian, Mint | `librewispr_0.6.1_amd64.deb` |
+| Other Linux | `LibreWispr-0.6.1-x86_64.AppImage` |
 
 **These files aren't signed with a paid certificate**, so Windows and macOS will ask you to confirm. The
 [install guide](https://github.com/buck3y/sotto/blob/main/docs/install.md) shows how.

@@ -1,16 +1,16 @@
 # Installing LibreWispr
 
-> LibreWispr was called Sotto until December 24, 2026. Version 0.6 still has the old name in its files, in the app, and in the command `sotto`.
+> LibreWispr was called Sotto until December 24, 2026. Version 0.6 still uses the old name in the application, in its folders, and in the command `sotto`.
 
 Get the file for your computer from the [latest release](https://github.com/librewispr-org/librewispr-app/releases/latest).
 
 | Your computer | File |
 | --- | --- |
-| Windows 10 or 11 | `Sotto-…-setup.exe` |
-| Mac with Apple silicon (M1 or newer), macOS 14 or later | `Sotto-…-apple-silicon.dmg` |
-| Mac with an Intel processor, macOS 14 or later | `Sotto-…-intel.dmg` |
-| Ubuntu, Debian, Linux Mint, Pop!_OS | `sotto_…_amd64.deb` |
-| Any other Linux | `Sotto-…-x86_64.AppImage` |
+| Windows 10 or 11 | `LibreWispr-…-setup.exe` |
+| Mac with Apple silicon (M1 or newer), macOS 14 or later | `LibreWispr-…-apple-silicon.dmg` |
+| Mac with an Intel processor, macOS 14 or later | `LibreWispr-…-intel.dmg` |
+| Ubuntu, Debian, Linux Mint, Pop!_OS | `librewispr_…_amd64.deb` |
+| Any other Linux | `LibreWispr-…-x86_64.AppImage` |
 
 LibreWispr isn't signed with a paid Apple or Microsoft certificate yet, so both systems ask you to confirm the first
 time. You can check a download against `SHA256SUMS.txt` in the release, and every file is built in public by
@@ -40,8 +40,8 @@ minus button, then add it back.
 ## Linux
 
 ```sh
-sudo apt install ./sotto_*_amd64.deb                               # Debian, Ubuntu, Mint
-chmod +x Sotto-*.AppImage && ./Sotto-*.AppImage                    # anything else
+sudo apt install ./librewispr_*_amd64.deb                               # Debian, Ubuntu, Mint
+chmod +x LibreWispr-*.AppImage && ./LibreWispr-*.AppImage                    # anything else
 ```
 
 ### Wayland
