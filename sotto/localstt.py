@@ -386,6 +386,7 @@ class Recognizer:
     def _get_going(self) -> None:
         """Half a second of next to nothing: the first time, graphics chips need a few seconds, and nobody should have to wait for those."""
         hush = (np.random.default_rng(1).normal(size=audio.RATE // 2) * 20).astype("<i2").tobytes()
+        self._here.over = None
         with suppress(httpx.HTTPError, ValueError, KeyError):
             self._transcribe(self._big, self._big.name, hush, "")
 
@@ -398,10 +399,10 @@ class Recognizer:
             raise SpeechError("The speech model couldn't start")
         return big
 
-    def _listen(self, name: str, pcm: bytes, language: str) -> str:
+    def _listen(self, name: str, pcm: bytes, language: str, over: Callable[[], bool] | None = None) -> str:
         """Always the whole piece, from its first word. Going on from the words that were heard while it was still being spoken saves a tenth of a second,
-        and keeps whatever was misheard then, or says a word twice where it goes on."""
-        out = []
+        and keeps whatever was misheard then, or says a word twice where it goes on. As soon as nobody needs it any more (`over`), it raises line.TakenBack."""
+        out, self._here.over = [], over
         for piece in audio.short(pcm):
             for attempt in (1, 2):
                 with self._engine().busy():
@@ -418,13 +419,13 @@ class Recognizer:
     def _transcribe(self, s, name: str, pcm: bytes, language: str) -> str:
         about = {"headers": {"Authorization": f"Bearer {s.key}"}, "files": {"file": ("speech.wav", audio.wav_bytes(pcm), "audio/wav")}}
         data = {"model": name, "response_format": "json", "temperature": "0", **({"language": language} if language else {})}
-        look = getattr(self._here, "look", None)
-        if not look:
+        over = getattr(self._here, "over", None)
+        if not over:
             r = httpx.post(f"{s.url}/audio/transcriptions", **about, data=data, timeout=httpx.Timeout(120, connect=5), trust_env=False)
             r.raise_for_status()
             return str(r.json()["text"]).strip()
         # Word by word, although only all of them count: before each one, the server notices that somebody has hung up. Otherwise it would look once a second.
-        for row in line.ask(httpx.Request("POST", f"{s.url}/audio/transcriptions", **about, data={**data, "stream": "true"}), 120, lambda: look.over):
+        for row in line.ask(httpx.Request("POST", f"{s.url}/audio/transcriptions", **about, data={**data, "stream": "true"}), 120, over):
             if (row := row.removeprefix(b"data: ")).startswith(b"{") and "text" in (said := json.loads(row)):
                 return str(said["text"]).strip()
         raise ValueError("no words")
@@ -474,10 +475,12 @@ class Recognizer:
         else:
             self._ask({"model": name}, b"")
 
-    def transcribe(self, name: str, pcm: bytes, language: str = "", clean: bool = False, talk: str = "") -> str:
-        """`talk`: the name of a piece that `peek` has heard the beginning of."""
+    def transcribe(self, name: str, pcm: bytes, language: str = "", clean: bool = False, talk: str = "", over: Callable[[], bool] | None = None) -> str:
+        """`talk`: the name of a piece that `peek` has heard the beginning of. `over`: tells the larger models that nobody needs the words any more. Then they stop, and there are none."""
         if _llama(name):
-            return self._listen(name, pcm, language)
+            with suppress(line.TakenBack):
+                return self._listen(name, pcm, language, over)
+            return ""
         return self._ask({"model": name, "language": language, "clean": clean, "talk": talk}, pcm)
 
     def peek(self, name: str, pcm: bytes, language: str, clean: bool, talk: str, wanted: Callable[[], bool]) -> str | None:
@@ -488,13 +491,11 @@ class Recognizer:
                 if not wanted():
                     return None
                 self._looks.add(look)
-            self._here.look = look
             try:
-                return self._listen(name, pcm, language)
+                return self._listen(name, pcm, language, lambda: look.over)
             except line.TakenBack:
                 return None
             finally:
-                self._here.look = None
                 with self._sending:
                     self._looks.discard(look)
         return self._ask({"model": name, "language": language, "clean": clean, "talk": talk, "peek": True}, pcm, wanted)

@@ -182,6 +182,10 @@ def test_nothing_but_a_look_is_given_up(llama):
     llama.hurry()
     real.join(3)
     assert got == ["yes yes"]
+    enough = threading.Event()
+    threading.Timer(0.2, enough.set).start()
+    begun = time.monotonic()
+    assert llama.transcribe("cohere-2b", PCM, "en", over=enough.is_set) == "" and time.monotonic() - begun < 0.5, "unless whoever asked says so"
 
 
 def test_the_first_words_after_a_start_are_nobodys(monkeypatch):

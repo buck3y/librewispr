@@ -208,18 +208,18 @@ class Client:
         return sorted(str(m["id"]).removeprefix("models/") for m in r.json()["data"])
 
     # --- speech ------------------------------------------------------------------------------------------
-    def transcribe(self, pcm: bytes, talk: str = "") -> str:
-        """`talk`: the name of a piece that `peek` has heard the beginning of."""
+    def transcribe(self, pcm: bytes, talk: str = "", over: Callable[[], bool] | None = None) -> str:
+        """`talk`: the name of a piece that `peek` has heard the beginning of. `over`: tells that nobody needs the words any more. Then a large model on this computer stops."""
         if len(pcm) < audio.RATE * 2 * 0.2:
             return ""
         pieces = audio.split(pcm)
         if len(pieces) > 1:
-            return " ".join(filter(None, map(self.transcribe, pieces)))
+            return " ".join(filter(None, (self.transcribe(p, over=over) for p in pieces)))
         c = self.config
         if c["stt_source"] == "builtin":
             if not localstt.installed(c["stt_local"]):
                 raise ServerError("Download a speech model first")
-            return self._tidy(self._local(c["stt_local"], pcm, talk))
+            return self._tidy(self._local(c["stt_local"], pcm, talk, over))
         backup = next((m for m in localstt.MODELS if localstt.installed(m)), "")
         try:
             if self.away and (backup or c["offline_command"]):
@@ -232,10 +232,10 @@ class Client:
                 return self._tidy(self._run_command(pcm))
             raise
 
-    def _local(self, model: str, pcm: bytes, talk: str = "") -> str:
+    def _local(self, model: str, pcm: bytes, talk: str = "", over: Callable[[], bool] | None = None) -> str:
         try:
             # Cohere can leave out ums by itself. With a clean-up model on hand, let that decide instead.
-            return self.local.transcribe(model, pcm, self.config["language"], clean=self.config["cleanup"] and not self.polisher, talk=talk)
+            return self.local.transcribe(model, pcm, self.config["language"], clean=self.config["cleanup"] and not self.polisher, talk=talk, over=over)
         except localstt.SpeechError as e:
             raise ServerError(str(e)) from None
 
