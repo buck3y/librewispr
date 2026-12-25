@@ -1252,11 +1252,11 @@ class Engine(QObject):
                 self.tell(f"Copied. Press {PASTE} to paste it")
             return self._flush()
         log("paste: keys sent")
-        now = time.monotonic()
-        before, self._caret = self._ended, Caret(target["class"], now, mine.text(), target)
+        words, now = mine.text(), time.monotonic()  # in this order: asking for the text counts as an app that has come for it
+        before, self._caret = self._ended, Caret(target["class"], now, words, target)
         self._ended = self._caret
         self._pasted_to = target
-        self.typed.emit(mine.text(), bool(before and (before.app, before.target.get("window")) == (target["class"], target.get("window"))))
+        self.typed.emit(words, bool(before and (before.app, before.target.get("window")) == (target["class"], target.get("window"))))
         self._restore(mine, now, target)
 
     def _restore(self, mine: ClipboardText, since: float, target: dict) -> None:

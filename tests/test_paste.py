@@ -91,6 +91,12 @@ def test_what_was_copied_before_comes_back(desk):
     assert desk.board.text() == "Some words." and desk.wait(lambda: desk.board.text() == "OLD", 3)
 
 
+def test_a_slow_program_still_gets_the_words(desk, monkeypatch):
+    """Some take seconds before they ask for what was pasted. Putting the old clipboard back before that would paste that instead."""
+    monkeypatch.setattr(desk.desk, "paste", lambda target: QTimer.singleShot(1500, lambda: desk.desk.pasted.append(desk.board.text())))
+    assert desk.say("Some words.") == "Some words."
+
+
 def test_what_is_copied_in_sottos_own_window_soon_after_stays(desk):
     desk.say("Some words.")
     desk.wait(seconds=0.2)
