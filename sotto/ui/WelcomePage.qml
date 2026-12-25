@@ -148,14 +148,22 @@ Page {
 
     Loader { id: lesson; active: page.words; visible: active; Layout.fillWidth: true; Layout.bottomMargin: 22; sourceComponent: SayWords { onAnswered: page.follow = true } }
 
-    RowLayout {  // at the last step, which is this one for those who don't want to practise
+    ColumnLayout {  // at the last step, which is this one for those who don't want to practise
         visible: page.ready && (page.words || page.result === null); Layout.fillWidth: true; Layout.bottomMargin: 18; spacing: 16
-        ColumnLayout {
-            spacing: 5
-            Text { text: "Start LibreWispr when I log in"; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.Medium; color: Theme.ink }
-            Detail { font.pixelSize: 13; text: "So that the key still works after a restart" }
+        component Choice: RowLayout {
+            property alias label: title.text
+            property alias detail: detail.text
+            property alias on: toggle.checked
+            Layout.fillWidth: true; spacing: 16
+            ColumnLayout {
+                spacing: 5
+                Text { id: title; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.Medium; color: Theme.ink }
+                Detail { id: detail; font.pixelSize: 13 }
+            }
+            Toggle { id: toggle; label: title.text; checked: true }
         }
-        Toggle { id: autostart; label: "Start LibreWispr when I log in"; checked: true }
+        Choice { id: autostart; label: "Start LibreWispr when I log in"; detail: "So that the key still works after a restart" }
+        Choice { id: news; label: "Tell me about new versions"; detail: "Once a day, LibreWispr asks GitHub which version is the newest. Nothing but that question is sent." }
     }
     RowLayout {
         visible: page.ready; spacing: 14
@@ -166,7 +174,8 @@ Page {
             onClicked: {
                 if (!page.words && page.result) { page.words = true; return }
                 if (page.words && own.typed) hub.teach.save()
-                hub.finishSetUp(autostart.checked)
+                hub.set("updates", news.on ? "yes" : "no")
+                hub.finishSetUp(autostart.on)
             }
         }
         Detail { visible: text !== ""; Layout.bottomMargin: 0; text: !page.words && page.result ? "That's it. It works the same in every app. One more minute, and it knows your name too." : "" }

@@ -25,9 +25,24 @@ downloads the right file, checks it against `SHA256SUMS.txt`, and installs it in
 
 ## New versions
 
-LibreWispr asks once whether it should look for a new version every day. If you say yes, Home tells you when there is one, and a button opens the page with the files. It never installs anything by itself. [What is sent](privacy.md#new-versions)
+If you let it, LibreWispr looks once a day whether there is a new version, and Home shows **Update available**. [What is sent](privacy.md#new-versions)
 
-To update, get the new file and install it in the same way as the first time. Your settings, words, history and models stay. In a terminal on Linux or macOS, run the line above again.
+**Update now** downloads it, waits until nobody is dictating or recording, closes LibreWispr for a moment, and opens the new version. Your settings, words, history and models stay. Nothing is installed without that click. **Not now** puts the card away until
+the next version.
+
+| Installed with | What happens |
+| --- | --- |
+| The Windows setup | The new setup runs in the background, for your account only |
+| The DMG, in Applications | `LibreWispr.app` is replaced. macOS may take the permission for your dictation key away, see [below](#macos) |
+| The AppImage | The file is replaced where it is, and keeps its name |
+| The `.deb` | Your computer asks for an administrator's password. If it can't, LibreWispr shows a line to copy into a terminal |
+| Anything else, such as the source | The card only links to the download page |
+
+Before anything is installed, LibreWispr checks that the file is the one that the project published: its checksum has to be in the release's `SHA256SUMS.txt`, and that list has to be signed with the project's own key. The public half of the key is part of the program.
+A version that isn't newer is refused. If something goes wrong, or the new version doesn't start, you keep the version you have, and the card says why. With the `.deb`, the new version is tried from a folder before it's installed, because afterwards
+there is no way back. If the power fails while the Windows setup is running, run the setup from the download page.
+
+The button is there only if the release carries that signature. Otherwise the card has **Open the download page**. Get the file there and install it in the same way as the first time, or in a terminal on Linux or macOS, run the line above again.
 
 ## Windows
 
@@ -57,7 +72,7 @@ paste the text yourself from LibreWispr's history.
 
 The dictation key is **Right Option**, because MacBooks have no right Ctrl. [Other keys](#the-dictation-key) can be chosen, such as Fn. LibreWispr lives in the menu bar.
 
-**After an update**, macOS may take the permission from step 3 away, because without a paid certificate it takes the new version for another app. LibreWispr says so in its window. Its entry
+**After an update**, also with **Update now**, macOS may take the permission from step 3 away, because without a paid certificate it takes the new version for another app. LibreWispr says so in its window. Its entry
 is still in the list and may look switched on. Select it, remove it with the minus button, then add it again with **+**. Switching it off and on isn't enough.
 
 ## Linux

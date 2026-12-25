@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- What the question for the password says when LibreWispr, installed from the .deb, updates itself. The program checks the project's signature again before it installs anything. -->
+<policyconfig>
+  <vendor>LibreWispr</vendor>
+  <vendor_url>https://librewispr.org</vendor_url>
+  <action id="org.librewispr.update">
+    <description>Install a new version of LibreWispr</description>
+    <message>LibreWispr needs an administrator's password to install its new version</message>
+    <icon_name>sotto</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/opt/sotto/sotto</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">install-update</annotate>
+  </action>
+</policyconfig>

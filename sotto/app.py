@@ -1196,6 +1196,11 @@ class App:
         self._released = 0.0
         self.hub.answered.connect(self._answer)
         self.hub.windowWanted.connect(self.show)
+        updates = self.hub.updates
+        updates.occupied, updates.seen, updates.leave = self._occupied, self.window.isVisible, self.qt.quit
+        updates.found.connect(lambda version: self.engine.offer("Update available", "Show me", self._home, f"LibreWispr {version}"))
+        if updates.step and hidden:  # it has just been updated, or that didn't work
+            QTimer.singleShot(2500, lambda: self.engine.offer(updates.title, "Show me", self._home))
         self._listen()
         self.engine.changed.connect(self._presence)  # for the mark in coding agents
         self.engine.pillMoved.connect(self.hub.configChanged)  # the switch in the settings follows
@@ -1221,6 +1226,12 @@ class App:
         tidy(first=True)
         self._beat.timeout.connect(tidy)
         self._beat.start()
+
+    def _occupied(self) -> bool:
+        """Would closing now interrupt somebody, or something that is on its way?"""
+        return bool(self.engine.recorder or self.engine.working or self.engine.holding or self.engine.state in ("recording", "processing") or self.notes.active
+                    or self.notes.unfinished() and not self.notes.trouble or self.capture.isOpen or self.fix.isOpen or self.asking.standing() or self.cards.shown or self.hub.teach.stage
+                    or any(not j["error"] for j in self.hub._jobs.values()) or any(c.property("transcribes") for c in self._asking.values()))
 
     def _presence(self) -> None:
         long = self.notes.active and not self.notes.paused and self.engine.state != "recording"
@@ -1343,6 +1354,7 @@ class App:
         """One piece of `librewispr transcribe`, cut and converted by that command: the same models, dictionary and clean-up for other programs."""
         key, personal = next(self._serial), self.store.personal()
         self._asking[key] = c
+        c.setProperty("transcribes", True)
         c.disconnected.connect(lambda: self._asking.pop(key, None))
 
         def work():
@@ -1616,6 +1628,10 @@ class App:
         self.window.raise_()
         self.window.requestActivate()
         self.hub.lookAtTheme()
+
+    def _home(self) -> None:
+        self.hub.openPage.emit("home")
+        self.show()
 
     def run(self) -> int:
         code = self.qt.exec()

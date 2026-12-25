@@ -144,6 +144,9 @@ def main() -> int:
     if cmd == "worker":
         from .localstt import worker
         return worker()
+    if cmd in ("finish-update", "install-update"):  # the parts of an update that the app can't do itself, see replace.py
+        from . import replace
+        return {"finish-update": replace.finish, "install-update": replace.administer}[cmd](args[1:])
     if cmd == "selftest":
         from .selftest import run
         return run(args[1:])
