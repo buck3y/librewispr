@@ -108,11 +108,11 @@ def test_entries_from_its_old_name(home, key, filled):
     before = look(home)
     connect.connect([key, "--yes"])
     path = home / {"grok": ".grok/config.toml", "codex": ".codex/config.toml"}[key]
-    new = path.read_text(encoding="utf-8")
-    path.write_text(new.replace("# librewispr connect", "# sotto connect"), encoding="utf-8")
-    assert "# sotto connect" in path.read_text(encoding="utf-8")
+    new = path.read_bytes()
+    path.write_bytes(old := new.replace(b"# librewispr connect", b"# sotto connect"))
+    assert old != new
     connect.connect([key, "--yes"])
-    assert data(path) == tomllib.loads(new)
+    assert data(path) == tomllib.loads(new.decode())
     assert connect.disconnect([key]) == 0 and look(home) == before
 
 
