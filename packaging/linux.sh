@@ -7,13 +7,14 @@ mkdir -p release
 desktop() { printf '[Desktop Entry]\nType=Application\nName=LibreWispr\nComment=Talk instead of typing\nExec=librewispr\nIcon=sotto\nCategories=Utility;AudioVideo;\nStartupWMClass=sotto\nTerminal=false\n'; }
 
 deb=build/deb
-rm -rf $deb && mkdir -p $deb/DEBIAN $deb/opt $deb/usr/{bin,share/{applications,icons/hicolor/256x256/apps,doc/librewispr}}
+rm -rf $deb && mkdir -p $deb/DEBIAN $deb/opt $deb/usr/{bin,share/{applications,icons/hicolor/256x256/apps,doc/librewispr,polkit-1/actions}}
 cp -a dist/sotto $deb/opt/sotto
 # It was called Sotto until 0.9. The folder and the old command stay, because shortcuts, autostart and coding agents point there.
 ln -s /opt/sotto/sotto $deb/usr/bin/librewispr
 ln -s /opt/sotto/sotto $deb/usr/bin/sotto
 desktop > $deb/usr/share/applications/sotto.desktop
 cp build/icon-256.png $deb/usr/share/icons/hicolor/256x256/apps/sotto.png
+cp packaging/org.librewispr.update.policy $deb/usr/share/polkit-1/actions/
 printf 'LibreWispr is free software under the GNU GPL, version 3 or later.\nSee /usr/share/common-licenses/GPL-3. Bundled fonts: SIL OFL, see /opt/sotto/_internal/sotto/ui/fonts.\n' > $deb/usr/share/doc/librewispr/copyright
 cat > $deb/DEBIAN/control <<C
 Package: librewispr
