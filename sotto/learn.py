@@ -78,15 +78,15 @@ def english(text: str, least: int = 3) -> bool:
 
 _SOUNDS = [(re.compile(a), b) for a, b in [
     (r"[^a-z]", ""), (r"^(?:kn|gn|pn)", "n"), (r"^wr", "r"), (r"^ps", "s"), (r"^x", "s"), (r"^gh", "g"), (r"ght", "t"), (r"ph", "f"), (r"gh", ""), (r"ch(?=[lr])", "k"), (r"(?<!g)g(?=y)", "J"),
-    (r"tch|ch", "C"), (r"sch", "sk"), (r"sh|ti(?=on)|ci(?=an|ou)", "S"), (r"th", "0"), (r"dge|dj|j", "J"), (r"qu|qw|q", "kw"), (r"ck", "k"), (r"x", "ks"),
-    (r"c(?=[eiy])", "s"), (r"c", "k"), (r"z", "s"), (r"wh", "w"), (r"mb$", "m"), (r"mps", "ms"), (r"(?<=[aeiouy])r?h", ""),
-    (r"ee|ea|ie|ei|ey|y$|i$", "I"), (r"oo|ou|ew|ue|u", "U"), (r"ai|ay|a(?=[^aeiou]e$)", "E"), (r"aw|au|al(?=[kl])|o", "O"), (r"(?<=[a-zA-Z0])e$", ""), (r"y", "I"), (r"i", "I"),
+    (r"sch(?=[mnlrw]|er|e$)", "S"), (r"sch", "sk"), (r"tch|ch", "C"), (r"sh|ti(?=on)|ci(?=an|ou)", "S"), (r"th", "0"), (r"dge|dj|j", "J"), (r"qu|qw|q", "kw"), (r"ck", "k"), (r"x", "ks"),
+    (r"c(?=[eiy])", "s"), (r"c", "k"), (r"z", "s"), (r"wh", "w"), (r"mb$", "m"), (r"dt(?![aeiouy])", "t"), (r"mps", "ms"), (r"(?<=[aeiouy])r?h", ""),
+    (r"ee|ea|ie|ei|ey|y$|i$", "I"), (r"oo|ou|ew|ue|u", "U"), (r"ai|ay|a(?=[^aeiou]e$)", "E"), (r"aw|au|al(?=k|l(?![aeiouy]))|o", "O"), (r"(?<=[a-zA-Z0])e$", ""), (r"y", "I"), (r"i", "I"),
     (r"(.)\1+", r"\1")]]
 # Names that aren't said the way they are written, in letters that are.
 _SAID = dict(pair.split("=") for pair in (
     "aisling=ashling aoife=eefa caoimhe=keeva ciara=keera eoin=owen niamh=neeve saoirse=sersha siobhan=shivon tadhg=tiger sean=shawn shaun=shawn sinead=shinaid seamus=shaymus geoff=jeff geoffrey=jeffrey graham=gram graeme=gram "
     "hugh=hew huw=hew isaac=izak louis=lewis rhys=reese stephen=steven rachael=rachel gene=jean jean=jeen xavier=zavier joaquin=wakeen juan=wan jose=hosay jorge=horhay javier=havier ximena=himena jimena=himena "
-    "nguyen=win nietzsche=neecha leicester=lester worcester=wooster gloucester=gloster edinburgh=edinburra").split())
+    "nicholas=nicolas zoe=zoey nguyen=win nietzsche=neecha leicester=lester worcester=wooster gloucester=gloster edinburgh=edinburra").split())
 _VOWELS = set("aeIUEO")
 _NEAR = {frozenset(p) for p in ("bp", "dt", "gk", "vf", "sS", "CS", "CJ", "mn", "0t", "0f", "wv", "lr", "0s", "Jg")}
 
@@ -185,13 +185,18 @@ class Personal:
         """The same, and these names, which aren't kept."""
         return Personal([*self.terms, *(Term(n, trusted=False, passing=True) for n in names if n not in {t.word for t in self.terms})], self.confusions, self.same)
 
-    def _meant(self, tokens: list[str], i: int, begins: bool, term: Term, misheard: int, around: set[str]) -> bool:
-        """An everyday word that was misheard once is an everyday word all the other times: does it look like the name here? "Mark called" and "mark it", "ask cloud to" and "in the cloud"."""
-        word, name = re.sub(r"[’']s$", "", tokens[i]), term.word == term.word.capitalize()
-        if word.lower() in names():
+    def _meant(self, tokens: list[str], i: int, n: int, begins: bool, term: Term, misheard: int, around: set[str]) -> bool:
+        """What was misheard once may be right all the other times. Does it look like the name here? "Mark called" and "mark it", "ask cloud to" and "in the cloud"."""
+        words = [re.sub(r"[’']s$", "", w) for w in tokens[i:i + n]]
+        word, low, name = words[0], words[0].lower(), term.word == term.word.capitalize()
+        if n > 1:  # "red is" and "in video" are said all the time, "engine x" isn't
+            return n > 2 or not (all(map(everyday, words)) and any(common().get(w.lower(), 999) < 300 for w in words))
+        if low in names():
             return name or word.islower()  # a Jason isn't JSON, but nobody writes his name like this: "the jason file"
+        if not ordinary(word):
+            return misheard > 0 or not word.isupper() or term.word.isupper()  # "CLI" isn't Chloe
         if not word.islower():
-            return name and not begins and not (i and tokens[i - 1][:1].isupper())  # "Google Cloud"
+            return name and (not everyday(word) or not begins and not (i and tokens[i - 1][:1].isupper()))  # "Google Cloud"
         if name and i and tokens[i - 1].lower() in _ADDRESSED:
             return True
         total = sum(term.near.values())
@@ -254,15 +259,14 @@ class Personal:
                     if abs(len(t.sound) - len(snd)) <= 2 + len(snd) // 4 and digits == re.sub(r"\D", "", t.word) and (passing or not t.passing):  # digits have no sound here: "8 GB" isn't "1 GB"
                         options.setdefault(id(t), (t, 0))
                 best = sorted(((self._score(heard, t, around, c), t, c) for t, c in options.values()), key=lambda b: -b[0])
-                if best and n == 1 and everyday(bare) and (p := best[0][0]) < 1:
-                    _, t, c = best[0]
-                    meant = self._meant(tokens, i, begins[i], t, c, around)
-                    best[0] = (max(p, 0.95) if meant and c > 0 else p if meant else min(p, SURE - 0.01), t, c)
-                if best and best[0][0] >= MAYBE:
-                    p, t, _ = best[0]
+                if best:
+                    p, t, c = best[0]
+                    if p < 1:  # otherwise they said themselves how it is misheard
+                        p = min(p, SURE - 0.01) if not self._meant(tokens, i, n, begins[i], t, c, around) else max(p, 0.95) if c > 0 else p
                     if len(best) > 1 and best[1][0] > p - 0.05 and p < 1:
                         p = min(p, SURE - 0.01)  # two words fit about equally well: don't guess
-                    found.append((p, i, n, t))
+                    if p >= MAYBE:
+                        found.append((p, i, n, t))
         taken: set[int] = set()
         edits: list[tuple[int, int, str]] = []
         hints: list[Hint] = []
@@ -398,13 +402,15 @@ def worth_asking(heard: str, typed: str, said: str = "", inside: bool = True) ->
     digits = re.sub(r"\D", "", a)
     if len(re.findall(r"[^\W\d_]", typed)) < 2 or digits and (a == b or digits != re.sub(r"\D", "", b)) or _DAYS & {w.lower() for w in (*old, *new)}:
         return False
-    usual, capital = all(map(everyday, new)), typed != typed.lower()
+    usual, capital = all(everyday(w) or w.lower() in names() for w in new), typed != typed.lower()
     own = any(w != w.lower() and w != w.capitalize() for w in new)  # written like no other word: GitHub, JSON
     if a == b:  # the same letters
         return own and not (typed.isupper() and usual) or len(old) != len(new) and not usual and (capital and not ordinary(typed) or old[0].lower() in ("a", "an", "i"))
     if b == a + "s" or min(len(a), len(b)) > 2 and abs(len(a) - len(b)) > 2 and (a in b or b in a):  # Chris and Christine, or not finished yet
         return False
     like = alike(sound(heard), sound(typed))
+    if capital and all(map(everyday, old)) and re.fullmatch(rf"{re.escape(min(a, b, key=len))}(?:a|le|ne)", max(a, b, key=len)):  # Paul and Paula, Daniel and Danielle
+        return False
     if not english(said, 2):  # every word may be an everyday one there, and in German most of them have a capital
         return capital and like >= 0.87 and not (a.startswith(b) or b.startswith(a))
     as_words = heard == heard.lower() and all(map(everyday, old))  # not heard as a name at all
@@ -415,11 +421,11 @@ def worth_asking(heard: str, typed: str, said: str = "", inside: bool = True) ->
         if len(new) > 1:  # "Proton Mail"
             return typed == " ".join(w.capitalize() for w in new) and like >= 0.7
         if as_words:
-            return like >= 0.85 and not little
+            return like >= (0.85 if all(map(everyday, new)) else 0.7) and not little
         if all(map(everyday, old)):  # from one name to another: only if both sound the same
-            return like >= 0.93 and not re.fullmatch(rf"{re.escape(min(a, b, key=len))}(?:le|ne)", max(a, b, key=len))
+            return like >= 0.93
         return like >= 0.7 or SequenceMatcher(None, a, b).ratio() >= 0.85
-    if not capital and len(old) == len(new) == 1 and (_grammar(a, b) or everyday(heard) and _slip(a, b)):
+    if not capital and len(old) == len(new) == 1 and (_grammar(a, b) or everyday(heard) and (_slip(a, b) or a[:3] == b[:3] and like >= 0.95)):  # or "tonite"
         return False
     if as_words:
         return like >= (0.85 if little else 0.55 if capital else 0.7)

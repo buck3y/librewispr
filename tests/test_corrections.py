@@ -208,7 +208,8 @@ def score(part: int, simple: bool = False, verbose: bool = False) -> tuple[int, 
         how = {} if simple else {"kind": KINDS[i % 3], "way": WAYS[i % len(WAYS)], "ends": ENDS[i // 3 % 5], "stops": i % 4 == 1, "second": f" {text.split()[-1]}" if i % 7 == 3 else ""}
         offers = play(text, old, new, **how)
         asked = [message for message, _ in offers]
-        want = [f"Add “{re.sub(r'[’\u0027]s$', '', new)}” to your dictionary?"] if ask else []
+        word = new.removesuffix("'s")
+        want = [f"Add “{word}” to your dictionary?"] if ask else []
         ok = asked == want
         right += ok
         missing += bool(want and not asked)
@@ -216,6 +217,83 @@ def score(part: int, simple: bool = False, verbose: bool = False) -> tuple[int, 
         if verbose and not ok:
             print("missing" if want and not asked else "wrong  ", f"{old!r} > {new!r}", "" if simple else how, asked if asked else "")
     return right, wrong, missing
+
+
+@pytest.fixture(scope="module")
+def qt():
+    from PySide6.QtWidgets import QApplication
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.mark.parametrize("part, simple, wrong, missing", [(0, True, 0, 2), (0, False, 0, 2), (1, True, 1, 5), (1, False, 2, 6)])
+def test_it_asks_about_misheard_words_and_not_about_a_change_of_mind(qt, part, simple, wrong, missing):
+    got = score(part, simple)
+    assert sum(got) == len(lines(part)) > 100 and got[1] <= wrong and got[2] <= missing, got
+
+
+def test_the_same_word_several_times_is_one_question(qt):
+    e = Engine()
+    retouch_ = retouch.Retouch(e, Store(":memory:"))
+    e.typed.emit("Ask kira and tell kira too", False)
+    for key in (*["left"] * 4, *["back"] * 4, *"Kyra", *["left"] * 14, *["back"] * 4, *"Kyra", ""):
+        e.stroke.emit(key)
+    e._dismiss()
+    assert e.offers == [("Add “Kyra” to your dictionary?", "From then on, every “kira” becomes “Kyra”.")] and not retouch_.copies
+
+
+def test_two_words_are_two_questions_one_after_the_other(qt):
+    e = Engine()
+    e.r = retouch.Retouch(e, Store(":memory:"))
+    e.typed.emit("Ask kira about ghosty", False)
+    for key in (*["back"] * 6, *"Ghostty", *["left"] * 14, *["back"] * 4, *"Kyra", ""):
+        e.stroke.emit(key)
+    assert len(e.offers) == 1
+    e._dismiss()
+    assert [m for m, _ in e.offers] == ["Add “Kyra” to your dictionary?", "Add “Ghostty” to your dictionary?"]
+
+
+def test_the_next_dictation_is_told_what_stands_before_the_cursor(qt):
+    """Not every program takes the same away with Ctrl + Backspace. If one of them may have left a word there, the next one needs a space."""
+    e = Engine()
+    e.r = retouch.Retouch(e, Store(":memory:"))
+    e.typed.emit("Ask Kira.", False)
+    e.stroke.emit("word_back")
+    assert e.end == "Ask Kira"
+    e.stroke.emit("home")
+    e.end = None
+    e.stroke.emit("right")
+    assert e.end is None, "the cursor isn't at the end"
+
+
+def test_after_a_yes_it_is_put_right_and_the_same_everyday_words_stay():
+    right = 0
+    everything = Store(":memory:")
+    for said, old, new, ask in lines(0):
+        if ask:
+            one = Store(":memory:")
+            one.add_fix(old, new)
+            everything.add_fix(old, new)
+            right += one.personal().fix(said)[0] == said.replace(old, new, 1)
+    assert right >= 90  # of 100. The others are left to the clean-up model: "In video" may well be in a video
+    fix = everything.personal().fix
+    for said in ("Please mark it as done.", "Mark it as done.", "The mark on the wall is gone.", "I put it in the cloud.", "The cloud is down.", "Cloud computing is everywhere.", "We use Google Cloud for that.",
+                 "It might rain tomorrow.", "Rain is coming.", "Can you carry this for me?", "My gym is closed.", "We can win this.", "What a nice view.", "View the file.", "He was walking home.", "Walking is healthy.",
+                 "That is a trial version.", "It is the red is that is wrong.", "The keel of the boat is damaged.", "As seen in video clips.", "He told the doc her name.", "Get the hub cap.", "Run the CLI again."):
+        assert fix(said)[0] == said
+
+
+def test_taking_a_long_text_away_is_quick(qt):
+    import time
+    e = Engine()
+    e.r = retouch.Retouch(e, Store(":memory:"))
+    e.typed.emit("So yesterday I went down to the workshop and looked at the table saw. " * 28, False)
+    began = time.perf_counter()
+    for _ in range(300):
+        e.stroke.emit("word_back")
+    for c in "Kyra was there as well":
+        e.stroke.emit(c)
+    e.stroke.emit("")
+    assert time.perf_counter() - began < 3
 
 
 if __name__ == "__main__":
