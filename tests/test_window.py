@@ -542,3 +542,135 @@ def test_nothing_sticks_out_in_the_smallest_window(window):
             if c.metaObject().className().split("_")[0] in ("Btn", "Field", "Dropdown", "Segments", "Toggle"):
                 right = c.mapToScene(QPointF(c.width(), 0)).x()
                 assert right <= 820 - 12 - 40 + 1, f"page {n}: {c.property('text') or c.property('label')!r} ends at {right:.0f}"
+
+
+def click(w, item, times=1):
+    """With the mouse, in the middle of it."""
+    from PySide6.QtTest import QTest
+    assert 0 < item.mapToScene(QPointF(0, item.height())).y() <= w.win.height(), "it isn't in view"
+    for _ in range(times):
+        QTest.mouseClick(w.win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint())
+    w.wait()
+
+
+def old_and_new(w):
+    for days in (400, 40, 0):
+        w.store.add("x", f"Said {days} days ago.", "", 3, 500, True, True)
+        w.store.db.execute("UPDATE history SET ts=ts-? WHERE id=last_insert_rowid()", (days * 86400,))
+    w.store.db.commit()
+    w.hub.dataChanged.emit()
+
+
+def labelled(w, name):
+    return next(c for c in w.items() if c.property("label") == name)
+
+
+def test_keeping_things_for_a_shorter_time_asks_first(window):
+    w = window()
+    old_and_new(w)
+    w.page(6)
+    keep = labelled(w, "Keep for")
+    keep.forceActiveFocus()
+    w.press(Qt.Key.Key_Down)  # to scroll on, perhaps: this opens the list and chooses nothing
+    assert keep.property("down") and w.config["keep_days"] == 0
+    w.press(Qt.Key.Key_Down)
+    w.press(Qt.Key.Key_Return)
+    assert keep.property("displayText") == "1 day" and w.config["keep_days"] == 0 and len(w.store.history()) == 3
+    assert w.find("Delete 2 dictations now?")
+    w.hub.prune()  # as it does every hour
+    assert not w.find("Delete").isEnabled()  # the rest of a double click on the list may land on it
+    assert w.wait(lambda: w.find("Delete").isEnabled(), 2)
+    w.wait()
+    click(w, w.find("Cancel"))
+    assert keep.property("displayText") == "Forever" and not w.find("Cancel")
+
+    keep.picked.emit(90)
+    w.wait(seconds=0.8)
+    assert w.find("Delete 1 dictation now?")
+    click(w, w.find("Delete"))
+    assert w.config["keep_days"] == 90 and len(w.store.history()) == 2 and not w.find("Cancel")
+    keep.picked.emit(365)  # longer: nothing can go, so there's nothing to ask
+    w.wait()
+    assert w.config["keep_days"] == 365 and not w.find("Cancel")
+    keep.picked.emit(7)
+    w.press(Qt.Key.Key_Escape)
+    assert keep.property("displayText") == "1 year" and w.win.isVisible() and w.complaints == []
+
+
+def test_a_closed_list_chooses_nothing_by_itself(window):
+    w = window().page(6)
+    key = labelled(w, "Dictation key")
+    key.forceActiveFocus()
+    before, w.config.data["keep_days"] = w.config["hotkey"], 30
+    for pressed in (Qt.Key.Key_Up, Qt.Key.Key_End, Qt.Key.Key_S):
+        w.press(pressed)
+        assert key.property("down") and w.config["hotkey"] == before
+        w.press(Qt.Key.Key_Escape)
+        assert w.wait(lambda: not key.property("down"), 1) and w.win.isVisible()
+
+
+def test_a_double_click_is_no_yes(window):
+    w = window()
+    old_and_new(w)
+    w.page(6)
+    button = next(c for c in w.items() if c.property("what") == "Delete history")
+    button.forceActiveFocus(Qt.FocusReason.TabFocusReason)  # which scrolls to it
+    w.wait()
+    click(w, button, 3)
+    assert button.property("text") == "Really delete everything" and len(w.store.history()) == 3
+    w.wait(seconds=0.7)
+    click(w, button)
+    assert len(w.store.history()) == 0 and button.property("text") == "Delete history" and w.complaints == []
+
+
+def test_the_question_is_about_one_recording(window):
+    w = window()
+    for i in (1, 2):
+        w.store.add_part(w.store.new_note(), 0, 0, "x", f"Notes {i}.")
+    w.hub.dataChanged.emit()
+    w.page(1)
+    w.win.setProperty("recording", 1)
+    w.wait(seconds=0.7)
+    click(w, w.find("Delete"))
+    assert w.find("Really delete")
+    w.win.setProperty("recording", 2)
+    w.wait(seconds=0.7)
+    assert not w.find("Really delete")
+    click(w, w.find("Delete"), 2)
+    assert w.find("Really delete") and len(w.store.notes()) == 2
+
+
+def test_a_double_click_on_a_bin_deletes_one(window):
+    w = window()
+    for i in range(3):
+        w.store.add("x", f"Said {i}.", "", 3, 500, True, True)
+    w.hub.dataChanged.emit()
+    w.wait()
+    click(w, next(c for c in w.items() if c.property("glyph") == "trash"), 1)
+    click(w, next(c for c in w.items() if c.property("glyph") == "trash"), 1)
+    assert len(w.hub._gone["history"]) == 1
+    w.wait(seconds=0.5)
+    click(w, next(c for c in w.items() if c.property("glyph") == "trash"), 1)
+    assert len(w.hub._gone["history"]) == 2
+
+
+def test_a_wrong_clock_deletes_nothing(window, monkeypatch):
+    from sotto import app, store
+    w, day, now = window(), 86400, [time.time()]
+    for module in (app, store):
+        monkeypatch.setattr(module, "time", type("Clock", (), {"time": staticmethod(lambda: now[0]), "monotonic": time.monotonic}))
+    begun = now[0]
+    w.store.add("x", "Said today.", "", 3, 500, True, True)
+    w.hub.configure({"keep_days": 30})
+
+    def after(days):
+        now[0] = begun + days * day
+        w.hub.prune()
+        return len(w.store.history())
+    assert after(1) == after(1.1) == 1
+    assert after(27000) == after(27000.5) == 1  # the year 2100, at the start and for some hours
+    assert after(1.2) == after(1.3) == 1        # put right
+    assert after(-400) == after(1.5) == 1       # an empty battery, until the network says what time it is
+    for d in range(3, 30, 5):
+        assert after(d) == 1
+    assert after(45) == 1 and after(46.1) == 0  # two weeks away: a day later than otherwise, but it does go

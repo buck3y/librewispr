@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import copy
+import errno
 import json
 import os
 import subprocess
+from contextlib import suppress
 from pathlib import Path
 
 from .system import MAC, folder
@@ -84,6 +86,7 @@ DEFAULTS: dict = {
     "setup_done": False,
     "updates": "",         # look for a new version once a day: yes | no, or empty while nobody has been asked
     "updates_seen": {},    # when GitHub was last asked, what it said, and which version was put away
+    "tidied": {},          # when it was last looked for what is older than keep_days, and from when on that may delete something
     "night_seen": 0,       # when the news about what was learned was last put away
     "style_notes": {},     # the user's own instructions for each kind of app
     "styles": {"chat": "casual", "work": "casual", "email": "formal", "prompts": "casual", "other": "formal"},
@@ -105,8 +108,15 @@ def migrate(stored: dict) -> dict:
     return stored
 
 
-KEPT = "config.kept.json"  # the same once more, for when an older version has written config.json
+KEPT = "config.kept.json"  # the same once more, for when an older version has written config.json, or when that can't be read
+DAMAGED = "config.damaged.json"  # what couldn't be read, for whoever wants to look into it
 SECRETS = {"stt_key", "llm_key", "paste_token"}  # those are in one place only
+
+
+def fits(value, default) -> bool:
+    """Is that the kind of value it should be? A number may be whole or not, and a switch may be 0 or 1."""
+    number = (bool, int, float)
+    return isinstance(value, number if isinstance(default, number) else type(default))
 
 
 class Config:
@@ -114,22 +124,44 @@ class Config:
         self.path = path or CONFIG_DIR / "config.json"
         self.data = copy.deepcopy(DEFAULTS)
         self._keys: dict[str, str] = {}
-        try:
-            stored = migrate(json.loads(self.path.read_text(encoding="utf-8")))
-        except FileNotFoundError:
-            stored = {}
+        self.damaged = self.unsaved = ""  # what to tell the user: the file couldn't be read, or not be written the last time
+        stored = self._read()
         if stored:
             stored = {**self._dropped(set(stored)), **stored}
         styles = {**DEFAULTS["styles"], **stored.pop("styles", {})}
         self.data.update({k: v for k, v in stored.items() if k in DEFAULTS})
         self.data["styles"] = styles
         self._others = {k: v for k, v in stored.items() if k not in DEFAULTS}  # of a newer version. They are kept
+        if self.damaged:
+            with suppress(OSError):  # until this works, the damaged one stays where it is
+                self.save()
+
+    def _read(self) -> dict:
+        """The settings as they were written. After a power cut or a slip while editing them by hand, those of the second file."""
+        raw = None
+        try:
+            raw = self.path.read_bytes()
+            stored = json.loads(raw.decode("utf-8-sig"))  # some editors on Windows put a mark in front
+            if not isinstance(stored, dict):
+                raise ValueError
+            return {k: v for k, v in migrate(stored).items() if k not in DEFAULTS or fits(v, DEFAULTS[k])}
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError, TypeError, AttributeError):
+            with suppress(OSError):
+                if raw:
+                    self.path.with_name(DAMAGED).write_bytes(raw)
+                    self.path.with_name(DAMAGED).chmod(0o600)  # it may have keys in it
+            kept = self._dropped(set())
+            self.damaged = ("Your settings couldn't be read, so LibreWispr uses its second copy. If you use a server with an API key, enter the key again on the Models page." if kept else
+                            "Your settings couldn't be read, so they are as they were at the very beginning.")
+            return kept
 
     def _dropped(self, there: set[str]) -> dict:
         """Settings that an older version didn't know and so left out when it wrote the file. This one writes all of them, so a missing one was dropped."""
         try:
             kept = json.loads(self.path.with_name(KEPT).read_text(encoding="utf-8"))
-            return {k: v for k, v in kept.items() if k in DEFAULTS and k not in there}
+            return {k: v for k, v in kept.items() if k in DEFAULTS and k not in there and fits(v, DEFAULTS[k])}
         except (OSError, ValueError, AttributeError):
             return {}
 
@@ -142,7 +174,12 @@ class Config:
                 raise KeyError(k)
         self.data.update(values)
         self._keys.clear()
-        self.save()
+        try:
+            self.save()
+            self.unsaved = ""
+        except OSError as e:  # it holds for now, and everything that follows from it goes on
+            why = "The disk is full" if e.errno in (errno.ENOSPC, errno.EDQUOT) else f"{self.path} can't be written"
+            self.unsaved = f"{why}, so your settings only last until LibreWispr closes"
 
     def set(self, key: str, value) -> None:
         self.update({key: value})
@@ -154,6 +191,8 @@ class Config:
             fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(what, f, indent=2)
+                f.flush()
+                os.fsync(fd)  # or a power cut can leave an empty file in its place
             tmp.replace(path)
 
     def secret(self, name: str) -> str:

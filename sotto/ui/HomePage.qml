@@ -124,7 +124,7 @@ Page {
             RowLayout {
                 Layout.topMargin: 8; spacing: 10
                 Btn { text: "Good"; primary: true; onClicked: hub.nightRead() }
-                Btn { property bool sure: false; text: sure ? "Really undo all of it" : "Undo all"; onClicked: { if (sure) hub.undoNight(); sure = !sure } }
+                SureBtn { what: "Undo all"; ask: "Really undo all of it"; onConfirmed: hub.undoNight() }
             }
         }
     }
@@ -253,7 +253,7 @@ Page {
                     IconBtn { visible: !entry.modelData.failed; glyph: entry.editing ? "check" : "pen"; text: entry.editing ? "Save, and learn from it" : "Fix a word"; onClicked: entry.editing ? entry.save() : entry.edit() }
                     IconBtn { visible: !entry.editing && !entry.modelData.failed; glyph: "mic"; text: entry.showRaw ? "Hide what was heard" : "Show what was heard"; onClicked: entry.showRaw = !entry.showRaw }
                     IconBtn { visible: !entry.modelData.failed; glyph: "copy"; text: "Copy"; onClicked: hub.copy(words.text) }
-                    IconBtn { glyph: "trash"; text: "Delete"; onClicked: hub.deleteEntry(entry.modelData.id) }
+                    Bin { onBinned: hub.deleteEntry(entry.modelData.id) }
                 }
             }
         }

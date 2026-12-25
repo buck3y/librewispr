@@ -25,4 +25,5 @@ QtObject {
     function dim(hovered) { return hovered && !dark ? soft : faint }  // the quietest text, which needs more ink on a light row's plate
     function saidLine(size) { return ({ 14: 20, 15: 22, 16: 25 })[size] }  // the line height of people's own words
     readonly property int quick: ms(140)
+    property real binned: 0         // when a row was last deleted, see Bin.qml
 }

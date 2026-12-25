@@ -122,3 +122,40 @@ def test_settings_of_a_newer_version_are_kept(tmp_path):
     path.write_text(json.dumps({"sound": "drop", "from_the_future": [1, 2]}))
     Config(path).set("sound", "wood")
     assert json.loads(path.read_text())["from_the_future"] == [1, 2]
+
+
+@pytest.mark.parametrize("content", [b"", b"{", bytes(300), b"[]", b"null", b'"x"', '{"sound": "wööd"}'.encode("latin-1"), b'{"sound": "wood", "hotkey": "F9",}'])
+def test_damaged_settings_come_from_the_second_copy(tmp_path, content):
+    from sotto.config import DAMAGED, KEPT, Config
+    path = tmp_path / "config.json"
+    Config(path).update({"sound": "wood", "keep_days": 30, "night_seen": 1.5, "setup_done": True, "stt_key": "secret"})
+    path.write_bytes(content)
+    c = Config(path)
+    assert (c["sound"], c["keep_days"], c["night_seen"], c["setup_done"], c["stt_key"]) == ("wood", 30, 1.5, True, "") and "second copy" in c.damaged
+    assert not content or (tmp_path / DAMAGED).read_bytes() == content
+    again = Config(path)
+    assert again["sound"] == "wood" and not again.damaged  # it is said once
+    path.write_bytes(content)
+    (tmp_path / KEPT).write_bytes(content)  # both
+    c = Config(path)
+    assert c["sound"] == "felt" and "very beginning" in c.damaged
+
+
+def test_a_mark_at_the_beginning_and_a_wrong_value_are_no_damage(tmp_path):
+    from sotto.config import Config
+    path = tmp_path / "config.json"
+    Config(path).update({"hotkey": "F9", "styles": {"chat": "formal"}})
+    path.write_bytes(b"\xef\xbb\xbf" + json.dumps({"sound": "wood", "styles": None, "hotkey": 7, "keep_days": 30.0, "press_enter": 1}).encode())  # as Notepad writes it
+    c = Config(path)
+    assert (c["sound"], c["styles"]["chat"], c["hotkey"], c["keep_days"], c["press_enter"], c.damaged) == ("wood", "formal", "F9", 30, True, "")
+
+
+def test_settings_that_cannot_be_saved_hold_for_now(tmp_path, monkeypatch):
+    from sotto.config import Config
+    c = Config(tmp_path / "config.json")
+    (tmp_path / "config.tmp").mkdir()  # so nothing can be written
+    c.set("hotkey", "F9")
+    assert c["hotkey"] == "F9" and "only last until" in c.unsaved
+    (tmp_path / "config.tmp").rmdir()
+    c.set("sound", "wood")
+    assert c.unsaved == "" and Config(tmp_path / "config.json")["hotkey"] == "F9"

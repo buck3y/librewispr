@@ -410,6 +410,11 @@ class Store:
             memory.wipe(self.db)
         return gone
 
+    def older_than(self, days: int) -> tuple[int, int]:
+        """How many dictations and recordings that would delete now."""
+        before = time.time() - days * 86400
+        return tuple(self._all(f"SELECT COUNT(*) n FROM {table} WHERE {at}<?", before)[0]["n"] for table, at in (("history", "ts"), ("notes", "started")))
+
     # dictionary and snippets --------------------------------------------------
     def words(self) -> list[dict]:
         return self._all("SELECT id, word, sounds, source, uses FROM dictionary ORDER BY word COLLATE NOCASE")

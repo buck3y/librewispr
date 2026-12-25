@@ -501,8 +501,8 @@ class Notes(QObject):
         try:
             if path:
                 self.store.add_part(note, n, start, raw, out, _clock(path) / 1000, _who(path))
-        except sqlite3.OperationalError:  # the disk is full. The sound is safe on it, so there's time
-            self._trouble = "The disk is full"
+        except sqlite3.Error as e:  # the disk is full, or the database is damaged. The sound is safe, so there's time
+            self._trouble = "The disk is full" if "full" in str(e) else "The text can't be saved. It may help to quit LibreWispr and open it again"
             self.changed.emit()
             return self._closing.is_set() or QTimer.singleShot(int(RETRY_S * 1000), lambda: self._save(note, n, start, raw, out, path))
         with self._count:
@@ -510,7 +510,7 @@ class Notes(QObject):
             self._left[note] -= 1
         self._trouble = ""
         if path:
-            with suppress(sqlite3.OperationalError):  # what matters is saved
+            with suppress(sqlite3.Error):  # what matters is saved
                 if alone and self.store.speakers(note):  # a second voice: now the lines before it need a name as well
                     self._refile(note, [({**p, "said": p["text"]}, p) for p in self.store.parts(note) if p["who"]])
                 self._append(note)

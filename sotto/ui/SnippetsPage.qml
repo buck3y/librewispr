@@ -58,7 +58,7 @@ Page {
             Row {
                 anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } opacity: over.hovered || children.some(b => b.visualFocus) ? 1 : 0
                 IconBtn { glyph: "pen"; text: "Edit"; onClicked: page.change(row.modelData) }
-                IconBtn { glyph: "trash"; text: "Delete"; onClicked: { if (page.changing === row.modelData.id) page.change(null); hub.deleteSnippet(row.modelData.id) } }
+                Bin { onBinned: { if (page.changing === row.modelData.id) page.change(null); hub.deleteSnippet(row.modelData.id) } }
             }
         }
     }
