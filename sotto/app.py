@@ -816,7 +816,10 @@ class Hub(QObject):
 
     @Slot("QVariantMap")
     def configure(self, values: dict) -> None:
+        before = self.config.unsaved
         self.config.update(values)
+        if self.config.unsaved and self.config.unsaved != before:
+            self.toast.emit(self.config.unsaved)
         self.engine.apply_config()
         self.configChanged.emit()
         if any(k.startswith(("stt_", "llm_", "cleanup", "notes_model")) for k in values):

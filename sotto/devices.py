@@ -98,6 +98,7 @@ class Devices(QObject):
 
     def _set_config(self, values: dict, done: threading.Event) -> None:
         self.hub.configure(values)
+        done.unsaved = self.hub.config.unsaved
         done.set()
 
     def _show(self, kinds: list, recordings: list) -> None:
@@ -334,6 +335,8 @@ class Devices(QObject):
         self._put.emit(values, done)
         if not done.wait(10):
             raise Trouble("LibreWispr is closing", "offline")
+        if done.unsaved:  # or it would count as here, and the old style go out again after the next start
+            raise Trouble(done.unsaved)
 
     def _report(self) -> None:
         s, m = self.sync, self._meeting
