@@ -3,13 +3,14 @@ import os
 import struct
 import sys
 import time
+from types import SimpleNamespace
 
 import pytest
 
 if not sys.platform.startswith("linux"):
     pytest.skip("Linux only", allow_module_level=True)
 
-from sotto.desktop import evdev
+from sotto.desktop import evdev, wayland
 
 
 def spin(cond, seconds=3):
@@ -41,6 +42,25 @@ def test_keys_read_from_the_kernel(tmp_path):
     assert spin(lambda: r.shift)
     r.stop()
     os.close(keep)
+
+
+def test_a_keyboard_that_goes_away_holds_no_key(tmp_path, monkeypatch):
+    there, got = [str(tmp_path / name) for name in ("board", "mouse")], []
+    for pipe in there:
+        os.mkfifo(pipe)
+    r = evdev.Reader("Caps_Lock", lambda what, at: got.append(what), paths=lambda: there)  # chosen on X11. It can't be read here, so it's Right Ctrl
+    monkeypatch.setitem(wayland._now, "keys", SimpleNamespace(reader=r))
+    desktop = wayland.Desktop.__new__(wayland.Desktop)
+    r._scan()
+    where = {p: fd for fd, p in r._fds.items()}
+    r._handle(97, True, where[there[0]])
+    assert got == ["down"] and desktop.key_down("Caps_Lock") and desktop.modifiers_down()
+    there.pop()  # a mouse with extra keys counts as a keyboard, and falls asleep
+    r._scan()
+    assert got == ["down"] and desktop.key_down("Caps_Lock")
+    there.clear()
+    r._scan()
+    assert got == ["down", "up"] and not r._fds and not desktop.key_down("Caps_Lock") and not desktop.modifiers_down()
 
 
 def test_the_menu_entry_names_this_copy(tmp_path, monkeypatch):

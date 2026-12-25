@@ -52,7 +52,7 @@ class Reader(threading.Thread):
         super().__init__(name="sotto-keys", daemon=True)
         self.on_key, self._paths = on_key, paths
         self.escape = False
-        self.held: set[int] = set()
+        self.held: dict[int, int] = {}  # {key: the keyboard it is held on}
         self._running = True
         self._fds: dict[int, str] = {}
         self.set_hotkey(hotkey)
@@ -65,13 +65,19 @@ class Reader(threading.Thread):
         """Keyboards come and go."""
         now = set(self._paths())
         for fd in [f for f, p in self._fds.items() if p not in now]:
-            os.close(fd)
-            del self._fds[fd]
+            self._gone(fd)
         for p in now - set(self._fds.values()):
             try:
                 self._fds[os.open(p, os.O_RDONLY | os.O_NONBLOCK)] = p
             except OSError:
                 pass
+
+    def _gone(self, fd: int) -> None:
+        """A keyboard that goes away takes its keys along: nothing may ever say that they came up."""
+        os.close(fd)
+        self._fds.pop(fd, None)
+        for code in [c for c, where in self.held.items() if where == fd]:
+            self._handle(code, False, fd)
 
     def run(self) -> None:
         looked = 0.0
@@ -86,18 +92,20 @@ class Reader(threading.Thread):
                 except BlockingIOError:
                     continue
                 except OSError:  # unplugged
-                    os.close(fd)
-                    self._fds.pop(fd, None)
+                    self._gone(fd)
                     continue
                 for _, _, kind, code, value in _EVENT.iter_unpack(data):
                     if kind == _EV_KEY and value != 2:  # 2 is a held key repeating
-                        self._handle(code, value == 1)
+                        self._handle(code, value == 1, fd)
         for fd in self._fds:
             os.close(fd)
 
-    def _handle(self, code: int, down: bool) -> None:
+    def _handle(self, code: int, down: bool, fd: int) -> None:
         now = time.monotonic()
-        (self.held.add if down else self.held.discard)(code)
+        if down:
+            self.held[code] = fd
+        else:
+            self.held.pop(code, None)
         if code == self.code:
             if down != self._down:
                 self._down = down
