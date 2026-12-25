@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 WINDOWS, MAC = sys.platform == "win32", sys.platform == "darwin"
+sys.stdout.reconfigure(encoding="utf-8")  # titles have signs that Windows can't print otherwise
 LINUX = not WINDOWS and not MAC
 repo, ways = Path(__file__).resolve().parents[2], sys.argv[1:] or (["plain", "tmux", "herdr", "shell"] if LINUX else ["plain"])
 claude, herdr, tmp, failures = shutil.which("claude"), shutil.which("herdr"), Path(tempfile.mkdtemp(prefix="sotto-picture-")), []
