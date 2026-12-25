@@ -517,6 +517,19 @@ expect(got == [{"allow": True}], f"Enter with the reply key allows what is on a 
 pump(1)
 expect(box.toPlainText() == before, "and none of it reaches the focused app")
 print(f"     {a.store.notes()[0]['name']!r}, {a.store.notes()[0]['length']}", flush=True)
+if sys.platform == "win32":  # Windows can take the hook away without a word. Nothing else brings the key back then
+    gone = W.user32.UnhookWindowsHookEx(a.engine.keys._hook)
+    key("hot", True)
+    dead = not pump(0.6, lambda: a.engine.state == "recording")
+    key("hot", False)
+    if gone and dead:
+        pump(20)
+        key("hot", True)
+        expect(pump(1, lambda: a.engine.state == "recording"), "the key works again some seconds after Windows took the keyboard hook away")
+        a.engine.cancel(silent=True)
+        key("hot", False)
+    else:
+        print("     NOT PROVEN: the hook can't be taken away from here", flush=True)
 a.window.show()
 pump(0.6)
 a.window.grabWindow().save(str(shots / f"{sys.platform}-window.png"))

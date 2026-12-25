@@ -24,6 +24,7 @@ _ESC, _SPACE, _ALTS = 0x1B, 0x20, (0xA4, 0xA5)
 _WITH_REPLY = {0x0D: "enter", **{first + n: str(n) for first in (0x30, 0x60) for n in range(1, 10)}}  # both rows of digits
 _OURS = 0x50770  # marks our own synthetic keys, so they aren't taken for the user typing
 _LRESULT = ctypes.c_ssize_t
+_LOOK_S, _RENEW_S = 2, 15  # how often to look whether the hook has to be set again, and how long no key may have come through for that
 _ULONG_PTR = ctypes.c_size_t
 
 
@@ -53,6 +54,7 @@ user32.SetWindowsHookExW.restype = w.HHOOK
 user32.CallNextHookEx.argtypes = [w.HHOOK, ctypes.c_int, w.WPARAM, w.LPARAM]
 user32.CallNextHookEx.restype = _LRESULT
 user32.UnhookWindowsHookEx.argtypes = [w.HHOOK]
+user32.SetTimer.argtypes, user32.SetTimer.restype = [w.HWND, _ULONG_PTR, w.UINT, ctypes.c_void_p], _ULONG_PTR
 user32.SendInput.argtypes = [w.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
 user32.GetForegroundWindow.restype = w.HWND
 user32.GetKeyboardLayout.restype = ctypes.c_void_p
@@ -104,6 +106,8 @@ class KeyWatcher(threading.Thread):
         self._escape = self._down = self._reply = self._last = False
         self._swallowed: set[int] = set()  # keys whose release must be swallowed too
         self._thread_id = 0
+        self._hook = None
+        self._seen = self._looked = 0.0  # when a key last came through, and the time of day at the last look
         self._ready = threading.Event()
         self._ask = 0
         self._since = math.inf  # when the dictation key went down, if no other key was pressed after it
@@ -204,20 +208,38 @@ class KeyWatcher(threading.Thread):
             self.on_edit(stroke)
         return False
 
+    def _renew(self) -> None:
+        """Windows takes a keyboard hook away without a word when an answer took it too long, for example while the computer wakes up. From then on no key
+        would do anything until LibreWispr is started again. So when none has come through for a while, or the computer has slept, set it again: first the
+        new one, then the old one goes. In between, no key can come in, because this thread is the one that gets them."""
+        now, today = time.monotonic(), time.time()
+        slept, self._looked = today - self._looked > 5 * _LOOK_S, today
+        if self._hook and not slept and now - self._seen < _RENEW_S:
+            return
+        self._seen = now
+        if new := user32.SetWindowsHookExW(13, self._proc, kernel32.GetModuleHandleW(None), 0):  # WH_KEYBOARD_LL
+            old, self._hook = self._hook, new
+            self._swallowed.clear()  # nobody has been holding a key without repeating it for as long as that
+            if old:
+                user32.UnhookWindowsHookEx(old)
+
     def run(self) -> None:
         def proc(n, message, lparam):
+            self._seen = time.monotonic()
             if n == 0 and self._handle(message, ctypes.cast(lparam, ctypes.POINTER(_KBD)).contents):
                 return 1
             return user32.CallNextHookEx(None, n, message, lparam)
         self._proc = _HOOKPROC(proc)  # keep a reference for as long as the hook lives
         self._thread_id = kernel32.GetCurrentThreadId()
-        hook = user32.SetWindowsHookExW(13, self._proc, kernel32.GetModuleHandleW(None), 0)  # WH_KEYBOARD_LL
+        self._renew()
+        user32.SetTimer(None, 0, _LOOK_S * 1000, None)
         self._ready.set()
         msg = w.MSG()
-        while hook and user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-            pass
-        if hook:
-            user32.UnhookWindowsHookEx(hook)
+        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            if msg.message == 0x0113:  # WM_TIMER
+                self._renew()
+        if self._hook:
+            user32.UnhookWindowsHookEx(self._hook)
 
 
 def _program(hwnd) -> tuple[str, int]:
