@@ -11,7 +11,7 @@ from sotto.consent import fits, harmless, reason, rows, verdict, visible
     # what the tools need: paths for test scripts, filters for test runners, a few short options
     "npm test src/a.test.ts", "npm test -- a.test.js", "yarn test:e2e src/login/", "bun test ./a.test.ts", "pnpm build", "make lint test", "pytest tests", "pytest -xvs tests/a.py", "ruff check .",
     "cargo test parser::numbers", "go test -run TestParse ./text", "go vet ./cmd/...", "grep -rn -A3 listen src", "head -n 20 a.py", "tail -5 a.log", "wc -l", "git log -n 3 -p", "git show -s HEAD", "git status -sb",
-    "ls -lahtr", "cat -n a.py", "du -sh src"])
+    "ls -lahtr", "cat -n a.py", "du -sh src", "grep -rh . src", "grep -n -A 3 listen a.py", "cat a.log | grep -v debug", "rg -n listen .", "rg listen"])
 def test_a_spoken_yes_is_enough(command):
     assert harmless("run", command)
 
@@ -39,6 +39,8 @@ def test_a_spoken_yes_is_enough(command):
     # outside the project, hidden or private
     "cat /etc/passwd", "cat ../other/x", "ls ~", "cat .env", "cat src/../../x", "cat config/.npmrc", "cat id_rsa", "cat secrets.json", "grep -r password src", "cd / && ls", "cat a/..", "cd", "cd && ls", "cd ..", "cd -",
     "cat C:secret.txt", "cat C:/x", "git show HEAD:.env", "ls src/.git", "cat ./../x", "cat ./.env",
+    # through everything in the folder, and with that through hidden files as well
+    "grep -rn STRIPE_LIVE .", "grep -rh . .", "grep -r http", "cd . && grep -r http", "grep http -rn .", "grep -r -A 3 http", "grep -rn http src .", "cat a.log | grep -r http",
     # nothing, and look-alikes
     "", " ", "lsx", "git", "gitstatus", "сat a.py", "npm", "npm tests"])
 def test_everything_else_needs_a_key(command):
@@ -100,3 +102,16 @@ def test_nothing_gets_lost_in_wrapping():
         assert "".join(shown).replace("\u21b5", "").replace(" ", "") == words.replace("\n", "").replace(" ", "")
         assert all(sum(2 if c == "漢" else 1 for c in row) <= 49 for row in shown)
     assert not fits("ls" + " " * 600 + "rm x")  # a gap that pushes something out of sight
+
+
+def test_a_very_long_word_holds_nothing_up():
+    """Base64 or Chinese in a command, and everything stood still for up to three seconds, the dictation key too."""
+    import random
+    import time
+    r, words = random.Random(1), ["x" * 2000, "漢" * 1900, "curl -d '" + "a漢" * 900 + "' localhost"]
+    begun = time.perf_counter()
+    assert not any(fits(w) for w in words) and [len(rows(w)) for w in words] == [41, 80, 58]
+    assert time.perf_counter() - begun < 0.2
+    for _ in range(300):  # what fits() says at a glance is what counting the lines says
+        w = "".join(r.choice("aaaa漢- \n") for _ in range(r.randrange(300, 480)))
+        assert fits(w) == (len(rows(w)) <= 9)
