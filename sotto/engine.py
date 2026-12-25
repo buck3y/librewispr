@@ -1594,8 +1594,9 @@ class Engine(QObject):
                     self._enter_after = False
                     self._caret = self._ended = None  # most likely sent
                     QTimer.singleShot(60, lambda: (self.keys.ignore_for(0.25), self.desktop.press_enter()))
-                if self.outbox:
-                    return self._flush() if not self.recorder or self._free else gone or QTimer.singleShot(60, step)
+                self._flush()
+                if self._pasting:
+                    return  # the next paste takes over. If nothing came of it, there is none, and this one goes on to give back what was copied
             if gone:
                 return
             # Slow apps can take seconds to ask for the text. Restoring too soon would paste the old clipboard.
