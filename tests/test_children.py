@@ -9,7 +9,7 @@ import pytest
 from sotto import children
 from sotto.system import WINDOWS
 
-SLEEP = [sys.executable, "-c", "import time; time.sleep(60)"]
+SLEEP = [sys.executable, "-c", "import time; time.sleep(60)"] if WINDOWS else ["/bin/sleep", "60"]  # on a Mac, Python goes by another name once it runs
 
 
 def alive(pid: int) -> bool:
