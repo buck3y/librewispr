@@ -1171,6 +1171,7 @@ class Engine(QObject):
             QTimer.singleShot(10, lambda: self._send_keys(mine, target, since))
             return
         self.keys.ignore_for(0.25)
+        now = time.monotonic()  # before the keys: on Windows, apps come for the words within the same tick of the clock
         if self.desktop.paste({**target, "text": mine.words}) is False:  # not allowed to press keys: leave it ready to paste by hand
             self._pasting, self._ours, self._saved, self._parts = False, None, None, []
             self._not_begun()
@@ -1181,7 +1182,6 @@ class Engine(QObject):
                 self.tell(f"Copied. Press {PASTE} to paste it")
             return self._flush()
         log("paste: keys sent")
-        now = time.monotonic()
         before, self._caret = self._ended, Caret(target["class"], now, mine.words, target)
         self._ended = self._caret
         self._pasted_to = target
@@ -1194,7 +1194,7 @@ class Engine(QObject):
                 return  # a newer paste took over
             board = QGuiApplication.clipboard()
             now = time.monotonic()
-            if self._pasting and (mine.served > since or now - since > 0.4):
+            if self._pasting and (mine.served >= since or now - since > 0.4):
                 if self._parts:  # the rest of a long text
                     return QTimer.singleShot(self._gap(), lambda: self._paste(self._parts.pop(0), target))
                 self._pasting, self._begun = False, None
@@ -1213,7 +1213,7 @@ class Engine(QObject):
             # Slow apps can take seconds to ask for the text. Restoring too soon would paste the old clipboard.
             # Count from the first read after the keys were pressed: earlier ones are clipboard managers having a look,
             # and one that keeps looking must not hold things up.
-            read = next((t for t in mine.reads if t > since), 0)
+            read = next((t for t in mine.reads if t >= since), 0)
             if read and now - read > 0.8 or now - since > 7:
                 saved, self._ours, self._saved = self._saved, None, None
                 if hasattr(self.desktop, "copied_since") and self.desktop.copied_since():

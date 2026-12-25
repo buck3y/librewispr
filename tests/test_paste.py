@@ -102,6 +102,13 @@ def test_a_slow_app_never_gets_what_was_copied_before(desk, late):
     assert desk.wait(lambda: desk.board.text() == "OLD", 3)
 
 
+def test_an_app_that_is_as_fast_as_the_clock(desk):
+    """On Windows the words are fetched before the clock has moved on. What was copied before still comes back after a second, not after seven."""
+    desk.desk.paste = lambda target: desk.desk.pasted.append(desk.board.text())
+    desk.say("Some words.")
+    assert desk.wait(lambda: desk.board.text() == "OLD", 2)
+
+
 def test_what_is_copied_in_sottos_own_window_soon_after_stays(desk):
     desk.say("Some words.")
     desk.wait(seconds=0.2)
