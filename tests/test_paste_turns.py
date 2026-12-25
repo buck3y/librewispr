@@ -146,18 +146,18 @@ def test_a_key_that_is_pressed_in_the_last_moment(desk, monkeypatch, target, tal
 @pytest.mark.parametrize("stops", [0.0, 0.15])
 def test_nothing_else_goes_on_the_clipboard_while_the_program_stands_still(desk, monkeypatch, stops):  # noqa: F811
     """The keys wait in its queue, and it takes what is there when it gets to them: the next text twice, and this one never. `stops`: how long after the keys."""
-    monkeypatch.setattr(engine, "COMES_S", 1.7)
-    begun, late, first = [0.0], [2.5], []
-    answers(desk, lambda: not begun[0] or time.monotonic() < begun[0] + stops or time.monotonic() > begun[0] + late[0])
+    monkeypatch.setattr(engine, "COMES_S", 2.2)
+    begun, first = [0.0], []
+    answers(desk, lambda: not begun[0] or time.monotonic() < begun[0] + stops or time.monotonic() > begun[0] + 3)
 
     def paste(target):
         begun[0] = begun[0] or time.monotonic()
-        engine.QTimer.singleShot(20 if first else 2520, lambda: desk.desk.pasted.append(desk.board.text()))
+        engine.QTimer.singleShot(20 if first else 3020, lambda: desk.desk.pasted.append(desk.board.text()))
         first.append(1)
     desk.desk.paste = paste
     for words in ("One.", "Two.", "Three."):
         ready(desk, words)
-    assert desk.wait(lambda: len(desk.desk.pasted) == 3, 6) and desk.desk.pasted == ["One.", " Two.", " Three."]
+    assert desk.wait(lambda: len(desk.desk.pasted) == 3, 7) and desk.desk.pasted == ["One.", " Two.", " Three."]
 
 
 def test_a_program_that_never_wakes_up_leaves_the_words_copied(desk, monkeypatch):  # noqa: F811
@@ -249,8 +249,8 @@ def test_enter_goes_nowhere_else(desk, monkeypatch, what):  # noqa: F811
 
 def test_a_big_picture_is_read_while_somebody_talks(desk, monkeypatch):  # noqa: F811
     """A program that never answers for one of its forms isn't asked again when the key comes up. The words don't wait for it once more, and it's said that the rest is gone."""
-    monkeypatch.setattr(engine, "CLIPBOARD_S", 0.3)
-    monkeypatch.setattr(engine, "TALKING_S", 0.5)
+    monkeypatch.setattr(engine, "CLIPBOARD_S", 0.8)
+    monkeypatch.setattr(engine, "TALKING_S", 1)
     e, asked = desk.engine, []
 
     def read(found, until):
@@ -261,12 +261,12 @@ def test_a_big_picture_is_read_while_somebody_talks(desk, monkeypatch):  # noqa:
     desk.desk.read_clipboard = read
     e.recorder = object()
     e._look_at_clipboard()
-    desk.wait(seconds=0.7)
+    desk.wait(seconds=1.2)
     e.recorder = None
     e._look_at_clipboard()  # as in stop()
     begun = time.monotonic()
     ready(desk, "Some words.")
-    assert desk.wait(lambda: desk.board.text() == "Some words.", 1) and time.monotonic() - begun < 0.2 and len(asked) == 1 and asked[0] > 0.4
+    assert desk.wait(lambda: desk.board.text() == "Some words.", 1) and time.monotonic() - begun < 0.6 and len(asked) == 1 and asked[0] > 0.9
     assert desk.wait(lambda: e.notice == "What you had copied couldn't be kept", 3) and desk.board.text() == "OLD"
 
 

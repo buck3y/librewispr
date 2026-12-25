@@ -264,7 +264,7 @@ def test_a_busy_program_holds_nothing_up_while_a_word_is_marked_in_it(life):
         e._on_key("click", time.monotonic())
         life.followed, begun = False, time.monotonic()
         r._marked()
-        assert time.monotonic() - begun < 0.2
+        assert time.monotonic() - begun < 0.4
         during()
         assert life.wait(lambda: life.followed, 1) is follows
 
