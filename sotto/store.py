@@ -6,6 +6,7 @@ import re
 import sqlite3
 import time
 from collections import Counter
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -114,24 +115,11 @@ class Store:
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.executescript(SCHEMA)
         self.by_the_clock = False  # recordings show the time of day instead of the time since they began
-        have = {r["name"] for r in self.db.execute("PRAGMA table_info(dictionary)")}
-        for col, kind in (("source", "TEXT NOT NULL DEFAULT 'you'"), ("uses", "INTEGER NOT NULL DEFAULT 0"), ("near", "TEXT NOT NULL DEFAULT '{}'")):
-            if col not in have:
-                self.db.execute(f"ALTER TABLE dictionary ADD COLUMN {col} {kind}")
-        have = {r["name"] for r in self.db.execute("PRAGMA table_info(history)")}
-        # Why it couldn't be transcribed, where its sound is kept until it can, the project folder it was said in, the device it came from (empty: this one), and what
-        # an agent had asked, when this is the answer.
-        # And for learning overnight: the kind of text, what the clean-up made of it before any habits, and whether the user changed it afterwards.
-        for col in ("failed", "audio", "folder", "device", "about", "kind", "plain", "edited"):
-            if col not in have:
-                self.db.execute(f"ALTER TABLE history ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
-        have = {r["name"] for r in self.db.execute("PRAGMA table_info(notes)")}
-        # What it is, the notes written from it, the Markdown file it goes to, the last part that is in there, whether agents may never have it, the device it came from, and
-        # what was in that file before: "new" if it wasn't there, otherwise its size and a hash.
-        for col, kind in (("kind", "TEXT NOT NULL DEFAULT 'lecture'"), ("written", "TEXT NOT NULL DEFAULT ''"), ("file", "TEXT NOT NULL DEFAULT ''"), ("filed", "INTEGER NOT NULL DEFAULT -1"),
-                          ("private", "INTEGER NOT NULL DEFAULT 0"), ("device", "TEXT NOT NULL DEFAULT ''"), ("before", "TEXT NOT NULL DEFAULT ''")):
-            if col not in have:
-                self.db.execute(f"ALTER TABLE notes ADD COLUMN {col} {kind}")
+        if self._missing():
+            self.db.execute("BEGIN IMMEDIATE")  # another copy may be adding the same at this moment
+            for table, col, kind in self._missing():
+                self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
+            self.db.commit()
         self.db.execute("PRAGMA secure_delete=ON")  # what is deleted is overwritten, not only unlinked
         memory.prepare(self.db)  # its triggers tell the index what is new, and take out what is deleted
         self._personal: Personal | None = None
@@ -139,7 +127,31 @@ class Store:
         self._earlier: Earlier | None = None
         if str(path) != ":memory:":
             self.db.execute("PRAGMA journal_mode=WAL")
+            self.db.execute("PRAGMA synchronous=NORMAL")  # no waiting for the disk at each dictation. The file is always whole; a power cut can cost the last few
             Path(path).chmod(0o600)
+
+    def _missing(self) -> list[tuple[str, str, str]]:
+        """The columns that came after the first version, and aren't there yet."""
+        text, number = "TEXT NOT NULL DEFAULT ''", "INTEGER NOT NULL DEFAULT 0"
+        later = {"dictionary": {"source": "TEXT NOT NULL DEFAULT 'you'", "uses": number, "near": "TEXT NOT NULL DEFAULT '{}'"},
+                 # Why it couldn't be transcribed, where its sound is kept until it can, the project folder it was said in, the device it came from (empty: this one), and what
+                 # an agent had asked, when this is the answer.
+                 # And for learning overnight: the kind of text, what the clean-up made of it before any habits, and whether the user changed it afterwards.
+                 "history": dict.fromkeys(("failed", "audio", "folder", "device", "about", "kind", "plain", "edited"), text),
+                 # What it is, the notes written from it, the Markdown file it goes to, the last part that is in there, whether agents may never have it, the device it came
+                 # from, and what was in that file before: "new" if it wasn't there, otherwise its size and a hash.
+                 "notes": {"kind": "TEXT NOT NULL DEFAULT 'lecture'", "written": text, "file": text, "filed": "INTEGER NOT NULL DEFAULT -1", "private": number, "device": text, "before": text}}
+        have = {table: {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")} for table in later}
+        return [(table, col, kind) for table, cols in later.items() for col, kind in cols.items() if col not in have[table]]
+
+    @contextmanager
+    def in_a_hurry(self):
+        """Don't wait for somebody else who is writing at this moment. It fails then, and can be tried again."""
+        self.db.execute("PRAGMA busy_timeout=20")
+        try:
+            yield
+        finally:
+            self.db.execute("PRAGMA busy_timeout=5000")
 
     @classmethod
     def reading(cls, db: sqlite3.Connection) -> Store:

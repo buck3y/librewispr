@@ -238,7 +238,7 @@ def pieces(source):
     while len(chunk := source.read()) == CHUNK:
         buf += chunk
         x = np.frombuffer(chunk, dtype="<i2").astype(np.float32)
-        vad.feed(float(20 * np.log10(np.sqrt(np.mean(x * x)) / 32768 + 1e-9)))
+        vad.feed(loudness(x))
         if vad.quiet_ms >= Recorder.pause_needed(len(buf) / (RATE * 2)):
             keep = max(CHUNK, min(vad.quiet_ms, 600) // 40 * CHUNK)
             yield start / (RATE * 2), bytes(buf[:-keep])
@@ -407,6 +407,7 @@ class _Share:
 
 LOOK_MS = 160  # a pause this long is worth a look: most people let go of the key a little later
 LOOK_S = 3     # and without a pause, look this often
+NOTHING_DB = -85  # a microphone that is off or muted. The quietest room is louder
 _CLICK = 3     # so many 20 ms of noise are a key or a chair, and not a word
 
 
@@ -440,6 +441,12 @@ def voice(pcm: bytes, own=(), least: int = 5) -> bool:
     return int((loud & (np.concatenate(same) > 0.4)).sum()) >= least
 
 
+def loudness(x: np.ndarray) -> float:
+    """In dB, without the constant offset that some cheap microphones have."""
+    x = x - x.mean()
+    return float(20 * np.log10(np.sqrt(np.mean(x * x)) / 32768 + 1e-9))
+
+
 class PauseDetector:
     """Decides, chunk by chunk, whether someone is talking, relative to the room's own noise."""
 
@@ -448,10 +455,18 @@ class PauseDetector:
         self.quiet_ms = 0
         self.spoke = False
         self.peak = -90.0
+        self._nothing = 0
 
     def feed(self, db: float) -> None:
-        self.floor = db if self.floor is None else max(-75.0, min(db, self.floor + 0.05))
         self.peak = max(self.peak, db)
+        if db < NOTHING_DB:  # not even a room. Some microphones begin like that, or stop for a moment, and that says nothing about how loud the room is
+            self.quiet_ms += 20
+            self._nothing += 1
+            if self.floor is not None and self._nothing >= 10:  # one that is silent between the words
+                self.floor = -75.0
+            return
+        self._nothing = 0
+        self.floor = db if self.floor is None else max(-75.0, min(db, self.floor + 0.05))
         if db > self.floor + 9 and db > -66:
             self.spoke = True
             self.quiet_ms = 0
@@ -468,9 +483,7 @@ class Recorder:
 
     def __init__(self, source, on_segment: Callable[[bytes], None], on_level: Callable[[list], None],
                  on_error: Callable[[str], None], muted: Callable[[], bool] = lambda: False, spool: Path | None = None, on_look: Callable[[bytes], None] | None = None, soon: bool | str = False):
-        self._spool = None  # a copy on disk, in case the app doesn't live to finish. On a full disk it goes without
-        with suppress(OSError):
-            self._spool = open(spool, "wb", buffering=0) if spool else None
+        self._spool, self._spool_at = None, spool  # a copy on disk, in case the app doesn't live to finish. On a full disk it goes without
         self.source, self.on_segment, self.on_level, self.on_error, self.paused = source, on_segment, on_level, on_error, muted
         self.vad = PauseDetector()
         self.total = 0  # bytes captured
@@ -482,7 +495,6 @@ class Recorder:
         self.loud = array("f")  # how loud each 20 ms were
         self.on_look = on_look  # gets the piece so far at every short pause, to be listened to in advance
         self._soon = soon
-        self._looked = False  # at the piece that is being recorded
         self._since, self._new = 0, 0  # how much had been recorded at the last look, and how many 20 ms have sounded like something since then
         self._ref = 1.0  # loudest band seen recently, for scaling the waveform
 
@@ -514,6 +526,10 @@ class Recorder:
                 continue
             self._buf += chunk
             self.total += CHUNK
+            if self._spool_at:  # here, because a busy disk can take a second for it, and nobody should wait for the microphone
+                with suppress(OSError):
+                    self._spool = open(self._spool_at, "wb", buffering=0)
+                self._spool_at = None
             if self._spool:
                 try:
                     self._spool.write(chunk)
@@ -521,11 +537,11 @@ class Recorder:
                     self._spool.close()
                     self._spool = None
             x = np.frombuffer(chunk, dtype="<i2").astype(np.float32)
-            db = float(20 * np.log10(np.sqrt(np.mean(x * x)) / 32768 + 1e-9))
+            db = loudness(x)
             self.loud.append(db)
             if self.total > RATE * 2 * 0.1:  # ignore the microphone's switch-on pop
                 self.vad.feed(db)
-                self._new += db > self.vad.floor + 6 and db > -70  # quieter than what counts as speech: no last word may be missed
+                self._new += self.vad.floor is not None and db > self.vad.floor + 6 and db > -70  # quieter than what counts as speech: no last word may be missed
                 if self._begun < 10:  # a click or a breath isn't the next word
                     self.pause = max(self.pause, self.vad.quiet_ms / 1000)
                     self._begun += self.vad.quiet_ms == 0
@@ -539,10 +555,10 @@ class Recorder:
                 seg, self._buf = bytes(self._buf[:-keep]), self._buf[-keep:]
                 self.on_segment(seg)
                 self.pause, self._begun = 0.0, 0
-                self._looked, self._since, self._new = False, self.total, 0
+                self._since, self._new = self.total, 0
             elif self.on_look and self._new > _CLICK and (self.vad.quiet_ms >= LOOK_MS or not self._soon and self.total - self._since >= LOOK_S * RATE * 2):
                 # With `soon`, only in a pause: that model can't be stopped halfway, and somebody who lets go in the middle of it would wait for something out of date.
-                self._looked, self._since, self._new = True, self.total, 0
+                self._since, self._new = self.total, 0
                 self.on_look(bytes(self._buf))
         if self._spool:
             self._spool.close()
@@ -571,8 +587,8 @@ class Recorder:
 
     @property
     def said_all(self) -> bool:
-        """Nothing has been said since the last look, so there's nothing new to hear. A key that clicks doesn't count."""
-        return self._looked and self._new <= _CLICK and self.vad.quiet_ms >= LOOK_MS
+        """Nothing has been said since the last look or the last cut, so there's nothing new to hear. A key that clicks doesn't count."""
+        return self._new <= _CLICK and self.vad.quiet_ms >= LOOK_MS
 
     @property
     def seconds(self) -> float:
@@ -580,4 +596,4 @@ class Recorder:
 
     @property
     def muted(self) -> bool:
-        return self.total > RATE and self.vad.peak <= -85
+        return self.total > RATE and self.vad.peak <= NOTHING_DB

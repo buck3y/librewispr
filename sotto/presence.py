@@ -8,6 +8,8 @@ The third is there while it listens: thirteen bars, as high as those in the pill
 from __future__ import annotations
 
 import os
+import threading
+from contextlib import suppress
 
 from .config import CACHE_DIR
 from .system import WINDOWS
@@ -17,6 +19,7 @@ MARK = "▂▄▆▃▁"  # the five bars of the icon
 _WORDS = {"recording": "listening", "processing": "tidying up"}
 _BLOCKS = "▁▂▃▄▅▆▇█"
 _said = _door = ""
+_change, _due, _writer, _busy = threading.Condition(), {}, None, False
 
 
 def bars(bands: list[float]) -> str:
@@ -28,42 +31,69 @@ def tell(state: str, door: str = "", shown: str = "") -> None:
     global _said, _door
     _door = door or _door
     line = f"{os.getpid()} {_WORDS.get(state, 'ready')}\n{_door}\n" + (f"{shown}\n" if shown else "")
-    if line == _said:
-        return
-    _said = line
-    try:
-        FILE.parent.mkdir(parents=True, exist_ok=True)
-        new = FILE.with_name(f"state-{os.getpid()}")
-        new.write_text(line, encoding="utf-8")
-        os.replace(new, FILE)
-    except OSError:  # only ever a bonus
-        pass
+    if line != _said:
+        _said = line
+        _soon(line)
 
 
 def alive() -> None:
     """Called now and then. Where the process can't be checked, a file that nobody has touched for a while means that LibreWispr crashed."""
-    try:
-        os.utime(FILE)
-    except OSError:
-        _again()
-
-
-def _again() -> None:
-    global _said
-    if _said:
-        state = next((k for k, v in _WORDS.items() if f" {v}\n" in _said), "")
-        _said = ""
-        tell(state)
+    _soon()
 
 
 def gone() -> None:
     global _said
     _said = ""
-    try:
-        if FILE.read_text(encoding="utf-8").startswith(f"{os.getpid()} "):
-            FILE.unlink()
-    except OSError:
-        pass
+    _soon("")
+    settled()
+
+
+def _soon(line: str | None = None) -> None:
+    """Leave it for a thread to write. On a busy disk that can take a second, and whoever calls this is about to open the microphone, or to type. Only the newest line
+    counts. None: only say that we are still here."""
+    global _writer
+    with _change:
+        if line is not None:
+            _due["line"] = line
+        elif "line" not in _due:
+            _due["touch"] = ""
+        if not (_writer and _writer.is_alive()):
+            _writer = threading.Thread(target=_write, name="sotto-presence", daemon=True)
+            _writer.start()
+        _change.notify_all()
+
+
+def settled(limit: float = 1.0) -> bool:
+    """Wait until all of it is written."""
+    with _change:
+        return _change.wait_for(lambda: not _due and not _busy, limit)
+
+
+def _write() -> None:
+    global _busy
+    while True:
+        with _change:
+            _busy = False
+            _change.notify_all()
+            _change.wait_for(lambda: _due)
+            line, _busy = _due.get("line"), True
+            _due.clear()
+        with suppress(OSError):  # only ever a bonus
+            if line == "":
+                if FILE.read_text(encoding="utf-8").startswith(f"{os.getpid()} "):
+                    FILE.unlink()
+            elif line or not FILE.exists():
+                _put(line or _said)
+            else:
+                os.utime(FILE)
+
+
+def _put(line: str) -> None:
+    if line:
+        FILE.parent.mkdir(parents=True, exist_ok=True)
+        new = FILE.with_name(f"state-{os.getpid()}")
+        new.write_text(line, encoding="utf-8")
+        os.replace(new, FILE)
 
 
 def now() -> str:

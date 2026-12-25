@@ -105,7 +105,7 @@ def test_pieces_begin_anew():
     assert len(pieces) == 1 and pieces[0][1], "the pause that ends a piece has been listened to already"
     assert r.said_all and looks[-1] < 2, "the next one is looked at by itself"
     r, _, pieces = record((TALK, 13), (HUSH, 0.8))
-    assert pieces and not r.said_all
+    assert pieces and r.said_all, "nothing was said after the cut, so nobody has to wait"
 
 
 # --- a dictation ------------------------------------------------------------------------------------------------
@@ -424,7 +424,7 @@ def test_scratch_that_is_done_anew(thinker, monkeypatch):
     thinker.feed(sound(4))
     time.sleep(0.4)
     assert thinker._blocks
-    monkeypatch.setattr(engine.text, "depends_on_previous", lambda t: True)
+    monkeypatch.setattr(engine.text, "depends_on_previous", lambda *t: True)
     thinker.look(sound(2))
     time.sleep(0.1)
     thinker.finish(sound(2), time.monotonic(), said_all=True)
@@ -507,4 +507,6 @@ def test_a_large_one_that_fails_is_not_passed_over_in_silence(pair):
         raise engine.ServerError("The speech model stopped working")
     pair.ears.transcribe = broken
     pair.feed(sound(12))
-    assert pair.there.wait(2) and pair.got == {"error": "The speech model stopped working"}
+    assert not pair.there.wait(0.3), "somebody is still talking"
+    pair.finish(sound(2), time.monotonic())
+    assert pair.there.wait(2) and pair.got == {"error": "The speech model stopped working"} and len(pair.pcm) == 2

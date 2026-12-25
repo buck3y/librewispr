@@ -149,6 +149,7 @@ def test_agents_that_change_the_temporary_folder(tmp_path, monkeypatch):
     with pytest.raises(agent.NotRunning):
         agent.ask({})
     presence.tell("idle", door)
+    assert presence.settled()
     assert agent.ask({"do": "x"}, 5) == {"text": "hello"}
     assert presence.now() == "ready" and presence.door() == door
     short.cleanup()

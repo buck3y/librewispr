@@ -344,14 +344,15 @@ def test_presence(tmp_path, monkeypatch):
     assert presence.now() == ""
     for state, word in {"idle": "ready", "recording": "listening", "processing": "tidying up", "notice": "ready"}.items():
         presence.tell(state)
-        assert presence.now() == word
+        assert presence.settled() and presence.now() == word
     presence.tell("recording", "/tmp/door", presence.bars([1, 0, 0, 0, 0.5, 0, 0]))
-    assert presence.now() == "listening" and presence.door() == "/tmp/door"
+    assert presence.settled() and presence.now() == "listening" and presence.door() == "/tmp/door"
     assert presence.shown() == presence.FILE.read_text(encoding="utf-8").split("\n")[2] == "▁▁▄▁▁▁█▁▁▁▄▁▁", "the loudness of the middle voices, mirrored like the pill"
     presence.tell("idle")
+    assert presence.settled()
     presence.FILE.unlink()
     presence.alive()
-    assert presence.now() == "ready"
+    assert presence.settled() and presence.now() == "ready"
     presence.gone()
     assert not presence.FILE.exists()
     presence.FILE.write_text("999999999 ready\n")

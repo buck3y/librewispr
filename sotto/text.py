@@ -516,13 +516,17 @@ _NUM = re.compile(r"^(zero|one|two|three|four|five|six|seven|eight|nine|ten|elev
                   r"point|dot|slash|dash|percent|dollars?|am|pm|first|second|third|fourth|fifth|\W*\d.*)$")
 
 
-_CONTINUES = re.compile(r"\W*(?:(?:um|uh|and|oh|so|or|but)\W+)*(?:scratch|strike|delete that|no\b|wait|actually|sorry|i mean|never ?mind|"
-                        r"second|third|fourth|fifth|next|finally|last(?:ly)?\b|number \w+|bullet|new (?:line|paragraph))", re.I)
+_OPENING = r"\W*(?:(?:um|uh|and|oh|so|or|but)\W+)*"
+_TAKES_BACK = re.compile(_OPENING + r"(?:(?:scratch|strike|delete) that\b|no\W+(?:no\b|wait|sorry|actually|scratch|make (?:it|that)|i mean)|wait\b(?! (?:for|until|till|on)\b)|"
+                         r"i mean\b|never ?mind\b|sorry\W+(?:i mean|make|not|no\b|it's|that's|wait)|actually\W+(?:no\b|make|not|wait|scratch|change|it's|let's))", re.I)
+_CONTINUES = re.compile(_OPENING + r"(?:no,|sorry,|(?:second|third|fourth|fifth|next|finally|last|lastly),|(?:second|third|fourth|fifth|last)ly\b,?|number (?:two|three|four|five|six|\d+)\b|"
+                        r"(?:next|another|last) (?:one|point|item|bullet)\b|bullet\b|new (?:line|paragraph)\b|(?:second|third|fourth|fifth) (?:is|one|point|item|thing)\b)", re.I)
+LONG_BLOCK = 80  # words. One like that is only taken back for a clear correction
 
 
-def depends_on_previous(raw: str) -> bool:
+def depends_on_previous(raw: str, before: str = "") -> bool:
     """Does this stretch of speech correct, or continue a list from, the one before it?"""
-    return bool(_CONTINUES.match(raw))
+    return bool(_TAKES_BACK.match(raw) or _CONTINUES.match(raw) and len(before.split()) <= LONG_BLOCK)
 
 
 PROSE = ("email", "other")  # what gets paragraphs: emails and documents, not chats and terminals

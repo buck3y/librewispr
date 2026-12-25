@@ -369,6 +369,7 @@ class Memory:
         self.db = sqlite3.connect(str(path), check_same_thread=False, timeout=20, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA secure_delete=ON")
+        self.db.execute("PRAGMA synchronous=NORMAL")
         self.trouble = prepare(self.db)
         self.ready = not self.trouble
         self.shelf = Shelf(self.db)

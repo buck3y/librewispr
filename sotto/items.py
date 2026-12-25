@@ -104,6 +104,7 @@ class Items:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.execute("PRAGMA secure_delete=ON")
+        self.db.execute("PRAGMA synchronous=NORMAL")
         self.kept = Kept(self.db, styles)
         self.clashes: list[str] = []
 

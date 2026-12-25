@@ -51,8 +51,10 @@ LEFT = f"Copied. Click a text box, then press {PASTE}"
 CLIPBOARD_S = 2       # how long an app may take to hand over what was copied in it
 PART_MS = 120         # between two parts of a long text for a terminal. Claude Code takes what comes within 100 ms for one paste, and hides it
 SETTLE_MS = 50        # apps ask what a new clipboard holds. That has to be over before the keys are pressed
+TURN_S = 6           # so long a text waits for the one that was said before it
 GRACE_S = 0.1        # it may be about to finish when the key goes up
 EARLY = 200           # so many characters are worth typing while the last sentence is still being heard
+BLOCK_LETTERS = 240   # the same for languages that don't put spaces between words
 BLOCK_WORDS = 30      # long dictations are cleaned up in blocks while the speaker is still talking
 
 
@@ -141,6 +143,7 @@ class Session(threading.Thread):
         self.pcm: list[bytes] = []
         self.seconds = 0.0
         self.released = 0.0
+        self.ready = 0.0  # when the text was there
         self.abandoned = False
         self._q: queue.Queue = queue.Queue()
         # A piece is what lies between two longer pauses. While one is being spoken, it's listened to in advance at every short pause.
@@ -167,7 +170,7 @@ class Session(threading.Thread):
     def look(self, pcm: bytes) -> None:
         """The piece so far, while it's still being spoken."""
         self._newest = self._finished, pcm
-        self._q.put((None, False, False))
+        self._q.put((None, False, None))
 
     def feed(self, pcm: bytes, said_all: bool = False, pause: float = 0.0) -> None:
         self.pcm.append(pcm)
@@ -196,7 +199,8 @@ class Session(threading.Thread):
 
     def _next(self, pcm: bytes, last: bool, said_all: bool) -> None:
         number, newest = self._finished, self._newest
-        self._q.put((pcm, last, said_all))
+        looked = len(newest[1]) if newest and newest[0] == number else 0
+        self._q.put((pcm, last, looked if said_all else None))  # how much of it there was at the look after which nothing was said, or 0 if nothing was said at all
         self._finished += 1  # from here on, no look at this piece begins
         if not (said_all and newest and newest[0] == number and self._hearing == (number, len(newest[1]))):  # else it's hearing all of it right now
             self.client.hurry()
@@ -206,7 +210,7 @@ class Session(threading.Thread):
         self._up.set()
         self._drop()
         self._finished = -1
-        self._q.put((b"", True, False))
+        self._q.put((b"", True, None))
         self.client.hurry()
 
     def _peek(self, piece: int) -> None:
@@ -223,17 +227,19 @@ class Session(threading.Thread):
             self._ahead = piece, len(look[1]), words
             self._think(words, self._pauses_before(piece))
 
-    def _hear(self, piece: int, pcm: bytes, said_all: bool) -> str:
+    def _hear(self, piece: int, pcm: bytes, looked: int | None) -> str:
         begun = time.monotonic()
         try:
-            return self._listen(piece, pcm, said_all)
+            return self._listen(piece, pcm, looked)
         finally:
             if self._up.is_set():
                 log(f"heard {len(pcm) / (audio.RATE * 2):.1f} s of sound in {(time.monotonic() - begun) * 1000:.0f} ms")
 
-    def _listen(self, piece: int, pcm: bytes, said_all: bool) -> str:
-        if said_all and self._ahead and self._newest and self._ahead[:2] == (piece, len(self._newest[1])) and self._newest[0] == piece:
+    def _listen(self, piece: int, pcm: bytes, looked: int | None) -> str:
+        if looked and self._ahead and self._ahead[:2] == (piece, looked):
             return self._ahead[2]
+        if looked == 0 and not self.voice(pcm):  # a model would only make something up, and somebody would wait for it
+            return ""
         if self.client.quick and len(pcm) > self.client.short_s * audio.RATE * 2:
             return self._with_two(pcm)
         return self.client.transcribe(pcm, f"{self.ticket}-{piece}") if self._ahead and self._ahead[0] == piece else self.client.transcribe(pcm)
@@ -270,7 +276,7 @@ class Session(threading.Thread):
 
     def _goes_with(self, heard: str, before: float) -> str:
         """How the next words go on from what is there: "redo" (with the last block, as in "scratch that"), "new" (a paragraph may begin here) or ""."""
-        if heard and not self._pending and self._blocks and text.depends_on_previous(heard):
+        if heard and not self._pending and self._blocks and text.depends_on_previous(heard, self._blocks[-1][0]):
             return "redo"
         return "new" if heard and self._pending and before >= text.PAUSE_S and self.category in text.PROSE and not text.depends_on_previous(heard) else ""
 
@@ -333,19 +339,21 @@ class Session(threading.Thread):
         out = self.names.fix(out)[0] if self.names else out
         return text.expand_snippets(self.habits.apply(out, self.category), self.snippets), polished, text.expand_snippets(out, self.snippets)
 
-    def voice(self) -> bool:
-        """Did anybody say anything?"""
+    def voice(self, piece: bytes | None = None) -> bool:
+        """Did anybody say anything, or anything in this piece?"""
+        pcm = b"".join(self.pcm) if piece is None else piece
         try:
-            return audio.voice(b"".join(self.pcm), sounds.bands(self.client.config["sound"]), 7 if self.seconds < 1 else 5)  # there's more clicking than talking in a short one
+            return audio.voice(pcm, sounds.bands(self.client.config["sound"]), 7 if len(pcm) < audio.RATE * 2 else 5)  # there's more clicking than talking in a short one
         except Exception:  # in doubt, what was heard is written
             log("voice: the check failed")
             return True
 
-    def _made_up(self, words: str) -> bool:
+    def _made_up(self, words: str, piece: bytes | None = None) -> bool:
         """Speech models write "Oh" or "Thank you" when there is nothing to hear. Only a few words, so more than that are believed even without a voice."""
-        if not 0 < len(words.split()) <= 3 or self.voice():
+        if not 0 < len(words.split()) <= 3 or len(words) > 30 or self.voice(piece):
             return False
-        self.talked = False
+        if piece is None:
+            self.talked = False
         return True
 
     def _edit(self, instruction: str) -> None:
@@ -355,7 +363,7 @@ class Session(threading.Thread):
 
     def run(self) -> None:
         blocks = self._blocks
-        enter = False
+        enter = last = False
 
         def tidied() -> None:
             raw, before = self._pending, self._said()
@@ -383,15 +391,18 @@ class Session(threading.Thread):
             self._set_up.start()
             if self.client.config["stt_source"] != "builtin":
                 self._set_up.join()  # whether the speech server can be reached has to be known first
-            last, piece = False, 0
+            piece = 0
             while not last:
-                pcm, last, said_all = self._q.get()
+                pcm, last, looked = self._q.get()
                 if self.abandoned:
                     return
                 if pcm is None:
                     self._peek(piece)
                     continue
-                heard = self._hear(piece, pcm, said_all)
+                heard = self._hear(piece, pcm, looked)
+                if len(self.pcm) > 1 and self._made_up(heard, pcm):
+                    log("voice: none in this piece, so what the model wrote doesn't count")
+                    heard = ""
                 before = self._pauses[piece]
                 piece += 1
                 if self.editing:
@@ -408,7 +419,7 @@ class Session(threading.Thread):
                     tidied()  # a paragraph may begin here
                 self._pause = self._pause if self._pending else before
                 self._pending = f"{self._pending} {heard}".strip()
-                if self._pending and (last or len(self._pending.split()) >= BLOCK_WORDS):
+                if self._pending and (last or len(self._pending.split()) >= BLOCK_WORDS or len(self._pending) >= BLOCK_LETTERS):
                     tidied()
             if self._made_up(" ".join(b[0] for b in blocks)):
                 blocks.clear()
@@ -419,10 +430,14 @@ class Session(threading.Thread):
             log("session: blocks", len(blocks))
             self.done(self, {"raw": " ".join(b[0] for b in blocks), "text": self._joined(1),
                              "polished": all(b[2] for b in blocks), "enter": enter, "plain": self._joined(3)})
+            return None
         except ServerError as e:
-            self.done(self, {"error": str(e)})
+            trouble = str(e)
         except Exception as e:  # never leave the pill spinning
-            self.done(self, {"error": f"Something went wrong: {type(e).__name__}"})
+            trouble = f"Something went wrong: {type(e).__name__}"
+        while not last:  # somebody is still talking. All of it has to be there before it can be tried again, and nobody is waiting for the answer yet
+            _, last, _ = self._q.get()
+        return None if self.abandoned else self.done(self, {"error": trouble})
 
 
 def marked(data: QMimeData) -> QMimeData:
@@ -552,6 +567,9 @@ class Engine(QObject):
         self.last: Session | None = None  # kept in memory for Undo and Try again
         self.pending: list[Session] = []
         self.outbox: list[tuple[Session, dict]] = []
+        self._books: list = []  # what has to be written down about texts that are typed already, or on their way
+        self._turn = self._timer(1000, self._flush)
+        self._again = self._timer(250, self._flush)
         self._pressed_at = self._started = self._freed = 0.0
         self._caret: Caret | None = None
         self._awake = audio.Awake()
@@ -976,7 +994,9 @@ class Engine(QObject):
             self._sure = True
             self.keys.capture_escape(True)
             self._chime()
+            self._look_at_clipboard()  # a big picture takes a while, and now there's time for it
         self.changed.emit()
+        self._flush()  # with the key up, what was said before this can be typed
 
     def _chime(self) -> None:
         if self._live and self._sure:  # whichever comes last. By then it's safe to talk
@@ -1013,6 +1033,7 @@ class Engine(QObject):
         self._look_at_clipboard()
         if session.editing:
             self._read_selection(session)
+        self._flush()  # what was said before this and had to wait for the key
         self._begin(session)
 
         def finish():
@@ -1064,7 +1085,7 @@ class Engine(QObject):
             return self._dismiss()
         session = self._new_session(old.target, old.editing)
         session.selection = old.selection
-        session.kept, session.sent, session.sent_to, session.may_begin = old.kept, old.sent, old.sent_to, False
+        session.kept, session.spool, session.sent, session.sent_to, session.may_begin = old.kept, old.spool, old.sent, old.sent_to, False
         session.selected.set()
         self.pending.append(session)
         session.start()
@@ -1086,6 +1107,9 @@ class Engine(QObject):
             session.remark = f"{message}. This is what it heard"  # keep what was said up to then
             self.pending.append(session)
             self._set("processing")
+            if session.editing:
+                self._read_selection(session)
+            self._flush()
 
         def finish():  # letting go of a device that has vanished can take a while
             tail = rec.stop()
@@ -1107,7 +1131,7 @@ class Engine(QObject):
             return
         if self.desktop.clicked():
             self._moved(True)
-        session.sent, session.sent_to, self._begun, self._stop = done, target.get("window"), session, False
+        session.sent, session.sent_to, self._begun, self._stop, self._enter_after = done, target.get("window"), session, False, False
         self._paste(self._spaced(done, target), target, picture=self.picture.waiting())
 
     def _not_begun(self) -> None:
@@ -1156,63 +1180,85 @@ class Engine(QObject):
         if session not in self.pending:
             return
         self.pending.remove(session)
+        session.ready = time.monotonic()
         self.outbox.append((session, result))
         self._flush()
 
     def _flush(self) -> None:
+        """The one place that hands texts out. To be called whenever something ends that they may have been waiting for."""
         # Don't paste into the middle of the next dictation while its key is held down.
         if self.recorder and not self._free:
             return
-        while self.outbox and not self._pasting and not self._typing:  # one paste at a time: they share the clipboard
-            self._deliver(*self.outbox.pop(0))
+        while not self._pasting and not self._typing and (ready := self._next()):  # one paste at a time: they share the clipboard
+            self._deliver(*ready)
+        if not self._pasting and not self._typing:
+            self._write_down()
+
+    def _next(self) -> tuple[Session, dict] | None:
+        """Whose turn it is: texts are typed in the order in which they were said, also if a later one is ready first. But not for ever, because the one before it may hang."""
+        self._turn.stop()
+        if not self.outbox:
+            return None
+        first = min(self.outbox, key=lambda o: (not o[0].reply, o[0].ticket))  # an agent that waits for an answer has nothing to do with the others
+        before = [] if first[0].reply else [s for s in self.pending if not s.reply and s.ticket < first[0].ticket]
+        left = TURN_S - (time.monotonic() - first[0].ready)
+        if before and (left > 0 or any(s.sent for s in before)):  # with its beginning in the window already, nothing else may come in between
+            self._turn.start(max(50, round(left * 1000)))
+            return None
+        self.outbox.remove(first)
+        return first
 
     def _deliver(self, session: Session, result: dict) -> None:
+        """Type it, or say why not. What has to be written down about it comes afterwards: a disk can be busy for a second, and nobody should wait for that."""
         def show(state, *a):
             if not self.recorder:
                 self._set("processing" if state == "idle" and self.pending else state, *a)
 
-        self._drop_spool(session)
+        if (waited := time.monotonic() - session.ready) > 0.05:
+            log(f"its turn after {waited * 1000:.0f} ms")
+        only_sound = session, None, "", 0
         if session.reply:
             if session.asking:
-                pass  # or the next search would find the question
+                self._books.append(only_sound)  # or the next search would find the question
             elif "error" in result and not result.get("final"):
                 self._keep_failed(session, result["error"])
-            elif result.get("text", "").strip():
-                self._remember(session, result)
+            else:
+                self._books.append((session, result, "", 0) if result.get("text", "").strip() else only_sound)
             show("notice", session.remark) if session.remark else show("idle")  # first, because the answer may have something to show
             return session.reply({"error": result["error"]} if "error" in result else {"text": result["text"].strip()})
         if self.lesson and self.lesson(session, result):
+            self._books.append(only_sound)
             return show("idle")
-        if result.get("mic"):
-            return self._ask_for_mic(result["error"])
         if "error" in result:
             if result.get("final"):
-                return show("notice", result["error"])
+                self._books.append(only_sound)
+                return self._ask_for_mic(result["error"]) if result.get("mic") else show("notice", result["error"])
             self.last = session
             self._keep_failed(session, result["error"])
             return show("notice", result["error"], "Try again", "What you said is in your history." if session.kept else "")
-        self._drop_failed(session)
         out = result["text"]
         if not out.strip():
+            if session.talked and session.seconds >= LONG_S and not result["raw"].strip() and not result.get("enter"):
+                self.last = session
+                self._keep_failed(session, "Nothing was recognized")
+                return show("notice", "Didn't catch that", "Try again", "What you said is in your history." if session.kept else "")
+            self._books.append(only_sound)
             if result.get("enter"):
                 self.keys.ignore_for(0.25)
                 self.desktop.press_enter()
                 return show("idle")
-            if session.talked and session.seconds >= LONG_S and not result["raw"].strip():
-                self.last = session
-                self._keep_failed(session, "Nothing was recognized")
-                return show("notice", "Didn't catch that", "Try again", "What you said is in your history." if session.kept else "")
             if session.talked is False and session.seconds < SLIP_S:
                 return show("idle")  # nobody said anything, so there's nothing to say about it
             return show("notice", "Didn't catch that")
         if self.card and self.card.say(out):  # it's part of a correction, not a text of its own
+            self._books.append(only_sound)
             if result.get("enter"):
                 self.desktop.press_enter()
             return show("idle")
         target = self.desktop.focused()
-        latency = round((time.monotonic() - session.released) * 1000)
         edit = result.get("edit", False)
-        self._last_id, self._last_raw = self._remember(session, result, (target or {}).get("class", ""), latency, learn=self.config["learn"] and not edit), "" if edit else result["raw"]
+        self._last_text, self._last_id, self._last_raw = out, 0, "" if edit else result["raw"]
+        self._books.append((session, result, (target or {}).get("class", ""), round((time.monotonic() - session.released) * 1000)))
         if target is None:
             return self._leave(out)
         if self.desktop.clicked():
@@ -1223,40 +1269,59 @@ class Engine(QObject):
                 return
         else:
             self._paste(out if edit else self._spaced(out, target), target, picture=not edit and self.picture.waiting())
-        self._last_text = out
         self._enter_after = result.get("enter", False)
         if session.remark:
             show("notice", session.remark)
         elif self._ours:  # otherwise it's still to come
             show("idle")
 
-    def _remember(self, session: Session, result: dict, app: str = "", latency: int = 0, learn: bool = False) -> int:
-        """Into the history, and its number there. If that can't be, the words still go where they were meant to."""
-        kept = 0
-        try:
-            kept = self.store.add(result["raw"], result["text"], app, session.seconds, latency, result["polished"], self.config["history"],
-                                  session.project.folder if session.project and not session.guess else "", session.category, "" if result.get("edit") else result.get("plain", ""), session.about)
-        except sqlite3.OperationalError:
-            if self.config["history"]:
-                session.remark = "The disk is full, so this isn't in your history"
-        if learn:
-            with suppress(sqlite3.OperationalError):
-                self.store.learn_use(result["text"])
-        self.last_input = time.monotonic()
-        self.delivered.emit()
-        return kept
+    def _write_down(self) -> None:
+        """What was said, into the history."""
+        while self._books:
+            entry = self._books.pop(0)
+            if not self._remember(*entry):
+                self._books.insert(0, entry)
+                return self._again.start()  # something else is writing there at this moment
+
+    def _remember(self, session: Session, result: dict | None, app: str, latency: int) -> bool:
+        """The sound on the disk is only deleted once the words are safe. Without a result there are none. False: try again later."""
+        if result:
+            edit, kept = result.get("edit", False), 0
+            try:
+                with self.store.in_a_hurry():
+                    kept = self.store.add(result["raw"], result["text"], app, session.seconds, latency, result["polished"], self.config["history"],
+                                          session.project.folder if session.project and not session.guess else "", session.category, "" if edit else result.get("plain", ""), session.about)
+            except sqlite3.Error as e:
+                why = getattr(e, "sqlite_errorname", "")
+                if why.startswith(("SQLITE_BUSY", "SQLITE_LOCKED")):
+                    return False
+                log("history:", why or type(e).__name__)
+                if self.config["history"] and self._state != "notice":
+                    self.tell("The disk is full, so this isn't in your history" if "FULL" in why or "IOERR" in why else "This couldn't be put into your history")
+            if self._last_text is result["text"]:
+                self._last_id = kept
+            if self.config["learn"] and not edit and not session.reply:
+                with suppress(sqlite3.Error):
+                    self.store.learn_use(result["text"])
+        self._drop_failed(session)
+        self._drop_spool(session)
+        if result:
+            self.last_input = time.monotonic()
+            self.delivered.emit()
+        return True
 
     def _keep_failed(self, session: Session, why: str) -> None:
         """Nothing said should get lost: keep the sound, so it can be tried again from the history, even tomorrow."""
-        if session.kept or session.editing or not self.config["history"]:
-            return
-        path = self._untranscribed() / f"{time.time_ns()}.wav"
-        try:
-            path.write_bytes(audio.wav_bytes(b"".join(session.pcm)))
-            session.kept = self.store.add_failed(session.target.get("class", ""), session.seconds, why, str(path))
-        except (OSError, sqlite3.OperationalError):  # the disk is full. It can still be tried again from the pill
-            path.unlink(missing_ok=True)
-        self.delivered.emit()
+        if not session.kept and not session.editing and self.config["history"]:
+            path = self._untranscribed() / f"{time.time_ns()}.wav"
+            try:
+                path.write_bytes(audio.wav_bytes(b"".join(session.pcm)))
+                session.kept = self.store.add_failed(session.target.get("class", ""), session.seconds, why, str(path))
+            except (OSError, sqlite3.Error):  # the disk is full. It can still be tried again from the pill, and after the next start
+                path.unlink(missing_ok=True)
+            self.delivered.emit()
+        if session.kept:
+            self._drop_spool(session)
 
     @staticmethod
     def _untranscribed() -> Path:
@@ -1278,7 +1343,7 @@ class Engine(QObject):
                 try:
                     wav.write_bytes(audio.wav_bytes(pcm[:len(pcm) & ~1]))
                     self.store.add_failed("", len(pcm) / (audio.RATE * 2), "LibreWispr stopped while you were talking", str(wav))
-                except (OSError, sqlite3.OperationalError):  # the disk is full: next time
+                except (OSError, sqlite3.Error):  # the disk is full: next time
                     wav.unlink(missing_ok=True)
                     continue
             f.unlink(missing_ok=True)
@@ -1360,7 +1425,7 @@ class Engine(QObject):
     def _drop_failed(self, session: Session) -> None:
         if session.kept and (row := self.store.entry(session.kept)):
             Path(row["audio"]).unlink(missing_ok=True) if row["audio"] else None
-            with suppress(sqlite3.OperationalError):  # the disk is full
+            with suppress(sqlite3.Error):  # the disk is full
                 self.store.delete_history(session.kept)
 
     def look_at_clipboard(self) -> Copied | None:
@@ -1594,8 +1659,11 @@ class Engine(QObject):
                     self._enter_after = False
                     self._caret = self._ended = None  # most likely sent
                     QTimer.singleShot(60, lambda: (self.keys.ignore_for(0.25), self.desktop.press_enter()))
-                if self.outbox:
-                    return self._flush() if not self.recorder or self._free else gone or QTimer.singleShot(60, step)
+                if self.outbox and self.recorder and not self._free:
+                    return gone or QTimer.singleShot(60, step)
+                self._flush()
+                if self._pasting or self._ours is not mine:
+                    return None  # the next one is on its way
             if gone:
                 return
             # Slow apps can take seconds to ask for the text. Restoring too soon would paste the old clipboard.
@@ -1669,6 +1737,7 @@ class Engine(QObject):
 
     def last_text(self) -> tuple[int, str, str] | None:
         """The last dictation, wherever it went: its number in the history or 0, the text as it is now, and what was heard."""
+        self._write_down()
         if self._last_id == 0 and self._last_text.strip():
             return 0, self._last_text.strip(), self._last_raw
         rows = [self.store.entry(self._last_id)] if self._last_id > 0 else []
@@ -1787,4 +1856,5 @@ class Engine(QObject):
         if self.recorder:
             self.recorder.stop()
         self._awake.close()
+        self._write_down()
         self.keys.stop()
