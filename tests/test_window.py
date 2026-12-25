@@ -905,3 +905,21 @@ def test_long_names_fit(window, monkeypatch):
     w.wait()
     hot = pill.property("hot")
     assert hot.x() >= 0 and hot.x() + hot.width() <= pill.width()
+
+
+def test_a_damaged_database_that_was_kept_goes_with_the_history(window, tmp_path, monkeypatch):
+    from sotto import app, memory
+    monkeypatch.setattr(app, "DATA_DIR", tmp_path)
+    w, aside = window(), tmp_path / "sotto.damaged-20260101-120000.db"
+    monkeypatch.setattr(memory, "wiped", False)  # somebody was reading the last time something was deleted
+    aside.write_bytes(b"The spare key is with Mrs. Halloran")
+    w.hub.prune()
+    assert aside.exists() and memory.wiped
+    w.hub.configure({"keep_days": 30})
+    assert aside.exists()
+    __import__("os").utime(aside, (1, 1))
+    w.hub.prune()
+    assert not aside.exists()
+    aside.write_bytes(b"The spare key is with Mrs. Halloran")
+    w.hub.clearHistory()
+    assert not aside.exists() and w.complaints == []

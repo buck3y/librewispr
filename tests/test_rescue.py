@@ -55,7 +55,7 @@ def test_one_bad_page_costs_only_what_was_on_it(tmp_path):
     waiting.parent.mkdir()
     waiting.write_bytes(bytes(64000))
     store, why = rescue.opened(path)
-    assert "402 dictations and 2 recordings" in why and store.words()[0]["word"] == "Halloran" and store.snippets()[0]["text"] == "12 Elm Street"
+    assert "402 dictations, 2 recordings" in why and store.words()[0]["word"] == "Halloran" and store.snippets()[0]["text"] == "12 Elm Street"
     assert len(store.parts(1)) == len(store.parts(2)) == 30 and store.kept_audio() == {str(waiting)}  # what was waiting for another try still is
     assert store.add("a", "A new one.", "", 1, 1, True, True) and not store._all("SELECT 1 FROM sqlite_master WHERE name='sync_items'")
     assert len(list(tmp_path.glob("sotto.damaged-*.db"))) == 1 and not list(tmp_path.glob("sotto.new*"))
