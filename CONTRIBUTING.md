@@ -46,8 +46,9 @@ uv run sotto             # SOTTO_DEBUG=1 prints state changes and timings, never
 - **Changed the first run?** `tests/tools/firstrun.py` goes through it, from an empty computer to the first dictation.
 - **Changed anything for Wayland?** `tests/tools/wayland/run.sh MODELS_FOLDER kde gnome sway` goes through a first dictation on each desktop, system dialogs included, in a Docker container. `SOTTO_SHOTS=folder` keeps the
   pictures. The models folder is LibreWispr's own, with Parakeet small in it.
-- **Changed anything about updates?** `release.py` decides what gets installed on other people's computers: add the way in to `tests/test_release.py` first. `tests/tools/update.py build FOLDER` makes real installers of three made-up versions,
-  and `run FOLDER appimage` updates from one to the next on a hidden display, with a stand-in for GitHub. CI does the same on Windows and macOS, and with the `.deb`.
+- **Changed anything about updates?** `release.py` decides what gets installed on other people's computers: add the way in to `tests/test_release.py` first. `uv sync --group build` and `tests/tools/update.py build FOLDER` make
+  real installers of three made-up versions, and `tests/tools/nested.sh .venv/bin/python tests/tools/update.py run FOLDER appimage` updates from one to the next on a hidden display, with a stand-in for GitHub. CI does the same on Windows and macOS, and
+  with the `.deb`.
 - **Changed how the app looks?** `tests/tools/shots.py` renders every page in light and dark, at the widths you give it. `tests/tools/pictures.sh` makes the pictures in the README again, from the real app.
 - Never log or store what someone says, types or has on their clipboard, outside the history they can see and delete.
 
