@@ -30,7 +30,7 @@ for the mark in your terminal. See [terminals and agents](agents.md).
 
 **Asking what you've said.** For this, LibreWispr keeps an index of the words in your history and recordings, in the same database. Searching it happens on your computer. To write an answer, your question and up to ten passages at a time go to the general model you
 use: the one on this computer, your own server, or the service whose API key you entered. LibreWispr says which, next to every answer and in Settings, and there's a switch to do without. Three more switches keep dictations, recordings or work with agents out of the index.
-What you delete is gone from the index at once, and overwritten in the file. Questions aren't stored. An agent that asks gets an answer and the passages behind it. See [Ask what you've said](memory.md).
+What you delete can be got back for six seconds, in case it was a slip. After that, or when you close the window, it's gone from the index and overwritten in the file. Questions aren't stored. An agent that asks gets an answer and the passages behind it. See [Ask what you've said](memory.md).
 
 **The keyboard.** To notice your dictation key, LibreWispr gets told about every key press, as any app with a global shortcut does. It checks whether
 the key is the dictation key, Space, Escape, or the key for asking or for taking notes, and otherwise notes only that *something* was pressed. Which key it was is never
@@ -41,6 +41,9 @@ dictionary. It begins only with a key that goes back or deletes, and ends with t
 
 **Sound.** While you talk, a copy of the sound is kept next to the database, and deleted the moment it has become text. If a dictation fails, or the computer
 stops halfway, that copy stays so you can try again from the history, until you do or delete it. With history off, dictations are never written to disk. Long recordings are saved piece by piece and each piece is deleted once it's text, unless you choose to keep them.
+
+**Your own words, said once.** In the first run, or on the Dictionary page, you can say your name and a few words. LibreWispr compares what the speech model wrote with what you typed, and keeps only that: the word, and what was heard for it. The sound is deleted
+as soon as it has become text, and doesn't go into your history. The name is suggested from the account on your computer, and isn't kept unless you go on with it.
 
 **The text it typed.** When you [put the last one right](editing.md#put-the-last-one-right), LibreWispr highlights its own words again, compares them with what it typed, and replaces them. It reads nothing else there: if the last character isn't its own, it stops.
 

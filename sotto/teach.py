@@ -49,6 +49,8 @@ def words_of(name: str, others: str) -> list[str]:
     names: list[str] = []
     small = ""
     for part in (name.title() if name.islower() else name).split():
+        if part.endswith("."):  # "Dr." and "J." aren't what anybody is called
+            continue
         small = f"{small} {part}".strip()
         if not part.islower():
             names.append(small)
@@ -157,7 +159,9 @@ class Teach(QObject):
     """The step in the window. While it's open with words in it, the dictation key is for saying them, and nothing is typed anywhere."""
     changed = Signal()
     learned = Signal()
+    accountChanged = Signal()  # its own, because the name goes into a field, and what is in the field changes the rest
     _named = Signal(str)
+    _known = Signal(str)
 
     def __init__(self, config, store, engine, parent=None):
         super().__init__(parent)
@@ -167,6 +171,10 @@ class Teach(QObject):
         self._rows: list[dict] = []
         self._trouble, self._deaf, self._mic, self._stage = "", False, "", ""  # deaf: it may be the microphone
         self._named.connect(self._set_mic)
+        self._known.connect(self._set_account)
+        self._account = config["name"]
+        if not self._account and not config["setup_done"]:  # in the background: a company's computer may have to ask another one
+            threading.Thread(target=lambda: self._known.emit(account_name()), daemon=True).start()
         engine.changed.connect(self._follow)
         engine.lesson = self._take
 
@@ -181,12 +189,16 @@ class Teach(QObject):
     trouble = Property(str, lambda s: s._trouble, notify=changed)     # why nothing did
     deaf = Property(bool, lambda s: s._deaf, notify=changed)          # it may be the microphone's fault: offer another one
     stage = Property(str, lambda s: s._stage, notify=changed)         # empty, "hearing" or "working"
-    accountName = Property(str, lambda s: s.config["name"] or account_name(), constant=True)
+    accountName = Property(str, lambda s: s._account, notify=accountChanged)
 
     @Slot()
     def findMicrophone(self) -> None:
         chosen = self.config["mic"]
         threading.Thread(target=lambda: self._named.emit(microphone(chosen)), daemon=True).start()
+
+    def _set_account(self, name: str) -> None:
+        self._account = name
+        self.accountChanged.emit()
 
     def _set_mic(self, name: str) -> None:
         self._mic = name
@@ -222,8 +234,9 @@ class Teach(QObject):
         engine, session, was = self.engine, self.engine.session, (self._stage, self._trouble)
         if session and self._on and self._words and not (session.reply or session.editing) and session is not self._mine:
             self._mine, session.as_heard, self._trouble, self._deaf = session, True, "", False
-        if self._began and engine.state == "notice" and self._mine not in engine.pending:  # the microphone is gone, or it was cancelled
-            if not engine.last:
+        waiting = any(self._mine is s for s in (*engine.pending, *(s for s, _ in engine.outbox)))
+        if not session and engine.state in ("idle", "notice") and not waiting:  # only a tap, or it was cancelled, or the microphone is gone
+            if self._began and engine.state == "notice" and not engine.last:
                 self._deaf, self._trouble = True, self._about_microphone(engine.notice)
             self._mine = None
         self._began = engine.state == "recording" and self._on and bool(self._words)

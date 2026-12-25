@@ -12,9 +12,9 @@ Page {
     subtitle: words ? "Names are easily misheard. Type yours and a few words you use often, then say them once. LibreWispr compares what it heard with what you typed, and puts it right from then on."
         : "Hold a key, talk, and let go. Your words land where your cursor is."
     onWordsChanged: contentY = 0
-    // What was heard makes the page longer: keep the button in view, as far as the words stay there too.
+    // What was heard makes the page longer: keep the button in view, as far as the words to say stay there too.
     property bool follow: false
-    onContentHeightChanged: if (follow) contentY = Math.max(0, Math.min(contentHeight - height, lesson.y))
+    onContentHeightChanged: if (follow) contentY = Math.max(0, Math.min(contentHeight - height, lesson.y + (lesson.item ? lesson.item.below : 0)))
     onMovementStarted: follow = false
 
     readonly property bool ready: hub.server.ok

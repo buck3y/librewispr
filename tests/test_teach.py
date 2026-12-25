@@ -21,7 +21,7 @@ def test_names_are_taught_one_by_one():
     assert teach.words_of("Kyra Nguyen", "Kubernetes, Priya,, Maple Avenue\nkubernetes") == ["Kyra", "Nguyen", "Kubernetes", "Priya", "Maple Avenue"]
     assert teach.words_of("kyra van der Berg", "") == ["kyra van der Berg"] and teach.words_of("Kyra van der Berg", "") == ["Kyra", "van der Berg"]
     assert teach.words_of("kyra nguyen", "") == ["Kyra", "Nguyen"] and teach.words_of("José Łukasz Ötzi", "") == ["José", "Łukasz", "Ötzi"]
-    assert teach.words_of("  ", " , x, \n") == []
+    assert teach.words_of("Dr. J. Smith", "") == ["Smith"] and teach.words_of("  ", " , x, \n") == []
 
 
 @pytest.mark.parametrize("words, heard, found", [
@@ -97,6 +97,7 @@ def step(window, monkeypatch):
     monkeypatch.setattr(app, "start_at_login", asked.append)
     w = window(setup_done=False, name="")
     w.asked = asked
+    assert w.wait(lambda: w.hub.teach.accountName, 2)
     w.store.add("um hello", "Hello.", "", 3, 600, True, True)
     w.engine.delivered.emit()
     w.wait()
@@ -160,6 +161,18 @@ def test_a_microphone_that_is_gone_is_named(step, monkeypatch):
     step.engine._on_key("down", 100.0)
     assert step.wait(lambda: step.hub.teach.trouble, 5)
     assert step.hub.teach.trouble == 'Can\'t open the microphone. LibreWispr is listening to "USB headset".' and step.hub.teach.deaf
+
+
+def test_a_tap_is_not_an_answer(step):
+    step.config.data["mic_command"] = f'"{sys.executable}" "{HERE / "tools/fake_mic.py"}" "{HERE / "data/speech.wav"}"'
+    seen = []
+    step.hub.teach.changed.connect(lambda: seen.append(step.hub.teach.stage))
+    step.engine._on_key("down", 100.0)
+    assert step.wait(lambda: "hearing" in seen, 3)
+    step.engine._on_key("up", 100.2)
+    assert step.wait(lambda: step.engine.state == "idle", 3)
+    step.wait()
+    assert step.hub.teach.stage == "" and step.hub.teach.trouble == "" and step.store.words() == []
 
 
 def test_the_dictionary_opens_the_same_step(window, monkeypatch, tmp_path):

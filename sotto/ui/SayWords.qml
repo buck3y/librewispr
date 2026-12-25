@@ -21,6 +21,7 @@ ColumnLayout {
         return right.length ? [...all, { word: right.length > 1 ? right.slice(0, -1).join(", ") + " and " + right[right.length - 1] : right[0], heard: "", how: "right" }] : all
     }
     signal answered()  // there's something to read
+    readonly property real below: stage.y  // the fields end here
     Connections { target: root.teach; function onChanged() { if (root.teach.rows.length || root.teach.trouble) Qt.callLater(root.answered) } }
 
     function prepare() { teach.prepare(withName ? name.text : "", others.text) }
@@ -52,6 +53,7 @@ ColumnLayout {
         }
     }
     Rectangle {
+        id: stage
         Layout.fillWidth: true; implicitHeight: inside.implicitHeight + 52; radius: 20; color: Theme.green
         ColumnLayout {
             id: inside
