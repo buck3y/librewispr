@@ -54,6 +54,8 @@ def test_the_users_own_words_go_first():
 @pytest.mark.parametrize("said, typed", [
     ("sudo apt install nodejs", "sudo apt install nodejs"), ("npm install es lint", "npm install eslint"), ("docker run postgress", "docker run postgres"), ("npx play wright test", "npx playwright test"), ("yarn add nextjs", "yarn add nextjs"),
     ("npm install node js", "npm install nodejs"), ("npm install tail wind css", "npm install tailwindcss"), ("pip install -U deep seek", "pip install -U deepseek"), ("import num pie as np", "import numpy as np"), ("pip install scikit learn", "pip install scikit-learn"),
+    ("from lang chain import x", "from langchain import x"), ("We moved from Javascript to Typescript.", "We moved from JavaScript to TypeScript."), ("Please add Github support.", "Please add GitHub support."), ("From git hub we get the code.", "From GitHub we get the code."),
+    ("npm install Typescript", "npm install typescript"), ("Import Java script files into it.", "Import JavaScript files into it."), ("Our Docker java script image.", "Our Docker JavaScript image."),
     ("Install Tail scale on the server.", "Install Tailscale on the server."), ("Add a w s support.", "Add AWS support."), ("We import Java script files.", "We import JavaScript files."),
     ("Run my py on the folder.", "Run mypy on the folder."), ("The my py errors are gone.", "The mypy errors are gone."), ("Edit my cron tab.", "Edit my crontab."), ("Add a cron tab entry.", "Add a crontab entry."),
 ])
