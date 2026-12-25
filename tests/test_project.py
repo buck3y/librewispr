@@ -51,6 +51,14 @@ def made_of(*names):
     return p
 
 
+def test_names_made_of_little_words_need_more(here):
+    here.names.update({project._letters(n): n for n in ("is_valid", "is_open", "isVisible", "has_changed", "addToCart", "run_in_background", "openInBrowser", "to_text")})
+    for said in ("The class is open to everyone.", "I think the type is valid now.", "The component is visible on small screens.", "The module has changed since yesterday.", "When I press add to cart nothing happens.",
+                 "Please run in background.", "Make the button open in browser.", "Write a test to text me.", "The user has changed type."):
+        assert here.fix(said) == said
+    assert here.fix("the function called is valid returns nothing, and so does the is valid function") == "the function called is_valid returns nothing, and so does the is_valid function"
+
+
 def test_the_next_sentence_is_not_the_end_of_a_file_name():
     p = made_of("server.go", "test.c", "package.json", "Header.vue", "notes.txt", "app.config", "engine.py", "yarn.lock", "README.md")
     for said in ("Restart the server. Go ahead and deploy.", "Run the test. See what happens.", "Run the test. C is slow.", "Update the package. Jason will review it.", "Change the header. View it on a small screen.", "Look at the notes. Text is too small.",

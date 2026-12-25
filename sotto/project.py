@@ -212,6 +212,10 @@ def _parts(name: str) -> list[str]:
     return re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name).replace("_", " ").split()
 
 
+# "The type is valid" and "add to cart" are ordinary, and "is_valid" and "addToCart" are in every other project. With these it takes more than a word like "type" before it.
+_LITTLE = set("is are was were be has have had can could will would should does do did to in on at of for with from by as and or if it that this not".split())
+
+
 @lru_cache(maxsize=200)
 def _ending(end: str) -> tuple[re.Pattern, re.Pattern]:
     """What finds file names with this ending: its end alone, to be quick, and with up to four words before it. "engine dot pie", "engine.pi", "engine. py", but not "Check the notes. Text is small"."""
@@ -234,7 +238,7 @@ class Project:
             if there.search(said):
                 said = whole.sub(lambda m: self._file(m, end), said)
         if self.names:
-            said = re.sub(rf"\b({_CUE}) (?:called |named )?((?:[\w'-]+ ){{0,3}}[\w'-]+)", lambda m: self._after(m), said, flags=re.I)
+            said = re.sub(rf"\b({_CUE}) (called |named )?((?:[\w'-]+ ){{0,3}}[\w'-]+)", lambda m: self._after(m), said, flags=re.I)
             said = re.sub(rf"((?:[\w'-]+ ){{1,4}})({_CUE})\b", lambda m: self._before(m), said, flags=re.I)
             said = self._long(said)
         return said
@@ -260,16 +264,16 @@ class Project:
         return " ".join([*words[:best[1]], best[2]]) if best[0] >= 0.9 else m[0]
 
     def _after(self, m: re.Match) -> str:
-        words = m[2].split(" ")
+        words = m[3].split(" ")
         for n in range(len(words), 0, -1):  # one word is enough: only names made of several are listed, and models often join them
-            if name := self.names.get(_letters("".join(words[:n]))):
-                return m[0][:m.start(2) - m.start()] + " ".join([name, *words[n:]])
+            if (name := self.names.get(_letters("".join(words[:n])))) and (m[2] or words[0].lower() not in _LITTLE):
+                return m[0][:m.start(3) - m.start()] + " ".join([name, *words[n:]])
         return m[0]
 
     def _before(self, m: re.Match) -> str:
         words = m[1].split()
         for i in range(len(words)):
-            if name := self.names.get(_letters("".join(words[i:]))):
+            if (name := self.names.get(_letters("".join(words[i:])))) and (words[i].lower() not in _LITTLE or i and words[i - 1].lower() in ("the", "a", "an", "my", "our", "your")):
                 return " ".join([*words[:i], name, m[2]])
         return m[0]
 
@@ -280,7 +284,7 @@ class Project:
         while i < len(words):
             for n in (6, 5, 4, 3):
                 if i + n <= len(words) and said[words[i].start():words[i + n - 1].end()].count(" ") == n - 1:
-                    if name := self.names.get(_letters("".join(w.group() for w in words[i:i + n]))):
+                    if (name := self.names.get(_letters("".join(w.group() for w in words[i:i + n])))) and not _LITTLE & {w.group().lower() for w in words[i:i + n]}:
                         out += [said[at:words[i].start()], name]
                         at, i = words[i + n - 1].end(), i + n - 1
                         break
