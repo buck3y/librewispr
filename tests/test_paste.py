@@ -91,6 +91,17 @@ def test_what_was_copied_before_comes_back(desk):
     assert desk.board.text() == "Some words." and desk.wait(lambda: desk.board.text() == "OLD", 3)
 
 
+@pytest.mark.parametrize("late", [300, 1000, 3000])
+def test_a_slow_app_never_gets_what_was_copied_before(desk, late):
+    """In 0.9.1 to 0.9.3 our own look at the words counted as the app's, and the old clipboard came back after 0.8 seconds."""
+    desk.desk.paste = lambda target: QTimer.singleShot(late, lambda: desk.desk.pasted.append(desk.board.text()))
+    s = desk.engine._new_session(desk.desk.front)
+    desk.engine.pending.append(s)
+    desk.engine._on_done(s, {"raw": "Some words.", "text": "Some words.", "polished": False})
+    assert desk.wait(lambda: desk.desk.pasted, 5) and desk.desk.pasted == ["Some words."]
+    assert desk.wait(lambda: desk.board.text() == "OLD", 3)
+
+
 def test_what_is_copied_in_sottos_own_window_soon_after_stays(desk):
     desk.say("Some words.")
     desk.wait(seconds=0.2)

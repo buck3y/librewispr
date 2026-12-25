@@ -248,6 +248,7 @@ class ClipboardText(QMimeData):
         self.asked = self.served = 0.0
         self.reads: list[float] = []
         self.serial = 0
+        self.words = value  # for ourselves: asking for text() would count as an app that fetched it
         self.setText(value)
         # Clipboard managers and Windows' clipboard history skip entries marked like this.
         self.setData(PASSING, b"secret")
@@ -1170,10 +1171,10 @@ class Engine(QObject):
             QTimer.singleShot(10, lambda: self._send_keys(mine, target, since))
             return
         self.keys.ignore_for(0.25)
-        if self.desktop.paste({**target, "text": mine.text()}) is False:  # not allowed to press keys: leave it ready to paste by hand
+        if self.desktop.paste({**target, "text": mine.words}) is False:  # not allowed to press keys: leave it ready to paste by hand
             self._pasting, self._ours, self._saved, self._parts = False, None, None, []
             self._not_begun()
-            QGuiApplication.clipboard().setMimeData(plain(self._last_text or mine.text()))
+            QGuiApplication.clipboard().setMimeData(plain(self._last_text or mine.words))
             if getattr(self.desktop, "may_ask", False):
                 self.offer(f"Copied. Press {PASTE} to paste it", "Paste for me", lambda: self.desktop.ask_soon(self._allowed.emit))
             else:
@@ -1181,10 +1182,10 @@ class Engine(QObject):
             return self._flush()
         log("paste: keys sent")
         now = time.monotonic()
-        before, self._caret = self._ended, Caret(target["class"], now, mine.text(), target)
+        before, self._caret = self._ended, Caret(target["class"], now, mine.words, target)
         self._ended = self._caret
         self._pasted_to = target
-        self.typed.emit(mine.text(), bool(before and (before.app, before.target.get("window")) == (target["class"], target.get("window"))))
+        self.typed.emit(mine.words, bool(before and (before.app, before.target.get("window")) == (target["class"], target.get("window"))))
         self._restore(mine, now, target)
 
     def _restore(self, mine: ClipboardText, since: float, target: dict) -> None:
