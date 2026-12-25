@@ -67,6 +67,10 @@ jobs:
       - name: What was copied before is there after a dictation
         if: runner.os != 'Linux'
         run: uv run python -u tests/tools/clipboard.py
+      - name: The words arrive in Apple's own programs (macOS)
+        if: runner.os == 'macOS'
+        run: uv run python -u tests/tools/words.py
+        env: { SOTTO_SHOTS: shots }
       - name: The whole app, with real keys and a real paste
         if: runner.os != 'Linux'
         run: uv run python tests/tools/platform_e2e.py models

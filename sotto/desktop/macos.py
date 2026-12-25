@@ -1,6 +1,7 @@
 """macOS: a session event tap (needs Accessibility access) and synthetic Cmd+V."""
 from __future__ import annotations
 
+import ctypes
 import math
 import subprocess
 import threading
@@ -36,6 +37,39 @@ _US |= {up: (_US[low][0], True) for low, up in zip("asdfghjkl;'zxcvbnm,./qwertyu
 _MODS = Q.kCGEventFlagMaskCommand | Q.kCGEventFlagMaskControl | Q.kCGEventFlagMaskAlternate | Q.kCGEventFlagMaskShift
 
 
+def _load():
+    c = ctypes.CDLL("/System/Library/Frameworks/Carbon.framework/Carbon")
+    p, u16, u32 = ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint32
+    for name, back, takes in (("TISCopyCurrentKeyboardLayoutInputSource", p, []), ("TISGetInputSourceProperty", p, [p, p]), ("CFDataGetBytePtr", p, [p]), ("CFRelease", None, [p]), ("LMGetKbdType", ctypes.c_uint8, []),
+                              ("UCKeyTranslate", ctypes.c_int32, [p, u16, u16, u32, u32, u32, ctypes.POINTER(u32), ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong), ctypes.POINTER(u16)])):
+        f = getattr(c, name)
+        f.restype, f.argtypes = back, takes
+    return c, p.in_dll(c, "kTISPropertyUnicodeKeyLayoutData")
+
+
+def key_for(letter: str) -> int:
+    """Which key gives this letter together with Command, on the keyboard layout in use. It's another one on Dvorak. Only for the main thread.
+
+    Writing the letter into the event instead looks simpler, but then the menus of Apple's own programs don't take it for a shortcut."""
+    usual = _US[letter][0]
+    try:
+        carbon, layout_data = _load()
+        source = carbon.TISCopyCurrentKeyboardLayoutInputSource()
+        try:
+            data = carbon.TISGetInputSourceProperty(source, layout_data)
+            layout = carbon.CFDataGetBytePtr(data) if data else None
+            for code in (usual, *range(50)) if layout else ():
+                dead, n, out = ctypes.c_uint32(), ctypes.c_ulong(), (ctypes.c_uint16 * 4)()
+                failed = carbon.UCKeyTranslate(layout, code, 3, 1, carbon.LMGetKbdType(), 1, ctypes.byref(dead), 4, ctypes.byref(n), out)  # 3: as it's shown, the first 1: with Command
+                if not failed and n.value == 1 and chr(out[0]).lower() == letter:
+                    return code
+        finally:
+            carbon.CFRelease(source)
+    except (OSError, AttributeError, ValueError, ctypes.ArgumentError):
+        pass
+    return usual  # layouts without Latin letters: there, shortcuts are where they are on a US keyboard
+
+
 def permission() -> str:
     return "" if AX.AXIsProcessTrusted() else "Let LibreWispr notice your dictation key and type into your other apps. macOS calls it Accessibility."
 
@@ -59,6 +93,7 @@ class KeyWatcher(threading.Thread):
         self._since = math.inf  # when the dictation key went down, if no other key was pressed after it
         self._letters: dict[int, str] = {}
         self._follow = False
+        self._v = key_for("v")
         self.watch_paste = False  # say when somebody pastes by hand: only while a new picture is on the clipboard
         self.on_edit: Callable[[str], None] = lambda key: None
         self.set_hotkey(hotkey)
@@ -155,7 +190,7 @@ class KeyWatcher(threading.Thread):
             self.on_key("last", time.monotonic())
             return True
         self._since = math.inf
-        if self.watch_paste and code == _V and Q.CGEventGetFlags(event) & (Q.kCGEventFlagMaskCommand | Q.kCGEventFlagMaskControl):
+        if self.watch_paste and code == self._v and Q.CGEventGetFlags(event) & (Q.kCGEventFlagMaskCommand | Q.kCGEventFlagMaskControl):
             self.on_key("pasted", time.monotonic())
         self.on_key("other", time.monotonic())
         if self._follow and not self._down:
@@ -269,7 +304,7 @@ class Desktop:
         return False  # the event tap reports clicks
 
     def paste(self, target: dict) -> None:
-        self._press(_V, "v")
+        self._press(key_for("v"))
 
     @staticmethod
     def in_front(target: dict) -> list[dict[int, str]]:
@@ -280,17 +315,17 @@ class Desktop:
 
     def paste_picture(self, target: dict, space: bool = False) -> None:
         """The keys that coding agents have for a picture: Command+V belongs to the terminal."""
-        source = Q.CGEventSourceCreate(Q.kCGEventSourceStatePrivate)
-        for key, down in (*(((_SPACE, True), (_SPACE, False)) if space else ()), (59, True), (_V, True), (_V, False), (59, False)):
+        source, v = Q.CGEventSourceCreate(Q.kCGEventSourceStatePrivate), key_for("v")
+        for key, down in (*(((_SPACE, True), (_SPACE, False)) if space else ()), (59, True), (v, True), (v, False), (59, False)):
             e = Q.CGEventCreateKeyboardEvent(source, key, down)
-            Q.CGEventSetFlags(e, Q.kCGEventFlagMaskControl if key == _V or key == 59 and down else 0)
+            Q.CGEventSetFlags(e, Q.kCGEventFlagMaskControl if key == v or key == 59 and down else 0)
             if key == 59:
                 Q.CGEventSetType(e, Q.kCGEventFlagsChanged)
             Q.CGEventSetIntegerValueField(e, Q.kCGEventSourceUserData, _OURS)
             Q.CGEventPost(Q.kCGSessionEventTap, e)
 
     def copy(self, target: dict) -> None:
-        self._press(8, "c")
+        self._press(key_for("c"))
 
     @staticmethod
     def type_out(words: str, stopped=lambda: False) -> bool:
@@ -311,12 +346,12 @@ class Desktop:
         return True
 
     def press_enter(self) -> None:
-        self._press(36, "", command=False)
+        self._press(36, command=False)
 
     def shift_down(self) -> bool:
         return bool(Q.CGEventSourceFlagsState(Q.kCGEventSourceStateCombinedSessionState) & Q.kCGEventFlagMaskShift)
 
-    def _press(self, code: int, letter: str, command: bool = True) -> None:
+    def _press(self, code: int, command: bool = True) -> None:
         source = Q.CGEventSourceCreate(Q.kCGEventSourceStatePrivate)
         # Command is let go at the end like a real key. Otherwise macOS goes on reporting it as held.
         for key, down in ((code, True), (code, False), *([(55, False)] if command else [])):
@@ -324,8 +359,6 @@ class Desktop:
             Q.CGEventSetFlags(e, Q.kCGEventFlagMaskCommand if command and key == code else 0)
             if key != code:
                 Q.CGEventSetType(e, Q.kCGEventFlagsChanged)
-            elif letter:
-                Q.CGEventKeyboardSetUnicodeString(e, 1, letter)  # right on Dvorak and other layouts too
             Q.CGEventSetIntegerValueField(e, Q.kCGEventSourceUserData, _OURS)
             Q.CGEventPost(Q.kCGSessionEventTap, e)
 
