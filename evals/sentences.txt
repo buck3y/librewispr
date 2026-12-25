@@ -1,0 +1,130 @@
+# What a speech model hands over, and what should be typed. All of it is invented, and was written before the rules it tests.
+# kind of app | heard => typed     \n is a new line. A line without => is right already, and has to stay as it is.
+# tests/test_text.py puts them through the rules alone, evals/sentences.py through the clean-up model as well.
+
+== addresses
+other | You can reach me at jane dot doe at example dot com. => You can reach me at jane.doe@example.com.
+work | My address is sam underscore lee at mail dot example dot org. => My address is sam_lee@mail.example.org.
+work | Please send the invoice to info at example dot com. => Please send the invoice to info@example.com.
+other | Her email is k dot novak at uni dot example dot edu. => Her email is k.novak@uni.example.edu.
+work | Email me at priya at example dot co dot uk. => Email me at priya@example.co.uk.
+other | Write to support at blue harbor dot com and ask for a refund. => Write to support@blueharbor.com and ask for a refund.
+chat | My new email is leo dot park seven at example dot net. => My new email is leo.park7@example.net.
+work | Can you add Jane.Doe at example.com to the list? => Can you add jane.doe@example.com to the list?
+other | The login is anna dash maria dot lopez at example dot org. => The login is anna-maria.lopez@example.org.
+other | Go to example dot com slash pricing and pick the small plan. => Go to example.com/pricing and pick the small plan.
+work | The docs are at docs dot example dot com slash api slash users. => The docs are at docs.example.com/api/users.
+prompts | Open https colon slash slash staging dot example dot io slash health in the browser. => Open https://staging.example.io/health in the browser.
+other | I ordered it on www dot example dot co dot uk. => I ordered it on www.example.co.uk.
+work | I talked to Sam at Example.com about the price.
+work | Look at the table on example.com before you call.
+work | We met the team at example.com last week.
+other | The dot com bubble burst when I was at school.
+other | It was one of the last dot com startups.
+prompts | Put a dot at the end of the line.
+other | There's a red dot at the top of the page.
+other | I'm at home at the moment.
+prompts | Use a dash instead of an underscore in the name.
+
+== file names
+prompts | Open user profile dot tsx and move the avatar to the left. => Open UserProfile.tsx and move the avatar to the left.
+prompts | The bug is in auth service dot py. => The bug is in auth_service.py.
+prompts | Rename login form dot jsx to contact form dot jsx. => Rename LoginForm.jsx to ContactForm.jsx.
+prompts | Add a case to test order totals dot py. => Add a case to test_order_totals.py.
+prompts | Look at src slash components slash date picker dot tsx. => Look at src/components/DatePicker.tsx.
+prompts | Check docker compose dot yml for the port. => Check docker-compose.yml for the port.
+prompts | Put it in app dot test dot tsx. => Put it in app.test.tsx.
+prompts | Change the import in vite dot config dot ts. => Change the import in vite.config.ts.
+prompts | Delete package lock dot json and install again. => Delete package-lock.json and install again.
+prompts | Create order history dot java. => Create OrderHistory.java.
+prompts | Refactor button.tsx and add a test for it.
+prompts | Fix the broken form.tsx first.
+prompts | The new header.tsx is much shorter.
+prompts | Move the helper from main.py to utils.py.
+other | I saved the menu as a PDF on the desktop.
+
+== prices
+other | The plan is nineteen ninety nine a month. => The plan is $19.99 a month.
+work | It's twenty nine ninety nine per user per month. => It's $29.99 per user per month.
+chat | The gym is thirty nine ninety five a month now. => The gym is $39.95 a month now.
+other | They want fourteen ninety nine per seat. => They want $14.99 per seat.
+work | The app went from twelve ninety nine a month to fourteen ninety nine a month. => The app went from $12.99 a month to $14.99 a month.
+other | The notebooks are eleven ninety five each. => The notebooks are $11.95 each.
+other | In nineteen ninety nine a month of rain ruined the harvest.
+other | Our rent is nineteen ninety five a month.
+work | The enterprise plan is nineteen ninety nine a month.
+chat | He earns nineteen ninety nine a month.
+other | Bus nineteen ninety nine is late again.
+work | The electrician is twelve fifty an hour.
+other | The lawyer charges four fifty an hour.
+other | The lease is twenty one ninety five a month.
+other | We paid nineteen ninety nine for the sofa.
+chat | That was nineteen ninety nine, a month before the wedding.
+
+== fillers
+chat | It's, you know, complicated. => It's complicated.
+chat | We went there, you know, and it was closed. => We went there, and it was closed.
+other | The garden is, you know, a bit wild this year. => The garden is a bit wild this year.
+work | I was tired, you know, so I left early. => I was tired, so I left early.
+other | The train was late and, you know, nobody said why. => The train was late and nobody said why.
+chat | I just, you know, wanted to say hi. => I just wanted to say hi.
+chat | It was, like, really loud in there. => It was really loud in there.
+work | We need, like, five more chairs. => We need five more chairs.
+chat | He, like, never answers his phone. => He never answers his phone.
+work | They sent us, like, a hundred emails. => They sent us a hundred emails.
+chat | Do you know, by any chance, where my keys are?
+chat | You know, the one with the red door.
+chat | It's hard, you know?
+chat | As you know, the shop is closed on Mondays.
+chat | She was, like, no way I'm doing that.
+chat | And he's, like, are you serious?
+chat | I was, like, so what?
+other | Bring something warm, like, a jacket.
+other | People like me, who work at night, sleep badly.
+other | Say what you like, you know best.
+other | I, like, many others, think it was a mistake.
+
+== spoken punctuation
+other | Hello comma this is new line a test. => Hello, this is\nA test.
+email | Dear Ms Novak comma new paragraph the parts have arrived full stop => Dear Ms Novak,\n\nThe parts have arrived.
+chat | are you coming tonight question mark => Are you coming tonight?
+other | Milk comma eggs comma and bread. => Milk, eggs, and bread.
+other | Things to buy colon milk comma flour comma salt. => Things to buy: milk, flour, salt.
+chat | Congratulations exclamation mark => Congratulations!
+other | First shelf new line second shelf new line third shelf => First shelf\nSecond shelf\nThird shelf
+work | The meeting moved, comma, but the room is the same. => The meeting moved, but the room is the same.
+other | Shopping list. New paragraph. Two kilos of apples. => Shopping list.\n\nTwo kilos of apples.
+chat | See you tomorrow period => See you tomorrow.
+work | The new line of products starts in March.
+other | We open a new line in the factory next week.
+prompts | Add a comma after the last item.
+prompts | Split the string at every comma and trim the parts.
+prompts | Values are separated by comma.
+prompts | Start each entry on a new line.
+prompts | Is a comma missing here?
+other | The trial period ends on Friday.
+work | We extended the notice period.
+other | It was a quiet period for the shop.
+other | The bus came to a full stop.
+work | There is still a question mark over the budget.
+work | The biggest question mark is the date.
+other | He had surgery on his colon in May.
+other | The next line is about my grandmother.
+other | Begin a new paragraph when the topic changes.
+
+== emails
+email | Hi Tom, the invoice is attached. Please pay it by Friday. Best regards, Anna => Hi Tom,\n\nThe invoice is attached. Please pay it by Friday.\n\nBest regards,\nAnna
+email | Dear Mrs. Gallagher, your order has arrived. You can pick it up until Saturday. Kind regards, Ruth Keller => Dear Mrs. Gallagher,\n\nYour order has arrived. You can pick it up until Saturday.\n\nKind regards,\nRuth Keller
+email | Hello everyone, the office is closed on Monday. Sincerely, Paul. => Hello everyone,\n\nThe office is closed on Monday.\n\nSincerely,\nPaul
+email | Hi Sarah and Ben, here are the notes from today. Thanks, Mia => Hi Sarah and Ben,\n\nHere are the notes from today.\n\nThanks,\nMia
+email | Good morning, Mr. Okafor, the car is ready. It needed new brakes. Regards, Lena Fischer => Good morning, Mr. Okafor,\n\nThe car is ready. It needed new brakes.\n\nRegards,\nLena Fischer
+email | Hi, I have a question about my order. The box was empty. Thank you, Omar. => Hi,\n\nI have a question about my order. The box was empty.\n\nThank you,\nOmar
+email | Hi Tom thanks for the quick answer. See you on Thursday. => Hi Tom,\n\nThanks for the quick answer. See you on Thursday.
+email | Hi Anna, the photos are lovely. Thanks, Anna. => Hi Anna,\n\nThe photos are lovely. Thanks, Anna.
+chat | Hi Tom, the invoice is attached.
+work | Hey team, the deploy is done. Thanks, Anna.
+email | Thank you for the samples. We like the blue ones best.
+email | Hello Kitty is my daughter's favourite.
+email | You did a great job. Thanks, Anna.
+email | Best of all, the weather was perfect.
+email | Dear customers are hard to find.
