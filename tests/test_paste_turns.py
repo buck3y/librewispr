@@ -1,6 +1,7 @@
 """One paste after the other: who has the clipboard, when the next may begin, and what is left when something comes in between."""
 import time
 
+import days
 import pytest
 
 from sotto import engine
@@ -115,6 +116,15 @@ def test_a_program_that_keeps_the_clipboard_open(desk, monkeypatch, held):  # no
         assert desk.wait(lambda: desk.desk.pasted, 3) and desk.desk.pasted == ["Some words."]
     else:
         assert desk.wait(lambda: desk.engine.notice.startswith("Another program was using the clipboard"), 3) and not desk.desk.pasted and not desk.engine.working
+
+
+def test_a_program_that_copies_over_our_words_again_and_again(desk, board):  # noqa: F811
+    """They would never be pasted, or something else would in their place. So they're left on the clipboard, and that is said."""
+    put = board.setMimeData
+    board.setMimeData = lambda data, *a: (put(data, *a), isinstance(data, engine.ClipboardText) and engine.QTimer.singleShot(10, lambda: put(engine.plain("something else"))))
+    ready(desk, "Some words.")
+    assert desk.wait(lambda: desk.engine.notice.startswith("Another program keeps changing the clipboard"), 3)
+    assert not desk.desk.pasted and board.text() == "Some words." and not desk.engine.working
 
 
 @pytest.mark.parametrize("target, talking, waits", [({}, False, True), ({"insert": True}, True, True), ({"insert": True, "xterm": True}, True, False), ({}, True, False)])
@@ -233,3 +243,118 @@ def test_enter_goes_nowhere_else(desk, monkeypatch, what):  # noqa: F811
         desk.engine.recorder, d.modifiers_down, d.paste = None, lambda: False, paste
         assert desk.wait(lambda: d.enters == 1, 1)
     assert desk.wait(lambda: not desk.engine.working, 2)
+
+
+# --- what the user had copied, when it takes long ----------------------------------------------------------------
+
+def test_a_big_picture_is_read_while_somebody_talks(desk, monkeypatch):  # noqa: F811
+    """A program that never answers for one of its forms isn't asked again when the key comes up. The words don't wait for it once more, and it's said that the rest is gone."""
+    monkeypatch.setattr(engine, "CLIPBOARD_S", 0.3)
+    monkeypatch.setattr(engine, "TALKING_S", 0.5)
+    e, asked = desk.engine, []
+
+    def read(found, until):
+        asked.append(until - time.monotonic())
+        found["UTF8_STRING"] = b"OLD"
+        time.sleep(max(0, until - time.monotonic()))
+        return False
+    desk.desk.read_clipboard = read
+    e.recorder = object()
+    e._look_at_clipboard()
+    desk.wait(seconds=0.7)
+    e.recorder = None
+    e._look_at_clipboard()  # as in stop()
+    begun = time.monotonic()
+    ready(desk, "Some words.")
+    assert desk.wait(lambda: desk.board.text() == "Some words.", 1) and time.monotonic() - begun < 0.2 and len(asked) == 1 and asked[0] > 0.4
+    assert desk.wait(lambda: e.notice == "What you had copied couldn't be kept", 3) and desk.board.text() == "OLD"
+
+
+def test_what_goes_back_on_the_clipboard_is_tried_again_on_windows(desk, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(engine, "WINDOWS", True)
+    desk.say("Some words.")
+    until, put = time.monotonic() + 1.2, desk.board.setMimeData
+    monkeypatch.setattr(desk.board, "setMimeData", lambda *a: put(*a) if time.monotonic() > until else None)
+    assert desk.wait(lambda: not desk.engine.holding, 3) and desk.wait(lambda: desk.board.text() == "OLD", 2)
+
+
+# --- what is said about it, and what comes after --------------------------------------------------------------------
+
+@pytest.mark.parametrize("copies", [False, True])
+def test_somebody_who_talks_again_is_told_afterwards(desk, copies):  # noqa: F811
+    e = desk.engine
+    e.recorder = object()
+    e._leave("These words went nowhere.", "The window changed")
+    e._set("recording")
+    desk.wait(seconds=0.1)
+    assert e.state == "recording"
+    if copies:
+        desk.board.setMimeData(engine.plain("NEW"))
+    e.recorder = None
+    e._set("idle")
+    desk.wait(seconds=0.1)
+    assert (e.notice, e.detail) == (("", "") if copies else ("The window changed", "These words went nowhere.")) and not e._unsaid
+
+
+def test_the_button_does_what_the_message_says(desk):  # noqa: F811
+    """A failed dictation came up while there was another message with a button, and "Try again" did what that one offered."""
+    e, opened = desk.engine, []
+    s = e._new_session(desk.desk.front)
+    s.pcm = [b"\0\0" * 1600]
+    e.pending.append(s)
+    e.offer("Your notes are ready", "Open", lambda: opened.append(1))
+    e._on_done(s, {"error": "The speech server took too long"})
+    assert e.action == "Try again"
+    e.act()
+    assert e.pending and not opened
+
+
+@pytest.mark.parametrize("read", [False, True])
+def test_undo_of_a_cancelled_instruction_knows_what_is_highlighted(desk, read):  # noqa: F811
+    e, d = desk.engine, desk.desk
+    d.owns_primary, d.copy = lambda: False, lambda target: desk.board.setMimeData(engine.plain("what is highlighted"))
+    old = e._new_session(d.front, True)
+    if read:
+        old.selection = "what was highlighted then"
+        old.selected.set()
+    e.last = old
+    e._set("notice", "Cancelled", "Undo")
+    e.act()
+    again = e.pending[-1]
+    assert desk.wait(again.selected.is_set, 3) and again.selection == ("what was highlighted then" if read else "what is highlighted")
+
+
+def test_the_last_one_again_after_a_restart(desk):  # noqa: F811
+    """A later correction in the history has to reach it, and if it fails, all of it is copied and not one part."""
+    e = desk.engine
+    id_ = desk.store.add("ask kowalsky", "Ask Kowalsky.", "Slack", 2, 100, False, True)
+    e.pasteLast()
+    assert desk.wait(lambda: desk.desk.pasted == ["Ask Kowalsky."], 2) and (e._last_text, e._last_id, e._last_raw) == ("Ask Kowalsky.", id_, "ask kowalsky")
+    e.corrected(id_, "Ask Kowalsky.", "Ask Kowalski.")
+    e.pasteLast()
+    assert desk.wait(lambda: desk.desk.pasted[1:] == ["Ask Kowalski."], 3)
+
+
+def test_a_click_on_the_pill_or_into_a_terminal_glues_nothing_together(desk):  # noqa: F811
+    """On Windows clicks are asked for, and those on the pill are among them. Terminals there and on a Mac are only known as windows for texts in parts."""
+    e, clicks = desk.engine, []
+    desk.desk.clicked = lambda: bool(clicks and clicks.pop())
+    assert desk.say("One.") == "One."
+    e.on_us = lambda: True
+    clicks.append(True)
+    assert desk.say("Two.") == " Two."
+    e.on_us = lambda: False
+    clicks.append(True)
+    assert desk.say("Three.") == "Three.", "elsewhere, it puts the cursor somewhere"
+    desk.desk.front = {**desk.desk.front, "class": "WindowsTerminal", "parts": True}
+    assert desk.say("Four.") == "Four."
+    clicks.append(True)
+    assert desk.say("Five.") == " Five."
+
+
+# --- many made-up days ------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("may", ["windows", "windows keys enter", "still", "still enter windows", "manager", "manager windows enter"])
+def test_whatever_happens_each_text_arrives_once_or_is_left_with_a_message(monkeypatch, may):
+    wrong = {n: found for n in range(150) if (found := days.day(monkeypatch, n, set(may.split())))}
+    assert not wrong

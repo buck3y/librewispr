@@ -234,8 +234,9 @@ def test_a_word_that_is_marked_with_the_mouse(life):
         e._on_key("click", time.monotonic())
         marked[0] = what
         type(e.desktop).focused = lambda s: {"class": "Editor", "window": window}
+        life.followed = False
         r._marked()
-        return life.followed
+        return life.wait(lambda: life.followed, 0.3)
     dictate()
     assert click("kira")
     life.press("Kyra", "")
@@ -249,7 +250,23 @@ def test_a_word_that_is_marked_with_the_mouse(life):
     e._on_key("click", time.monotonic())
     e._on_key("other", time.monotonic() + 0.01)
     r._marked()
-    assert life.followed is False, "somebody typed something before it was known"
+    assert not life.wait(lambda: life.followed, 0.3), "somebody typed something before it was known"
+
+
+def test_a_busy_program_holds_nothing_up_while_a_word_is_marked_in_it(life):
+    """Qt waits for its answer on the main thread, and that took up to 15 seconds."""
+    e, r = life.engine, life.retouch
+    type(e.desktop).focused = lambda s: {"class": "Editor", "window": 5}
+    type(e.desktop).read_clipboard = lambda s, found, until, which: (time.sleep(0.5), found.update({"UTF8_STRING": b"kira"}))[0]
+    for during, follows in ((lambda: None, True), (lambda: e._on_key("other", time.monotonic()), False)):
+        e._pasted_to = {"class": "Editor", "window": 5}
+        e.typed.emit("Can you ask kira about it", False)
+        e._on_key("click", time.monotonic())
+        life.followed, begun = False, time.monotonic()
+        r._marked()
+        assert time.monotonic() - begun < 0.2
+        during()
+        assert life.wait(lambda: life.followed, 1) is follows
 
 
 

@@ -10,6 +10,7 @@ On Linux with X11, a word of that text can also be marked with the mouse: there,
 from __future__ import annotations
 
 import re
+import threading
 import time
 from collections import Counter, deque
 from collections.abc import Callable
@@ -203,6 +204,7 @@ class Fix(NamedTuple):
 class Retouch(QObject):
     """Between the keys and the dictionary."""
     teaching = Signal()  # a word is about to go into the dictionary, and it may be among those that were just deleted
+    _read = Signal(float, str)  # what is highlighted, and the click that it was done with
 
     def __init__(self, engine, store, parent=None):
         super().__init__(parent)
@@ -228,6 +230,7 @@ class Retouch(QObject):
         self._enough.timeout.connect(self.stop)
         self._marks = QTimer(self, singleShot=True, interval=60)  # by then the click is known as well
         self._marks.timeout.connect(self._marked)
+        self._read.connect(self._was_marked)
         board = QGuiApplication.clipboard()
         if board.supportsSelection() and not hasattr(engine.desktop, "prepare"):  # X11. On Wayland no key can be followed anyway
             board.selectionChanged.connect(self._marks.start)
@@ -291,19 +294,26 @@ class Retouch(QObject):
     @Slot()
     def _marked(self) -> None:
         """Something else is highlighted now. If that was done with the mouse, and it is a word of ours, then what is typed next takes its place."""
+        if self._by_mouse():
+            threading.Thread(target=lambda clicked: self._read.emit(clicked, self._highlighted()), args=(self._clicked,), daemon=True).start()
+
+    def _by_mouse(self) -> bool:
         e = self.engine
-        if not self._aside or self.copies or not self._clicked or e.last_input != self._clicked or time.monotonic() - self._clicked > 5 \
-                or (e.desktop.focused() or {}).get("window") != self._window:
-            return
-        words = self._highlighted().strip()
-        if len(words) < 80 and all(c.select(words) for c in self._aside):
+        return bool(self._aside and not self.copies and self._clicked and e.last_input == self._clicked and time.monotonic() - self._clicked <= 5
+                    and (e.desktop.focused() or {}).get("window") == self._window)
+
+    @Slot(float, str)
+    def _was_marked(self, clicked: float, words: str) -> None:
+        words = words.strip()
+        if clicked == self._clicked and self._by_mouse() and len(words) < 80 and all(c.select(words) for c in self._aside):
             self._follow(self._aside)
             self.begun = True
 
-    @staticmethod
-    def _highlighted() -> str:
-        board = QGuiApplication.clipboard()
-        return board.text(board.Mode.Selection)
+    def _highlighted(self) -> str:
+        """For a thread: the program it is highlighted in may be busy, and Qt would wait for its answer for many seconds."""
+        found: dict[str, bytes] = {}
+        self.engine.desktop.read_clipboard(found, time.monotonic() + 0.3, "PRIMARY")
+        return found.get("UTF8_STRING", b"").decode("utf-8", "replace")
 
     @Slot()
     def _settled(self) -> None:
