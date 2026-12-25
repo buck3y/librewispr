@@ -9,6 +9,10 @@
 
 ## Improved
 
+- **The first word is complete.** On GNU/Linux the microphone stays open for two minutes after a dictation. The next one then has the sound from the moment the key goes down, and a little from before it. Until now, up to a seventh of a second was missing. It can be turned off in Settings.
+- **The text is there sooner.** LibreWispr cleans up finished sentences while you are still talking. Sentences that are right already are typed as they are.
+- **The clean-up can't exchange words.** If it puts a word in the place of another one that sounds different, LibreWispr keeps what was heard.
+- **Models never outlive LibreWispr.** If the program is ended by force, its models are removed from memory too.
 - **Text needs less fixing.** Spoken addresses, file names and prices are written as such. "You know" and "like" between commas are left out. Emails get their greeting and closing on lines of their own, and long texts get paragraphs.
 - **Two short dictations read as two sentences.** In chats and terminals the full stop between them was missing.
 - **The dictionary asks when it makes sense:** wherever the word stands and however it is corrected, but not when you only changed your mind.

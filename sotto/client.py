@@ -353,6 +353,7 @@ class Client:
             return self.polish(raw, category, style, [], before, hints)
         if not text.plausible(raw, clean, known):
             return None
+        clean = text.own_words(raw, clean, known)
         wrong = text.invented(raw, clean)
         if wrong and text.is_tuned(model):  # it can't be asked again
             clean, wrong = text.as_said(raw, clean, wrong), []

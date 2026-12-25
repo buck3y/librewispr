@@ -621,6 +621,26 @@ def lost(raw: str, clean: str) -> list[str]:
     return out
 
 
+def own_words(raw: str, clean: str, known: list[str] = ()) -> str:
+    """With the word that was heard, where a model put another one in its place that sounds different: of "LibreOrchester" it made "LibreOffice". One that sounds alike
+    ("milvis", Milvus) is most likely what was meant, and so are the person's own words."""
+    from .learn import alike, sound
+    a, b, allowed = _norm(raw), _norm(clean), set(_norm(f"{raw} {' '.join(known)}"))
+    for op, i, k, j, m in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if op != "replace" or k - i != m - j:
+            continue
+        for said, typed in zip(a[i:k], b[j:m]):
+            if min(len(said), len(typed)) < 4 or not (said + typed).isalpha() or typed in allowed or {said, typed} & (_EMPTY | _SIGNS) or said[:4] == typed[:4] and min(len(said), len(typed)) < 9:
+                continue
+            if alike(sound(said), sound(typed)) < 0.72 and SequenceMatcher(None, said, typed).ratio() < 0.72 and clean.lower().count(typed) == 1:
+                heard = re.search(rf"\b{said}\b", raw, re.I)
+                at = clean.lower().index(typed)
+                word = heard[0] if heard else said
+                begins = clean[at].isupper() and re.search(r"(?:^|[.!?]\s)$", clean[:at])
+                clean = clean[:at] + (word[:1].upper() + word[1:] if begins else word) + clean[at + len(typed):]
+    return clean
+
+
 _GLUE = set("a an the and or but to of in on at for with from by as is are was were it its he she we they i you my our your his her their this that also then".split())
 
 

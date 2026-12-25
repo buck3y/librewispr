@@ -1,4 +1,5 @@
 """Models hold gigabytes: none may be left behind when LibreWispr is killed."""
+import os
 import subprocess
 import sys
 import time
@@ -49,7 +50,7 @@ def test_ended_by_the_app():
 def test_with_less_priority():
     p = children.start(["nice", "-n", "10", *SLEEP])
     time.sleep(0.3)
-    assert subprocess.run(["ps", "-o", "ni=", "-p", str(p.pid)], capture_output=True, text=True).stdout.strip() == "10"
+    assert subprocess.run(["ps", "-o", "ni=", "-p", str(p.pid)], capture_output=True, text=True).stdout.strip() == str(min(19, os.nice(0) + 10))
     children.end(p)
 
 

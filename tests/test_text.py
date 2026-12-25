@@ -394,3 +394,18 @@ def test_a_text_is_divided_only_after_a_finished_sentence():
                   "First fix the login bug because it blocks everybody else today. Second update the read me.",  # a list
                   "I think that before we go on with all of this we should really go and ask Dr. Miller about the results of the test"):
         assert text.head_and_tail(whole) == ("", whole)
+
+
+@pytest.mark.parametrize("said, typed, wanted", [
+    ("Update my Linux with LibreOrchester constantly.", "Update my Linux with LibreOffice constantly.", "Update my Linux with LibreOrchester constantly."),
+    ("The kids are at the harbour today.", "The children are at the harbour today.", "The kids are at the harbour today."),
+    ("Milvis is what we use.", "Milvus is what we use.", "Milvus is what we use."),  # sounds alike: a mishearing put right
+    ("It's a propriety format in that direct.", "It's a proprietary format in that directory.", "It's a proprietary format in that directory."),
+    ("Move it Friday, no wait, Monday.", "Move it Monday.", "Move it Monday."),
+    ("Um, so we goes there, and it works.", "So we go there, and it works.", "So we go there, and it works.")])
+def test_a_word_nobody_said_doesnt_take_the_place_of_one(said, typed, wanted):
+    assert text.own_words(said, typed) == wanted
+
+
+def test_the_persons_own_words_may():
+    assert text.own_words("Ask Kiara about it.", "Ask Xochitl about it.", ["Xochitl"]) == "Ask Xochitl about it."

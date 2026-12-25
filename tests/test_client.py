@@ -200,7 +200,7 @@ def test_a_proxy_gets_nothing_that_stays_on_this_computer(proxy, client, monkeyp
     for host in ("127.0.0.1", "localhost"):
         c.data.update(stt_url=f"http://{host}:{port}/v1")
         assert Client(c).transcribe(PCM) == "send it by friday no wait thursday"
-    assert Client(c).polish("so send it by friday", "other", "formal", []) == "Send it by Thursday."
+    assert Client(c).polish("so send it by friday no wait thursday", "other", "formal", []) == "Send it by Thursday."
     r = localstt.Recognizer()
     r._server = lambda name: SimpleNamespace(url=f"http://127.0.0.1:{port}/v1", key="k", stop=lambda: None)
     assert r._listen("cohere-2b", PCM, "").split() == "send it by friday no wait thursday".split()
