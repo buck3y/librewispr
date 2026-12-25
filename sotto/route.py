@@ -13,6 +13,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import project
 from .learn import alike, ordinary, sound
 from .system import WINDOWS
 
@@ -72,7 +73,7 @@ class Herdr:
         return "" if ok else f"{to.name} is waiting for an answer" if "agent_blocked" in out else f"Couldn't reach {to.name}"
 
     def in_front(self, client: int) -> str:
-        if Path(f"/proc/{client}/cmdline").read_bytes().strip(b"\0").count(b"\0"):  # with options it may show another computer, or another session
+        if project.arguments(client):  # with options it may show another computer, or another session
             return ""
         ok, out = _run("herdr", "agent", "list")
         return next((a["agent"] for a in json.loads(out)["result"]["agents"] if a.get("focused") and a.get("agent")), "") if ok else ""

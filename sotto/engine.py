@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from PySide6.QtCore import Property, QMimeData, QObject, QTimer, Signal, Slot
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QImage
 
 from . import audio, localstt, project, sounds, text
 from .client import Client, ServerError
@@ -236,6 +236,7 @@ def from_formats(seen: dict[str, bytes]) -> QMimeData:
     return data
 
 
+_IMAGE = "application/x-qt-image"
 PASSING = 'application/x-qt-windows-mime;value="ExcludeClipboardContentFromMonitorProcessing"' if WINDOWS else "x-kde-passwordManagerHint"
 
 
@@ -1054,8 +1055,11 @@ class Engine(QObject):
             self._saved = QMimeData()
             current, end = QGuiApplication.clipboard().mimeData(), time.monotonic() + CLIPBOARD_S
             for f in sorted(current.formats() if current else [], key=lambda f: not f.startswith("text/")):
-                if time.monotonic() < end:
+                if time.monotonic() < end and f != _IMAGE:
                     self._saved.setData(f, current.data(f))
+            # Windows and macOS have forms of their own for a picture, which aren't among the formats. Without this, only a few programs could paste it again.
+            if current and current.hasImage() and not current.hasText() and isinstance(image := current.imageData(), QImage) and not image.isNull():
+                self._saved.setImageData(image)
             return then()
         if not self._copied:
             self._look_at_clipboard()
@@ -1134,11 +1138,11 @@ class Engine(QObject):
             return self._flush()
         if not picture:
             return self._keep_clipboard(lambda: self._put(out, target))
-        return self._keep_clipboard(lambda: self.picture.first(self._saved, target, lambda done: self._after_picture(done, out, target)))
+        return self._keep_clipboard(lambda: self.picture.first(self._saved, target, out, lambda done, rest: self._after_picture(done, rest, target)))
 
     def _after_picture(self, done: bool, out: str, target: dict) -> None:
-        """The words follow. Agents put a space after a picture themselves."""
-        self._paste(out.lstrip(" ") if done else out, target)
+        """The words follow."""
+        self._paste(out, target)
         if done and not self.config["picture_told"]:
             QTimer.singleShot(1200, self._tell_picture)
 
@@ -1232,6 +1236,7 @@ class Engine(QObject):
                     return
                 log("clipboard: restoring, was read:", bool(mine.served))
                 board.setMimeData(marked(saved)) if saved.formats() else board.clear()
+                self.picture.ours()
             else:
                 QTimer.singleShot(60, step)
         QTimer.singleShot(60, step)

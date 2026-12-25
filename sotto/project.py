@@ -15,6 +15,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from .learn import alike, sound
+from .system import MAC
 
 _DEFINED = re.compile(r"^[ \t]*(?:export\s+|pub(?:\([a-z]+\))?\s+|public\s+|private\s+|static\s+|async\s+|default\s+)*"
                       r"(?:def|class|function|func|fn|struct|enum|trait|interface|type|const|component)\s+\*?([A-Za-z_][A-Za-z0-9_]{2,40})", re.M)
@@ -70,31 +71,51 @@ def front(pid: int) -> int:
     return best[2] if best else 0
 
 
-def in_front(pid: int) -> list[dict[int, str]]:
-    """What runs in the foreground under a terminal's process (Linux): the programs, by number, for each window or tab that could be the one in front.
+def _ps() -> tuple[dict[int, list[int]], dict[int, tuple[int, int, int, str]], dict[int, str]]:
+    """The same as _processes on a Mac, with the names of the programs."""
+    kids: dict[int, list[int]] = {}
+    info, names = {}, {}
+    for line in subprocess.run(["/bin/ps", "-axo", "pid=,ppid=,pgid=,tpgid=,tty=,ucomm="], capture_output=True, text=True, timeout=2).stdout.splitlines():
+        pid, parent, group, front_, tty, name = line.split(None, 5)
+        kids.setdefault(int(parent), []).append(int(pid))
+        info[int(pid)], names[int(pid)] = (0, int(group), int(front_), "" if tty.startswith("?") else tty), name.strip()
+    return kids, info, names
+
+
+def in_front(pid: int, server: str = "") -> list[dict[int, str]]:
+    """What runs in the foreground under a terminal's process: the programs, by number, for each window or tab that could be the one in front. Not on Windows.
+    `server`: a program of this name holds them instead, as in iTerm.
 
     One process can hold many of them. The system says when each was last typed in, but only to within eight seconds."""
-    kids, info = _processes()
-    typed: dict[int, tuple[float, int]] = {}  # terminal -> when it was used, and its foreground group
-    todo = [pid]
+    kids, info, *known = _ps() if MAC else _processes()
+    names: dict[int, str] = known[0] if known else {}
+    typed: dict[int | str, tuple[float, int]] = {}  # terminal -> when it was used, and its foreground group
+    todo = [pid, *(p for p, n in names.items() if server and n.startswith(server))]
     while todo:
         here = todo.pop()
         todo += kids.get(here, [])
         _, group, front_, tty = info.get(here, (0, 0, -1, 0))
         if here != pid and tty and group == front_ and tty not in typed:
             with suppress(OSError):
-                typed[tty] = os.stat(f"/dev/pts/{tty & 0xff | tty >> 12 & 0xfff00}").st_atime, group
+                typed[tty] = os.stat(f"/dev/{tty}" if MAC else f"/dev/pts/{tty & 0xff | tty >> 12 & 0xfff00}").st_atime, group
     last = max((when for when, _ in typed.values()), default=0.0)
-    return [{p: n for p, (_, group, _, on) in info.items() if on == tty and group == g and (n := name_of(p))} for tty, (when, g) in typed.items() if last - when < 10]
+    return [{p: n for p, (_, group, _, on) in info.items() if on == tty and group == g and (n := name_of(p, names.get(p, "")))} for tty, (when, g) in typed.items() if last - when < 10]
 
 
-def name_of(pid: int) -> str:
+def arguments(pid: int) -> list[str]:
+    """What a program was started with, after its own name."""
+    if MAC:
+        return subprocess.run(["/bin/ps", "-o", "args=", "-p", str(pid)], capture_output=True, text=True, timeout=2).stdout.split()[1:]
+    return Path(f"/proc/{pid}/cmdline").read_bytes().decode("utf-8", "replace").rstrip("\0").split("\0")[1:]
+
+
+def name_of(pid: int, name: str = "") -> str:
     """What a program is called. For a script, that's the name of the script, not of what runs it."""
     try:
-        name = Path(f"/proc/{pid}/comm").read_text().strip()
+        name = name or Path(f"/proc/{pid}/comm").read_text().strip()
         if name in ("node", "bun", "deno", "python", "python3", "MainThread"):
-            args = Path(f"/proc/{pid}/cmdline").read_bytes().decode("utf-8", "replace").split("\0")
-            return next((Path(a).name.removesuffix(".js") for a in args[1:4] if a and not a.startswith("-")), name)
+            args = arguments(pid)
+            return next((Path(a).name.removesuffix(".js") for a in args[:3] if a and not a.startswith("-")), name)
         return name
     except OSError:
         return ""

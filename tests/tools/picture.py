@@ -1,8 +1,9 @@
-"""A picture that was just copied goes in before the words: the app, the real Claude Code in Ghostty, and a picture copied by another program.
-nested.sh python picture.py [plain|tmux|herdr|shell]...   Claude Code gets a home of its own and a stand-in for the model, which writes down what it is sent. So it
+"""A picture that was just copied goes in before the words: the app, the real Claude Code in a terminal, and a picture copied by another program.
+On Linux: nested.sh python picture.py [plain|tmux|herdr|shell]..., in Ghostty. On Windows and macOS: python picture.py, in a console window or Terminal. Claude Code gets a home of its own and a stand-in for the model, which writes down what it is sent. So it
 needs no login, and never sees your settings, sessions or clipboard."""
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -12,14 +13,18 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-repo, ways = Path(__file__).resolve().parents[2], sys.argv[1:] or ["plain", "tmux", "herdr", "shell"]
+WINDOWS, MAC = sys.platform == "win32", sys.platform == "darwin"
+LINUX = not WINDOWS and not MAC
+repo, ways = Path(__file__).resolve().parents[2], sys.argv[1:] or (["plain", "tmux", "herdr", "shell"] if LINUX else ["plain"])
 claude, herdr, tmp, failures = shutil.which("claude"), shutil.which("herdr"), Path(tempfile.mkdtemp(prefix="sotto-picture-")), []
 for f in ("api", ".claude", "sotto", "librewispr"):
     (tmp / f).mkdir()
 for v in [v for v in os.environ if v.startswith(("HERDR", "TMUX", "CLAUDE", "ANTHROPIC", "XDG_"))]:
     del os.environ[v]
-os.environ.update({"HOME": str(tmp), "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent", "TMUX_TMPDIR": str(tmp), "PATH": f"/usr/bin:/bin:{Path(claude).parent}", "SHELL": "/bin/bash", "XDG_RUNTIME_DIR": str(tmp),
-                   **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE", "STATE")}})
+os.environ.update({f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE", "STATE")})
+os.environ.update({"APPDATA": str(tmp), "LOCALAPPDATA": str(tmp)} if WINDOWS else {})
+if LINUX:
+    os.environ.update({"HOME": str(tmp), "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent", "TMUX_TMPDIR": str(tmp), "PATH": f"/usr/bin:/bin:{Path(claude).parent}", "SHELL": "/bin/bash", "XDG_RUNTIME_DIR": str(tmp)})
 for f in ("sotto", "librewispr"):
     (tmp / f / "config.json").write_text(json.dumps({"setup_done": True, "sound": "off", "cleanup": False, "stt_source": "server", "picture_told": True}))
 sent = []
@@ -67,12 +72,13 @@ env = {**os.environ, "CLAUDE_CONFIG_DIR": str(tmp / ".claude"), "ANTHROPIC_BASE_
        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "LIBGL_ALWAYS_SOFTWARE": "1"}
 
 sys.path.insert(0, str(repo))
-from Xlib import XK, X, display  # noqa: E402
-from Xlib.ext import xtest  # noqa: E402
+import boards  # noqa: E402
+
+from PySide6.QtGui import QColor, QImage  # noqa: E402
 
 from sotto import app  # noqa: E402
 
-d, a = display.Display(), app.App(sys.argv[:1], hidden=True)
+a = app.App(sys.argv[:1], hidden=True)
 a.hub.poll.stop()
 e = a.engine
 
@@ -92,31 +98,62 @@ def expect(ok, what):
     ok or failures.append(what)
 
 
+boards.pump = pump
+if WINDOWS:
+    from sotto.desktop import windows
+    CODES = {"Alt": 0xA4, "Control_L": 0xA2, "v": 0x56, "Return": 0x0D, "Escape": 0x1B}
+    PASTE = "Alt", "v"
+
+    def key(name, down):
+        windows.send_keys([(CODES[name], down)], tag=0)
+elif MAC:
+    import Quartz as Q
+    CODES = {"Control_L": 59, "v": 9, "Return": 36, "Escape": 53}
+    PASTE, held = ("Control_L", "v"), set()
+
+    def key(name, down):
+        e = Q.CGEventCreateKeyboardEvent(None, CODES[name], down)
+        if name == "Control_L":
+            (held.add if down else held.discard)(name)
+            Q.CGEventSetType(e, Q.kCGEventFlagsChanged)
+        Q.CGEventSetFlags(e, Q.kCGEventFlagMaskControl | 0x1 if held else 0)
+        Q.CGEventPost(Q.kCGHIDEventTap, e)
+else:
+    from Xlib import XK, X, display
+    from Xlib.ext import xtest
+    d, PASTE = display.Display(), ("Control_L", "v")
+
+    def key(name, down):
+        xtest.fake_input(d, X.KeyPress if down else X.KeyRelease, d.keysym_to_keycode(XK.string_to_keysym(name)))
+        d.sync()
+
+
 def chord(*names):
-    codes = [d.keysym_to_keycode(XK.string_to_keysym(n)) for n in names]
-    for c in codes:
-        xtest.fake_input(d, X.KeyPress, c)
-    for c in reversed(codes):
-        xtest.fake_input(d, X.KeyRelease, c)
-    d.sync()
+    for n in names:
+        key(n, True)
+    for n in reversed(names):
+        key(n, False)
 
 
-def copy(n, size="1600x1000"):
+def copy(n):
     """A picture, copied by another program."""
     f = tmp / f"{n}.png"
-    subprocess.run(["convert", "-size", size, f"gradient:hsl({n * 60},90%,50%)-white", str(f)], check=True)
-    subprocess.run(["xclip", "-selection", "clipboard", "-t", "image/png", "-i", str(f)], check=True)
-    pump(0.4)
-    return f.read_bytes()
+    image = QImage(1600, 1000, QImage.Format.Format_RGB32)
+    image.fill(QColor.fromHsv(n * 50, 200, 200))
+    image.save(str(f))
+    boards.copy_picture(f)
+    pump(1.6 if MAC else 0.5)
+    return image.pixelColor(800, 500).getRgb()
 
 
 def copied():
-    p = subprocess.Popen(["xclip", "-selection", "clipboard", "-t", "image/png", "-o"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    got = []
-    t = threading.Thread(target=lambda: got.append(p.communicate()[0]))
-    t.start()
-    pump(4, lambda: not t.is_alive())
-    return got[0] if got else b""
+    f = tmp / f"back-{time.time_ns()}.png"
+    image = boards.read_picture(f)
+    return None if image.isNull() else image.pixelColor(800, 500).getRgb()
+
+
+def near(one, two):
+    return bool(one and two) and all(abs(x - y) < 12 for x, y in zip(one, two))
 
 
 def say(words, **more):
@@ -141,7 +178,22 @@ def send():
 
 def shoot(name):
     if out := os.environ.get("SOTTO_SHOTS"):
-        subprocess.run(["import", "-window", "root", f"{out}/{name}.png"])
+        subprocess.run(["import", "-window", "root", f"{out}/{name}.png"]) if LINUX else a.qt.primaryScreen().grabWindow(0).save(f"{out}/{name}.png")
+
+
+class Terminal:
+    """Apple's: it is told to open a script."""
+    def __init__(self):
+        f = tmp / "claude.command"
+        f.write_text("#!/bin/bash\n" + "".join(f"export {k}={shlex.quote(env[k])}\n" for k in env if k.startswith(("CLAUDE", "ANTHROPIC", "DISABLE", "PATH"))) + f"cd {tmp / 'api'}\nexec {claude}\n")
+        f.chmod(0o755)
+        subprocess.run(["open", "-a", "Terminal", str(f)], check=True)
+
+    def terminate(self):
+        subprocess.run(["pkill", "-f", str(claude)])
+
+    def wait(self, _):
+        pass
 
 
 def ghostty(*command):
@@ -150,6 +202,10 @@ def ghostty(*command):
 
 
 def through(way):
+    if WINDOWS:
+        return subprocess.Popen([claude], env=env, cwd=tmp / "api", creationflags=subprocess.CREATE_NEW_CONSOLE)
+    if MAC:
+        return Terminal()
     if way == "tmux":
         return ghostty("tmux", "-f", "/dev/null", "new-session", claude)
     if way == "herdr":
@@ -164,7 +220,7 @@ def through(way):
 
 def with_claude(way):
     t = through(way)
-    pump(5)
+    pump(5 if LINUX else 10)
     if way == "herdr":
         chord("Return")  # its welcome
         pump(1)
@@ -172,11 +228,13 @@ def with_claude(way):
         chord("Escape")
         pump(1.5)
     shoot(f"{way}-ready")
+    front = e.desktop.focused() or {}
+    print("     in front:", front, e.desktop.in_front(front), flush=True)
     one = copy(1)
     took = say("What is wrong in this picture?")
     shoot(f"{way}-first")
     pump(1.5)
-    expect(copied() == one, f"{way}: the picture is on the clipboard again")
+    expect(near(copied(), one), f"{way}: the picture is on the clipboard again")
     got = send()
     expect(bool(got) and got.count("image") == 1 and any("What is wrong in this picture?" in b for b in got), f"{way}: the picture and the words arrive, the words after {took:.2f} s: {got}")
     if not got:
@@ -184,15 +242,14 @@ def with_claude(way):
     say("And now without a picture.")
     got = send()
     expect(got == ["And now without a picture."], f"{way}: the same picture isn't pasted twice: {got}")
-    two = copy(2)
+    copy(2)
     say("First I say something.")
     say("Then something else.")
     got = send()
     expect(bool(got) and got.count("image") == 1 and got[0].endswith("First I say something. Then something else."), f"{way}: two dictations after one new picture: {got}")
-    three = copy(3)
-    pump(0.3)
-    chord("Control_L", "v")
-    pump(1)
+    copy(3)
+    chord(*PASTE)
+    pump(1 if LINUX else 2.5)
     say("I pasted it myself.")
     got = send()
     expect(bool(got) and got.count("image") == 1, f"{way}: a picture pasted by hand isn't pasted again: {got}")
@@ -211,14 +268,13 @@ def with_claude(way):
     say("Then a picture.")
     shoot(f"{way}-middle")
     got = send()
-    expect(bool(got) and got.count("image") == 1, f"{way}: a picture in the middle of a text: {got}")
+    expect(bool(got) and got.count("image") == 1 and got[0].startswith("Some words first. [Image #"), f"{way}: a picture in the middle of a text: {got}")
     e.config.data["picture_first"] = False
     copy(6)
     say("Switched off.")
     got = send()
     expect(got == ["Switched off."], f"{way}: it can be switched off: {got}")
     e.config.data["picture_first"] = True
-    assert one != two != three
     return t
 
 
@@ -231,7 +287,7 @@ def with_a_shell():
     chord("Return")
     expect(pump(3, box.exists) and box.read_text() == "hello\n", "shell: only the words arrive")
     pump(1.2)
-    expect(len(copied()) > 100 and e.picture.waiting(), "shell: the picture is still there, and still new")
+    expect(copied() and e.picture.waiting(), "shell: the picture is still there, and still new")
     return t
 
 
@@ -242,7 +298,8 @@ try:
         t.wait(5)
         pump(0.5)
 finally:  # they stay when their window closes. These are the ones in our own home, not the user's
-    subprocess.run(["tmux", "kill-server"], stderr=subprocess.DEVNULL)
+    if "tmux" in ways:
+        subprocess.run(["tmux", "kill-server"], stderr=subprocess.DEVNULL)
     if "herdr" in ways:
         subprocess.run([herdr, "server", "stop"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 print(f"{len(failures)} failures" if failures else "all good")

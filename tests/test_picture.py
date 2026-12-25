@@ -22,9 +22,16 @@ linux = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="looks i
     ([{5: "claude"}, {9: "claude"}], "claude"),
     ([{5: "herdr"}], "pi"), ([{5: "tmux: client"}], ""), ([{5: "ssh"}], ""), ([], "")])
 def test_which_agent_is_in_front(monkeypatch, fronts, kind):
-    monkeypatch.setattr(project, "in_front", lambda pid: fronts)
+    monkeypatch.setattr(picture, "TAKES", {"claude", "pi"})
     monkeypatch.setattr(route, "in_front", lambda program, client: {"herdr": "pi"}.get(program, ""))
-    assert picture.agent(1) == kind
+    desktop = type("Desktop", (), {"in_front": staticmethod(lambda target: fronts)})
+    assert picture.agent(desktop, {"title": ""}) == kind
+
+
+@pytest.mark.parametrize("title, kind", [("\u2733 Claude Code", "claude"), ("\u2802 Fix the upload", "claude"), ("bash", ""), ("claude notes.txt", "")])
+def test_with_several_tabs_the_title_says_it(title, kind):
+    desktop = type("Desktop", (), {"in_front": staticmethod(lambda target: [{5: "claude"}, {9: "bash"}])})
+    assert picture.agent(desktop, {"title": title}) == kind
 
 
 @linux
@@ -32,13 +39,13 @@ def test_agents_behind_herdr_and_tmux(monkeypatch):
     says = {"herdr": '{"result": {"agents": [{"agent": "claude", "focused": false}, {"agent": "pi", "focused": true}]}}', "tmux": "7\tclaude\t/dev/pts/9\t0\n8\tbash\t/dev/pts/8\t0\n9\tclaude\t/dev/pts/7\t1\n"}
     monkeypatch.setattr(route, "_run", lambda name, *a, **k: (True, says[name]))
     me = os.getpid()
-    monkeypatch.setattr(route.Path, "read_bytes", lambda self: b"herdr\0")
+    monkeypatch.setattr(project.Path, "read_bytes", lambda self: b"herdr\0")
     assert route.in_front("herdr", me) == "pi"
-    monkeypatch.setattr(route.Path, "read_bytes", lambda self: b"herdr\0--remote\0somewhere\0")
+    monkeypatch.setattr(project.Path, "read_bytes", lambda self: b"herdr\0--remote\0somewhere\0")
     assert route.in_front("herdr", me) == ""  # that one runs on another computer
     assert [route.in_front("tmux", n) for n in (7, 8, 9, 10)] == ["claude", "", "", ""]  # 9 is reading back
     says["herdr"] = "it answers differently now"
-    monkeypatch.setattr(route.Path, "read_bytes", lambda self: b"herdr\0")
+    monkeypatch.setattr(project.Path, "read_bytes", lambda self: b"herdr\0")
     assert route.in_front("herdr", me) == ""
 
 
@@ -60,6 +67,24 @@ def test_what_runs_in_the_foreground_of_a_terminal(tmp_path):
         os.close(fd)
 
 
+def test_what_runs_in_the_foreground_on_a_mac(monkeypatch):
+    lines = """    1     0     1     0 ??       launchd
+  400     1   400     0 ??       Terminal
+  401   400   401   403 ttys001  login
+  402   401   402   403 ttys001  zsh
+  403   402   403   403 ttys001  claude
+  404   403   403   403 ttys001  node
+  500     1   500     0 ??       iTermServer-3.5.1
+  501   500   501   501 ttys002  zsh
+"""
+    says = {"-axo": lines, "-o": "node /opt/sotto-helper.js"}
+    monkeypatch.setattr(project, "MAC", True)
+    monkeypatch.setattr(project.subprocess, "run", lambda c, **k: type("Done", (), {"stdout": says[c[1]]}))
+    monkeypatch.setattr(project.os, "stat", lambda path: type("Stat", (), {"st_atime": 100.0}))
+    assert project.in_front(400) == [{403: "claude", 404: "sotto-helper"}]
+    assert project.in_front(499, "iTermServer") == [{501: "zsh"}]
+
+
 class Signals(QObject):
     dataChanged = Signal()
 
@@ -68,13 +93,16 @@ class Signals(QObject):
 def agent(desk, monkeypatch):  # noqa: F811
     """A terminal with an agent in it, which comes for the picture as soon as the keys for it are pressed."""
     w, board, order = desk, desk.board, []
+    w.spaces = []
     w.sig, w.order, w.kind, w.on = Signals(), order, "claude", {"image/png": b"PICTURE"}
     board.dataChanged = w.sig.dataChanged
     monkeypatch.setattr(picture, "QGuiApplication", type("App", (), {"clipboard": staticmethod(lambda: board)}))
-    monkeypatch.setattr(picture, "agent", lambda pid: w.kind)
+    monkeypatch.setattr(picture, "agent", lambda desktop, target: w.kind)
+    for name, on in (("LINUX", True), ("MAC", False)):  # the stand-in is like X11
+        monkeypatch.setattr(picture, name, on)
     w.desk.front = {"class": "ghostty", "title": "", "terminal": True, "window": 1, "pid": 5}
     w.desk.read_clipboard = lambda found, until: (found.update(w.on), True)[1]
-    w.desk.paste_picture = lambda target: QTimer.singleShot(20, lambda: order.append(bytes(board.mimeData().data("image/png"))))
+    w.desk.paste_picture = lambda target, space=False: w.spaces.append(space) or QTimer.singleShot(20, lambda: order.append(bytes(board.mimeData().data("image/png"))))
     paste = w.desk.paste
     w.desk.paste = lambda target: (paste(target), order.append("words"))
     w.engine.picture = picture.Picture(w.engine)
@@ -114,6 +142,17 @@ def test_only_a_picture(agent, on):
     assert agent.said() == ["words"]
 
 
+@pytest.mark.parametrize("kind, words", [("claude", "Look at this."), ("opencode", "Look at this."), ("pi", " Look at this."), ("codex", " Look at this.")])
+def test_the_words_keep_their_distance(agent, kind, words):
+    agent.kind = kind
+    agent.copy()
+    agent.said()
+    assert agent.desk.pasted == [words] and agent.spaces == [False]
+    agent.copy({"image/png": b"ANOTHER"})
+    agent.said("And this.")
+    assert agent.desk.pasted[-1] == words.replace("Look at", "And") and agent.spaces == [False, True]  # right after our own words
+
+
 def test_it_waits_for_an_agent(agent):
     agent.kind = ""  # a shell, where these keys mean something else
     agent.copy()
@@ -142,20 +181,20 @@ def test_not_an_old_one_and_not_when_it_is_off(agent):
 
 def test_an_agent_that_does_not_come_for_it(agent, monkeypatch):
     monkeypatch.setattr(picture, "FETCH_S", 0.1)
-    agent.desk.paste_picture = lambda target: None
+    agent.desk.paste_picture = lambda target, space: None
     agent.copy()
     assert agent.said() == ["words"] and agent.desk.pasted == ["Look at this."]
 
 
 def test_looking_for_the_agent_never_holds_the_words_up(agent, monkeypatch):
     monkeypatch.setattr(picture, "FIND_S", 0.1)
-    monkeypatch.setattr(picture, "agent", lambda pid: time.sleep(1))
+    monkeypatch.setattr(picture, "agent", lambda desktop, target: time.sleep(1))
     agent.copy()
     begun = time.monotonic()
     agent.said()
     assert agent.desk.pasted == ["Look at this."] and time.monotonic() - begun < 3
 
-    def fails(pid):
+    def fails(desktop, target):
         raise OSError
     monkeypatch.setattr(picture, "agent", fails)
     assert agent.said("Again.") == ["words"]

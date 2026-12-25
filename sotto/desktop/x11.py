@@ -19,6 +19,7 @@ from Xlib import XK, X, display, error
 from Xlib.ext import shape, xinput, xtest
 from Xlib.protocol import event
 
+from .. import project
 from . import ASK_S
 
 HOTKEYS = {  # keysym name -> label
@@ -740,8 +741,15 @@ class Desktop:
         """Ctrl+V, or Ctrl+Shift+V in terminals. The text must already be on the clipboard."""
         self._chord(["Shift_L", "Insert"] if target.get("xterm") else ["Control_L", *(["Shift_L"] if target.get("terminal") else []), "v"])
 
-    def paste_picture(self, target: dict) -> None:
+    @staticmethod
+    def in_front(target: dict) -> list[dict[int, str]]:
+        """What runs in the foreground of a terminal's window: see project.in_front."""
+        return project.in_front(target["pid"]) if target.get("terminal") and target.get("pid") else []
+
+    def paste_picture(self, target: dict, space: bool = False) -> None:
         """The keys that coding agents have for a picture. What they do in other programs is something else: see picture.py."""
+        if space:
+            self._chord(["space"])
         self._chord(["Control_L", "v"])
 
     def copy(self, target: dict) -> None:

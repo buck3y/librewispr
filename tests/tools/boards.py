@@ -1,0 +1,70 @@
+"""Copying and reading back with programs of the system itself, so that it isn't Qt talking to Qt."""
+import subprocess
+import sys
+import threading
+
+from PySide6.QtGui import QImage
+
+WINDOWS, MAC = sys.platform == "win32", sys.platform == "darwin"
+pump = None  # the test's own: what is on the clipboard may be ours to hand over, so the app has to go on meanwhile
+
+
+def run(*command, **more):
+    got = []
+    t = threading.Thread(target=lambda: got.append(subprocess.run(command, capture_output=True, timeout=40, **more)))
+    t.start()
+    pump(40, lambda: not t.is_alive())
+    if got and got[0].returncode:
+        print("     ", command[0], got[0].stderr[-300:])
+    return got[0].stdout if got else b""
+
+
+def powershell(script):
+    return run("powershell", "-NoProfile", "-STA", "-Command", "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; " + script)
+
+
+def copy_picture(f):
+    if WINDOWS:
+        powershell(f"[Windows.Forms.Clipboard]::SetImage([Drawing.Image]::FromFile('{f}'))")
+    elif MAC:
+        run("osascript", "-e", f'set the clipboard to (read (POSIX file "{f}") as «class PNGf»)')
+    else:
+        subprocess.run(["xclip", "-selection", "clipboard", "-t", "image/png", "-i", str(f)], check=True)
+
+
+def read_picture(f):
+    if WINDOWS:
+        powershell(f"$i = [Windows.Forms.Clipboard]::GetImage(); if ($i) {{ $i.Save('{f}', [Drawing.Imaging.ImageFormat]::Png) }}")
+    elif MAC:
+        run("osascript", "-e", "set d to the clipboard as «class PNGf»", "-e", f'set f to open for access POSIX file "{f}" with write permission', "-e", "write d to f", "-e", "close access f")
+    else:
+        f.write_bytes(run("xclip", "-selection", "clipboard", "-t", "image/png", "-o"))
+    return QImage(str(f))
+
+
+def copy_files(f):
+    if WINDOWS:
+        powershell(f"$l = New-Object Collections.Specialized.StringCollection; [void]$l.Add('{f}'); [Windows.Forms.Clipboard]::SetFileDropList($l)")
+    elif MAC:
+        run("osascript", "-e", f'set the clipboard to POSIX file "{f}"')
+    else:
+        subprocess.run(["xclip", "-selection", "clipboard", "-t", "text/uri-list", "-i"], input=f.as_uri().encode(), check=True)
+
+
+def read_files():
+    if WINDOWS:
+        return powershell("[Windows.Forms.Clipboard]::GetFileDropList()").decode(errors="replace")
+    if MAC:
+        return run("osascript", "-e", "POSIX path of (the clipboard as «class furl»)").decode(errors="replace")
+    return run("xclip", "-selection", "clipboard", "-t", "text/uri-list", "-o").decode(errors="replace")
+
+
+def forms():
+    """In which of the usual forms other programs are offered what is there."""
+    if WINDOWS:
+        said = powershell("[Windows.Forms.Clipboard]::GetDataObject().GetFormats($false)").decode(errors="replace").split("\n")
+        return {f.strip() for f in said} & {"Bitmap", "DeviceIndependentBitmap", "Format17", "PNG", "FileDrop", "UnicodeText"}
+    if MAC:
+        said = run("osascript", "-e", "clipboard info").decode(errors="replace")
+        return {f for f in ("«class PNGf»", "TIFF picture", "«class furl»", "Unicode text") if f in said}
+    return {f for f in run("xclip", "-selection", "clipboard", "-t", "TARGETS", "-o").decode().split() if "/" in f and not f.startswith("application/x-")}

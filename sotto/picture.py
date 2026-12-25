@@ -9,29 +9,35 @@ words sees the picture above them, and nothing is sent. Afterwards it's back on 
 from __future__ import annotations
 
 import hashlib
+import re
 import threading
 import time
 
 from PySide6.QtCore import QMimeData, QTimer
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QImage
 
-from . import project, route
+from . import route
+from .system import LINUX, MAC, WINDOWS
 
 FRESH_S = 180        # how old a picture may be when somebody begins to talk
 FIND_S = 0.6         # how long looking for the agent may take
 FETCH_S = 1.2        # how long the agent may take to come for the picture. It starts a program for that
 AFTER_MS = 40        # and how long after that before the words follow
 
-TAKES = {"claude", "codex", "gemini", "grok", "opencode", "pi"}  # agents that take a picture from the clipboard with Ctrl+V
-_AROUND = {"tmux: client", "herdr"}  # what these show runs elsewhere
+TAKES = {"claude", "grok"} if WINDOWS else {"claude", "codex", "gemini", "grok", "opencode", "pi"}  # agents that take a picture from the clipboard with the keys in paste_picture
+_SPACE = {"claude", "opencode"}  # those that put a space after it themselves. Pi, for one, writes the name of a file and nothing after it
+_AROUND = {"tmux: client", "tmux", "herdr"}  # what these show runs elsewhere
+_BUSY = re.compile(r"[\u2733\u2800-\u28ff] ")  # Claude Code begins its window's title with a star, or with dots that move
 
 
-def agent(pid: int) -> str:
-    """The agent that takes pictures and is in front in this terminal, or "". It may take a moment, so not for the main thread."""
+def agent(desktop, target: dict) -> str:
+    """The agent that takes pictures and is in front in this window, or "". It may take a moment, so not for the main thread."""
     kinds = set()
-    for programs in project.in_front(pid):
+    for programs in desktop.in_front(target):
         around = next(((n.partition(":")[0], p) for p, n in programs.items() if n in _AROUND), None)
         kinds.add(route.in_front(*around) if around else next((kind for n in programs.values() if (kind := route.kind_of(n)) in route.KINDS), ""))
+    if len(kinds) > 1 and "claude" in kinds and _BUSY.match(target.get("title", "")):
+        return "claude"
     return kind if len(kinds) == 1 and (kind := kinds.pop()) in TAKES else ""  # with a shell beside it, it isn't sure which one is in front
 
 
@@ -39,7 +45,10 @@ def kind_of(data: QMimeData | None) -> str:
     """In which form there is a picture, if that is all there is: text from a spreadsheet comes with a picture of itself."""
     if data is None or data.hasText() or data.hasUrls():
         return ""
-    return next((f for f in data.formats() if f.startswith("image/") and "svg" not in f), "")
+    return next((f for f in data.formats() if f.startswith("image/") and "svg" not in f), "") if LINUX else IMAGE if data.hasImage() else ""
+
+
+IMAGE = "application/x-qt-image"  # Qt's own name for a picture in whatever form the system has
 
 
 class Handed(QMimeData):
@@ -50,7 +59,10 @@ class Handed(QMimeData):
         self.asked = self.served = 0.0
         self.serial = 0
         for f in saved.formats():
-            self.setData(f, saved.data(f))
+            if f != IMAGE:
+                self.setData(f, saved.data(f))
+        if not LINUX:
+            self.setImageData(saved.imageData())
         self.setData(passing, b"secret")
 
     def formats(self):
@@ -58,7 +70,7 @@ class Handed(QMimeData):
         return super().formats()
 
     def retrieveData(self, mime, type_):
-        if mime.startswith("image/"):
+        if mime.startswith("image/") or mime == IMAGE:
             self.served = time.monotonic()
         return super().retrieveData(mime, type_)
 
@@ -71,21 +83,39 @@ class Picture:
         self._at = 0.0        # when something was last copied that hasn't been pasted since
         self._gone = b""      # the last picture that was pasted, as a fingerprint
         self._by_hand = None  # what was on the clipboard when somebody pasted it
-        QGuiApplication.clipboard().dataChanged.connect(self.copied)
+        self._serial = 0
+        if MAC:  # there, Qt only notices once its own window is in front
+            self._look = QTimer(engine, interval=1000)
+            self._look.timeout.connect(self._changed)
+            self._look.start()
+            self.ours()
+        else:
+            QGuiApplication.clipboard().dataChanged.connect(self.copied)
 
     @property
     def possible(self) -> bool:
         return hasattr(self.engine.desktop, "paste_picture")
 
+    def ours(self) -> None:
+        """What the user had copied was put back, so it isn't new."""
+        self._serial = self.engine.desktop.clipboard_serial() if MAC else 0
+
+    def _changed(self) -> None:
+        if not self.engine.working and self.engine.desktop.clipboard_serial() != self._serial:
+            self.ours()
+            self.copied()
+
     def copied(self) -> None:
-        if self.possible and self.engine.config["picture_first"] and not QGuiApplication.clipboard().ownsClipboard():
+        if self.possible and self.engine.config["picture_first"] and (MAC or not QGuiApplication.clipboard().ownsClipboard()):
             self._at = time.monotonic()
             self.engine.keys.watch_paste = True  # only now is it of interest whether somebody pastes
 
     def pasted(self) -> None:
         """By hand, so it's where it was meant to go. Clipboard managers may offer the same picture again later, so remember which one it was."""
-        if self._at:
+        if self._at and LINUX:
             self._by_hand = self.engine.look_at_clipboard()
+        elif self._at and (kind := kind_of(data := QGuiApplication.clipboard().mimeData())):
+            self._gone = self._mark(data, kind)
         self._forget()
 
     def _forget(self) -> None:
@@ -107,30 +137,31 @@ class Picture:
 
     @staticmethod
     def _mark(data: QMimeData, kind: str) -> bytes:
-        return hashlib.blake2b(bytes(data.data(kind)), digest_size=16).digest()
+        what = QImage(data.imageData()).convertToFormat(QImage.Format.Format_RGB32).constBits() if kind == IMAGE else data.data(kind)
+        return hashlib.blake2b(bytes(what), digest_size=16).digest()
 
-    def first(self, saved: QMimeData | None, target: dict, then) -> None:
-        """Paste the picture, if there is one and the agent in front takes it. Either way, then(whether it did)."""
-        if not (kind := kind_of(saved)) or not target.get("terminal") or not target.get("pid"):
-            return then(False)
+    def first(self, saved: QMimeData | None, target: dict, words: str, then) -> None:
+        """Paste the picture, if there is one and the agent in front takes it. Either way, then(whether it did, the words as they have to follow)."""
+        if not (kind := kind_of(saved)):
+            return then(False, words)
         if self._known(mark := self._mark(saved, kind)):
             self._forget()
-            return then(False)
+            return then(False, words)
         found: list[str] = []
-        threading.Thread(target=lambda: found.append(_quietly(target["pid"])), name="sotto-picture", daemon=True).start()
+        threading.Thread(target=lambda: found.append(_quietly(self.engine.desktop, target)), name="sotto-picture", daemon=True).start()
         since = time.monotonic()
 
         def look() -> None:
             if not found and time.monotonic() - since < FIND_S:
                 return QTimer.singleShot(4, look)
             if not found or not found[0]:  # it stays new, for when an agent is in front
-                return then(False)
+                return then(False, words)
             self._gone = mark
             self._forget()
-            return self._hand_over(saved, target, then)
+            return self._hand_over(saved, target, words, "" if found[0] in _SPACE else " ", then)
         look()
 
-    def _hand_over(self, saved: QMimeData, target: dict, then) -> None:
+    def _hand_over(self, saved: QMimeData, target: dict, words: str, gap: str, then) -> None:
         e, board, since = self.engine, QGuiApplication.clipboard(), time.monotonic()
         mine = e.own(Handed(saved, e.PASSING))
         board.setMimeData(mine)
@@ -139,21 +170,21 @@ class Picture:
             if not e.settled(mine, since):
                 return QTimer.singleShot(10, settle)
             e.keys.ignore_for(0.25)
-            e.desktop.paste_picture(target)
+            e.desktop.paste_picture(target, words.startswith(" "))  # the space that keeps it apart from what was said before
             pressed = time.monotonic()
 
             def fetched() -> None:
                 if mine.served > pressed:
-                    return QTimer.singleShot(AFTER_MS, lambda: then(True))
+                    return QTimer.singleShot(AFTER_MS, lambda: then(True, gap + words.lstrip(" ")))
                 if time.monotonic() - pressed > FETCH_S:
-                    return then(False)
+                    return then(False, words.lstrip(" "))
                 return QTimer.singleShot(5, fetched)
             return fetched()
         settle()
 
 
-def _quietly(pid: int) -> str:
+def _quietly(desktop, target: dict) -> str:
     try:
-        return agent(pid)
+        return agent(desktop, target)
     except Exception:  # only ever a bonus: the words must arrive
         return ""

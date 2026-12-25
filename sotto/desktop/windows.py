@@ -73,6 +73,8 @@ kernel32.GetModuleHandleW.restype = w.HMODULE
 kernel32.OpenProcess.restype = w.HANDLE
 kernel32.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR, ctypes.POINTER(w.DWORD)]
 kernel32.CloseHandle.argtypes = [w.HANDLE]
+kernel32.CreateToolhelp32Snapshot.argtypes, kernel32.CreateToolhelp32Snapshot.restype = [w.DWORD, w.DWORD], w.HANDLE
+kernel32.Process32FirstW.argtypes = kernel32.Process32NextW.argtypes = [w.HANDLE, ctypes.c_void_p]
 
 
 def permission() -> str:
@@ -107,6 +109,7 @@ class KeyWatcher(threading.Thread):
         self._since = math.inf  # when the dictation key went down, if no other key was pressed after it
         self._letters: dict[int, str] = {}
         self._follow = False
+        self.watch_paste = False  # say when somebody pastes by hand: only while a new picture is on the clipboard
         self.on_edit: Callable[[str], None] = lambda key: None
         self.set_hotkey(hotkey)
 
@@ -191,6 +194,8 @@ class KeyWatcher(threading.Thread):
             self._reply = True
             self.on_key("reply", now)
             return False
+        if self.watch_paste and (k.vk == 0x56 and any(user32.GetAsyncKeyState(vk) & 0x8000 for vk in (0x11, 0x12)) or k.vk == 0x2D and user32.GetAsyncKeyState(0x10) & 0x8000):
+            self.on_key("pasted", now)
         shift = k.vk in (0x10, 0xA0, 0xA1)
         if not shift:
             self._since = math.inf
@@ -228,6 +233,47 @@ def _program(hwnd) -> tuple[str, int]:
     return name, pid.value
 
 
+class _Entry(ctypes.Structure):  # PROCESSENTRY32W
+    _fields_ = [("size", w.DWORD), ("usage", w.DWORD), ("pid", w.DWORD), ("heap", _ULONG_PTR), ("module", w.DWORD), ("threads", w.DWORD), ("parent", w.DWORD), ("priority", w.LONG), ("flags", w.DWORD), ("name", w.WCHAR * 260)]
+
+
+def _processes() -> dict[int, tuple[int, str]]:
+    """{number: (who started it, what it is called)}"""
+    shot, entry, out = kernel32.CreateToolhelp32Snapshot(2, 0), _Entry(ctypes.sizeof(_Entry)), {}
+    more = kernel32.Process32FirstW(shot, ctypes.byref(entry))
+    while more:
+        out[entry.pid] = entry.parent, PureWindowsPath(entry.name).stem.lower()
+        more = kernel32.Process32NextW(shot, ctypes.byref(entry))
+    kernel32.CloseHandle(shot)
+    return out
+
+
+_CONSOLES = ("conhost", "openconsole")
+_WITH_TABS = ("windowsterminal", "alacritty", "wezterm-gui", "tabby", "hyper")
+
+
+def in_front(target: dict) -> list[dict[int, str]]:
+    """What runs in a console window: the programs, by number, for each tab. Nothing says which tab is in front."""
+    all_, pid, name = _processes(), target.get("pid", 0), target["class"].lower()
+    kids: dict[int, list[int]] = {}
+    for p, (parent, _) in all_.items():
+        kids.setdefault(parent, []).append(p)
+
+    def under(root: int) -> dict[int, str]:
+        found, todo = {}, [root]
+        while todo:
+            here = todo.pop()
+            if here not in found and here in all_:
+                found[here] = all_[here][1]
+                todo += kids.get(here, [])
+        return found
+    if name in _WITH_TABS:
+        return [under(p) for p in kids.get(pid, []) if all_[p][1] not in _CONSOLES]
+    if user32.GetClassNameW(target["window"], buf := ctypes.create_unicode_buffer(64), 64) and buf.value == "ConsoleWindowClass":  # it says that it belongs to the program in it
+        return [under(all_[pid][0] if name in _CONSOLES and pid in all_ else pid)]
+    return []
+
+
 class Desktop:
     sees_windows = True  # can other windows be looked at here?
 
@@ -240,10 +286,10 @@ class Desktop:
         if buf.value in ("Progman", "WorkerW", "Shell_TrayWnd"):  # the desktop and the taskbar
             return None
         user32.GetWindowTextW(hwnd, buf, 512)
-        title, (name, _) = buf.value, _program(hwnd)
+        title, (name, pid) = buf.value, _program(hwnd)
         low = name.lower()
         return {"class": name, "title": title, "terminal": low in ("alacritty", "wezterm-gui", "ghostty", "kitty", "hyper", "tabby"),
-                "mintty": low == "mintty", "window": int(hwnd)}
+                "mintty": low == "mintty", "window": int(hwnd), "pid": pid}
 
     def windows(self) -> list[dict]:
         """[{"id", "app", "title", "pid"}] of the windows someone could be showing slides in, the one in front first."""
@@ -340,6 +386,14 @@ class Desktop:
 
     def paste(self, target: dict) -> None:
         self._chord([0x10, 0x2D] if target.get("mintty") else [0x11, 0x10, 0x56] if target.get("terminal") else [0x11, 0x56])
+
+    in_front = staticmethod(in_front)
+
+    def paste_picture(self, target: dict, space: bool = False) -> None:
+        """The keys that coding agents have for a picture here: Ctrl+V belongs to the console."""
+        if space:
+            self._chord([0x20])
+        self._chord([0x12, 0x56])
 
     def copy(self, target: dict) -> None:
         # Plain Ctrl+C would interrupt the program running in a terminal.

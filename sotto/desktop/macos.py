@@ -12,6 +12,7 @@ import ApplicationServices as AX
 import objc
 import Quartz as Q
 
+from .. import project
 from . import ASK_S
 
 HOTKEYS = {"Alt_R": "Right Option", "Super_R": "Right Command", "Fn": "Fn", "Control_R": "Right Control", "Shift_R": "Right Shift",
@@ -58,6 +59,7 @@ class KeyWatcher(threading.Thread):
         self._since = math.inf  # when the dictation key went down, if no other key was pressed after it
         self._letters: dict[int, str] = {}
         self._follow = False
+        self.watch_paste = False  # say when somebody pastes by hand: only while a new picture is on the clipboard
         self.on_edit: Callable[[str], None] = lambda key: None
         self.set_hotkey(hotkey)
 
@@ -153,6 +155,8 @@ class KeyWatcher(threading.Thread):
             self.on_key("last", time.monotonic())
             return True
         self._since = math.inf
+        if self.watch_paste and code == _V and Q.CGEventGetFlags(event) & (Q.kCGEventFlagMaskCommand | Q.kCGEventFlagMaskControl):
+            self.on_key("pasted", time.monotonic())
         self.on_key("other", time.monotonic())
         if self._follow and not self._down:
             self.on_edit(self._stroke(code, event))
@@ -192,7 +196,7 @@ class Desktop:
         if not err and window is not None:
             err, value = AX.AXUIElementCopyAttributeValue(window, "AXTitle", None)
             title = str(value or "") if not err else ""
-        return {"class": name, "title": title, "terminal": False, "window": int(app.processIdentifier())}
+        return {"class": name, "title": title, "terminal": False, "window": int(app.processIdentifier()), "pid": int(app.processIdentifier())}
 
     def windows(self) -> list[dict]:
         """[{"id", "app", "title", "pid"}] of the windows someone could be showing slides in, the one in front first. Titles need the Screen Recording permission."""
@@ -266,6 +270,24 @@ class Desktop:
 
     def paste(self, target: dict) -> None:
         self._press(_V, "v")
+
+    @staticmethod
+    def in_front(target: dict) -> list[dict[int, str]]:
+        """What runs in the foreground of a terminal's window: see project.in_front."""
+        if not any(n in target["class"].lower() for n in ("terminal", "iterm", "ghostty", "kitty", "alacritty", "wezterm", "warp", "tabby", "hyper")):
+            return []
+        return project.in_front(target["pid"], "iTermServer" if "iterm" in target["class"].lower() else "")
+
+    def paste_picture(self, target: dict, space: bool = False) -> None:
+        """The keys that coding agents have for a picture: Command+V belongs to the terminal."""
+        source = Q.CGEventSourceCreate(Q.kCGEventSourceStatePrivate)
+        for key, down in (*(((_SPACE, True), (_SPACE, False)) if space else ()), (59, True), (_V, True), (_V, False), (59, False)):
+            e = Q.CGEventCreateKeyboardEvent(source, key, down)
+            Q.CGEventSetFlags(e, Q.kCGEventFlagMaskControl if key == _V or key == 59 and down else 0)
+            if key == 59:
+                Q.CGEventSetType(e, Q.kCGEventFlagsChanged)
+            Q.CGEventSetIntegerValueField(e, Q.kCGEventSourceUserData, _OURS)
+            Q.CGEventPost(Q.kCGSessionEventTap, e)
 
     def copy(self, target: dict) -> None:
         self._press(8, "c")
