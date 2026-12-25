@@ -74,6 +74,10 @@ from sotto.numbers import write
     ("the phone is zero seven seven nine one two three four five six seven", "the phone is 07791234567"),
     ("support is twenty four seven", "support is 24/7"),
     ("we split it fifty fifty", "we split it 50/50"),
+    ("It's nineteen ninety nine a month.", "It's $19.99 a month."),
+    ("that's twenty nine ninety nine per user", "that's $29.99 per user"),
+    ("from twelve ninety five a week to fourteen ninety nine per seat", "from $12.95 a week to $14.99 per seat"),
+    ("They are eleven ninety nine each.", "They are $11.99 each."),
 ])
 def test_numbers_are_written_as_people_type_them(said, typed):
     assert write(said) == typed
@@ -103,6 +107,10 @@ def test_numbers_are_written_as_people_type_them(said, typed):
     "Repeat step one two and three.", "See chapter three sixteen for more.", "In room four twenty of us were waiting.", "There are two dollar stores in town.", "I have three dollar bills in my wallet.", "He had one hundred twenty dollar bills in the bag.",
     "In 1990 dollars that is a lot.", "In May first of all we need a plan.", "In June first and foremost we rest.", "Out of twenty eighteen passed the test.", "It cost eight thousand, four hundred dollars.", "The two thousand sixteen election was wild.",
     "That is twenty eleven's most famous song.", "On row three k two together", "forty dollars' worth",
+    # Prices that may just as well be thousands, or years
+    "Our rent is nineteen ninety nine a month.", "His salary is nineteen ninety five a week.", "The enterprise plan is nineteen ninety nine per seat.", "The car is twenty nine ninety nine a month.", "It's twelve fifty an hour.",
+    "It's four ninety nine a month.", "In nineteen ninety nine a month of rain fell.", "It was nineteen ninety nine a month before the wedding.", "We get nineteen ninety nine per user.", "It's nineteen ninety nine a month in pounds.",
+    "They were nineteen ninety nine each had a turn.",
     # Decades, scores, lumber
     "the nineteen eighties", "the sixteen hundreds", "The match ended six four six three.", "The final was seven five six four.", "I need twenty two by fours.", "I had twenty one on ones this month.",
     # Names
