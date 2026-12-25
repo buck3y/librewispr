@@ -113,7 +113,7 @@ def card(window):
     w.fix.opened.connect(lambda: (w.card.show(), w.card.requestActivate()))
     w.fix.closed.connect(w.card.hide)
     w.desk = w.engine.desktop = Desk()
-    w.engine._swapped.connect(lambda when: when and w.desk.works != "locked" and setattr(w.engine._ours, "served", time.monotonic() + 0.001))
+    w.engine._swapped.connect(lambda when: when and w.desk.works != "locked" and w.engine._ours.reads.append(time.monotonic() + 0.001))  # the app comes for the words
 
     def dictated(words=OLD, raw="please ask kowalsky about it", untouched=True):
         w.engine._last_id = w.store.add(raw, words, "Slack", 2, 100, False, w.config["history"])

@@ -612,6 +612,7 @@ class Desktop:
         self._name = self.d.intern_atom("_NET_WM_NAME")
         self._camera = None
         self._cut = False  # the pill's window is reduced to what can be seen of it
+        self._asker, self._asked = None, 0
 
     def focused(self) -> dict | None:
         """{"class", "title", "terminal"} of the focused window, or None when there is nothing to type into."""
@@ -718,6 +719,38 @@ class Desktop:
         from .xcb import Camera
         self._camera = self._camera or Camera()
         return self._camera.take(self.root.id, width, height, x, y)
+
+    def ping(self, target: dict):
+        """Ask the program in front whether it's awake, the way window managers do. It answers in turn, so by then it has seen everything that came before,
+        such as a new clipboard. Returns what tells when the answer came, 0.0 until then. None if this window can't be asked."""
+        try:
+            d = self._asker = self._asker or display.Display()  # a connection of its own: these answers must not get lost among others
+            w, root, kind, ping = d.create_resource_object("window", target["window"]), d.screen().root, d.intern_atom("WM_PROTOCOLS"), d.intern_atom("_NET_WM_PING")
+            knows = w.get_full_property(kind, X.AnyPropertyType)
+            if not knows or ping not in knows.value:
+                return None
+            self._asked = number = self._asked % 0xFFFF + 1
+            number += 0x4C570000  # the window manager asks the same question, with the time in this place
+            root.change_attributes(event_mask=X.SubstructureNotifyMask)
+            w.send_event(event.ClientMessage(window=w, client_type=kind, data=(32, [ping, number, w.id, 0, 0])), onerror=error.CatchError(error.BadWindow))
+            d.flush()
+        except (error.XError, error.ConnectionClosedError, KeyError, TypeError):
+            return None
+        came = 0.0
+
+        def answered() -> float:
+            nonlocal came
+            try:
+                while not came and d.pending_events():
+                    e = d.next_event()
+                    if e.type == X.ClientMessage and e.client_type == kind and e.data[1][1] == number:
+                        came = time.monotonic()
+                        root.change_attributes(event_mask=X.NoEventMask)
+                        d.flush()
+            except (error.XError, error.ConnectionClosedError):
+                came = came or time.monotonic()
+            return came
+        return answered
 
     def modifiers_down(self) -> bool:
         return bool(self.root.query_pointer().mask & (X.ShiftMask | X.ControlMask | X.Mod1Mask | X.Mod4Mask))

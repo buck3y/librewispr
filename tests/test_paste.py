@@ -102,6 +102,51 @@ def test_a_slow_app_never_gets_what_was_copied_before(desk, late):
     assert desk.wait(lambda: desk.board.text() == "OLD", 3)
 
 
+def test_the_next_words_wait_until_the_app_has_fetched_the_ones_before(desk):
+    """Until 0.9.3 they went on the clipboard at once. A busy app then got them twice, and the ones before never."""
+    late = iter([900, 20, 700, 20])
+    desk.desk.paste = lambda target: QTimer.singleShot(next(late), lambda: desk.desk.pasted.append(desk.board.text()))
+    for words in ("One.", "Two.", "Three.", "Four."):
+        s = desk.engine._new_session(desk.desk.front)
+        desk.engine.pending.append(s)
+        desk.engine._on_done(s, {"raw": words, "text": words, "polished": False})
+    assert desk.wait(lambda: len(desk.desk.pasted) == 4, 6) and desk.desk.pasted == ["One.", " Two.", " Three.", " Four."]
+
+
+def test_no_keys_before_the_window_in_front_has_answered(desk):
+    answer = [0.0]
+    desk.desk.ping = lambda target: lambda: answer[0]
+    s = desk.engine._new_session(desk.desk.front)
+    desk.engine.pending.append(s)
+    desk.engine._on_done(s, {"raw": "Some words.", "text": "Some words.", "polished": False})
+    desk.wait(seconds=0.6)
+    assert not desk.desk.pasted and desk.engine.working
+    answer[0] = time.monotonic()
+    assert desk.wait(lambda: desk.desk.pasted == ["Some words."], 2)
+
+
+def test_a_window_that_never_answers_leaves_the_words_copied(desk, monkeypatch):
+    monkeypatch.setattr(engine, "PATIENT_S", 0.3)
+    desk.desk.ping = lambda target: lambda: 0.0
+    s = desk.engine._new_session(desk.desk.front)
+    desk.engine.pending.append(s)
+    desk.engine._on_done(s, {"raw": "Some words.", "text": "Some words.", "polished": False})
+    assert desk.wait(lambda: "isn't answering" in desk.engine.notice, 2) and not desk.desk.pasted and not desk.engine.working
+    desk.wait(seconds=0.5)
+    assert desk.board.text() == "Some words."
+
+
+def test_another_window_came_to_the_front_meanwhile(desk):
+    answer = [0.0]
+    desk.desk.ping = lambda target: lambda: answer[0]
+    s = desk.engine._new_session(desk.desk.front)
+    desk.engine.pending.append(s)
+    desk.engine._on_done(s, {"raw": "Some words.", "text": "Some words.", "polished": False})
+    desk.wait(seconds=0.5)
+    desk.desk.front, answer[0] = {**desk.desk.front, "window": 9}, time.monotonic()
+    assert desk.wait(lambda: "window changed" in desk.engine.notice, 2) and not desk.desk.pasted and desk.board.text() == "Some words."
+
+
 def test_an_app_that_is_as_fast_as_the_clock(desk):
     """On Windows the words are fetched before the clock has moved on. What was copied before still comes back after a second, not after seven."""
     desk.desk.paste = lambda target: desk.desk.pasted.append(desk.board.text())
