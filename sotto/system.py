@@ -187,8 +187,9 @@ class StayAwake:
 
 def command(*args: str) -> list[str]:
     """How to start this copy of LibreWispr."""
-    if appimage := os.environ.get("APPIMAGE"):
-        return [appimage, *args]
+    image, inside = os.environ.get("APPIMAGE"), os.environ.get("APPDIR")
+    if image and inside and Path(sys.executable).resolve().is_relative_to(Path(inside).resolve()):  # a terminal that is an AppImage hands its own name on to what is started from it
+        return [image, *args]
     if FROZEN:
         return [sys.executable, *args]
     exe = Path(sys.prefix) / ("Scripts/sotto.exe" if WINDOWS else "bin/sotto")
