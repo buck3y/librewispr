@@ -247,6 +247,29 @@ def test_enter_goes_nowhere_else(desk, monkeypatch, what):  # noqa: F811
 
 # --- what the user had copied, when it takes long ----------------------------------------------------------------
 
+def test_a_big_picture_is_read_while_somebody_talks(desk, monkeypatch):  # noqa: F811
+    """A program that never answers for one of its forms isn't asked again when the key comes up. The words don't wait for it once more, and it's said that the rest is gone."""
+    monkeypatch.setattr(engine, "CLIPBOARD_S", 0.3)
+    monkeypatch.setattr(engine, "TALKING_S", 0.5)
+    e, asked = desk.engine, []
+
+    def read(found, until):
+        asked.append(until - time.monotonic())
+        found["UTF8_STRING"] = b"OLD"
+        time.sleep(max(0, until - time.monotonic()))
+        return False
+    desk.desk.read_clipboard = read
+    e.recorder = object()
+    e._look_at_clipboard()
+    desk.wait(seconds=0.7)
+    e.recorder = None
+    e._look_at_clipboard()  # as in stop()
+    begun = time.monotonic()
+    ready(desk, "Some words.")
+    assert desk.wait(lambda: desk.board.text() == "Some words.", 1) and time.monotonic() - begun < 0.2 and len(asked) == 1 and asked[0] > 0.4
+    assert desk.wait(lambda: e.notice == "What you had copied couldn't be kept", 3) and desk.board.text() == "OLD"
+
+
 def test_what_goes_back_on_the_clipboard_is_tried_again_on_windows(desk, monkeypatch):  # noqa: F811
     monkeypatch.setattr(engine, "WINDOWS", True)
     desk.say("Some words.")

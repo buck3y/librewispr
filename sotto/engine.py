@@ -50,6 +50,7 @@ LONG_S = 5           # somebody who talked for this long said something, even if
 PASTE = "Cmd+V" if MAC else "Ctrl+V"
 LEFT = f"Copied. Click a text box, then press {PASTE}"
 CLIPBOARD_S = 2       # how long an app may take to hand over what was copied in it
+TALKING_S = 10        # and how long while somebody talks, because then nobody waits for it
 PART_MS = 120         # between two parts of a long text for a terminal. Claude Code takes what comes within 100 ms for one paste, and hides it
 SETTLE_MS = 50        # apps ask what a new clipboard holds. That has to be over before the keys are pressed
 GRACE_S = 0.1        # it may be about to finish when the key goes up
@@ -503,15 +504,17 @@ class ClipboardText(QMimeData):
 class Copied(threading.Thread):
     """What the user had on the clipboard, collected while the words are being worked out."""
 
-    def __init__(self, read):
+    def __init__(self, read, longest: float = 0.0):
         super().__init__(name="sotto-clipboard", daemon=True)
         self.found: dict[str, bytes] = {}
-        self.until = time.monotonic() + CLIPBOARD_S
-        self.read, self.complete = read, False
+        self.until = time.monotonic() + CLIPBOARD_S  # nobody waits for it any longer than this
+        self.end = max(self.until, time.monotonic() + longest)
+        self.read, self.complete, self.late = read, False, False
         self.start()
 
     def run(self) -> None:
-        self.complete = self.read(self.found, self.until)
+        self.complete = self.read(self.found, self.end)
+        self.late = not self.complete and time.monotonic() >= self.end
 
     @property
     def done(self) -> bool:
@@ -1390,9 +1393,10 @@ class Engine(QObject):
         return self._copied
 
     def _look_at_clipboard(self) -> None:
-        known = self._copied and (self._copied.is_alive() or self._copied.complete and not hasattr(self.desktop, "copied"))  # KDE doesn't say when it changes
+        c = self._copied  # one that took too long isn't asked again: it would take just as long
+        known = c and (c.is_alive() or (c.complete or c.late) and not hasattr(self.desktop, "copied"))  # KDE doesn't say when it changes
         if self._ours is None and not known and hasattr(self.desktop, "read_clipboard"):
-            self._copied = Copied(self.desktop.read_clipboard)
+            self._copied = Copied(self.desktop.read_clipboard, longest=TALKING_S if self.recorder else 0)
 
     def _there(self, mine) -> bool:
         """Is what we put on the clipboard still on it? Asked in a way that doesn't look like a program that comes for the words."""
@@ -1431,6 +1435,7 @@ class Engine(QObject):
         if not self._copied.done:
             return QTimer.singleShot(8, lambda: self._keep_clipboard(then))
         self._saved = self._copied.data()
+        self._saved.whole = self._copied.complete
         log("clipboard: kept", len(self._copied.found), "kinds")
         self._copied = None
         then()
@@ -1757,6 +1762,9 @@ class Engine(QObject):
                 log("clipboard: restoring, was read:", bool(mine.served))
                 self._give_back(saved)
                 self.picture.ours()
+                if not getattr(saved, "whole", True):
+                    self.tell("What you had copied couldn't be kept", "The program it came from took too long to hand it over. Copy it again if you need it.")
+                self._overdue()
             else:
                 QTimer.singleShot(60, step)
             return None
