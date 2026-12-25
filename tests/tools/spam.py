@@ -50,6 +50,9 @@ for name, at in (("stop", 0.0), ("start", 0.18)):
     x = np.tanh(1.2 * x[:len(x) // 3 * 3].reshape(-1, 3).mean(1) / np.abs(x).max()) * 1500
     chime[int(at * 16000):][:len(x)] += x
 (tmp / "chime.pcm").write_bytes(chime.astype("<i2").tobytes())
+if real := os.environ.get("RECORDING"):  # 16 kHz, one channel: a real microphone while somebody pressed the key and said nothing
+    with wave.open(real) as f:
+        (tmp / "chime.pcm").write_bytes(f.readframes(f.getnframes())[int(float(os.environ.get("FROM", "1.2")) * 16000) * 2:])
 sounds._play = lambda path: None  # not on the real speakers
 (tmp / "mic.py").write_text(f'''import array, os, random, struct, sys, time
 own = array.array("h", open({str(tmp / "chime.pcm")!r}, "rb").read())

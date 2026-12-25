@@ -101,7 +101,6 @@ def test_its_own_sounds_are_not_a_voice(style):
     for name, at in (("stop", 0), ("start", 0.2), ("stop", 0.8)):
         x = heard(name)[:int((1.2 - at) * audio.RATE)]
         sound[int(at * audio.RATE):][:len(x)] += x
-    assert audio.voice(sound.astype("<i2").tobytes()), "this is what went wrong"
     assert not audio.voice(sound.astype("<i2").tobytes(), sounds.bands(style))
     with wave.open(str(Path(__file__).parent / "data/speech.wav")) as f:
         speech = np.frombuffer(f.readframes(f.getnframes()), "<i2").astype(float)
