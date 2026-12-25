@@ -32,6 +32,8 @@ THINKS_S = 1800       # between two dictations, somebody may think for this long
 TAP_S = 0.28          # shorter than this is a tap, not a hold
 SHORTCUT_S = 1.0      # another key this soon means a shortcut; later it's a slip, and what was said must not be lost
 QUIET_S = 6           # recording this long without hearing anyone is worth a warning
+GONE_S = 3            # a microphone that has sent nothing for this long has gone, or the sound system hangs
+BEGINS_S = 5          # before its first sound it gets this much longer: a headset may have to switch over
 LATE_S = 2.5          # some microphones, mostly wireless ones, give nothing at all until they have woken up
 DOUBLE_TAP_MS = 380   # wait this long for the second tap
 SURE_MS = 140         # held this long, it's no tap: play the sound and let Escape cancel
@@ -569,6 +571,8 @@ class Engine(QObject):
         self._pasting = self._enter_after = self._typing = False
         self._stop_typing = threading.Event()
         self._after_typing = None  # what stopped it, done as soon as it has stopped
+        self._heard_at = 0.0  # when sound last came in
+        self._silence = 0     # how long nobody had spoken at the last look, in ms
         self._told.connect(self.tell)
         self._unheard.connect(self._warn)
         self._typed.connect(self._on_typed)
@@ -716,12 +720,19 @@ class Engine(QObject):
         if session is not self.session:
             return  # the end of the one before
         self._on_level(bands)
-        if not self._live:
+        self._heard_at = time.monotonic()
+        if not self._live and not self._asleep():
             self._live = True
             log("live", round((time.monotonic() - self._started) * 1000), "ms after the key")
             self.changed.emit()
             self._chime()
         self._check_sound()
+
+    def _asleep(self) -> bool:
+        """Is it a microphone that is known to wake up late, and hasn't yet? Then the sound that says "go" waits. Others are silent too until somebody speaks, because
+        they filter out the noise, so this goes for the known ones only."""
+        rec = self.recorder
+        return self.config["mic"] + rec.source.name in self._late and rec.seconds < LATE_S and max(rec.loud, default=-99) <= -85
 
     # --- keys -----------------------------------------------------------------------------------------
     def _on_key(self, what: str, at: float) -> None:
@@ -797,7 +808,7 @@ class Engine(QObject):
         elif what == "escape" and self._typing:
             self._stop_typing.set()
         elif what == "escape":
-            if active and self.session.reply and self.cards and not self.spoke:
+            if active and self.cards and self.cards._talking and not self.spoke:
                 self.cards.later()  # nothing was said yet, so this is about the card
             elif active or self.cards and self.cards.sending:  # a dictation, or a message that is about to go to an agent
                 self.cancel()
@@ -834,11 +845,17 @@ class Engine(QObject):
         rec, session = self.recorder, self.session
         if not rec or not rec.vad.spoke:
             return False
-        if session.pcm:  # a whole piece is finished already
+        if session.pcm and not session.reply:  # a whole piece is finished already. Somebody who thinks about a question may have been silent for as long as that
             return True
         with suppress(Exception):
-            return audio.voice(rec.so_far, sounds.bands(self.config["sound"]))
+            return any(audio.voice(pcm, sounds.bands(self.config["sound"])) for pcm in (*session.pcm, rec.so_far))
         return True
+
+    def _asked(self) -> bool:
+        """Is a question asked hands-free over? After a pause, if there was a voice before it: a click or our own sound isn't one. Looked at once in each pause, because that takes a moment."""
+        vad, before = self.recorder.vad, self._silence
+        self._silence = vad.quiet_ms
+        return vad.spoke and self._silence > ASKED_MS and not ASKED_MS < before <= self._silence and self.spoke
 
     def _watchdog(self) -> None:
         if not self.recorder:
@@ -852,7 +869,7 @@ class Engine(QObject):
         if talking > MAX_MINUTES * 60:
             self.session.remark = f"That was {MAX_MINUTES} minutes, the most in one go. Just go on in a new one"
             self.stop()
-        elif self._free and self.session.asking and self.recorder.vad.spoke and self.recorder.vad.quiet_ms > ASKED_MS:
+        elif self._free and self.session.asking and self._asked():
             self.stop()
         elif not self._free and not self._tap.isActive() and not self.desktop.key_down(self.config["hotkey"]):
             self.stop()  # the release was missed
@@ -865,7 +882,7 @@ class Engine(QObject):
             return
         which = self.config["mic"] + rec.source.name
         silent = rec.muted and (rec.seconds > LATE_S or which not in self._late)
-        deaf = "silent" if silent else "quiet" if rec.seconds > QUIET_S and not rec.vad.spoke else ""
+        deaf = "gone" if time.monotonic() - self._heard_at > GONE_S else "silent" if silent else "quiet" if rec.seconds > QUIET_S and not rec.vad.spoke else ""
         if deaf == self._deaf:
             return
         if self._deaf == "silent" and not rec.muted and rec.seconds < LATE_S + 0.5:
@@ -885,7 +902,10 @@ class Engine(QObject):
         if deaf == "silent" and microphones.forbidden():
             return [NOT_ALLOWED, *HOW_TO_ALLOW]
         name = self._name(rec)
-        return ["The microphone is silent" if deaf == "silent" else "I can't hear you. Is the microphone on?", f"Listening to {name}" if name else "", "Choose a microphone"]
+        detail = f"Listening to {name}" if name else ""
+        if deaf == "gone" and rec.total:  # without the button, which would throw away what was said until then
+            return ["No more sound comes from the microphone", detail, ""]
+        return [{"silent": "The microphone is silent", "gone": "The microphone isn't ready yet"}.get(deaf, "I can't hear you. Is the microphone on?"), detail, "Choose a microphone"]
 
     def _warn(self, session: Session, trouble: list[str]) -> None:
         if session is self.session and self._deaf:
@@ -896,7 +916,7 @@ class Engine(QObject):
     def listen(self, folder: str, reply, asking: bool = False) -> bool:
         """Hands-free dictation whose text goes to `reply` rather than to the focused app. False if the microphone is in use.
         With `asking`, it's a question about what was said before."""
-        if self.recorder:
+        if self.recorder or self._typing:
             return False
 
         def prepare(s: Session) -> None:
@@ -938,10 +958,11 @@ class Engine(QObject):
 
     def _start(self, free: bool, editing: bool = False, answering: bool = False, prepare=lambda session: None) -> None:
         if self._typing:  # from the pill or a command
-            self._after_typing = self.toggle if free else None
+            self._after_typing = (lambda: self._start(free, editing, answering, prepare)) if free else None
             return self._stop_typing.set()
         self._free = free
         self._started = time.monotonic()
+        self._heard_at, self._silence = self._started + BEGINS_S, 0
         self._editing = editing or not free and not answering and self.config["hotkey"] != "Shift_R" and self.desktop.shift_down()
         self._live = self._sure = False
         self._on_level([0.0] * audio.BANDS)
@@ -1314,9 +1335,13 @@ class Engine(QObject):
         self._typing = True
         self._stop_typing.clear()
         self._set("processing")
-        return QTimer.singleShot(250, lambda: self._type(last.strip(), time.monotonic()))  # after whatever was clicked or pressed to get here
+        return self._type(last.strip(), time.monotonic())
 
     def _type(self, words: str, since: float) -> None:
+        if self._stop_typing.is_set():  # the dictation key, or Escape, before the first letter
+            return self._on_typed(True)
+        if time.monotonic() - since < 0.25:  # after whatever was clicked or pressed to get here
+            return QTimer.singleShot(20, lambda: self._type(words, since))
         target = self.desktop.focused()
         if target is None:
             self._typing = False

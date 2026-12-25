@@ -25,6 +25,8 @@ class Mic:
             at += seconds
             if now <= at:
                 break
+        while what == "hangs" and not self.over:
+            time.sleep(0.005)
         return b"" if self.over else CHUNKS[what]
 
     def stop(self):
@@ -85,6 +87,39 @@ def test_one_that_wakes_up_late_is_known_from_then_on(talk):
     e.cancel(silent=True)
 
 
+def test_the_start_sound_waits_for_one_that_wakes_up_late(talk, monkeypatch):
+    """It says that it's safe to talk now, and what is said before that is lost."""
+    played = []
+    monkeypatch.setattr(engine, "LATE_S", 1.2)
+    monkeypatch.setattr(engine.sounds, "play", lambda name, style: played.append((name, e.recorder.seconds)))
+    e = talk.begin(("nothing", 0.8), ("room", 9))
+    assert talk.wait(lambda: played, 0.8) and played[0][1] < 0.5, "nobody knows it yet, and a filter for noise gives nothing either until somebody talks"
+    assert talk.wait(lambda: e.quiet, 1.5) and talk.wait(lambda: not e.quiet, 1.5)
+    e.cancel(silent=True)
+    played.clear()
+    e = talk.begin(("nothing", 0.8), ("room", 9))
+    assert talk.wait(lambda: played, 3) and 0.8 <= played[0][1] < 1.1 and e.live
+    e.cancel(silent=True)
+    played.clear()
+    e = talk.begin(("nothing", 9))
+    assert talk.wait(lambda: played, 4) and 1.1 < played[0][1] < 1.5, "but never for longer than that"
+    e.cancel(silent=True)
+
+
+def test_sound_that_stops_coming_is_told(talk, monkeypatch):
+    """When the sound system of Linux hangs, the program that records just waits."""
+    monkeypatch.setattr(engine, "GONE_S", 0.6)
+    monkeypatch.setattr(engine, "BEGINS_S", 0.6)
+    e = talk.begin(("voice", 0.5), ("hangs", 9))
+    assert talk.wait(lambda: e.quiet, 2.5) and e.trouble == ["No more sound comes from the microphone", "Listening to Desk Microphone", ""]
+    assert e.recorder and 0.4 < e.recorder.seconds < 0.6, "what was said until then is still there"
+    e.cancel(silent=True)
+    e = talk.begin(("hangs", 9))
+    assert not talk.wait(lambda: e.quiet, 1) and talk.wait(lambda: e.quiet, 1.5), "one that has yet to begin gets longer"
+    assert e.trouble == ["The microphone isn't ready yet", "Listening to Desk Microphone", "Choose a microphone"]
+    e.cancel(silent=True)
+
+
 def test_closing_the_warning_keeps_it_closed(talk):
     e = talk.begin(("nothing", 9))
     talk.wait(lambda: e.quiet, 1.5)
@@ -142,3 +177,28 @@ def test_the_pill_is_put_away_however_long_the_key_was_held_before(window, monke
     e._on_key("hide", time.monotonic())
     assert done == ["away"], "but what was said goes on"
     e.recorder = None
+
+
+def test_a_question_isnt_over_before_somebody_has_asked_it(talk, monkeypatch):
+    """The start sound comes out of a laptop's speakers and into its microphone, and then somebody thinks for a while."""
+    import wave
+    from pathlib import Path
+    with wave.open(str(Path(__file__).parent / "data/speech.wav")) as f:
+        speech = np.frombuffer(f.readframes(f.getnframes()), "<i2")[:audio.RATE * 2]
+    looks, real = [], audio.voice
+    monkeypatch.setattr(engine.audio, "voice", lambda *a: looks.append(1) or real(*a))
+    monkeypatch.setattr(engine, "ASKED_MS", 400)
+    monkeypatch.setattr(audio.Recorder, "pause_needed", classmethod(lambda cls, seconds, soon=False: float("inf") if seconds < 0.8 else 200))  # it has been silent for whole pieces
+    room = beep(9)[8 * audio.RATE:]
+    for sound, ends in ((np.concatenate([room[:8000], beep(8)]), False), (np.concatenate([room[:8000], beep(1.5), speech, *[room] * 5]), True)):
+        CHUNKS["tape"] = sound.tobytes()
+        mic = Mic(("tape", 99))
+        read = mic.read
+        mic.read = lambda mic=mic, read=read: read()[(mic.n - 1) * audio.CHUNK:mic.n * audio.CHUNK]
+        monkeypatch.setattr(engine.audio, "open_source", lambda *_, mic=mic: mic)
+        talk.engine.asked = lambda: lambda got: None
+        looks.clear()
+        talk.engine.ask_hands_free()
+        assert talk.wait(lambda: not talk.engine.recorder, 7 if ends else 2.5) == ends
+        assert ends or 1 <= len(looks) <= 8, "each pause is looked at once"
+        talk.engine.cancel(silent=True)
