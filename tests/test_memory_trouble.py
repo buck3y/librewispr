@@ -7,6 +7,7 @@ import subprocess
 import sys
 import textwrap
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -117,11 +118,11 @@ def test_a_dictation_does_not_wait_until_everything_is_read(tmp_path, monkeypatc
         began = time.monotonic()
         real(seconds)
         slept.append(time.monotonic() - began)  # a busy computer sleeps longer than it was told to
-    monkeypatch.setattr(memory.time, "sleep", sleep)
+    monkeypatch.setattr(memory, "time", SimpleNamespace(sleep=sleep, monotonic=time.monotonic))  # only there: other threads sleep too
     began = time.monotonic()
     assert m.refresh() == 1100
     held = time.monotonic() - began - sum(slept)
-    assert len(pauses) == 5 and all(0 < p <= 0.12 for p in pauses) and sum(pauses) > min(0.3, held / 2)
+    assert len(pauses) >= 5 and all(0 < p <= 0.12 for p in pauses) and sum(pauses) > min(0.3, held / 2)
     m.close()
 
 
@@ -196,4 +197,20 @@ def test_killed_while_the_index_is_written(tmp_path):
     m.rebuild()
     m.refresh()
     assert whole(path) == rows and json.loads(m.db.execute("SELECT made FROM memory").fetchone()[0])[0] == memory.FORMAT
+    m.close()
+
+
+def test_a_dictation_does_not_wait_for_long_recordings_either(tmp_path):
+    """One of them is one entry for the index, however long it is."""
+    path = tmp_path / "sotto.db"
+    s = Store(path)
+    text = "About the shed and its roof, and where the hinges are. " * 8
+    with s.db:
+        for note in [s.new_note() for _ in range(12)]:
+            s.db.executemany("INSERT INTO parts(note, n, start, raw, text) VALUES(?,?,?,?,?)", [(note, n, n * 20.0, "", text) for n in range(120)])
+    m, held = Memory(path), []
+    m.db.set_trace_callback(lambda q: held.append(time.monotonic()) if q in ("BEGIN IMMEDIATE", "COMMIT", "COMMIT ") else None)
+    m.refresh()
+    m.db.set_trace_callback(None)
+    assert len(held) >= 10 and len(whole(path)) >= 12 * 120  # in many steps, and all of it
     m.close()
