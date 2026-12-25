@@ -6,7 +6,6 @@ The watcher alone, as fast as the keys can come. What counts: each press is told
 afterwards, and letters that are typed in between come out small. Then with real capitals in between, with Shift."""
 import random
 import sys
-import threading
 import time
 from pathlib import Path
 
@@ -56,6 +55,18 @@ def capitals():
     return bool(d.screen().root.query_pointer().mask & X.LockMask), bool(d.get_keyboard_control().led_mask & 1)
 
 
+slowest = 0.0
+
+
+def settled(what):
+    """Does it come to that, within a second? On a busy computer it takes longer than on another, which is no mistake."""
+    global slowest
+    begun = time.monotonic()
+    ok = pump(1, what)
+    slowest = max(slowest, time.monotonic() - begun if ok else 0)
+    return ok
+
+
 def calm():
     """Until everything has been told and dealt with."""
     n = -1
@@ -82,11 +93,10 @@ def presses(keys, hold, between, letters=False):
             typed += c
         pump(random.uniform(*between))
         if between[1] >= 0.02:  # slow enough to look after each
-            pump(0.05, lambda: [s for s in said if s != "other"][-1:] == ["up"])
-            wrong["told"] += [s for s in said if s != "other"] != ["down", "up"]
-            wrong["capitals"] += any(capitals())
+            wrong["told"] += not settled(lambda: [s for s in said if s != "other"] == ["down", "up"])
+            wrong["capitals"] += not settled(lambda: not any(capitals()))
     if letters:
-        pump(1, lambda: box.toPlainText() == box_before + typed)
+        pump(5, lambda: box.toPlainText() == box_before + typed)
         got = box.toPlainText()[len(box_before):]
         wrong["letters"] = sum(a != b for a, b in zip(got, typed)) + abs(len(got) - len(typed))
     return wrong
@@ -95,7 +105,7 @@ def presses(keys, hold, between, letters=False):
 pump(1)
 box.activateWindow()
 box.setFocus()
-pump(0.5)
+pump(10, box.isActiveWindow)
 expect(box.isActiveWindow(), "there is a window to type into")
 tap("Caps_Lock")
 pump(0.1)
@@ -131,10 +141,8 @@ for i in range(MANY):
         on = not on
     else:
         tap("Caps_Lock", random.uniform(0, 0.03))
-    pump(0.03)
     want = [] if shift else ["down", "up"]
-    if capitals() != (on, on) or [s for s in said if s in ("down", "up")] != want:
-        wrong += 1
+    wrong += not settled(lambda: capitals() == (on, on) and [s for s in said if s in ("down", "up")] == want)
 expect(not wrong, f"{MANY} mixed with Shift + Caps Lock, which is for capitals and nothing else: {wrong} wrong")
 if on:
     key("Shift_L", True)
@@ -202,6 +210,21 @@ key("Super_L", False)
 key("Control_L", False)
 pump(0.2)
 expect(said == ["down", "space", "notes", "up"] and box.toPlainText() == "", f"with Space and N: {said}, and the app in front got {box.toPlainText()!r}")
+desktop = x11.Desktop()
+for held in (["Control_L", "Super_L"], ["Super_L"]):  # LibreWispr presses Ctrl + V itself, perhaps just when the next dictation has begun
+    del said[:]
+    for k in held:
+        key(k if len(held) == 1 else k.replace("Control_L", "Control_R"), True)
+    pump(0.1)
+    begun = list(said)
+    watcher.ignore_for(0.25)
+    desktop.paste({})
+    pump(0.3)
+    expect(said == begun == (["down"] if len(held) == 2 else []), f"our own Ctrl isn't taken for the user's while {' and '.join(held)} are held: {begun}, then {said}")
+    for k in held:
+        key(k if len(held) == 1 else k.replace("Control_L", "Control_R"), False)
+    pump(0.1)
+box.setPlainText("")
 expect(not any(d.query_keymap()) and capitals() == (False, False), "no key is left down, and capitals are off")
 watcher.set_hotkey("Control_R")
 pump(0.1)
@@ -210,5 +233,6 @@ pump(0.1)
 expect(capitals() == (True, True), "with another dictation key, Caps Lock is again what it always was")
 tap("Caps_Lock")
 watcher.stop()
-print(f"{len(failures)} failures" if failures else "all good", f"({threading.active_count()} threads)", flush=True)
+print(f"     the longest it took until everything was as it should be: {slowest * 1000:.0f} ms", flush=True)
+print(f"{len(failures)} failures" if failures else "all good", flush=True)
 sys.exit(bool(failures))

@@ -51,7 +51,7 @@ def test_a_microphone_that_gives_nothing_is_noticed_at_once(talk):
     e, asked = talk.begin(("nothing", 9)), []
     begun = time.monotonic()
     assert talk.wait(lambda: e.quiet, 1.5) and time.monotonic() - begun < 1.2
-    assert e.trouble == ["No sound from the microphone", "Listening to Desk Microphone", "Choose a microphone"]
+    assert e.trouble == ["The microphone is silent", "Listening to Desk Microphone", "Choose a microphone"]
     e.chooseMicrophone.connect(lambda: asked.append(e.state))
     e.act()  # its button
     assert asked == ["idle"] and not e.recorder and not e.quiet

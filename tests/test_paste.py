@@ -97,6 +97,22 @@ def test_a_slow_program_still_gets_the_words(desk, monkeypatch):
     assert desk.say("Some words.") == "Some words."
 
 
+@pytest.mark.parametrize("key, waits", [("Control_Super", True), ("Alt_R", True), ("Control_R", False), ("Caps_Lock", False)])
+def test_a_paste_waits_when_the_next_dictation_would_make_another_shortcut_of_it(desk, monkeypatch, key, waits):
+    """Ctrl + V while Super is held is Ctrl + Super + V."""
+    monkeypatch.setattr(engine, "MAC", False)
+    e = desk.engine
+    e.config.data["hotkey"] = key
+    s = e._new_session(desk.desk.front)
+    e.pending.append(s)
+    e._on_done(s, {"raw": "One.", "text": "One.", "polished": False})
+    assert desk.wait(lambda: desk.board.text() == "One.", 3) and not desk.desk.pasted, "it's on the clipboard, and the keys come in a moment"
+    e.recorder, desk.desk.modifiers_down = object(), lambda: True
+    assert desk.wait(lambda: desk.desk.pasted, 0.5) is not waits
+    e.recorder, desk.desk.modifiers_down = None, lambda: False
+    assert desk.wait(lambda: desk.desk.pasted, 1) and desk.desk.pasted == ["One."]
+
+
 def test_what_is_copied_in_sottos_own_window_soon_after_stays(desk):
     desk.say("Some words.")
     desk.wait(seconds=0.2)

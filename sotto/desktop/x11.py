@@ -74,6 +74,25 @@ class _LockModifiers(rq.Request):
                          rq.Card8("latches"), rq.Card8("latched"), rq.Pad(1), rq.Bool("latch_group"), rq.Int16("group_latch"))
 
 
+_sent: list[tuple[int, int, float]] = []  # what we have pressed ourselves and the watcher hasn't heard of yet: Ctrl + V has a Ctrl too, which isn't the user's
+
+
+def press(d, kind: int, code: int) -> None:
+    """Press a key, or let it go."""
+    _sent.append((kind, code, time.monotonic()))
+    xtest.fake_input(d, kind, code)
+
+
+def _pressed_by_us(kind: int, code: int) -> bool:
+    """Is this one of those? Each is told once."""
+    while _sent and time.monotonic() - _sent[0][2] > 1:
+        _sent.pop(0)
+    mine = next((s for s in _sent if s[:2] == (kind, code)), None)
+    if mine:
+        _sent.remove(mine)
+    return bool(mine)
+
+
 _EDITS = {XK.XK_BackSpace: "back", XK.XK_Delete: "delete", XK.XK_Left: "left", XK.XK_Right: "right", XK.XK_End: "end"}
 _WHEEL = (4, 5, 6, 7)  # X11 calls each step of it a button. Reading back moves no cursor
 
@@ -308,9 +327,9 @@ class KeyWatcher(threading.Thread):
             ev = self.d.next_event()
             kind = getattr(ev, "evtype", None)
             by_hand = False
-            if kind in (_RAW_BUTTON, _RAW_PRESS):
+            if kind in (_RAW_BUTTON, _RAW_PRESS, _RAW_RELEASE):
                 by_hand = bool(self._pretend) and struct.unpack("=HIIH", bytes(ev._data["data"])[:12])[3] not in self._pretend
-                self.touched = time.monotonic() if by_hand else self.touched
+                self.touched = time.monotonic() if by_hand and kind != _RAW_RELEASE else self.touched
             if kind == _RAW_BUTTON:
                 if struct.unpack("=HII", bytes(ev._data["data"])[:10])[2] not in _WHEEL:
                     self.on_key("click", time.monotonic())
@@ -321,6 +340,7 @@ class KeyWatcher(threading.Thread):
                 continue
             code = struct.unpack("=HII", bytes(ev._data["data"])[:10])[2]
             now = time.monotonic()
+            ours = not by_hand and _pressed_by_us(X.KeyPress if kind == _RAW_PRESS else X.KeyRelease, code)
             if code in shifts:
                 shifted = kind == _RAW_PRESS
             if code == z:
@@ -329,13 +349,13 @@ class KeyWatcher(threading.Thread):
                     if not again:
                         self.on_key("last", now)
                     continue
-            if code in controls or code in shifts or code in supers:
+            if not ours and (code in controls or code in shifts or code in supers):
                 (self._mods.add if kind == _RAW_PRESS else self._mods.discard)(code)
             if self.watch_paste and kind == _RAW_PRESS and code in (v, insert) and (by_hand or now >= self._muted_until) and self._mods & (controls if code == v else shifts):
                 self.on_key("pasted", now)
             if code == self.code and self.key == "Caps_Lock" and self._for_capitals(kind == _RAW_PRESS, shifts):
                 continue
-            down = self._dictates(code, kind == _RAW_PRESS)
+            down = None if ours else self._dictates(code, kind == _RAW_PRESS)
             if down is not None:
                 if down != self._down:  # raw events can repeat while held
                     self._down = down
@@ -508,9 +528,9 @@ def type_out(words: str, stopped=lambda: False) -> bool:
         spare = [first + i for i, syms in reversed(list(enumerate(table))) if not any(syms)][:24]
         caps = state & X.LockMask
 
-        def press(code: int, *held: int) -> None:
+        def stroke(code: int, *held: int) -> None:
             for c, kind in [*((h, X.KeyPress) for h in held), (code, X.KeyPress), (code, X.KeyRelease), *((h, X.KeyRelease) for h in reversed(held))]:
-                xtest.fake_input(d, kind, c)
+                press(d, kind, c)
             d.sync()
             time.sleep(0.014)
 
@@ -535,11 +555,11 @@ def type_out(words: str, stopped=lambda: False) -> bool:
             code, level = where.get(sym, (0, 0))
             if sym in there:
                 shifted = bool(level % 4) != bool(caps and words[i].isalpha())
-                press(code, *([alt] if level >= 4 else []), *([shift] if shifted else []))
+                stroke(code, *([alt] if level >= 4 else []), *([shift] if shifted else []))
             elif spare:
                 if sym not in lent:
                     lend([s for s in syms[i:] if s not in there])
-                press(lent[sym])
+                stroke(lent[sym])
             else:
                 return False
         return True
@@ -595,16 +615,16 @@ def swap(words: str, target: dict, stopped, done) -> None:
             focus = now.id if up and up != root else 0
         return now.id == focus
 
-    def press(name: str, times: int, *with_it: str) -> bool:
+    def tap(name: str, times: int, *with_it: str) -> bool:
         if stopped() or not in_front():
             return False
         for h in with_it:
-            xtest.fake_input(d, X.KeyPress, codes[h])
+            press(d, X.KeyPress, codes[h])
         for _ in range(times):
-            xtest.fake_input(d, X.KeyPress, codes[name])
-            xtest.fake_input(d, X.KeyRelease, codes[name])
+            press(d, X.KeyPress, codes[name])
+            press(d, X.KeyRelease, codes[name])
         for h in reversed(with_it):
-            xtest.fake_input(d, X.KeyRelease, codes[h])
+            press(d, X.KeyRelease, codes[h])
         d.sync()
         return True
 
@@ -637,7 +657,7 @@ def swap(words: str, target: dict, stopped, done) -> None:
         got, steps = "", 0
         while got != words:
             n = _at_once(words[:len(words) - len(got)]) if got else 1
-            if not press("Left", n, "Shift_L"):
+            if not tap("Left", n, "Shift_L"):
                 break
             steps += 1
             before, whole, end = got, words[len(words) - len(got) - n:], time.monotonic() + (0.5 if not got else 0.8)
@@ -651,13 +671,13 @@ def swap(words: str, target: dict, stopped, done) -> None:
             if not words.endswith(got):
                 break
         now = time.monotonic()
-        if got == words and press("v", 1, "Control_L"):
+        if got == words and tap("v", 1, "Control_L"):
             tell(now)
             return
         # Take it back: one key too many by one the other way. After that, an arrow without Shift goes to where the cursor was. If another window
         # has come to the front, as soon as this one is back, or the next letter somebody types there would replace what is highlighted.
         end, back = time.monotonic() + 60, ["Shift_L"] if steps == 1 else []
-        while steps and not press("Right", 1, *back) and not stopped() and time.monotonic() < end:
+        while steps and not tap("Right", 1, *back) and not stopped() and time.monotonic() < end:
             tell(0.0)
             time.sleep(0.02)
     except (error.XError, error.ConnectionClosedError, OSError, TypeError, ValueError):
@@ -853,9 +873,9 @@ class Desktop:
     def _chord(self, names: list[str]) -> None:
         codes = [self.d.keysym_to_keycode(XK.string_to_keysym(n)) for n in names]
         for c in codes:
-            xtest.fake_input(self.d, X.KeyPress, c)
+            press(self.d, X.KeyPress, c)
         for c in reversed(codes):
-            xtest.fake_input(self.d, X.KeyRelease, c)
+            press(self.d, X.KeyRelease, c)
         self.d.sync()
 
     def click_region(self, window_id: int, rects: list[tuple[int, int, int, int]]) -> None:

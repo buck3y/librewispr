@@ -643,7 +643,7 @@ class Engine(QObject):
         if deaf == "silent" and microphones.forbidden():
             return [NOT_ALLOWED, *HOW_TO_ALLOW]
         name = self._name(rec)
-        return ["No sound from the microphone" if deaf == "silent" else "I can't hear you. Is the microphone on?", f"Listening to {name}" if name else "", "Choose a microphone"]
+        return ["The microphone is silent" if deaf == "silent" else "I can't hear you. Is the microphone on?", f"Listening to {name}" if name else "", "Choose a microphone"]
 
     def _warn(self, session: Session, trouble: list[str]) -> None:
         if session is self.session and self._deaf:
@@ -1237,11 +1237,15 @@ class Engine(QObject):
         self._ours = marked(data)
         return data
 
+    def _in_the_way(self) -> bool:
+        """Has the next dictation begun, with a key that would make another shortcut of the paste? Then it waits for that to end, as in _flush. Ctrl does no harm, and macOS is told which keys count."""
+        return not MAC and self.config["hotkey"] in ("Control_Super", "Super_R", "Alt_R", "Shift_R") and bool(self.recorder) and not self._free and self.desktop.modifiers_down()
+
     def _send_keys(self, mine: ClipboardText, target: dict, since: float) -> None:
         # GTK apps ask what a new clipboard holds as soon as it changes. Until they have the answer they
         # believe it is empty, and Ghostty then passes Ctrl+Shift+V to the program instead of pasting.
         # So let those questions come in and be answered before pressing the keys.
-        if not self.settled(mine, since):
+        if not self.settled(mine, since) or self._in_the_way():
             QTimer.singleShot(10, lambda: self._send_keys(mine, target, since))
             return
         self.keys.ignore_for(0.25)
