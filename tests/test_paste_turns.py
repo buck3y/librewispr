@@ -245,6 +245,16 @@ def test_enter_goes_nowhere_else(desk, monkeypatch, what):  # noqa: F811
     assert desk.wait(lambda: not desk.engine.working, 2)
 
 
+# --- what the user had copied, when it takes long ----------------------------------------------------------------
+
+def test_what_goes_back_on_the_clipboard_is_tried_again_on_windows(desk, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(engine, "WINDOWS", True)
+    desk.say("Some words.")
+    until, put = time.monotonic() + 1.2, desk.board.setMimeData
+    monkeypatch.setattr(desk.board, "setMimeData", lambda *a: put(*a) if time.monotonic() > until else None)
+    assert desk.wait(lambda: not desk.engine.holding, 3) and desk.wait(lambda: desk.board.text() == "OLD", 2)
+
+
 # --- many made-up days ------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("may", ["windows", "windows keys enter", "still", "still enter windows", "manager", "manager windows enter"])

@@ -439,6 +439,16 @@ def plain(value: str) -> QMimeData:
     return marked(data)
 
 
+def copy_of(data: QMimeData) -> QMimeData:
+    copy = QMimeData()
+    for f in data.formats():
+        if f != _IMAGE:
+            copy.setData(f, data.data(f))
+    if data.hasImage():
+        copy.setImageData(data.imageData())
+    return copy
+
+
 def from_formats(seen: dict[str, bytes]) -> QMimeData:
     """What another app had copied, to put back later. Names without a slash are X11's own for the same text."""
     data = QMimeData()
@@ -1532,8 +1542,16 @@ class Engine(QObject):
         """What the user had copied, as it was."""
         if (kept := getattr(saved, "kept", None)) and self.desktop.put_back(kept):
             return
-        board = QGuiApplication.clipboard()
-        board.setMimeData(marked(saved)) if saved.formats() else board.clear()
+        if not saved.formats():
+            return QGuiApplication.clipboard().clear()
+        self._copy(lambda: marked(copy_of(saved) if WINDOWS else saved))  # when that fails there, Qt has thrown it away
+
+    def _copy(self, make, since: float = 0.0) -> None:
+        """Put something on the clipboard. On Windows, another program may have it open just now, so then it's tried again for a while."""
+        board, data, now, number = QGuiApplication.clipboard(), make(), time.monotonic(), self.desktop.clipboard_serial() if WINDOWS else 0
+        board.setMimeData(data)
+        if WINDOWS and board.mimeData() is not data and now - (since or now) < CLIPBOARD_S:
+            QTimer.singleShot(50, lambda: self._ours is None and self.desktop.clipboard_serial() == number and self._copy(make, since or now))
 
     @staticmethod
     def settling(mine, since: float) -> int:
