@@ -15,18 +15,19 @@ OTHERS = ("", "-wal", "-shm")  # the files of one database
 
 def opened(at: Path | None = None) -> tuple[Store, str]:
     """The database, and what to tell the user if it was damaged. A full disk or another program that holds it is no damage: that raises OperationalError, and nothing is touched."""
-    at = at or DATA_DIR / "sotto.db"
+    at, store = at or DATA_DIR / "sotto.db", None
     at.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     try:
         store = Store(at)
         # 50 ms for 12,000 dictations and 60 recordings. If only the index of what was said isn't as SQLite wants it, nothing is lost and nobody has to hear of it.
         if all(r[0] == "ok" or "inverted index" in r[0] for r in store.db.execute("PRAGMA quick_check")):
             return store, ""
-        store.db.close()
     except sqlite3.OperationalError:
         raise
     except sqlite3.DatabaseError:  # "malformed", or not a database at all
         pass
+    if store:
+        store.db.close()  # Windows moves no file that is open
     new, aside = at.with_name("sotto.new.db"), at.with_name(f"sotto.damaged-{time.strftime('%Y%m%d-%H%M%S')}.db")
     _drop(new)
     try:
@@ -39,8 +40,8 @@ def opened(at: Path | None = None) -> tuple[Store, str]:
             os.replace(f"{at}{end}", f"{aside}{end}")
     os.replace(new, at)
     store = Store(at)
-    kept = len(store.notes()), store.db.execute("SELECT COUNT(*) FROM history").fetchone()[0]
-    return store, f"LibreWispr saved what could still be read: {kept[1]:,} dictations and {kept[0]:,} recordings. The damaged file is kept as {aside.name}."
+    said, recorded = store.db.execute("SELECT COUNT(*) FROM history").fetchone()[0], len(store.notes())
+    return store, f"What could still be read is here again: {said:,} dictation{'s' * (said != 1)}, {recorded:,} recording{'s' * (recorded != 1)}. The old file is still there."
 
 
 def _drop(path: Path) -> None:

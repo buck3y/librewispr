@@ -558,6 +558,7 @@ class Hub(QObject):
     def clearHistory(self) -> None:
         self.emptyBin()
         self.store.delete_history()
+        self._drop_damaged()
         self.deleted.emit()
         self.prune()
         self.toast.emit("History deleted")
@@ -575,19 +576,27 @@ class Hub(QObject):
             self.config.set("tidied", {"last": now, "from": now + 86400 if jumped else may})
         return not jumped and now >= may
 
+    def _drop_damaged(self, days: int = 0) -> None:
+        """A database that rescue.py put aside still has everything in it that was said."""
+        for f in DATA_DIR.glob("sotto.damaged-*"):
+            with suppress(OSError):
+                if f.stat().st_mtime < time.time() - days * 86400:
+                    f.unlink()
+
     @Slot()
     def prune(self, sure: bool = False) -> None:
         if sure:
             self.config.set("tidied", {"last": time.time(), "from": 0})
-        days = int(self.config["keep_days"])
-        gone = []
+        days, gone = int(self.config["keep_days"]), []
         with suppress(sqlite3.Error):  # a full disk takes no deleting either, and must not keep LibreWispr from starting. In an hour there's another try
-            gone = self.store.prune(days, skip=self.notes.current if self.notes.active else 0) if days and self._clock_holds() else []
+            if days and self._clock_holds():
+                self._drop_damaged(days)
+                gone = self.store.prune(days, skip=self.notes.current if self.notes.active else 0)
+            if not memory.wiped:
+                memory.wipe(self.store.db)
         self.notes.forget_audio(gone)
         if gone:
             self.deleted.emit()
-            if not memory.wiped:
-                memory.wipe(self.store.db)
         kept = {re.split(r"[\\/]", a)[-1] for a in self.store.kept_audio()}  # the rest is sound whose history entry was deleted
         for f in (DATA_DIR / "untranscribed").glob("*.wav"):
             if f.name not in kept:
@@ -1276,7 +1285,7 @@ class App:
         if not hidden or not self.config["setup_done"]:
             self.show()
         if trouble := rescued or self.config.damaged:
-            QTimer.singleShot(2500, lambda: self.engine.offer("Your history was damaged" if rescued else "Your settings were damaged", "Open LibreWispr", self.show, trouble))
+            QTimer.singleShot(2500, lambda: self.engine.tell("Your history was damaged" if rescued else "Your settings were damaged", trouble))
         # Let Python see Ctrl+C / SIGTERM while Qt's loop is running.
         for end in (signal.SIGINT, signal.SIGTERM):
             signal.signal(end, lambda *_: QTimer.singleShot(0, self.qt.quit))  # by a timer, because before the loop runs, Qt forgets a quit

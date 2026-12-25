@@ -153,8 +153,8 @@ class Config:
                     self.path.with_name(DAMAGED).write_bytes(raw)
                     self.path.with_name(DAMAGED).chmod(0o600)  # it may have keys in it
             kept = self._dropped(set())
-            self.damaged = ("Your settings couldn't be read, so LibreWispr uses its second copy. If you use a server with an API key, enter the key again on the Models page." if kept else
-                            "Your settings couldn't be read, so they are as they were at the very beginning.")
+            self.damaged = ("LibreWispr uses its second copy. It has no API keys in it: if you use one, enter it again on the Models page." if kept else
+                            "They couldn't be read, so they are as they were at the very beginning.")
             return kept
 
     def _dropped(self, there: set[str]) -> dict:
