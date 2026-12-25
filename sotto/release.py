@@ -21,7 +21,7 @@ from .system import WINDOWS
 
 KEY = ""  # the public half of the update key, from packaging/sign.py. While it's empty, LibreWispr says that there is a new version and installs nothing
 LIST, SIGNATURE = "SHA256SUMS.txt", "SHA256SUMS.txt.sig"
-SMALL, MOST = 64_000, 2_000_000_000  # bytes: the list, and any file. More than that is nonsense, whoever sends it
+SMALL, MOST = 64_000, 1_000_000_000  # bytes: the list, and any file. More than that is nonsense, whoever sends it
 
 UNSIGNED = "The new version isn't signed by the project, so LibreWispr didn't install it"
 DAMAGED = "The file isn't the one that the project published, so LibreWispr threw it away"

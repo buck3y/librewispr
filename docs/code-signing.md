@@ -28,7 +28,7 @@ For Windows, the project intends to apply to the [SignPath Foundation](https://s
 
 ## Privacy
 
-This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. [What is stored, and when LibreWispr uses the network](privacy.md)
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. The question to GitHub whether there is a new version is a switch in the first run, which is on and can be turned off there or in Settings. [What is stored, and when LibreWispr uses the network](privacy.md)
 
 ## Removing LibreWispr
 
