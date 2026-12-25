@@ -299,7 +299,7 @@ LOOK_S = 3     # and without a pause, look this often
 _CLICK = 3     # so many 20 ms of noise are a key or a chair, and not a word
 
 
-def voice(pcm: bytes, own=()) -> bool:
+def voice(pcm: bytes, own=(), least: int = 5) -> bool:
     """Is there a voice in it, however quiet? A voice has a pitch, which key clicks, typing and breath don't have, and it has it in all its overtones. Whispering has
     just enough of that. Loudness says nothing: a click of the dictation key is louder than many people talk.
     What else has a pitch is left out. The hum of a room, a fan or a power supply is low, so only what is above it counts. `own`: the notes of the sounds that
@@ -326,7 +326,7 @@ def voice(pcm: bytes, own=()) -> bool:
     db = lambda parts: 10 * np.log10(np.concatenate(parts) * 2 / 2048 / (window ** 2).sum() / 32768 ** 2 + 1e-12)  # noqa: E731
     rest, all_ = db(rest), db(all_)
     loud = (rest > max(-72.0, float(np.percentile(rest, 10)) + 6)) & (rest > all_ - 20)
-    return int((loud & (np.concatenate(same) > 0.4)).sum()) >= 5
+    return int((loud & (np.concatenate(same) > 0.4)).sum()) >= least
 
 
 class PauseDetector:

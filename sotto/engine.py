@@ -42,6 +42,7 @@ PATIENT_S = 8        # how long a busy program may take before it even notices t
 ANSWERS_S = 0.4      # one that has never answered may not be able to, so don't wait for that
 COMES_S = 3          # and how long after them until it fetches the words. Until then, nothing else may go on the clipboard: it would get that instead
 CALM_S = 0.3         # Chrome fetches the words in 0.1 s and puts them in 0.2 s later. If the clipboard changes in between, it drops them. Terminals are done at once
+WORD_S = 0.5         # nobody says anything between two taps that are closer together than this
 SLIP_S = 2           # a key held no longer than this, without a word, was held by mistake
 NOBODY_S = 1.5       # when no program has come for the words by then, there was no text box. Slow ones may still come
 LONG_S = 5           # somebody who talked for this long said something, even if nothing was recognised
@@ -205,7 +206,7 @@ class Session(threading.Thread):
     def voice(self) -> bool:
         """Did anybody say anything?"""
         try:
-            return audio.voice(b"".join(self.pcm), sounds.bands(self.client.config["sound"]))
+            return audio.voice(b"".join(self.pcm), sounds.bands(self.client.config["sound"]), 7 if self.seconds < 1 else 5)  # there's more clicking than talking in a short one
         except Exception:  # in doubt, what was heard is written
             log("voice: the check failed")
             return True
@@ -410,7 +411,7 @@ class Engine(QObject):
         self.last: Session | None = None  # kept in memory for Undo and Try again
         self.pending: list[Session] = []
         self.outbox: list[tuple[Session, dict]] = []
-        self._pressed_at = self._started = 0.0
+        self._pressed_at = self._started = self._freed = 0.0
         self._caret: Caret | None = None
         self._pasted_to: dict = {}        # the window that our words went to last
         self._ended: Caret | None = None  # the same, but a click in a terminal doesn't end it: that moves no cursor there
@@ -613,8 +614,10 @@ class Engine(QObject):
                 self._start(free=False)
             elif self._tap.isActive():  # second tap
                 self._tap.stop()
-                self._free = True
+                self._free, self._freed = True, at
                 self._settle()
+            elif self._free and at - self._freed < WORD_S and not self.session.reply and not self._rehearsing:
+                self.cancel(silent=True)  # somebody only plays with the key. What the microphone heard of that is its click and our own sounds
             elif self._free or at - self._pressed_at > SHORTCUT_S:  # the second: a release that never came
                 self.stop()
         elif what == "edit" and not active:

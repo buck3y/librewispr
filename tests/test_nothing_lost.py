@@ -64,3 +64,22 @@ def test_the_last_of_twenty_minutes_is_announced(desk, monkeypatch):
     e._watchdog()
     assert stopped and "20 minutes" in e.session.remark
     e.recorder = None
+
+
+def test_playing_with_the_key_is_no_dictation(desk, monkeypatch):
+    """Tap, tap, tap: hands-free goes on and off again before anybody could say a word. All the microphone hears is the key and our own sounds."""
+    e, asked = desk.engine, []
+    monkeypatch.setattr(e, "_start", lambda free, **more: setattr(e, "recorder", object()))
+    monkeypatch.setattr(e, "_settle", lambda: None)
+    monkeypatch.setattr(e, "stop", lambda: asked.append("stop"))
+    monkeypatch.setattr(e, "cancel", lambda silent=False: asked.append(("cancel", silent)))
+    e.session = SimpleNamespace(reply=None, asking=False)
+    for gap, what in ((0.15, ("cancel", True)), (0.49, ("cancel", True)), (0.6, "stop"), (5, "stop")):
+        asked.clear()
+        e.recorder, e._free = object(), False
+        e._tap.start()
+        e._on_key("down", 100.0)  # the second tap
+        assert e._free and not asked
+        e._on_key("down", 100.0 + gap)
+        assert asked == [what], gap
+    e.recorder, e._free = None, False

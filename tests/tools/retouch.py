@@ -58,7 +58,7 @@ from Xlib.ext import xtest  # noqa: E402
 
 from sotto import app, audio  # noqa: E402
 
-audio.voice = lambda pcm, own=(): True  # the microphone here is silent, and what is "said" comes from the stand-in
+audio.voice = lambda pcm, own=(), least=5: True  # the microphone here is silent, and what is "said" comes from the stand-in
 a = app.App(sys.argv[:1], hidden=True)
 e, d, only = a.engine, display.Display(), sys.argv[1:]
 failures, asked, slow = [], [], [0.0]
