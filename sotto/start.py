@@ -6,6 +6,8 @@ closing, as after an update, and never answers: then the new one waits, and take
 from __future__ import annotations
 
 import io
+import shutil
+import sqlite3
 import sys
 import time
 from pathlib import Path
@@ -54,6 +56,13 @@ def alone(send, what: str = "show"):
         time.sleep(0.1)
 
 
+def full() -> bool:
+    try:
+        return shutil.disk_usage(DATA_DIR).free < 5_000_000
+    except OSError:
+        return False
+
+
 def say(why: str) -> int:
     """In a window, because whoever clicked on an icon sees nothing of what a program says to a terminal."""
     from PySide6.QtWidgets import QApplication, QMessageBox
@@ -73,4 +82,9 @@ def run(argv: list[str], hidden: bool = False) -> int:
     if not mine:
         return 0
     with mine:
-        return app.App(argv, hidden=hidden).run()
+        try:
+            a = app.App(argv, hidden=hidden)
+        except (sqlite3.Error, OSError) as e:
+            return say("LibreWispr can't start, because the disk is full. Make some room, and open it again." if full() else
+                       f"LibreWispr can't start, because it can't use its files in {DATA_DIR}: {e}")
+        return a.run()

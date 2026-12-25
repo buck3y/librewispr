@@ -23,7 +23,7 @@ from PySide6.QtQuick import QQuickTextDocument
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
-from . import __version__, bring, connect, locallm, localstt, memory, overnight, playing, presence, project, providers, recall, rich, route, sheet, sounds, text
+from . import __version__, bring, connect, locallm, localstt, memory, overnight, playing, presence, project, providers, recall, rescue, rich, route, sheet, sounds, text
 from .asking import Asking
 from .best import Best
 from .capture import Capture
@@ -458,7 +458,7 @@ class Hub(QObject):
     def _set_night(self, night, upto: float) -> None:
         self._studying = False
         if night and self.config["overnight"] and (night.better or night.shown != (self.store.earlier() is not None)):
-            with suppress(sqlite3.OperationalError):  # the disk is full. The corrections are still there for the next night
+            with suppress(sqlite3.Error):  # the disk is full, for example. The corrections are still there for the next night
                 self.store.add_night(*((night.new, night.changed, night.gone) if night.better else ([], [], [])), night.tested, night.before, night.after, upto, night.shown)
         self.dataChanged.emit()
 
@@ -1128,7 +1128,7 @@ class App:
         self.config = Config()
         if self.config["stt_local"] not in localstt.available() or not (self.config["setup_done"] or self.config["stt_coming"] or localstt.installed(self.config["stt_local"])):
             self.config.data["stt_local"] = localstt.recommended(self.config["language"])
-        self.store = Store()
+        self.store, rescued = rescue.opened()
         self.store.by_the_clock = self.config["notes_clock"]
         self.client = Client(self.config)
         self.engine = Engine(self.config, self.store, self.client)
@@ -1235,6 +1235,8 @@ class App:
             QTimer.singleShot(1500, lambda: threading.Thread(target=self.client.get_ready, name="sotto-ready", daemon=True).start())
         if not hidden or not self.config["setup_done"]:
             self.show()
+        if trouble := rescued or self.config.damaged:
+            QTimer.singleShot(2500, lambda: self.engine.offer("Your history was damaged" if rescued else "Your settings were damaged", "Open LibreWispr", self.show, trouble))
         # Let Python see Ctrl+C / SIGTERM while Qt's loop is running.
         for end in (signal.SIGINT, signal.SIGTERM):
             signal.signal(end, lambda *_: QTimer.singleShot(0, self.qt.quit))  # by a timer, because before the loop runs, Qt forgets a quit
