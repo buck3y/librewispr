@@ -161,6 +161,7 @@ If a dictation fails, the microphone is disconnected or the computer crashes, th
 
 - **Long recordings.** Press Space together with the key to record for as long as you like. Voice memos, podcasts and videos can be transcribed as well.
 - **Hands-free dictation.** Tap the key twice to start and once to stop.
+- **Putting the indicator away.** Hold the key and press H, and it drops out of sight until you dictate. One tap on the key gets it back.
 - **Editing by voice.** Select text, hold Shift and the key, and say what should be changed. This requires a general language model, which can be downloaded in the application. [Editing](docs/editing.md)
 - **Snippets.** A short phrase such as "my calendar link" is replaced by a text of your choice.
 - **Light and dark themes** that follow the system setting.

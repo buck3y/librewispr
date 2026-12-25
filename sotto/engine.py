@@ -287,6 +287,7 @@ class Engine(QObject):
     longRecording = Signal()  # the dictation key plus Space
     takeNotes = Signal(bool)  # the dictation key plus N: write down the window in front. With Shift as well: choose one
     fixLast = Signal()        # the dictation key plus J: put the last text right
+    pillMoved = Signal()      # the pill was put away or got back with a key
     escaped = Signal()        # Escape, with no dictation to cancel
     rehearsed = Signal(bool)  # the key was tried before there is a model: was there a voice?
     unready = Signal()  # someone dictated without a model
@@ -340,7 +341,7 @@ class Engine(QObject):
         self._recover()
 
         self._certain = self._timer(SURE_MS, self._settle)
-        self._tap = self._timer(DOUBLE_TAP_MS, lambda: self.cancel(silent=True))
+        self._tap = self._timer(DOUBLE_TAP_MS, self._tapped)
         self._clear = self._timer(3500, self._dismiss)
         self._hidden = self._timer(3600_000, self.changed.emit)  # "Hide for an hour" is on while this runs
         self._watch = self._timer(500, self._watchdog, single=False)
@@ -376,6 +377,7 @@ class Engine(QObject):
     action = Property(str, lambda s: s._action, notify=changed)
     buttons = Property(bool, lambda s: s._free or bool(getattr(s.keys, "label", "")), notify=changed)  # the pill's own cancel and stop
     hotkeyLabel = Property(str, lambda s: getattr(s.keys, "label", "") or HOTKEYS.get(s.config["hotkey"], s.config["hotkey"]), notify=changed)
+    hideLabel = Property(str, lambda s: f"{s.hotkeyLabel} + {s.config['hide_key'].upper()}" if s.keys.LAST and "hide" in s._letters().values() else "", notify=changed)
     fixLabel = Property(str, lambda s: f"{s.hotkeyLabel} + {s.config['fix_key'].upper()}" if s.keys.LAST and "fix" in s._letters().values() else "", notify=changed)  # "" where a letter can't be kept from other apps
     lastLabel = Property(str, lambda s: s.keys.LAST, notify=changed)  # the keys that paste the last dictation again, "" where that isn't possible
     replyLabel = Property(str, lambda s: f"{s.keys.REPLY} + {s.hotkeyLabel}" if s.keys.REPLY else "", notify=changed)  # "" where there is no such key
@@ -417,6 +419,24 @@ class Engine(QObject):
     def hideForAnHour(self) -> None:
         self._hidden.start()
         self.offer("Hidden for an hour", "Undo", self.unhide, "You'll still see it while you dictate.")
+
+    @Slot()
+    def togglePill(self) -> None:
+        """Put the pill away, or get it back. While it's away, it only comes up for as long as you dictate."""
+        away = self.idlePill
+        self._hidden.stop()
+        self.config.update({"idle_pill": not away})
+        self.changed.emit()
+        self.pillMoved.emit()
+        if away and not self.config["hide_told"]:
+            self.config.update({"hide_told": True})
+            QTimer.singleShot(500, lambda: self.idlePill or self.recorder or self.tell("The pill is out of the way", f"Tap {self.hotkeyLabel} once, and it's back."))  # once it has dropped
+
+    def _tapped(self) -> None:
+        """The key was tapped once, and nothing came after it."""
+        self.cancel(silent=True)
+        if not self.idlePill:
+            self.togglePill()
 
     @Slot()
     def unhide(self) -> None:
@@ -532,6 +552,10 @@ class Engine(QObject):
         elif what == "fix":
             self.cancel(silent=True)
             self.fixLast.emit()
+        elif what == "hide":
+            if not (self.recorder and self.recorder.vad.spoke):  # in the middle of a sentence, that goes on
+                self.cancel(silent=True)
+            self.togglePill()
         else:
             if not (self.on_us() if what == "click" else self.card and self.card.active):  # on the card, nothing happens to the text
                 self._caret = None
@@ -1171,7 +1195,7 @@ class Engine(QObject):
     # --- putting the last text right --------------------------------------------------------------------------
     def _letters(self) -> dict[str, str]:
         """The keys that do something together with the dictation key."""
-        return {self.config["fix_key"]: "fix", self.config["notes_key"]: "notes"}  # the older one wins, should they ever be the same
+        return {self.config["hide_key"]: "hide", self.config["fix_key"]: "fix", self.config["notes_key"]: "notes"}  # the older one wins, should they ever be the same
 
     @property
     def working(self) -> bool:

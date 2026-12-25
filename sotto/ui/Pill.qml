@@ -13,8 +13,9 @@ Window {
     readonly property bool resting: mode === "idle" || mode === "notice"
     readonly property bool note: resting && notes.active       // a long recording is running
     property bool near: false                                  // the mouse has been on it for a moment
-    readonly property bool open: resting && !note && near && !menu.on
+    readonly property bool open: resting && !note && near && !menu.on && !whole
     readonly property bool hidden: resting && !note && !menu.on && !engine.idlePill
+    property bool whole: false                                 // on its way out, it keeps its full size
     readonly property int gap: 12                              // from the bottom of the screen
     readonly property int tall: 30
     // The parts of the window that take clicks: the pill, and what is above it. Everything else is click-through.
@@ -24,11 +25,46 @@ Window {
     onHotChanged: regionChanged()
     onHotAboveChanged: regionChanged()
 
+    // Out of sight and back. It ducks and drops through the lower edge, and springs up again from there.
+    onHiddenChanged: {
+        const at = leave.running
+        leave.stop(); come.stop()
+        if (hidden) { whole = !Theme.still; leave.start() }
+        else { whole = false; if (!at) pill.fall = pill.below; come.start() }
+    }
+    SequentialAnimation {
+        id: leave
+        ParallelAnimation {
+            NumberAnimation { target: pill; property: "fall"; to: -6; duration: Theme.ms(120); easing.type: Easing.OutQuad }
+            NumberAnimation { target: pill; property: "pull"; to: 0.84; duration: Theme.ms(120); easing.type: Easing.OutQuad }
+        }
+        ParallelAnimation {
+            NumberAnimation { target: pill; property: "fall"; to: pill.below; duration: Theme.ms(240); easing.type: Easing.InCubic }
+            NumberAnimation { target: pill; property: "pull"; to: 1.35; duration: Theme.ms(240); easing.type: Easing.InQuad }
+        }
+        ScriptAction { script: win.whole = false }
+    }
+    ParallelAnimation {
+        id: come
+        NumberAnimation { target: pill; property: "fall"; to: 0; duration: Theme.ms(420); easing.type: Easing.OutBack; easing.overshoot: 2.4 }
+        SequentialAnimation {
+            NumberAnimation { target: pill; property: "pull"; to: 1.3; duration: Theme.ms(80); easing.type: Easing.OutQuad }
+            NumberAnimation { target: pill; property: "pull"; to: 0.9; duration: Theme.ms(150); easing.type: Easing.InOutQuad }
+            NumberAnimation { target: pill; property: "pull"; to: 1; duration: Theme.ms(230); easing.type: Easing.OutBack; easing.overshoot: 3 }
+        }
+    }
+
     Rectangle {
         id: pill
         readonly property int goalWidth: odd(win.note ? noteRow.implicitWidth + (capture.running ? 98 : 72) : win.open ? hint.implicitWidth + 84
-            : win.resting ? (cards.aside ? 37 : 41) : win.mode === "recording" && engine.buttons ? 129 : engine.editing || engine.asking ? 105 : 77)
-        readonly property int goalHeight: win.resting && !win.open && !win.note ? 8 : win.tall
+            : win.whole ? 77 : win.resting ? (cards.aside ? 37 : 41) : win.mode === "recording" && engine.buttons ? 129 : engine.editing || engine.asking ? 105 : 77)
+        readonly property int goalHeight: win.resting && !win.open && !win.note && !win.whole ? 8 : win.tall
+        readonly property int below: win.gap + win.tall + 16
+        property real fall: 0  // how far below its place it is
+        property real pull: 1  // and how much longer than wide: it stretches as it moves, and lands softly
+        transform: [
+            Scale { origin.x: pill.width / 2; origin.y: pill.height; xScale: 1 / Math.sqrt(pill.pull); yScale: pill.pull },
+            Translate { y: pill.fall }]
         function odd(w) { return 2 * Math.floor(w / 2) + 1 }
         width: goalWidth; height: goalHeight
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: win.gap; alignWhenCentered: false }
@@ -36,7 +72,7 @@ Window {
         color: "#161614"
         border.width: 1
         border.color: win.resting && !win.open && !win.note ? "#77FDFCF0" : "#3DFDFCF0"
-        opacity: win.hidden ? 0 : win.resting && !win.note && !win.open ? 0.72 : 1
+        opacity: win.hidden && !leave.running ? 0 : win.resting && !win.note && !win.open && !win.whole ? 0.72 : 1
         Behavior on width { NumberAnimation { duration: Theme.ms(110); easing.type: Easing.OutCubic } }
         Behavior on height { NumberAnimation { duration: Theme.ms(110); easing.type: Easing.OutCubic } }
         Behavior on opacity { NumberAnimation { duration: Theme.ms(110) } }
@@ -80,7 +116,7 @@ Window {
             Round { anchors { right: parent.right; rightMargin: 30; verticalCenter: parent.verticalCenter } color: "#3A3A35"; glyph: "notes"; label: "Take notes of a window"; onClicked: capture.choose() }
         }
         Face {
-            on: win.mode === "recording" || win.mode === "processing"
+            on: win.mode === "recording" || win.mode === "processing" || win.whole
             Bars {
                 anchors { centerIn: parent; horizontalCenterOffset: engine.editing || engine.asking && !engine.buttons ? 11 : 0 }
                 count: 9; maxHeight: 18; bands: engine.bands; thinking: win.mode === "processing"; live: engine.live

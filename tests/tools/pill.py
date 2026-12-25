@@ -196,6 +196,71 @@ key("Escape", False)
 key("Control_R", False)
 a.engine.unhide()
 pump(0.5)
+
+# Out of sight with a key, and back
+shots = Path(os.environ.get("SOTTO_SHOTS", tmp))
+moved = []
+
+
+def film(seconds, name):
+    """Notes where it is, many times a second, and keeps the pictures."""
+    moved.clear()
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        pump(0.012)
+        moved.append((time.monotonic(), shape.property("fall"), a.pill.grabWindow()))
+    for i, (_, _, image) in enumerate(moved):
+        image.save(str(shots / f"{name}-{i:03}.png"))
+
+
+def tap(letter):
+    key(letter, True)
+    pump(0.03)
+    key(letter, False)
+
+
+xtest.fake_input(d, X.MotionNotify, x=20, y=20)
+d.sync()
+pump(0.6)
+key("Control_R", True)
+pump(0.25)
+tap("h")
+film(0.45, "away")
+key("Control_R", False)
+falls = [m[1] for m in moved]
+expect(min(falls) < -2 and falls[-1] >= shape.property("below") - 1 and shape.opacity() == 0, f"the key and H: it ducks ({min(falls):.0f}) and drops out of sight ({falls[-1]:.0f})")
+expect(pump(1, lambda: "Tap" in a.engine.detail) and not a.config["idle_pill"], f"and it says once how to get it back: {a.engine.detail}")
+a.engine._dismiss()
+pump(0.4)
+n = len(clicks)
+click(middle, low)
+expect(len(clicks) == n + 1, "nothing is in the way where it was")
+xtest.fake_input(d, X.MotionNotify, x=20, y=20)  # and not on it when it comes back
+d.sync()
+key("Control_R", True)
+film(0.5, "dictate")
+expect(shape.opacity() == 1 and abs(shape.property("fall")) < 1 and moved[0][1] > 20 and min(m[1] for m in moved) < -1, "for a dictation it springs up")
+early = next(m[0] for m in moved if m[1] < 3) - moved[0][0]
+expect(early < 0.2, f"and is in place after {early * 1000:.0f} ms")
+key("Escape", True)
+key("Escape", False)
+key("Control_R", False)
+a.engine._dismiss()
+pump(0.9)
+expect(shape.opacity() == 0 and not a.config["idle_pill"], "and is gone again afterwards")
+key("Control_R", True)
+pump(0.06)
+key("Control_R", False)
+film(0.9, "back")
+expect(a.config["idle_pill"] and pump(1, lambda: abs(shape.opacity() - 0.72) < 0.01 and shape.height() == 8 and shape.property("fall") == 0), "one tap on the key, and it stays")
+for wait in (0.1, 0.05):  # away, and back at once
+    key("Control_R", True)
+    pump(0.25)
+    tap("h")
+    pump(wait)
+    key("Control_R", False)
+    pump(0.05)
+expect(pump(1.5, lambda: a.config["idle_pill"] and shape.property("fall") == 0 and shape.property("pull") == 1 and shape.opacity() > 0.7), "changing one's mind halfway is fine")
 a.qml.singletonInstance("Sotto", "Theme").setProperty("still", True)
 frames.clear()
 key("Control_R", True)

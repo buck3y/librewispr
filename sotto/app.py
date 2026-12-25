@@ -1046,6 +1046,7 @@ class App:
         self.hub.windowWanted.connect(self.show)
         self._listen()
         self.engine.changed.connect(self._presence)  # for the mark in coding agents
+        self.engine.pillMoved.connect(self.hub.configChanged)  # the switch in the settings follows
         self.notes.changed.connect(self._presence)
         self.hub.poll.timeout.connect(presence.alive)
         self._moving = QTimer(interval=95)  # the pill in a terminal moves while something is heard

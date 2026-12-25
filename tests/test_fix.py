@@ -292,9 +292,30 @@ def test_a_full_disk_still_puts_the_text_right(card, monkeypatch):
 
 
 def test_the_two_keys_never_share_a_letter(card):
-    assert card.engine._letters() == {"j": "fix", "n": "notes"} and card.engine.fixLabel == f"{card.engine.hotkeyLabel} + J"
+    assert card.engine._letters() == {"h": "hide", "j": "fix", "n": "notes"} and card.engine.fixLabel == f"{card.engine.hotkeyLabel} + J"
     card.config.data["notes_key"] = "j"
-    assert card.engine._letters() == {"j": "notes"} and card.engine.fixLabel == ""
+    assert card.engine._letters() == {"h": "hide", "j": "notes"} and card.engine.fixLabel == ""
+    card.config.data["fix_key"] = "h"  # someone chose that before the pill could be put away
+    assert card.engine._letters() == {"h": "fix", "j": "notes"} and card.engine.hideLabel == ""
+
+
+def test_the_pill_goes_away_and_comes_back(card):
+    e, said = card.engine, []
+    e.tell = lambda what, detail="": said.append((what, detail))
+    e._on_key("hide", time.monotonic())
+    assert not e.idlePill and not card.config["idle_pill"] and card.wait(lambda: said, 2)
+    assert e.hotkeyLabel in said[0][1], "how to get it back"
+    e._tapped()  # the dictation key, once
+    assert e.idlePill and card.config["idle_pill"]
+    e._tapped()
+    assert e.idlePill, "a tap never puts it away"
+    e.togglePill()
+    e.togglePill()
+    assert e.idlePill and len(said) == 1, "it says that only once"
+    e.hideForAnHour()
+    assert not e.idlePill and card.config["idle_pill"]
+    e._tapped()
+    assert e.idlePill and not e.hiddenUntil, "also when it was put away for an hour"
 
 
 def test_nothing_ever_holds_the_x_server():

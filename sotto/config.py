@@ -59,6 +59,8 @@ DEFAULTS: dict = {
     "notes_speakers": True,  # tell the voices in them apart, if the model for it is there
     "notes_style": "",     # the user's own instructions for them
     "notes_key": "n",      # with the dictation key: take notes of the window in front
+    "hide_key": "h",       # with the dictation key: the pill drops out of sight, or comes back
+    "hide_told": False,    # it was said once how to get it back
     "fix_key": "j",        # with the dictation key: put the last text right. Why J is in docs/editing.md
     # What to take in when a window is captured, for each kind, as chosen last. The window itself is never remembered.
     "capture": {"lecture": {"screen": True, "sound": True, "voice": False}, "meeting": {"screen": True, "sound": True, "voice": True}},
