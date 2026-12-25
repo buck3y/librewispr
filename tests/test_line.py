@@ -252,6 +252,27 @@ def test_no_model_is_asked_about_a_silent_end(heard):
     assert heard.there.wait(2) and len(asked) == 1 and heard.got["text"] == "Words that were said"
 
 
+def test_all_of_a_dictation_is_always_heard(heard):
+    """Somebody who talks very quietly may not be taken for a voice. The model still gets to hear it, and what it understands counts."""
+    heard.ears.transcribe = lambda pcm, talk="", over=None: "Whispered, but understood all the same"
+    heard.finish(bytes(RATE * 6), time.monotonic(), said_all=True)
+    assert heard.there.wait(2) and heard.got["text"].startswith("Whispered")
+
+
+def test_nothing_understood_is_no_failure(heard):
+    heard.ears.transcribe = lambda pcm, talk="", over=None: ""
+    heard.finish(LOUD * 3, time.monotonic())
+    assert heard.there.wait(2) and heard.got.get("text") == "" and heard.talked
+
+
+def test_nor_is_much_of_it_left_out(heard):
+    words = iter(["Words that were said", "and four more seconds, very quietly"])
+    heard.ears.transcribe = lambda pcm, talk="", over=None: next(words)
+    heard.feed(LOUD * 12)
+    heard.finish(bytes(RATE * 8), time.monotonic(), said_all=True)
+    assert heard.there.wait(2) and "very quietly" in heard.got["text"]
+
+
 def test_a_quiet_last_word_is_still_heard(heard):
     asked = []
     heard.ears.transcribe = lambda pcm, talk="", over=None: asked.append(len(pcm)) or ("Words that were said" if len(asked) == 1 else "quietly")
@@ -314,6 +335,11 @@ def test_a_microphone_that_begins_with_nothing_says_nothing_about_the_room():
         gate.feed(db)
     gate.feed(-62.0)
     assert gate.quiet_ms == 0, "one that is silent between the words lets nothing through that isn't speech"
+
+
+def test_the_loudest_moment():
+    tone = (3000 * np.sin(np.arange(RATE) / 5)).astype("<i2").tobytes()
+    assert audio.loudest(b"") == audio.loudest(bytes(100)) == -180 and audio.loudest(bytes(RATE)) < -150 and -25 < audio.loudest(bytes(RATE) + tone) < -20
 
 
 def test_an_offset_is_not_loud():

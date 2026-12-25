@@ -47,12 +47,13 @@ CALM_S = 0.3         # Chrome fetches the words in 0.1 s and puts them in 0.2 s 
 WORD_S = 0.5         # nobody says anything between two taps that are closer together than this
 SLIP_S = 2           # a key held no longer than this, without a word, was held by mistake
 NOBODY_S = 1.5       # when no program has come for the words by then, there was no text box. Slow ones may still come
-LONG_S = 5           # somebody who talked for this long said something, even if nothing was recognised
+LONG_S = 3           # somebody who talked for this long said something, even if nothing was recognised
 PASTE = "Cmd+V" if MAC else "Ctrl+V"
 LEFT = f"Copied. Click a text box, then press {PASTE}"
 CLIPBOARD_S = 2       # how long an app may take to hand over what was copied in it
 PART_MS = 120         # between two parts of a long text for a terminal. Claude Code takes what comes within 100 ms for one paste, and hides it
 SETTLE_MS = 50        # apps ask what a new clipboard holds. That has to be over before the keys are pressed
+SILENT_END_S = 3     # what is left after the last cut, if nothing was said in it
 TURN_S = 6           # so long a text waits for the one that was said before it
 LARGE_S = 0.5        # so long after the key went up, the quick model takes over from the large one. Usually that's done by then
 GRACE_S = 0.1        # it may be about to finish when the key goes up
@@ -241,7 +242,8 @@ class Session(threading.Thread):
     def _listen(self, piece: int, pcm: bytes, looked: int | None) -> str:
         if looked and self._ahead and self._ahead[:2] == (piece, looked):
             return self._ahead[2]
-        if looked == 0 and not self.voice(pcm):  # a model would only make something up, and somebody would wait for it
+        # A silent end: a model would only make something up, and somebody would wait for it. But never all of a dictation, or much of it: a very quiet voice isn't always found.
+        if looked == 0 and piece and len(pcm) < SILENT_END_S * audio.RATE * 2 and not self.voice(pcm):
             return ""
         known = (f"{self.ticket}-{piece}",) if self._ahead and self._ahead[0] == piece else ()
         long = len(pcm) > self.client.short_s * audio.RATE * 2
@@ -447,6 +449,7 @@ class Session(threading.Thread):
                 enter = False
             if not blocks and self.talked is None:
                 self.talked = self.voice()  # here, because it takes a while for a long one
+                log(f"nothing understood in {self.seconds:.1f} s, voice: {self.talked}, loudest {audio.loudest(b"".join(self.pcm)):.0f} dB")
             log("session: blocks", len(blocks))
             self.done(self, {"raw": " ".join(b[0] for b in blocks), "text": self._joined(1),
                              "polished": all(b[2] for b in blocks), "enter": enter, "plain": self._joined(3)})

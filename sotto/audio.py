@@ -447,6 +447,12 @@ def loudness(x: np.ndarray) -> float:
     return float(20 * np.log10(np.sqrt(np.mean(x * x)) / 32768 + 1e-9))
 
 
+def loudest(pcm: bytes) -> float:
+    """The loudest 20 ms of the first minute."""
+    x = np.frombuffer(pcm[:RATE * 2 * 60], dtype="<i2").astype(np.float32)
+    return max((loudness(x[i:i + 320]) for i in range(0, len(x) - 319, 320)), default=-180.0)
+
+
 class PauseDetector:
     """Decides, chunk by chunk, whether someone is talking, relative to the room's own noise."""
 
