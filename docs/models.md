@@ -9,28 +9,64 @@ If you just want it to work: press **Download** when you first open LibreWispr. 
 
 ### On this computer (recommended)
 
-Choose a model and press **Download**. It runs on the processor, so you don't need a graphics card.
+At the top of the page is **Best for this computer**, and most people never need to look any further. LibreWispr finds out what your computer has and picks the model from that:
 
-| Model | Languages | Download | Word errors* | Time for a 5-second sentence** |
+| Your computer | Speech model | Download |
+| --- | --- | --- |
+| A Mac with Apple silicon, or a computer with a capable graphics chip, and 16 GB of memory | **Cohere Transcribe, full size, with Cohere Nano** | 2.7 GB |
+| The same with less memory, or a graphics card with less than 6 GB of its own | **Cohere Nano** | 0.5 GB |
+| No capable graphics chip, and a processor with 8 threads or more | **Cohere Transcribe** | 1.0 GB |
+| An older computer | **Parakeet Unified** for English, **Ribbon 1** for other European languages | 0.5 to 0.7 GB |
+
+Cohere speaks 14 languages: Arabic, Chinese, Dutch, English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish and Vietnamese. If you speak one of the other 16 that LibreWispr knows, such as Swedish or
+Ukrainian, it picks Ribbon 1 on every computer. For Japanese, Korean, Chinese, Arabic and Vietnamese it is always a Cohere model, because nothing else here knows them.
+
+**Two models for one choice.** The full-size model is the most accurate, but on its own you would wait half a second or more for your last sentence. So it listens while you talk, and Cohere Nano hears the last words once you let go of the key.
+Nano is downloaded first, so you can dictate after 0.5 GB while the large one is still on its way. The two use about 3 GB of memory. If you have the large model already, the page offers to add Nano.
+
+**What counts as capable:** any Apple silicon, a graphics card with 3 GB of memory or more, or a built-in graphics chip from about 2020 or later (Radeon 680M and newer, Intel Iris Xe and Arc). The driver is asked, through
+Vulkan, in a program of its own. If it crashes or doesn't answer within 15 seconds, LibreWispr goes on as if there were no graphics chip.
+
+### Measured, not guessed
+
+What a computer has says only roughly how fast it is. So after a download, and once after each update, LibreWispr times the models on your computer: each hears the same recording of six seconds three times, and the fastest counts, because
+other programs only ever make it slower. The recording comes with LibreWispr, is read by a computer voice, and says nothing about you. This happens in the background, when nobody has dictated for a minute and the computer isn't busy, and it stops
+at once when you press the key. The times stay in the settings on this computer.
+
+- The Models page shows the time next to each model, and marks the fastest one here and the most accurate one.
+- If a sentence takes longer than a second and another model would be clearly faster, LibreWispr says so once, with a button to use that one. Nothing changes if you don't press it.
+- If the graphics chip is slow or a model hears wrong words with it, the same model is tried on the processor too, and runs there from then on if that is faster or right. This is the only thing that changes by itself. After an update
+  both are tried again.
+
+### The models
+
+| Model | Languages | Download | Word errors\* | The six seconds\*\* |
 | --- | --- | --- | --- | --- |
-| **Cohere Transcribe, full size** | 14, see below | 2.3 GB | **5.3%** | 0.4 s with a graphics chip, 0.8 to 1 s without |
-| **Cohere Transcribe** | 14, see below | 954 MB | 5.7% | 0.5 s |
-| **Parakeet Unified** | English | 663 MB | 6.4% | **0.2 s** |
-| **Ribbon 1** | 25 European languages | 508 MB | 6.3% | 0.3 s |
-| **Parakeet small** | English | 108 MB | 8.7% | 0.1 s |
+| **Cohere Transcribe, full size** | 14 | 2.3 GB | **5.3%** | 0.5 s on the graphics chip, 3.6 s on the processor |
+| **Cohere Nano** | 14 | 0.5 GB | close to the next one, which is the same model | **0.2 s** on the graphics chip, 0.7 s on the processor |
+| **Cohere Transcribe** | 14 | 1.0 GB | 5.7% | 0.5 s on the processor |
+| **Parakeet Unified** | English | 0.7 GB | 6.4% | 0.3 s on the processor |
+| **Ribbon 1** | 25 European languages | 0.5 GB | 6.3% | 0.3 s on the processor |
+| **Parakeet small** | English | 0.1 GB | 8.7% | 0.1 s on the processor |
 
 \* On 240 real recordings from eight public test sets: meetings, earnings calls, podcasts, speeches, readings and noisy rooms. Differences of
-less than about one point could be luck. \*\* On a Framework 13 laptop (AMD), on the processor unless it says otherwise.
+less than about one point could be luck. Cohere Nano was compared with the full size on another set, 12 dictations: 9.5% and 8.8%.
 
-- **Cohere Transcribe, full size** is the most accurate, and the difference shows in real dictation: out of 151 spoken messages, 40 had a word wrong with it, 59 with the smaller Cohere and
-  66 with Parakeet Unified. Choose it on a Mac with Apple silicon, or on a computer with a graphics chip (a laptop's built-in one is enough) and 16 GB of memory. It uses about 3 GB of that while loaded.
-- **Cohere Transcribe** runs well on any fairly recent processor.
-- **Parakeet Unified** gives you the text the instant you let go, and suits older computers.
+\*\* **Measured on one computer:** a Framework 13 laptop with an AMD Ryzen processor, its built-in Radeon 780M, 30 GB of memory and GNU/Linux, with Vulkan, while other programs were running. The processor times are therefore on the high side.
+No Mac, no Windows computer and no graphics card of its own has been timed by us yet. For those, the choice above is an estimate, and what LibreWispr measures on your computer decides.
 
-The other models use about 1 to 1.4 GB of memory while loaded, and the small one half that. Cohere speaks Arabic, Chinese, Dutch, English, French, German, Greek, Italian,
-Japanese, Korean, Polish, Portuguese, Spanish and Vietnamese. Neither size is available on Intel Macs.
+How the two Cohere models on the graphics chip compare over longer stretches, on the same laptop (the middle value of several tries):
 
-After half an hour without dictation the model leaves memory, and it loads again while you start talking.
+| Seconds of sound | 1 | 4 | 8 | 16 | 24 | Loading |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Full size** | 0.24 s | 0.42 s | 0.73 s | 1.59 s | 2.24 s | 8 s |
+| **Nano** | 0.07 s | 0.18 s | 0.20 s | 0.82 s | 0.98 s | 2 s |
+
+The difference in accuracy shows in real dictation: out of 151 spoken messages, 40 had a word wrong with the full size, 59 with Cohere Transcribe and 66 with Parakeet Unified. Cohere Transcribe and Cohere Nano are the same model, prepared for the
+processor and for the graphics chip. None of the Cohere models is available on Intel Macs.
+
+While loaded, the full size uses 2.4 GB of memory, Cohere Nano 0.6 GB, the others about 1 to 1.4 GB, and the small one half that. With 16 GB of memory or more, they stay loaded. With less, a model leaves memory after half an hour without
+dictation, and loads again while you start talking.
 
 ### My own server
 
@@ -54,8 +90,11 @@ Without a clean-up model, LibreWispr still removes ums and repeated words, write
 
 ### On this computer (recommended)
 
+The 2B model is suggested if there is more than 9 GB of memory, and either a capable graphics chip or a processor with 8 threads or more. Everybody else is offered the 0.8B. LibreWispr times these as well, with short sentences to tidy up.
+If the 2B takes longer than a second on your computer and the 0.8B would be clearly faster, it says so once.
+
 Choose a model and press **Download**. LibreWispr fetches the model and the engine that runs it, [llama.cpp](https://github.com/ggml-org/llama.cpp), checks both, and starts
-them only while you're dictating. It uses your graphics chip if it can, and is quick without one.
+them only while you're dictating. It uses your graphics chip if that is faster.
 
 | Model | Download | 30 tricky dictations* | On built-in graphics | On the processor |
 | --- | --- | --- | --- | --- |
