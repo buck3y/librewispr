@@ -50,6 +50,7 @@ def bring(name, *what):
 
 def shoot(name):
     if out := os.environ.get("SOTTO_SHOTS"):
+        Path(out).mkdir(exist_ok=True)
         subprocess.run(["screencapture", "-x", f"{out}/words-{name}.png"])
 
 
