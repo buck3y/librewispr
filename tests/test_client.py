@@ -3,9 +3,11 @@ import json
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
 
 import pytest
 
+from sotto import client as clients
 from sotto import localstt
 from sotto.client import Client, ServerError
 from sotto.config import Config
@@ -255,3 +257,40 @@ def test_stuck():
     assert stuck("") is None and stuck("ha " * 50) is None and stuck("ha " * 200) == 0
     assert not stuck("|" + "---|" * 30) and not stuck("- one\n- two\n" + "".join(f"- number {i}\n" for i in range(99)))
     assert stuck("Title\nsame line\n" + "again and again\n" * 30) == len("Title\nsame line\n")
+
+
+# --- the first times are over before anybody waits ---------------------------------------------------------------
+
+@pytest.fixture
+def practising(tmp_path, monkeypatch):
+    c = Client(Config(tmp_path / "c.json"))
+    done = []
+    c.local_llm = SimpleNamespace(key="a", url="http://127.0.0.1:1/v1", running=True, on_processor=False)
+    monkeypatch.setattr(c.http, "post", lambda url, json, **_: done.append(len(json["prompt"])))
+    monkeypatch.setattr(c, "_stream", lambda body, *a, **k: done.append(body["messages"][-1]["content"]))
+    monkeypatch.setattr(clients, "MAKE_WAY_S", 0.3)
+    c.done = done
+    return c
+
+
+def test_a_new_model_is_given_every_size_once(practising):
+    practising.practise()
+    assert practising.done[:13] == [150 + n for n in range(1, 14)] and len(practising.done) == 13 + len(clients.PRACTICE)
+    practising.done.clear()
+    practising.local_llm.on_processor = True
+    practising.practise()
+    assert not practising.done, "a processor has no first times"
+
+
+def test_practising_makes_way_for_whoever_talks(practising, monkeypatch):
+    practising._talked = time.monotonic()
+    t = threading.Thread(target=practising.practise)
+    t.start()
+    time.sleep(0.15)
+    assert not practising.done
+    t.join(2)
+    assert practising.done
+    practising.done.clear()
+    monkeypatch.setattr(practising, "_stream", lambda *a, **k: setattr(practising.local_llm, "key", "b") or practising.done.append("x"))
+    practising.practise()
+    assert practising.done.count("x") == 1, "nobody practises with one that has been started anew: that one does it by itself"

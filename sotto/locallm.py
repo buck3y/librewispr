@@ -213,6 +213,7 @@ class LocalServer:
         self._idle: threading.Timer | None = None
         self._cpu_only = False
         self.on_processor = False  # the one that is running
+        self.fresh = False         # it has just been started, and hasn't been given anything yet
         self._closed = False
         self._ready = threading.Event()
         self.name = ""
@@ -252,6 +253,7 @@ class LocalServer:
             try:
                 if httpx.get(f"http://127.0.0.1:{port}/health", timeout=1, trust_env=False).is_success:
                     self._ready.set()
+                    self.fresh = True
                     return True
             except httpx.HTTPError:
                 pass

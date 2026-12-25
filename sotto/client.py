@@ -23,6 +23,11 @@ from .habits import Earlier, made_up
 from .learn import Personal
 from .system import HERE
 
+MAKE_WAY_S = 15    # practising goes on once nobody has dictated for this long
+PRACTICE = ("um so I think we should uh go with the first one", "yes please do that", "can you check the the second page again and tell me what is wrong with it",
+            "okay so remember to buy milk and eggs and uh bread no wait not bread", "send it to her no sorry to him", "um what time is it",
+            "I was thinking that we could maybe move the meeting to thursday at three because um nobody has time on wednesday and then we can talk about the new design as well",
+            "the button on the left does not work when you click it twice in a row")
 FIRST_TOKEN_S = 5  # a busy or cold model: after this long, basic clean-up is the better answer
 PROMPT_S = 0.7     # and for a server, if a model on this computer can take over
 
@@ -50,6 +55,7 @@ class Client:
         self._slow_until = 0.0   # it kept somebody waiting, so the model on this computer does it until then
         self._here = threading.local()
         self._warmed = 0.0
+        self._talked = 0.0  # when a dictation last wanted something
         self.away = False  # the speech server couldn't be reached at the last check
         self._plain: set[tuple[str, str]] = set()  # models that reject our optional settings
         self._blind: set[tuple[str, str]] = set()  # models that can't take pictures
@@ -111,6 +117,8 @@ class Client:
     def check(self, warm: bool = False) -> dict:
         """What works right now. warm=True (as a dictation starts) also gets models into memory."""
         c = self.config
+        if warm:
+            self._talked = time.monotonic()
         speech = ""
         if c["stt_source"] == "builtin":
             if not localstt.installed(c["stt_local"]):
@@ -161,6 +169,7 @@ class Client:
                     self.transcribe_quickly(hush)
         if c["cleanup"] and c["llm_source"] == "server" and self._built_in():
             self.warm_up()  # should the server keep somebody waiting
+        self._talked = 0.0  # that was only us
 
     def warm_up(self) -> None:
         """Get the built-in model into memory, and its fixed instructions read, while the user is still talking."""
@@ -168,6 +177,26 @@ class Client:
             self._warmed = time.monotonic()
             msgs = text.tuned_messages("", "other", "formal", [])
             self._stream({"model": "local", "messages": msgs, "stream": True, "max_tokens": 1, "temperature": 0}, 1, builtin=True)
+        if self.local_llm.fresh:
+            self.local_llm.fresh = False
+            threading.Thread(target=self.practise, name="sotto-practice", daemon=True).start()
+
+    def practise(self) -> None:
+        """The first time that a graphics chip is given two words at once, or seven, or ten, it takes a second or two for it, and the same goes for its first answers. So
+        the first five or six dictations after a start were slow. This goes through all of that once, in about fifteen seconds, and makes way for whoever talks."""
+        server = self.local_llm
+        key, url = server.key, server.url.removesuffix("/v1")
+        for step in () if server.on_processor else (*range(1, 14), *PRACTICE):
+            while time.monotonic() - self._talked < MAKE_WAY_S:
+                time.sleep(0.1)
+            if server.key != key or not server.running:  # it has ended, or was started anew
+                return
+            if isinstance(step, str):
+                self._stream(self._body(text.tuned_messages(step, "prompts", "casual", []), 80, False, "http://127.0.0.1", "local"), 80, builtin=True)
+                continue
+            with suppress(httpx.HTTPError):  # any words will do, so these are only their numbers
+                self.http.post(url + "/completion", headers={"Authorization": f"Bearer {key}"}, timeout=20,
+                               json={"prompt": [*range(1000, 1150), *range(2000 + 20 * step, 2000 + 21 * step)], "n_predict": 1, "cache_prompt": True})
 
     def wake(self) -> None:
         """Have the clean-up model ready before going on. check() only starts it."""
@@ -214,6 +243,7 @@ class Client:
             raise
 
     def _local(self, model: str, pcm: bytes, talk: str = "") -> str:
+        self._talked = time.monotonic()
         try:
             # Cohere can leave out ums by itself. With a clean-up model on hand, let that decide instead.
             return self.local.transcribe(model, pcm, self.config["language"], clean=self.config["cleanup"] and not self.polisher, talk=talk)
@@ -523,6 +553,7 @@ class Client:
 
     def clean(self, raw: str, category: str, style: str, personal: Personal, before: str = "", project=None, earlier: Earlier | None = None) -> tuple[str, bool]:
         """The open project's names and personal vocabulary, then the model or basic rules. Returns the text and whether the model did it."""
+        self._talked = time.monotonic()
         blocks = text.blocks(raw)
         if len(blocks) > 1:
             done = []
