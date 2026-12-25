@@ -9,6 +9,7 @@ import re
 import subprocess
 import time
 from collections import Counter
+from contextlib import suppress
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -67,6 +68,36 @@ def front(pid: int) -> int:
                 typed = 0.0
             best = max(best or (0.0, 0, 0), (typed, start, here))
     return best[2] if best else 0
+
+
+def in_front(pid: int) -> list[dict[int, str]]:
+    """What runs in the foreground under a terminal's process (Linux): the programs, by number, for each window or tab that could be the one in front.
+
+    One process can hold many of them. The system says when each was last typed in, but only to within eight seconds."""
+    kids, info = _processes()
+    typed: dict[int, tuple[float, int]] = {}  # terminal -> when it was used, and its foreground group
+    todo = [pid]
+    while todo:
+        here = todo.pop()
+        todo += kids.get(here, [])
+        _, group, front_, tty = info.get(here, (0, 0, -1, 0))
+        if here != pid and tty and group == front_ and tty not in typed:
+            with suppress(OSError):
+                typed[tty] = os.stat(f"/dev/pts/{tty & 0xff | tty >> 12 & 0xfff00}").st_atime, group
+    last = max((when for when, _ in typed.values()), default=0.0)
+    return [{p: n for p, (_, group, _, on) in info.items() if on == tty and group == g and (n := name_of(p))} for tty, (when, g) in typed.items() if last - when < 10]
+
+
+def name_of(pid: int) -> str:
+    """What a program is called. For a script, that's the name of the script, not of what runs it."""
+    try:
+        name = Path(f"/proc/{pid}/comm").read_text().strip()
+        if name in ("node", "bun", "deno", "python", "python3", "MainThread"):
+            args = Path(f"/proc/{pid}/cmdline").read_bytes().decode("utf-8", "replace").split("\0")
+            return next((Path(a).name.removesuffix(".js") for a in args[1:4] if a and not a.startswith("-")), name)
+        return name
+    except OSError:
+        return ""
 
 
 def folder_of(pid: int) -> Path | None:

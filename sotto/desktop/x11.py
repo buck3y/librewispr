@@ -2,7 +2,8 @@
 
 Keys are observed through XInput2 raw events, so nothing is grabbed and every key keeps working as
 usual. Only the hotkey, Escape (while recording) and "some other key was pressed" are acted on; which
-other key it was is never looked at, kept or logged.
+other key it was is never looked at, kept or logged. There are two exceptions: right after a dictation, while its own words are being put right
+(retouch.py), and Ctrl+V while a new picture is on the clipboard (picture.py).
 """
 from __future__ import annotations
 
@@ -85,6 +86,7 @@ class KeyWatcher(threading.Thread):
         self.letters: dict[str, str] = {}
         self._follow = False
         self.on_edit: Callable[[str], None] = lambda key: None
+        self.watch_paste = False  # say when somebody pastes by hand: only while a new picture is on the clipboard
         self.touched = 0.0  # when a key or button was last pressed by hand, rather than by a program such as this one
         self._pretend = self._pretenders()
         self.set_hotkey(hotkey)
@@ -209,6 +211,8 @@ class KeyWatcher(threading.Thread):
         shifts = {self.d.keysym_to_keycode(k) for k in (XK.XK_Shift_L, XK.XK_Shift_R)}
         controls = {self.d.keysym_to_keycode(k) for k in (XK.XK_Control_L, XK.XK_Control_R)}
         z, z_down = self.d.keysym_to_keycode(XK.XK_z), False
+        v, insert = self.d.keysym_to_keycode(XK.XK_v), self.d.keysym_to_keycode(XK.XK_Insert)
+        held: set[int] = set()  # of Ctrl and Shift, as it was when each key was pressed: asked for afterwards, they may have been let go
         due = None  # when the key for asking becomes ours. Another key before that, and it stays the app's
         while self._running:
             if not self.d.pending_events():
@@ -251,6 +255,10 @@ class KeyWatcher(threading.Thread):
                     if not again:
                         self.on_key("last", now)
                     continue
+            if code in controls or code in shifts:
+                (held.add if kind == _RAW_PRESS else held.discard)(code)
+            if self.watch_paste and kind == _RAW_PRESS and code in (v, insert) and (by_hand or now >= self._muted_until) and held & (controls if code == v else shifts):
+                self.on_key("pasted", now)
             if code == self.code:
                 down = kind == _RAW_PRESS
                 if down != self._down:  # raw events can repeat while held
@@ -731,6 +739,10 @@ class Desktop:
     def paste(self, target: dict) -> None:
         """Ctrl+V, or Ctrl+Shift+V in terminals. The text must already be on the clipboard."""
         self._chord(["Shift_L", "Insert"] if target.get("xterm") else ["Control_L", *(["Shift_L"] if target.get("terminal") else []), "v"])
+
+    def paste_picture(self, target: dict) -> None:
+        """The keys that coding agents have for a picture. What they do in other programs is something else: see picture.py."""
+        self._chord(["Control_L", "v"])
 
     def copy(self, target: dict) -> None:
         self._chord(["Control_L", *(["Shift_L"] if target.get("terminal") else []), "c"])

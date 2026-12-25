@@ -38,7 +38,7 @@ def dictated(window, tmp_path, monkeypatch):
     w = window()
     e, pasted = w.engine, []
     e.desktop.focused, e.desktop.clicked = lambda: {"class": "gedit", "title": "x", "terminal": False, "window": 1}, lambda: False
-    monkeypatch.setattr(e, "_paste", lambda out, target: pasted.append(out))
+    monkeypatch.setattr(e, "_paste", lambda out, target, **_: pasted.append(out))
 
     def done(result, **more):
         s = e._new_session({"class": "gedit"})

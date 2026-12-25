@@ -478,7 +478,7 @@ def test_speakers_are_named_where_they_start_and_with_one_click(window):
 def test_the_last_dictation_again(window, tmp_path, monkeypatch):
     w, pasted = window(), []
     monkeypatch.setattr(w.engine.desktop.__class__, "focused", lambda s: {"class": "notes"}, raising=False)
-    monkeypatch.setattr(w.engine, "_paste", lambda words, target: pasted.append(words))
+    monkeypatch.setattr(w.engine, "_paste", lambda words, target, **_: pasted.append(words))
     w.store.add("the plywood is here", "The plywood is here.", "", 3, 500, True, True)
     w.engine._on_key("last", 0)
     assert pasted == ["The plywood is here."]

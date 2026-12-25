@@ -48,13 +48,13 @@ def _run(name: str, *args: str, stdin: str | None = None) -> tuple[bool, str]:
         return False, ""
 
 
-def _kind(program: str) -> str:
+def kind_of(program: str) -> str:
     return "claude" if re.fullmatch(r"\d+\.\d+\.\d+", program) else program  # Claude Code's own file is named after its version
 
 
 def _name(label: str, kind: str, folder: str) -> str:
     """Terminals name a window after its program unless the user does. The project's folder says more than "claude"."""
-    return label if label and _kind(label) not in (kind, "bash", "zsh", "fish", "node") else Path(folder).name or kind
+    return label if label and kind_of(label) not in (kind, "bash", "zsh", "fish", "node") else Path(folder).name or kind
 
 
 class Herdr:
@@ -71,6 +71,12 @@ class Herdr:
         ok, out = _run("herdr", "agent", "prompt", to.pane.removeprefix("herdr:"), " " * words.startswith("-") + words)  # a dash would make it an option
         return "" if ok else f"{to.name} is waiting for an answer" if "agent_blocked" in out else f"Couldn't reach {to.name}"
 
+    def in_front(self, client: int) -> str:
+        if Path(f"/proc/{client}/cmdline").read_bytes().strip(b"\0").count(b"\0"):  # with options it may show another computer, or another session
+            return ""
+        ok, out = _run("herdr", "agent", "list")
+        return next((a["agent"] for a in json.loads(out)["result"]["agents"] if a.get("focused") and a.get("agent")), "") if ok else ""
+
     def mine(self) -> str:
         return "herdr:" + os.environ["HERDR_PANE_ID"] if os.environ.get("HERDR_PANE_ID") else ""
 
@@ -83,7 +89,7 @@ class Tmux:
     def _program(shown: str, tty: str) -> str:
         """Some agents are scripts, and tmux only sees what runs them."""
         if shown not in ("node", "bun", "deno", "python", "python3"):
-            return _kind(shown)
+            return kind_of(shown)
         lines = [line.split() for line in _run("ps", "-o", "stat=,args=", "-t", tty.removeprefix("/dev/"))[1].splitlines()]
         words = [Path(w).name.removesuffix(".js") for line in lines if "+" in line[0] for w in line[1:4]]  # "+": in the foreground
         return next((w for w in words if w in KINDS), shown)
@@ -103,11 +109,25 @@ class Tmux:
         time.sleep(0.15)  # an Enter that comes right with a paste is taken as part of it
         return "" if ok and _run("tmux", "send-keys", "-t", pane, "Enter")[0] else f"Couldn't reach {to.name}"
 
+    def in_front(self, client: int) -> str:
+        """Of the usual server only."""
+        ok, out = _run("tmux", "list-clients", "-F", "#{client_pid}\t#{pane_current_command}\t#{pane_tty}\t#{pane_in_mode}")
+        rows = [r.split("\t") for r in out.splitlines()] if ok else []
+        return next((kind for r in rows if len(r) == 4 and r[0] == str(client) and r[3] != "1" and (kind := self._program(r[1], r[2])) in KINDS), "")
+
     def mine(self) -> str:
         return f"tmux:{os.environ['TMUX'].split(',')[0]}:{os.environ['TMUX_PANE']}" if os.environ.get("TMUX") and os.environ.get("TMUX_PANE") else ""
 
 
 TERMINALS = {"herdr": Herdr(), "tmux": Tmux()}
+
+
+def in_front(program: str, client: int) -> str:
+    """Which agent is shown by this program, running as this process. "" if there is none, or if it can't be known."""
+    try:
+        return TERMINALS[program].in_front(client)
+    except (ValueError, KeyError, TypeError, OSError):
+        return ""
 
 
 def agents() -> list[Agent]:

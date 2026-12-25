@@ -23,6 +23,7 @@ from .desktop.datacontrol import OURS
 from .fix import can_reach, changed_end
 from .habits import Earlier, Habits
 from .learn import Personal
+from .picture import Picture
 from .store import Store
 from .system import LINUX, MAC, WINDOWS
 
@@ -302,6 +303,7 @@ class Engine(QObject):
     typed = Signal(str, bool)    # our own words have been typed, and whether they stand right after the ones before
     lookedAway = Signal()        # a click, or the next dictation
     wordsLearned = Signal()
+    PASSING = PASSING
     _done = Signal(object, dict)
     _told = Signal(str)
     _typed = Signal(bool)  # the last dictation was typed out, key by key
@@ -364,6 +366,7 @@ class Engine(QObject):
         self._allowed.connect(lambda: QTimer.singleShot(600, self.pasteLast))  # once the permission window has gone
         self.last_input = time.monotonic()  # when someone was last here
         QGuiApplication.clipboard().dataChanged.connect(lambda: setattr(self, "_copied", None))
+        self.picture = Picture(self)
         self.keys = KeyWatcher(config["hotkey"], self._key.emit)
         self.keys.on_edit = self.stroke.emit
         self.keys.set_ask(config["ask_key"])
@@ -393,6 +396,7 @@ class Engine(QObject):
     hideLabel = Property(str, lambda s: f"{s.hotkeyLabel} + {s.config['hide_key'].upper()}" if s.keys.LAST and "hide" in s._letters().values() else "", notify=changed)
     fixLabel = Property(str, lambda s: f"{s.hotkeyLabel} + {s.config['fix_key'].upper()}" if s.keys.LAST and "fix" in s._letters().values() else "", notify=changed)  # "" where a letter can't be kept from other apps
     lastLabel = Property(str, lambda s: s.keys.LAST, notify=changed)  # the keys that paste the last dictation again, "" where that isn't possible
+    handsPictures = Property(bool, lambda s: s.picture.possible, constant=True)  # can a new picture go in before the words?
     replyLabel = Property(str, lambda s: f"{s.keys.REPLY} + {s.hotkeyLabel}" if s.keys.REPLY else "", notify=changed)  # "" where there is no such key
     askLabel = Property(str, lambda s: s.keys.ask_label if hasattr(s.keys, "ask_label") else f"{s.hotkeyLabel} + {s.config['ask_key'].upper()}" if s.config["ask_key"] else "", notify=changed)  # "" where there is none
     idlePill = Property(bool, lambda s: s.config["idle_pill"] and not s._hidden.isActive(), notify=changed)
@@ -539,6 +543,8 @@ class Engine(QObject):
                     self._tap.start()
                 else:
                     self.stop()
+        elif what == "pasted":
+            self.picture.pasted()
         elif what == "shift":
             if active and not self._free and not self._tap.isActive() and at - self._pressed_at < 0.6 and not self.session.asking:  # Shift may be on the way to the ?
                 self._editing = self.session.editing = True
@@ -785,7 +791,7 @@ class Engine(QObject):
         if self.desktop.clicked():
             self._moved(True)
         session.sent, session.sent_to, self._begun = done, target.get("window"), session
-        self._paste(self._spaced(done, target), target)
+        self._paste(self._spaced(done, target), target, picture=self.picture.waiting())
 
     def _not_begun(self) -> None:
         """The beginning couldn't be typed after all, so the whole text is still to come."""
@@ -889,7 +895,7 @@ class Engine(QObject):
                 return
         else:
             out = out if edit else self._spaced(out, target)
-            self._paste(out, target)
+            self._paste(out, target, picture=not edit and self.picture.waiting())
         self._last_text = out
         self._enter_after = result.get("enter", False)
         if session.remark:
@@ -1030,6 +1036,11 @@ class Engine(QObject):
             with suppress(sqlite3.OperationalError):  # the disk is full
                 self.store.delete_history(session.kept)
 
+    def look_at_clipboard(self) -> Copied | None:
+        """What is on the clipboard now, read in a thread of its own."""
+        self._look_at_clipboard()
+        return self._copied
+
     def _look_at_clipboard(self) -> None:
         known = self._copied and (self._copied.is_alive() or self._copied.complete and not hasattr(self.desktop, "copied"))  # KDE doesn't say when it changes
         if self._ours is None and not known and hasattr(self.desktop, "read_clipboard"):
@@ -1106,7 +1117,7 @@ class Engine(QObject):
             self._flush()
         self._keep_clipboard(copy)
 
-    def _paste(self, out: str, target: dict, waited: int = 0) -> None:
+    def _paste(self, out: str, target: dict, waited: int = 0, picture: bool = False) -> None:
         self._pasting = True
         if target.get("terminal") and not self._parts:
             out, *self._parts = text.in_parts(out) or [out]
@@ -1114,14 +1125,33 @@ class Engine(QObject):
             # The dictation key gets longer: someone may still be holding it after the microphone dropped out, or be talking again.
             talking = self.recorder and not self._free or waited < 60_000 and self.desktop.key_down(self.config["hotkey"])
             if waited < 1500 or talking:
-                QTimer.singleShot(15, lambda: self._paste(out, target, waited + 15))
+                QTimer.singleShot(15, lambda: self._paste(out, target, waited + 15, picture))
                 return
             self._pasting, self._ours, self._saved = False, None, None
             self._leave(out + "".join(self._parts), f"A key was held down. Copied, so press {PASTE}")
             self._parts = []
             self._not_begun()
             return self._flush()
-        self._keep_clipboard(lambda: self._put(out, target))
+        if not picture:
+            return self._keep_clipboard(lambda: self._put(out, target))
+        return self._keep_clipboard(lambda: self.picture.first(self._saved, target, lambda done: self._after_picture(done, out, target)))
+
+    def _after_picture(self, done: bool, out: str, target: dict) -> None:
+        """The words follow. Agents put a space after a picture themselves."""
+        self._paste(out.lstrip(" ") if done else out, target)
+        if done and not self.config["picture_told"]:
+            QTimer.singleShot(1200, self._tell_picture)
+
+    def _tell_picture(self) -> None:
+        """Once, because nobody pressed a key for it."""
+        if not self.recorder and not self.working and self._state == "idle":  # otherwise the next time
+            self.config.update({"picture_told": True})
+            self.offer("Your picture went in first", "Don't do this", self._no_pictures, "You had just copied it, so the agent sees what you're talking about.")
+
+    def _no_pictures(self) -> None:
+        self.config.update({"picture_first": False})
+        self.changed.emit()
+        self.tell("Only your words from now on", "It's in the settings, should you want it back.")
 
     def _put(self, out: str, target: dict) -> None:
         log("paste: start", "terminal" if target.get("terminal") else "")
@@ -1134,12 +1164,22 @@ class Engine(QObject):
         if self._state == "processing" and not self.pending:
             self._set("idle")
 
+    @staticmethod
+    def settled(mine, since: float) -> bool:
+        """Has everybody had a look at what was put on the clipboard at that moment?"""
+        now = time.monotonic()
+        return now - max(since, mine.asked) >= SETTLE_MS / 1000 or now - since >= 0.25
+
+    def own(self, data):
+        """This is ours, so it must not be kept as what the user had copied."""
+        self._ours = marked(data)
+        return data
+
     def _send_keys(self, mine: ClipboardText, target: dict, since: float) -> None:
         # GTK apps ask what a new clipboard holds as soon as it changes. Until they have the answer they
         # believe it is empty, and Ghostty then passes Ctrl+Shift+V to the program instead of pasting.
         # So let those questions come in and be answered before pressing the keys.
-        now = time.monotonic()
-        if now - max(since, mine.asked) < SETTLE_MS / 1000 and now - since < 0.25:
+        if not self.settled(mine, since):
             QTimer.singleShot(10, lambda: self._send_keys(mine, target, since))
             return
         self.keys.ignore_for(0.25)
@@ -1227,6 +1267,11 @@ class Engine(QObject):
     def _letters(self) -> dict[str, str]:
         """The keys that do something together with the dictation key."""
         return {self.config["hide_key"]: "hide", self.config["fix_key"]: "fix", self.config["notes_key"]: "notes"}  # the older one wins, should they ever be the same
+
+    @property
+    def began(self) -> float:
+        """When somebody last began to talk."""
+        return self._started
 
     @property
     def working(self) -> bool:

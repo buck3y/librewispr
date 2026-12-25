@@ -1,0 +1,176 @@
+"""A picture that was just copied goes in before what is said to a coding agent. With real agents and a real clipboard: tests/tools/picture.py."""
+import os
+import shutil
+import sys
+import time
+
+import pytest
+from PySide6.QtCore import QMimeData, QObject, QTimer, Signal
+
+from sotto import picture, project, route
+from test_paste import desk  # noqa: F401
+
+linux = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="looks into /proc")
+
+
+@pytest.mark.parametrize("fronts, kind", [
+    ([{5: "claude", 6: "sotto"}], "claude"),   # with a helper of its own
+    ([{5: "2.1.356"}], "claude"),              # its file is named after its version
+    ([{5: "bash"}], ""),
+    ([{5: "aider"}], ""),                      # takes no pictures this way
+    ([{5: "claude"}, {9: "bash"}], ""),        # two tabs, and it isn't sure which one is in front
+    ([{5: "claude"}, {9: "claude"}], "claude"),
+    ([{5: "herdr"}], "pi"), ([{5: "tmux: client"}], ""), ([{5: "ssh"}], ""), ([], "")])
+def test_which_agent_is_in_front(monkeypatch, fronts, kind):
+    monkeypatch.setattr(project, "in_front", lambda pid: fronts)
+    monkeypatch.setattr(route, "in_front", lambda program, client: {"herdr": "pi"}.get(program, ""))
+    assert picture.agent(1) == kind
+
+
+@linux
+def test_agents_behind_herdr_and_tmux(monkeypatch):
+    says = {"herdr": '{"result": {"agents": [{"agent": "claude", "focused": false}, {"agent": "pi", "focused": true}]}}', "tmux": "7\tclaude\t/dev/pts/9\t0\n8\tbash\t/dev/pts/8\t0\n9\tclaude\t/dev/pts/7\t1\n"}
+    monkeypatch.setattr(route, "_run", lambda name, *a, **k: (True, says[name]))
+    me = os.getpid()
+    monkeypatch.setattr(route.Path, "read_bytes", lambda self: b"herdr\0")
+    assert route.in_front("herdr", me) == "pi"
+    monkeypatch.setattr(route.Path, "read_bytes", lambda self: b"herdr\0--remote\0somewhere\0")
+    assert route.in_front("herdr", me) == ""  # that one runs on another computer
+    assert [route.in_front("tmux", n) for n in (7, 8, 9, 10)] == ["claude", "", "", ""]  # 9 is reading back
+    says["herdr"] = "it answers differently now"
+    monkeypatch.setattr(route.Path, "read_bytes", lambda self: b"herdr\0")
+    assert route.in_front("herdr", me) == ""
+
+
+@linux
+def test_what_runs_in_the_foreground_of_a_terminal(tmp_path):
+    import pty
+    shutil.copy(shutil.which("sleep"), tmp_path / "claude")
+    pid, fd = pty.fork()
+    if not pid:
+        os.execv(str(tmp_path / "claude"), ["claude", "20"])
+    try:
+        end = time.monotonic() + 3
+        while not any("claude" in f.values() for f in project.in_front(os.getpid())) and time.monotonic() < end:
+            time.sleep(0.02)
+        assert {pid: "claude"} in project.in_front(os.getpid())
+    finally:
+        os.kill(pid, 9)
+        os.waitpid(pid, 0)
+        os.close(fd)
+
+
+class Signals(QObject):
+    dataChanged = Signal()
+
+
+@pytest.fixture
+def agent(desk, monkeypatch):  # noqa: F811
+    """A terminal with an agent in it, which comes for the picture as soon as the keys for it are pressed."""
+    w, board, order = desk, desk.board, []
+    w.sig, w.order, w.kind, w.on = Signals(), order, "claude", {"image/png": b"PICTURE"}
+    board.dataChanged = w.sig.dataChanged
+    monkeypatch.setattr(picture, "QGuiApplication", type("App", (), {"clipboard": staticmethod(lambda: board)}))
+    monkeypatch.setattr(picture, "agent", lambda pid: w.kind)
+    w.desk.front = {"class": "ghostty", "title": "", "terminal": True, "window": 1, "pid": 5}
+    w.desk.read_clipboard = lambda found, until: (found.update(w.on), True)[1]
+    w.desk.paste_picture = lambda target: QTimer.singleShot(20, lambda: order.append(bytes(board.mimeData().data("image/png"))))
+    paste = w.desk.paste
+    w.desk.paste = lambda target: (paste(target), order.append("words"))
+    w.engine.picture = picture.Picture(w.engine)
+
+    def copy(on=None):
+        w.on = on or w.on
+        monkeypatch.setattr(board, "ownsClipboard", lambda: False)
+        w.sig.dataChanged.emit()
+        monkeypatch.setattr(board, "ownsClipboard", lambda: True)
+        w.engine._copied = None
+
+    def said(words="Look at this."):
+        order.clear()
+        w.engine._started = time.monotonic()
+        w.say(words)
+        assert w.wait(lambda: w.engine._ours is None, 3)
+        return list(order)
+    w.copy, w.said = copy, said
+    return w
+
+
+def test_first_the_picture_then_the_words(agent):
+    agent.copy()
+    assert agent.said() == [b"PICTURE", "words"] and agent.desk.pasted == ["Look at this."]
+    assert bytes(agent.board.mimeData().data("image/png")) == b"PICTURE"  # and it's back where it was
+    assert agent.said("Once more.") == ["words"]
+    agent.copy()  # a clipboard manager offers it again
+    assert agent.said() == ["words"]
+    agent.copy({"image/png": b"ANOTHER"})
+    assert agent.said() == [b"ANOTHER", "words"]
+
+
+@pytest.mark.parametrize("on", [{"UTF8_STRING": b"text"}, {"UTF8_STRING": b"1\t2", "image/png": b"PICTURE"}, {"text/uri-list": b"file:///tmp/a.png", "image/png": b"PICTURE"}, {}])
+def test_only_a_picture(agent, on):
+    agent.on = on
+    agent.copy()
+    assert agent.said() == ["words"]
+
+
+def test_it_waits_for_an_agent(agent):
+    agent.kind = ""  # a shell, where these keys mean something else
+    agent.copy()
+    assert agent.said() == ["words"]
+    agent.kind = "claude"
+    assert agent.said() == [b"PICTURE", "words"]
+
+
+def test_not_when_it_was_pasted_by_hand(agent):
+    agent.copy()
+    assert agent.engine.keys.watch_paste
+    agent.engine._on_key("pasted", time.monotonic())
+    assert not agent.engine.keys.watch_paste and agent.said() == ["words"]
+    agent.copy()
+    assert agent.said() == ["words"]
+
+
+def test_not_an_old_one_and_not_when_it_is_off(agent):
+    agent.copy()
+    agent.engine.picture._at -= picture.FRESH_S + 1
+    assert agent.said() == ["words"]
+    agent.copy({"image/png": b"ANOTHER"})
+    agent.engine.config.data["picture_first"] = False
+    assert agent.said() == ["words"]
+
+
+def test_an_agent_that_does_not_come_for_it(agent, monkeypatch):
+    monkeypatch.setattr(picture, "FETCH_S", 0.1)
+    agent.desk.paste_picture = lambda target: None
+    agent.copy()
+    assert agent.said() == ["words"] and agent.desk.pasted == ["Look at this."]
+
+
+def test_looking_for_the_agent_never_holds_the_words_up(agent, monkeypatch):
+    monkeypatch.setattr(picture, "FIND_S", 0.1)
+    monkeypatch.setattr(picture, "agent", lambda pid: time.sleep(1))
+    agent.copy()
+    begun = time.monotonic()
+    agent.said()
+    assert agent.desk.pasted == ["Look at this."] and time.monotonic() - begun < 3
+
+    def fails(pid):
+        raise OSError
+    monkeypatch.setattr(picture, "agent", fails)
+    assert agent.said("Again.") == ["words"]
+
+
+def test_it_is_said_once(agent):
+    agent.engine.config.data["picture_told"] = False
+    agent.copy()
+    agent.said()
+    assert agent.wait(lambda: agent.engine.notice == "Your picture went in first", 3)
+    agent.engine.act()
+    assert not agent.engine.config["picture_first"]
+
+
+def test_a_picture_of_a_drawing_program_is_not_the_same_as_text():
+    data = QMimeData()
+    data.setData("image/svg+xml", b"<svg/>")
+    assert picture.kind_of(data) == "" and picture.kind_of(None) == ""
