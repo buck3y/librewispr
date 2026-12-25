@@ -330,7 +330,7 @@ def test_presence(tmp_path, monkeypatch):
         assert presence.now() == word
     presence.tell("recording", "/tmp/door", presence.bars([1, 0, 0, 0, 0.5, 0, 0]))
     assert presence.now() == "listening" and presence.door() == "/tmp/door"
-    assert presence.shown() == presence.FILE.read_text().split("\n")[2] == "▁▁▄▁▁▁█▁▁▁▄▁▁", "the loudness of the middle voices, mirrored like the pill"
+    assert presence.shown() == presence.FILE.read_text(encoding="utf-8").split("\n")[2] == "▁▁▄▁▁▁█▁▁▁▄▁▁", "the loudness of the middle voices, mirrored like the pill"
     presence.tell("idle")
     presence.FILE.unlink()
     presence.alive()

@@ -34,7 +34,7 @@ def tell(state: str, door: str = "", shown: str = "") -> None:
     try:
         FILE.parent.mkdir(parents=True, exist_ok=True)
         new = FILE.with_name(f"state-{os.getpid()}")
-        new.write_text(line)
+        new.write_text(line, encoding="utf-8")
         os.replace(new, FILE)
     except OSError:  # only ever a bonus
         pass
@@ -60,7 +60,7 @@ def gone() -> None:
     global _said
     _said = ""
     try:
-        if FILE.read_text().startswith(f"{os.getpid()} "):
+        if FILE.read_text(encoding="utf-8").startswith(f"{os.getpid()} "):
             FILE.unlink()
     except OSError:
         pass
@@ -69,7 +69,7 @@ def gone() -> None:
 def now() -> str:
     """"ready", "listening", "tidying up", or nothing when LibreWispr isn't running."""
     try:
-        pid, _, word = FILE.read_text().split("\n")[0].partition(" ")
+        pid, _, word = FILE.read_text(encoding="utf-8").split("\n")[0].partition(" ")
         if not WINDOWS:
             os.kill(int(pid), 0)
     except (OSError, ValueError):
@@ -80,7 +80,7 @@ def now() -> str:
 def shown() -> str:
     """The mark, or while something is heard, bars as high as those in the pill."""
     try:
-        now = FILE.read_text().split("\n")[2]
+        now = FILE.read_text(encoding="utf-8").split("\n")[2]
     except (OSError, IndexError):
         return MARK
     return now if now and set(now) <= set(_BLOCKS) else MARK
@@ -88,6 +88,6 @@ def shown() -> str:
 
 def door() -> str:
     try:
-        return FILE.read_text().split("\n")[1]
+        return FILE.read_text(encoding="utf-8").split("\n")[1]
     except (OSError, IndexError):
         return ""
