@@ -377,11 +377,11 @@ class Recorder:
 
     @classmethod
     def pause_needed(cls, seconds: float, soon: bool = False) -> float:
-        """How long a pause (ms) ends a segment. Fussy at first, then less so as the segment grows. `soon`: for a dictation with
-        a model that takes long over long pieces, because somebody waits for the last one. Measured with long readings: the larger Cohere model hears
-        pieces from 8 seconds on as well as those from 12, the small one a little worse, and from 5 seconds on both clearly do."""
+        """How long a pause (ms) ends a segment. Fussy at first, then less so as the segment grows. `soon`: for a dictation with a model that takes long over
+        long pieces (16 seconds of sound take 2 seconds on a graphics chip in a laptop, 8 take 0.7), because somebody waits for the last one. With these pauses, 9 of 10
+        times no more than 11 seconds are left when the key goes up; with longer ones it was 19. From 5 seconds on, clearly more words are misheard."""
         if soon:
-            return float("inf") if seconds < 8 else 500 if seconds < 11 else 350 if seconds < 16 else 240 if seconds < 25 else 60 if seconds < 45 else 0
+            return float("inf") if seconds < 8 else 240 if seconds < 10 else 160 if seconds < 13 else 100 if seconds < 17 else 60 if seconds < 24 else 0
         if seconds < cls.MIN_SEGMENT_S:
             return float("inf")
         return 600 if seconds < 15 else 400 if seconds < 25 else 240 if seconds < 40 else 60 if seconds < cls.MAX_SEGMENT_S else 0
