@@ -600,7 +600,7 @@ class Engine(QObject):
             if not (self.on_us() if what == "click" else self.card and self.card.active):  # on the card, nothing happens to the text
                 self._moved(what == "click")
             # Hotkey plus another key is an ordinary shortcut, not dictation.
-            if what == "other" and active and not self._free and at - self._pressed_at < SHORTCUT_S and (self.config["hotkey"].endswith("_R") or self.config["hotkey"] == "Fn"):
+            if what == "other" and active and not self._free and at - self._pressed_at < SHORTCUT_S and (self.config["hotkey"].endswith("_R") or self.config["hotkey"] in ("Fn", "Caps_Lock", "Control_Super")):
                 self.cancel(silent=True)
 
     def _watchdog(self) -> None:
