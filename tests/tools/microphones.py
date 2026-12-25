@@ -55,8 +55,14 @@ microphones.watch(lambda: changes.append(microphones.found()))
 time.sleep(5)
 expect(not changes, "and nothing is started again for no reason")
 
+source = None
 if len(found) > 1:
-    begun, source = time.perf_counter(), audio.DeviceSource("")
+    begun = time.perf_counter()
+    try:
+        source = audio.DeviceSource("")
+    except RuntimeError as e:
+        expect(False, f"the default microphone can be opened: {e.__cause__}. Kept from programs by Windows: {microphones.forbidden()}")
+if source:
     print(f"     the default one is {source.name!r}, opened in {(time.perf_counter() - begun) * 1000:.0f} ms", flush=True)
     got = [source.read() for _ in range(5)]
     expect(all(len(g) == audio.CHUNK for g in got), "sound comes from it")
