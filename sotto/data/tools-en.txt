@@ -196,3 +196,4 @@ FFmpeg = f f m peg, ff mpeg, f f mpeg
 ImageMagick
 OpenCV = open c v
 Vulkan = vulcan / backend, driver, drivers, sdk
+LibreWispr = libre whisper, libre wispr, libre wisper, libre whispr, libre whispers, liber whisper, libra whisper, libro whisper, librewhisper, librewisper

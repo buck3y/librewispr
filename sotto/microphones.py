@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import threading
 from collections.abc import Callable
@@ -144,6 +145,19 @@ def called(mic: str) -> str:
         return next((s.get("description") or s["name"] for s in _sources() if s["name"] == mic), "")
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
         return ""
+
+
+def shared() -> bool:
+    """Can one stay open between dictations? With PulseAudio and PipeWire that keeps nothing from anybody. Elsewhere it hasn't been tried."""
+    return LINUX and bool(shutil.which("parecord"))
+
+
+def wireless(mic: str) -> bool:
+    """Headphones sound like a telephone for as long as their microphone is open."""
+    try:
+        return "bluez" in mic + subprocess.run(["pactl", "info"], capture_output=True, text=True, timeout=3).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return True
 
 
 def forbidden() -> bool:

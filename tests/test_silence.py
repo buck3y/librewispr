@@ -38,6 +38,7 @@ class Mic:
 def talk(window, monkeypatch):
     w = window()
     monkeypatch.setattr(microphones, "forbidden", lambda: False)
+    monkeypatch.setattr(microphones, "shared", lambda: False)  # every plan is another microphone
 
     def begin(*plan):
         monkeypatch.setattr(engine.audio, "open_source", lambda *_: Mic(*plan))

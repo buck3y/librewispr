@@ -51,7 +51,7 @@ LEFT = f"Copied. Click a text box, then press {PASTE}"
 CLIPBOARD_S = 2       # how long an app may take to hand over what was copied in it
 PART_MS = 120         # between two parts of a long text for a terminal. Claude Code takes what comes within 100 ms for one paste, and hides it
 SETTLE_MS = 50        # apps ask what a new clipboard holds. That has to be over before the keys are pressed
-SHORT_S = 3          # so few seconds of sound are no work for the large speech model either
+SHORT_S = 8          # the large speech model takes half a second over this much, and mishears less. Most dictations are shorter
 GRACE_S = 0.1        # it may be about to finish when the key goes up
 EARLY = 200           # so many characters are worth typing while the last sentence is still being heard
 BLOCK_WORDS = 30      # long dictations are cleaned up in blocks while the speaker is still talking
@@ -148,7 +148,7 @@ class Session(threading.Thread):
         self._finished = 0                    # how many pieces are complete
         self._up = threading.Event()  # the key was let go
         self._pending, self._pause = "", 0.0  # what was heard and belongs to no block yet, and how long it was quiet before that
-        self._early: Ahead | None = None
+        self._early: dict[tuple[str, str], Ahead] = {}
         self._set_up: threading.Thread | None = None
         self._pauses: list[float] = []        # how long it was quiet before each of them, in seconds
         self._newest: tuple[int, bytes] | None = None     # the latest look: the number of its piece, and that piece so far
@@ -205,8 +205,7 @@ class Session(threading.Thread):
     def abandon(self) -> None:
         self.abandoned = True
         self._up.set()
-        if self._early:
-            self._early.halt.set()
+        self._drop()
         self._finished = -1
         self._q.put((b"", True, False))
         self.client.hurry()
@@ -226,6 +225,14 @@ class Session(threading.Thread):
             self._think(words, self._pauses_before(piece))
 
     def _hear(self, piece: int, pcm: bytes, said_all: bool) -> str:
+        begun = time.monotonic()
+        try:
+            return self._listen(piece, pcm, said_all)
+        finally:
+            if self._up.is_set():
+                log(f"heard {len(pcm) / (audio.RATE * 2):.1f} s of sound in {(time.monotonic() - begun) * 1000:.0f} ms")
+
+    def _listen(self, piece: int, pcm: bytes, said_all: bool) -> str:
         if said_all and self._ahead and self._newest and self._ahead[:2] == (piece, len(self._newest[1])) and self._newest[0] == piece:
             return self._ahead[2]
         if self.client.quick and len(pcm) > SHORT_S * audio.RATE * 2:
@@ -275,12 +282,23 @@ class Session(threading.Thread):
         raw = f"{self._pending} {words}".strip()
         if not raw or self.editing or self.as_heard or self.abandoned or self._goes_with(words, before) or not self.client.thinks_ahead:
             return
-        about = raw, self._said()
-        if self._early and self._early.about == about:
-            return
-        if self._early:
-            self._early.halt.set()
-        self._early = Ahead(self._clean, *about, self.project)
+        jobs = {}
+        for about in self._parts(raw):
+            jobs[about] = self._early.pop(about, None) or Ahead(self._clean, *about, self.project)
+        self._drop()
+        self._early = jobs
+
+    def _parts(self, raw: str) -> list[tuple[str, str]]:
+        """What is cleaned up by itself, and what comes before each."""
+        head, tail = text.head_and_tail(raw)
+        said = self._said()
+        return [(head, said), (tail, f"{said} {head}".strip())] if head else [(raw, said)]
+
+    def _drop(self) -> None:
+        """What was begun for a text that has changed since."""
+        for job in self._early.values():
+            job.halt.set()
+        self._early = {}
 
     def _said(self) -> str:
         return " ".join(b[1] for b in self._blocks)
@@ -344,9 +362,22 @@ class Session(threading.Thread):
             raw, before = self._pending, self._said()
             if last and self._set_up:
                 self._set_up.join(0.3)  # the names of the open project are worth that much, but no more
-            early, self._early = self._early, None
-            got = early.get(raw, before) if early and early.project is self.project else None
-            blocks.append((raw, *(got or self._clean(raw, before)), self._pause))
+            parts = self._parts(raw)
+            if parts[0] not in self._early:  # nothing was begun, and one question is answered sooner than two
+                parts = [(raw, before)]
+            for about, job in self._early.items():
+                if about not in parts:
+                    job.halt.set()  # at once: the model answers one after the other
+            pause = self._pause
+            for about in parts:
+                begun = time.monotonic()
+                early = self._early.pop(about, None)
+                got = early.get(*about) if early and early.project is self.project else None
+                blocks.append((about[0], *(got or self._clean(*about)), pause))
+                pause = 0.0
+                if self._up.is_set():
+                    log(f"cleaned {len(about[0].split())} words in {(time.monotonic() - begun) * 1000:.0f} ms", "begun early" if got else "", self.client.polisher)
+            self._drop()
             self._pending = ""
         try:
             self._set_up = threading.Thread(target=self._prepare, name="sotto-prepare", daemon=True)
@@ -524,6 +555,7 @@ class Engine(QObject):
         self.outbox: list[tuple[Session, dict]] = []
         self._pressed_at = self._started = self._freed = 0.0
         self._caret: Caret | None = None
+        self._awake = audio.Awake()
         self._pasted_to: dict = {}        # the window that our words went to last
         self._ended: Caret | None = None  # the same, but a click in a terminal doesn't end it: that moves no cursor there
         self._last_id = -1  # of the last dictation in the history, 0 when it isn't kept there, -1 when there is none
@@ -601,6 +633,7 @@ class Engine(QObject):
     hideLabel = Property(str, lambda s: f"{s.hotkeyLabel} + {s.config['hide_key'].upper()}" if s.keys.LAST and "hide" in s._letters().values() else "", notify=changed)
     fixLabel = Property(str, lambda s: f"{s.hotkeyLabel} + {s.config['fix_key'].upper()}" if s.keys.LAST and "fix" in s._letters().values() else "", notify=changed)  # "" where a letter can't be kept from other apps
     lastLabel = Property(str, lambda s: s.keys.LAST, notify=changed)  # the keys that paste the last dictation again, "" where that isn't possible
+    keepsMicrophone = Property(bool, lambda s: microphones.shared(), constant=True)  # can it stay open between dictations?
     handsPictures = Property(bool, lambda s: s.picture.possible, constant=True)  # can a new picture go in before the words?
     replyLabel = Property(str, lambda s: f"{s.keys.REPLY} + {s.hotkeyLabel}" if s.keys.REPLY else "", notify=changed)  # "" where there is no such key
     askLabel = Property(str, lambda s: s.keys.ask_label if hasattr(s.keys, "ask_label") else f"{s.hotkeyLabel} + {s.config['ask_key'].upper()}" if s.config["ask_key"] else "", notify=changed)  # "" where there is none
@@ -921,13 +954,19 @@ class Engine(QObject):
         (self._to_agent if answering else prepare)(session)
         if self.config["history"] and not self._editing:
             session.spool = self._untranscribed() / f"live-{time.time_ns()}.pcm"
-        rec = audio.Recorder(audio.Later(lambda: audio.open_source(self.config["mic"], self.config["mic_command"])), lambda pcm: session.feed(pcm, rec.said_all, rec.pause),
+        rec = audio.Recorder(self._microphone(self._started), lambda pcm: session.feed(pcm, rec.said_all, rec.pause),
                              lambda bands: self._level.emit(session, bands), lambda why: self._micError.emit(session, why), spool=session.spool, on_look=session.look if self.client.peeks else None, soon=self.client.short_pieces)
         self.recorder, self.session, self.last = rec, session, None
         rec.start()
         session.start()
         self._watch.start()
         self._settle() if free else self._certain.start()
+
+    def _microphone(self, since: float) -> audio.Later:
+        mic, command = self.config["mic"], self.config["mic_command"]
+        if command or not microphones.shared():
+            return audio.Later(lambda: audio.open_source(mic, command))
+        return audio.Later(lambda: self._awake.take(mic, lambda: audio.open_source(mic), since, lambda: self.config["mic_ready"] and not microphones.wireless(mic)))
 
     def _settle(self) -> None:
         """This is a dictation, not a tap or a shortcut."""
@@ -1741,9 +1780,12 @@ class Engine(QObject):
         self.keys.set_ask(self.config["ask_key"])
         self.keys.set_letters(self._letters())
         self.keys.set_last(self.config["paste_key"])
+        if not self.config["mic_ready"]:
+            self._awake.close(unused=True)
         self.changed.emit()
 
     def shutdown(self) -> None:
         if self.recorder:
             self.recorder.stop()
+        self._awake.close()
         self.keys.stop()

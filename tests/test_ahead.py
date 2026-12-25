@@ -113,6 +113,8 @@ def test_pieces_begin_anew():
 class Ears:
     """A client that hears how long a sound is, and takes its time."""
 
+    polisher = "builtin"
+
     def __init__(self, tmp_path):
         self.config = Config(tmp_path / "c.json")
         self.config.data["project_names"] = False
@@ -395,6 +397,20 @@ def test_somebody_who_goes_on_talking_gets_all_of_it(thinker):
     assert thinker.ears.halted == ["w0 w1 w2.", "w0 w1 w2 w3 w4."], "what is out of date is given up at once"
 
 
+def test_finished_sentences_are_not_cleaned_twice(thinker, monkeypatch):
+    """A sentence that more follows in the same breath is complete. Only what comes after it is left when the key goes up."""
+    first, more, last = "We should show the new page to everybody on the team today.", "Then we look at it", "Then we look at it again on Monday."
+    said = iter([f"{first} {more}", f"{first} {last}"])
+    thinker.client.peek = lambda pcm, talk, wanted: next(said)
+    thinker.client.transcribe = lambda pcm, talk="": f"{first} {last}"
+    thinker.look(sound(5))
+    time.sleep(0.9)
+    begun = time.monotonic()
+    thinker.finish(sound(7), begun)
+    assert thinker.there.wait(2) and time.monotonic() - begun < 0.5, "one of them was ready"
+    assert thinker.got["text"] == f"{first} {last}".upper() and thinker.ears.cleaned.count(first) == 1
+
+
 def test_a_cancelled_dictation_stops_thinking(thinker):
     thinker.look(sound(3))
     time.sleep(0.1)
@@ -430,7 +446,8 @@ def test_a_slow_disk_or_server_holds_no_words_up(tmp_path, monkeypatch):
 # --- a large model for the long part, a quick one for the end ---------------------------------------------------
 
 @pytest.fixture
-def pair(thinker):
+def pair(thinker, monkeypatch):
+    monkeypatch.setattr(engine, "SHORT_S", 3)
     ears, heard = thinker.ears, []
     ears.quick, ears.thinks_ahead = "quick", False
     n = lambda pcm: len(pcm) // (RATE * 2)  # noqa: E731

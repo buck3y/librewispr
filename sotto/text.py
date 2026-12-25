@@ -475,11 +475,28 @@ def figures(t: str, words=()) -> str:
     return numbers.write(t, words) if is_english(t) else t
 
 
+_WORK = re.compile(r"\b(wait|actually|scratch|sorry|mean|new|line|paragraph|comma|period|colon|stop|mark|point|dot|slash|at|like|you know|kind of|sort of|first|second|third|dollars?|percent|"
+                   r"hundred|thousand|million|quote|dash|hyphen)\b|\b(\w+)\W+\2\b|\d|[,;:\u2026]", re.I)
+
+
 def needs_llm(raw: str, style: str) -> bool:
-    """Very short, clean utterances ("Sounds good.") are already right; skip the round trip."""
-    if style != "formal" or len(raw.split()) > 4:
+    """Short, clean utterances ("Sounds good.", "Let's go ahead and do that.") are right already: skip the round trip. Nobody should have to wait for those."""
+    if style not in ("formal", "casual") or len(raw.split()) > (4 if style == "formal" else 9):
         return True
-    return bool(_FILLER.search(raw) or re.search(r"\b(wait|actually|scratch|sorry|mean|new|line|paragraph|comma|period|colon|stop|mark|point|dot|slash|at)\b|\d", raw, re.I))
+    return bool(_FILLER.search(raw) or _WORK.search(raw) or re.search(r"[.!?]\s", raw) or any(n in raw.lower().split() for n in (*numbers._ONES, *numbers._TENS)))
+
+
+def head_and_tail(raw: str, least: int = 12) -> tuple[str, str]:
+    """Where a text that is still being spoken can be divided, so that its beginning is cleaned up already: before the last sentence. A sentence only counts as
+    finished if more follows in the same breath: a full stop at a pause is often a mistake ("We need like a full. Page for that"). ("", raw) if it can't be."""
+    ends = [m.end() for m in re.finditer(r"(?<=\w\w[.!?])\s+(?=[A-Z])", raw)]
+    for at in reversed(ends):
+        head, tail = raw[:at].rstrip(), raw[at:]
+        if re.search(r"\b(?:Mr|Mrs|Ms|Dr|Prof|St|No|vs|etc|approx)\.$", head):  # no end of a sentence
+            continue
+        if len(tail.split()) >= 4 and len(head.split()) >= least and not depends_on_previous(tail) and not re.search(r"(?i)\b(?:first|firstly|one|number one|dear|hi|hello)\b", head):
+            return head, tail
+    return "", raw
 
 
 def expand_snippets(text: str, snippets: list[dict]) -> str:

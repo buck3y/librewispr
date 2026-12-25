@@ -59,7 +59,7 @@ def test_the_engine_may_not_fill_the_memory_with_earlier_prompts(tmp_path, monke
     started = []
 
     class Ended:
-        pid, returncode = 1, 1
+        pid, returncode, stdin = 1, 1, None
 
         def __init__(self, cmd, **_):
             started.append(cmd)

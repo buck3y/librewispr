@@ -549,7 +549,7 @@ class Client:
                 finally:
                     self._here.hurried = False
             else:
-                done = fixed
+                done = text.tidy(text.quick_clean(fixed), style)
         out = done if done is not None else text.quick_clean(fixed)
         if rules or done is None:
             out = out if own_way else text.figures(out, named)

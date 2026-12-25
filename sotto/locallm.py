@@ -21,6 +21,7 @@ from pathlib import Path
 
 import httpx
 
+from . import children
 from .localstt import DownloadError, _fetch, _Stopped, root
 from .system import LINUX, MAC, WINDOWS, memory_gb
 
@@ -229,7 +230,7 @@ class LocalServer:
         quiet = {"creationflags": 0x08000000 | (0x4000 if big else 0)} if WINDOWS else {}  # no window; and below normal priority
         if big and not WINDOWS:
             cmd = ["nice", "-n", "10", *cmd]  # it may be writing while the lecture is still being transcribed
-        self._proc = subprocess.Popen(cmd, env=env, cwd=engine.parent, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **quiet)
+        self._proc = children.start(cmd, env=env, cwd=engine.parent, **quiet)
         _started(self._proc.pid)
         end = time.monotonic() + 60
         while time.monotonic() < end and self._proc.poll() is None and not self._closed:
@@ -245,8 +246,7 @@ class LocalServer:
 
     def _end(self) -> None:
         if self._proc:
-            self._proc.kill()
-            self._proc.wait()
+            children.end(self._proc)
         self._proc = None
         self._ready.clear()
 

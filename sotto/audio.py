@@ -7,8 +7,10 @@ import shlex
 import shutil
 import subprocess
 import threading
+import time
 import wave
 from array import array
+from collections import deque
 from collections.abc import Callable
 from contextlib import suppress
 from fractions import Fraction
@@ -292,6 +294,115 @@ class Later:
     def name(self) -> str:
         """What the microphone is called, where that's known by now."""
         return getattr(self._source, "name", "")
+
+
+KEEP_S = 120     # 9 of 10 dictations begin within two minutes of the last one
+BEFORE_S = 0.2   # people begin to talk while they press the key, and some a little earlier
+_FRESH_S = 0.3   # a microphone that has sent nothing for this long has gone
+
+
+class Awake:
+    """A microphone that stays open for a while after a dictation, so that the next one has its first sound. Opening one takes a tenth of a second, and somebody who
+    talks as they press the key loses the beginning of a word in it: "keep on" becomes "here". Meanwhile only the last second is in memory, and goes nowhere."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._source, self._what = None, None
+        self._shares: list[_Share] = []
+        self._late: deque[tuple[float, bytes]] = deque(maxlen=50)
+        self._ended = 0.0  # when the last dictation was over
+        self._timer: threading.Timer | None = None
+
+    def take(self, what, open_: Callable, since: float, keep: Callable[[], bool] = lambda: True) -> _Share:
+        """The sound of the microphone `what` from `since` on, and a moment before that. `keep`: whether it may stay open afterwards."""
+        share = _Share(self, keep)
+        with self._lock:
+            if self._timer:
+                self._timer.cancel()
+            if self._source and self._what == what and self._late and time.monotonic() - self._late[-1][0] < _FRESH_S:
+                begin = since if self._shares or since - self._ended < 0.8 else since - BEFORE_S  # without the sound that ended the last one
+                for at, chunk in self._late:
+                    if at >= begin:
+                        share.put(chunk)
+                self._shares.append(share)
+                share.name = getattr(self._source, "name", "")
+                return share
+        self.close()
+        source = open_()
+        with self._lock:
+            self._source, self._what, share.name = source, what, getattr(source, "name", "")
+            self._shares.append(share)
+        threading.Thread(target=self._pump, args=(source,), name="sotto-awake", daemon=True).start()
+        return share
+
+    def _pump(self, source) -> None:
+        while True:
+            chunk = source.read()
+            with self._lock:
+                if self._source is not source:
+                    break
+                for share in self._shares:
+                    share.put(chunk)
+                self._late.append((time.monotonic(), chunk))
+                if len(chunk) < CHUNK:  # unplugged
+                    self._source, self._shares = None, []
+                    self._late.clear()
+                    break
+        source.stop()
+        source.close()
+
+    def give_back(self, share: _Share) -> None:
+        with self._lock:
+            if share not in self._shares:
+                return
+            self._shares.remove(share)
+            self._ended = time.monotonic()
+            if self._shares:
+                return
+            self._timer = threading.Timer(KEEP_S, self.close, [True])
+            self._timer.daemon = True
+            self._timer.start()
+        if not share.keep():
+            self.close(unused=True)
+
+    def close(self, unused: bool = False) -> None:
+        """unused: only if nobody is dictating."""
+        with self._lock:
+            if unused and self._shares:
+                return
+            if self._timer:
+                self._timer.cancel()
+            source, self._source, self._timer = self._source, None, None
+            for share in self._shares:
+                share.put(b"")
+            self._shares = []
+            self._late.clear()
+        if source:
+            source.stop()  # its reader sees that nobody wants it any more, and closes it
+
+
+class _Share:
+    """One dictation's part of what a microphone hears."""
+
+    def __init__(self, whole: Awake, keep: Callable[[], bool]):
+        self._whole, self.keep, self.name = whole, keep, ""
+        self._q: queue.Queue[bytes] = queue.Queue()
+        self.put = self._q.put
+        self._over = False
+
+    def read(self) -> bytes:
+        if self._over:
+            return b""
+        chunk = self._q.get()
+        self._over = len(chunk) < CHUNK
+        return chunk
+
+    def stop(self) -> None:
+        self._whole.give_back(self)
+        self.put(b"")
+
+    def close(self) -> None:
+        pass
 
 
 LOOK_MS = 160  # a pause this long is worth a look: most people let go of the key a little later

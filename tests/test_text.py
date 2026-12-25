@@ -373,3 +373,24 @@ def test_ums_take_their_dots_with_them():
 def test_websites_that_are_chats():
     for title, kind in (("(2) Messaging | LinkedIn", "work"), ("Priya Raghunathan - Google Chat", "work"), ("Instagram • Messages", "chat"), ("LinkedIn invitations - Inbox - Gmail", "email"), ("Holiday pictures", "other")):
         assert text.categorize("firefox", title + " — Mozilla Firefox") == kind
+
+
+@pytest.mark.parametrize("said", ["Let's go ahead and do that.", "Fix the login bug on the settings page.", "That looks really good to me.", "Yes."])
+def test_what_is_right_already_needs_no_model(said):
+    assert not text.needs_llm(said, "casual")
+
+
+@pytest.mark.parametrize("said", ["Um, let's do that.", "Make it green, no wait, blue.", "I I think so.", "Send it to anna at example dot com.", "We have three of them left.", "Make it blue. Then make it green.",
+                                  "Scratch that and start again.", "Let's look at the page that we made for the new customers yesterday."])
+def test_what_needs_work_gets_it(said):
+    assert text.needs_llm(said, "casual")
+
+
+def test_a_text_is_divided_only_after_a_finished_sentence():
+    head, tail = text.head_and_tail("I want the page to load right away on every phone we have. Then we look at the menu again. It feels crowded to me.")
+    assert head.endswith("menu again.") and tail == "It feels crowded to me."
+    for whole in ("We create like a full. Movie night kind of page.",  # too short to be worth it
+                  "Move it to the left side of the page and make it bigger please. No wait, to the right side.",  # the second belongs to the first
+                  "First fix the login bug because it blocks everybody else today. Second update the read me.",  # a list
+                  "I think that before we go on with all of this we should really go and ask Dr. Miller about the results of the test"):
+        assert text.head_and_tail(whole) == ("", whole)
