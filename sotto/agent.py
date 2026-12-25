@@ -350,6 +350,7 @@ def mcp(args: list[str] | None = None) -> int:
             with lock:
                 sys.stdout.write(json.dumps(out, ensure_ascii=False) + "\n")
                 sys.stdout.flush()
+    sys.stdin.reconfigure(encoding="utf-8", errors="replace")  # on Windows, a program that is started by another one gets the old code page
     sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     waiting = []
     for line in sys.stdin:

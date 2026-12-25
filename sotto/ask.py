@@ -213,9 +213,6 @@ def run(args: list[str]) -> int:
     if flags - {"--voice", "--card", "--passages", "--json"}:
         print(USAGE, file=sys.stderr)
         return 0 if "--help" in flags else 2
-    for stream in (sys.stdout, sys.stderr):  # people speak more languages than some terminals expect
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8", errors="replace")
     if "--card" in flags:
         try:
             got = agent.ask({"do": "ask_aloud"})

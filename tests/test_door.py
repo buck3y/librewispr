@@ -1,7 +1,10 @@
 """The socket through which other programs talk to the app: nobody there can make it stand still, or keep it busy for nothing."""
 import itertools
 import json
+import os
 import socket
+import subprocess
+import sys
 import threading
 import time
 from types import SimpleNamespace
@@ -153,3 +156,18 @@ def test_sound_is_not_worked_through_for_a_program_that_has_gone(monkeypatch):
     assert models.speech.heard == heard < 20
     server.shutdown()
     server.server_close()
+
+
+def through(code, given=b""):
+    """A program with input and output as a program gets them on Windows, from another one."""
+    return subprocess.run([sys.executable, "-c", code], input=given, capture_output=True, env={**os.environ, "PYTHONIOENCODING": "cp1252:strict", "PYTHONUTF8": "0"}, timeout=60).stdout.decode()
+
+
+def test_every_language_gets_through_on_windows_too():
+    said = "import sys; from sotto import agent, __main__ as m; agent.recap = lambda a: print('Zażółć 日本') or 0; sys.argv = ['sotto', 'recap']; m.main()"
+    assert through(said).strip() == "Zażółć 日本"
+    call = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "“café”", "arguments": {}}}  # the last byte of a closing quote means nothing in that code page
+    got = through("import sys; from sotto import __main__ as m; sys.argv = ['sotto', 'mcp']; m.main()", json.dumps(call, ensure_ascii=False).encode() + b"\n")
+    assert "There is no tool called “café”" in got
+    asked = "import sys; from sotto import ask, __main__ as m; ask.run = lambda a: print(sys.stdin.read()) or 0; sys.argv = ['sotto', 'ask']; m.main()"
+    assert through(asked, b"\xef\xbb\xbf" + "Wo ist das “Öl”?".encode()).strip() == "Wo ist das “Öl”?"
