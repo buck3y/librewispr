@@ -86,7 +86,7 @@ class Picture:
         self.took = 0.0       # how long the last one took to be fetched
         self._by_hand = None  # what was on the clipboard when somebody pasted it
         self._serial = 0
-        if MAC:  # there, Qt only notices once its own window is in front
+        if MAC and self.possible:  # there, Qt only notices once its own window is in front
             self._look = QTimer(engine, interval=1000)
             self._look.timeout.connect(self._changed)
             self._look.start()
@@ -100,7 +100,7 @@ class Picture:
 
     def ours(self) -> None:
         """What the user had copied was put back, so it isn't new."""
-        self._serial = self.engine.desktop.clipboard_serial() if MAC else 0
+        self._serial = self.engine.desktop.clipboard_serial() if MAC and self.possible else 0
 
     def _changed(self) -> None:
         if not self.engine.working and not self.engine.holding and self.engine.desktop.clipboard_serial() != self._serial:

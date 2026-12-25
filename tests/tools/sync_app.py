@@ -184,11 +184,13 @@ assert "In" not in said(cli("recordings", "on"))[:3]
 assert "no device called" in said(cli("remove", "Tablet"), 1)
 
 # a third one joins from the command line of this app: it lets it in, and says no first
+stages = []  # the answer is there already, so "check" can be over before anybody looks
+s.changed.connect(lambda: stages.append(s.state["stage"]))
 p = cli("connect", "--type", say="n\n")
 until(lambda: s.state["code"])
 tablet = Device(tmp, "Tablet")
 guest = ComeIn(tablet.sync, server.url, s.state["code"], "Tablet")
-until(lambda: (guest.look() if guest.stage == "waiting" else None, s.state["stage"] == "check")[1])
+until(lambda: (guest.look() if guest.stage == "waiting" else None, "check" in stages)[1])
 assert "Stopped" in said(p, 1)
 until(lambda: s.state["stage"] == "" and len(s.state["devices"]) == 2)
 
