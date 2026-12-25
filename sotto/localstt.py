@@ -19,7 +19,7 @@ from pathlib import Path
 import httpx
 import numpy as np
 
-from . import audio, computer
+from . import audio, computer, line
 from .config import DATA_DIR
 from .system import FROZEN, WINDOWS, memory_gb
 
@@ -282,6 +282,11 @@ class SpeechError(Exception):
 _STOP = b"stop"
 
 
+class _Look:
+    """Listening to what somebody has said so far. Once more was said, nobody needs it any more."""
+    over = False
+
+
 class Recognizer:
     """Runs a model in a helper process, started when first needed and ended after a while without use.
 
@@ -297,6 +302,8 @@ class Recognizer:
         self._pipe = None
         self._idle: threading.Timer | None = None
         self._big = None  # llama.cpp's server, for the models it runs
+        self._looks: set[_Look] = set()  # those it's busy with
+        self._here = threading.local()   # this thread's own
         self._closed = False
         self._door = None  # where the helper knocks while it's starting
 
@@ -338,9 +345,13 @@ class Recognizer:
             self._proc.wait()
         self._proc = self._pipe = None
 
-    def stop(self) -> None:
+    def _leave(self) -> None:
+        """Nobody has used the helper for a while. The larger models have a clock of their own."""
         with self._lock:
             self._end()
+
+    def stop(self) -> None:
+        self._leave()
         if self._big:
             self._big.stop()
 
@@ -368,39 +379,60 @@ class Recognizer:
         """What it used last, if that was one of llama.cpp's models."""
         return bool(self._big and self._big.on_processor)
 
-    def _server(self, name: str):
+    def _engine(self):
         from . import locallm
-        if not self._big:
-            self._big = locallm.LocalServer(IDLE_S, self._processor)
+        with self._sending:  # two threads may come at once, and there must be only one
+            if not self._big:
+                self._big = locallm.LocalServer(IDLE_S, self._processor)
+                self._big.first = self._get_going
+        return self._big
+
+    def _get_going(self) -> None:
+        """Half a second of next to nothing: the first time, graphics chips need a few seconds, and nobody should have to wait for those."""
+        hush = (np.random.default_rng(1).normal(size=audio.RATE // 2) * 20).astype("<i2").tobytes()
+        self._here.over = None
+        with suppress(httpx.HTTPError, ValueError, KeyError):
+            self._transcribe(self._big, self._big.name, hush, "")
+
+    def _server(self, name: str):
+        big = self._engine()
         if self._proc:  # the smaller model isn't needed next to it
             with self._lock:
                 self._end()
-        if not self._big.ensure(name):
+        if not big.ensure(name):
             raise SpeechError("The speech model couldn't start")
-        return self._big
+        return big
 
-    def _listen(self, name: str, pcm: bytes, language: str) -> str:
+    def _listen(self, name: str, pcm: bytes, language: str, over: Callable[[], bool] | None = None) -> str:
         """Always the whole piece, from its first word. Going on from the words that were heard while it was still being spoken saves a tenth of a second,
-        and keeps whatever was misheard then, or says a word twice where it goes on."""
-        out = []
+        and keeps whatever was misheard then, or says a word twice where it goes on. As soon as nobody needs it any more (`over`), it raises line.TakenBack."""
+        out, self._here.over = [], over
         for piece in audio.short(pcm):
             for attempt in (1, 2):
-                s = self._server(name)
-                try:
-                    out.append(self._transcribe(s, name, piece, language))
-                    break
-                except (httpx.HTTPError, ValueError, KeyError):
-                    s.stop()
-                    if attempt == 2 or self._closed:
-                        raise SpeechError("The speech model stopped working") from None
+                with self._engine().busy():
+                    s = self._server(name)
+                    try:
+                        out.append(self._transcribe(s, name, piece, language))
+                        break
+                    except (httpx.HTTPError, ValueError, KeyError):
+                        s.stop()
+                        if attempt == 2 or self._closed:
+                            raise SpeechError("The speech model stopped working") from None
         return " ".join(filter(None, out))
 
-    @staticmethod
-    def _transcribe(s, name: str, pcm: bytes, language: str) -> str:
-        r = httpx.post(f"{s.url}/audio/transcriptions", headers={"Authorization": f"Bearer {s.key}"}, files={"file": ("speech.wav", audio.wav_bytes(pcm), "audio/wav")},
-                       data={"model": name, "response_format": "json", "temperature": "0", **({"language": language} if language else {})}, timeout=httpx.Timeout(120, connect=5), trust_env=False)
-        r.raise_for_status()
-        return str(r.json()["text"]).strip()
+    def _transcribe(self, s, name: str, pcm: bytes, language: str) -> str:
+        about = {"headers": {"Authorization": f"Bearer {s.key}"}, "files": {"file": ("speech.wav", audio.wav_bytes(pcm), "audio/wav")}}
+        data = {"model": name, "response_format": "json", "temperature": "0", **({"language": language} if language else {})}
+        over = getattr(self._here, "over", None)
+        if not over:
+            r = httpx.post(f"{s.url}/audio/transcriptions", **about, data=data, timeout=httpx.Timeout(120, connect=5), trust_env=False)
+            r.raise_for_status()
+            return str(r.json()["text"]).strip()
+        # Word by word, although only all of them count: before each one, the server notices that somebody has hung up. Otherwise it would look once a second.
+        for row in line.ask(httpx.Request("POST", f"{s.url}/audio/transcriptions", **about, data={**data, "stream": "true"}), 120, over):
+            if (row := row.removeprefix(b"data: ")).startswith(b"{") and "text" in (said := json.loads(row)):
+                return str(said["text"]).strip()
+        raise ValueError("no words")
 
     def _ask(self, request: dict, pcm: bytes, wanted: Callable[[], bool] = lambda: True):
         if self._big and self._big.running:  # nor the other way round
@@ -434,7 +466,7 @@ class Recognizer:
                         if attempt == 2 or self._closed:
                             raise SpeechError("The speech model stopped working") from None
             finally:
-                self._idle = threading.Timer(IDLE_S, self.stop)
+                self._idle = threading.Timer(IDLE_S, self._leave)
                 self._idle.daemon = True
                 self._idle.start()
         if "error" in answer:
@@ -447,21 +479,36 @@ class Recognizer:
         else:
             self._ask({"model": name}, b"")
 
-    def transcribe(self, name: str, pcm: bytes, language: str = "", clean: bool = False, talk: str = "") -> str:
-        """`talk`: the name of a piece that `peek` has heard the beginning of."""
+    def transcribe(self, name: str, pcm: bytes, language: str = "", clean: bool = False, talk: str = "", over: Callable[[], bool] | None = None) -> str:
+        """`talk`: the name of a piece that `peek` has heard the beginning of. `over`: tells the larger models that nobody needs the words any more. Then they stop, and there are none."""
         if _llama(name):
-            return self._listen(name, pcm, language)
+            with suppress(line.TakenBack):
+                return self._listen(name, pcm, language, over)
+            return ""
         return self._ask({"model": name, "language": language, "clean": clean, "talk": talk}, pcm)
 
     def peek(self, name: str, pcm: bytes, language: str, clean: bool, talk: str, wanted: Callable[[], bool]) -> str | None:
         """What has been said so far, while somebody is still speaking. None if it was stopped by `hurry`, or not `wanted` any more."""
-        if _llama(name):  # can't be stopped halfway, but is done within a second
-            return self._listen(name, pcm, language) if wanted() else None
+        if _llama(name):
+            look = _Look()
+            with self._sending:  # so that `hurry` comes either before this look or after it
+                if not wanted():
+                    return None
+                self._looks.add(look)
+            try:
+                return self._listen(name, pcm, language, lambda: look.over)
+            except line.TakenBack:
+                return None
+            finally:
+                with self._sending:
+                    self._looks.discard(look)
         return self._ask({"model": name, "language": language, "clean": clean, "talk": talk, "peek": True}, pcm, wanted)
 
     def hurry(self) -> None:
         """Something more important is waiting: a peek that is running ends at once."""
         with self._sending, suppress(OSError, AttributeError):
+            for look in self._looks:
+                look.over = True
             if self._peeking:
                 self._peeking = False
                 self._pipe.send_bytes(_STOP)

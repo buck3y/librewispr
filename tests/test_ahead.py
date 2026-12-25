@@ -134,7 +134,7 @@ class Ears:
         self.wait.wait(5)
         return f"heard {len(pcm)}"
 
-    def transcribe(self, pcm, talk=""):
+    def transcribe(self, pcm, talk="", over=None):
         self.asked.append(("all", len(pcm), bool(talk)))
         return f"heard {len(pcm)}"
 
@@ -320,7 +320,7 @@ def test_words_never_move_from_one_dictation_into_the_next(tmp_path):
 def test_what_a_model_makes_up_from_silence_is_not_written(tmp_path, monkeypatch, words, voice, kept, editing):
     monkeypatch.setattr(audio, "voice", lambda pcm, own=(), least=5: voice)
     ears, got, there = Ears(tmp_path), {}, threading.Event()
-    monkeypatch.setattr(ears, "transcribe", lambda pcm, talk="": words)
+    monkeypatch.setattr(ears, "transcribe", lambda pcm, talk="", over=None: words)
     monkeypatch.setattr(ears, "edit", lambda instruction, *a: f"done: {instruction}", raising=False)
     s = engine.Session(ears, None, Personal(), [], lambda s, result: (got.update(result), there.set()), editing)
     s.selected.set()
@@ -332,7 +332,7 @@ def test_what_a_model_makes_up_from_silence_is_not_written(tmp_path, monkeypatch
 def test_a_check_that_fails_never_costs_a_word(tmp_path, monkeypatch):
     monkeypatch.setattr(audio, "voice", lambda pcm, own=(), least=5: 1 / 0)
     ears, got, there = Ears(tmp_path), {}, threading.Event()
-    monkeypatch.setattr(ears, "transcribe", lambda pcm, talk="": "Yes.")
+    monkeypatch.setattr(ears, "transcribe", lambda pcm, talk="", over=None: "Yes.")
     s = engine.Session(ears, None, Personal(), [], lambda s, result: (got.update(result), there.set()))
     s.start()
     s.finish(bytes(RATE), time.monotonic())
@@ -348,7 +348,7 @@ def thinker(tmp_path, monkeypatch):
     ears, got, there = Ears(tmp_path), {}, threading.Event()
     ears.thinks_ahead, ears.cleaned, ears.halted = True, [], []
     say = lambda pcm: " ".join(f"w{i}" for i in range(len(pcm) // (RATE * 2))) + "."  # noqa: E731
-    ears.transcribe = lambda pcm, talk="": say(pcm)
+    ears.transcribe = lambda pcm, talk="", over=None: say(pcm)
     ears.peek = lambda pcm, talk, wanted: say(pcm) if wanted() else None
 
     def clean(raw, *a, halt=None):
@@ -402,7 +402,7 @@ def test_finished_sentences_are_not_cleaned_twice(thinker, monkeypatch):
     first, more, last = "We should show the new page to everybody on the team today.", "Then we look at it", "Then we look at it again on Monday."
     said = iter([f"{first} {more}", f"{first} {last}"])
     thinker.client.peek = lambda pcm, talk, wanted: next(said)
-    thinker.client.transcribe = lambda pcm, talk="": f"{first} {last}"
+    thinker.client.transcribe = lambda pcm, talk="", over=None: f"{first} {last}"
     thinker.look(sound(5))
     time.sleep(0.9)
     begun = time.monotonic()
@@ -452,7 +452,7 @@ def pair(thinker, monkeypatch):
     monkeypatch.setattr(engine, "LARGE_S", 1)
     n = lambda pcm: len(pcm) // (RATE * 2)  # noqa: E731
 
-    def large(pcm, talk=""):
+    def large(pcm, talk="", over=None):
         heard.append(("large", n(pcm)))
         time.sleep(0.5)
         heard.append(("large done", n(pcm)))
@@ -529,7 +529,7 @@ def test_a_pause_is_listened_to_by_the_quick_one(pair):
 
 
 def test_a_large_one_that_fails_is_not_passed_over_in_silence(pair):
-    def broken(pcm, talk=""):
+    def broken(pcm, talk="", over=None):
         raise engine.ServerError("The speech model stopped working")
     pair.ears.transcribe = broken
     pair.feed(sound(12))

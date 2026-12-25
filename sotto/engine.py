@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import itertools
+import math
 import os
 import queue
 import re
@@ -29,6 +30,7 @@ from .store import Store
 from .system import LINUX, MAC, WINDOWS
 
 THINKS_S = 1800       # between two dictations, somebody may think for this long. Any key they press meanwhile ends it
+TIDY_S = 5            # so long somebody may wait for the clean-up of everything they said. After that, basic rules are the better answer
 TAP_S = 0.28          # shorter than this is a tap, not a hold
 SHORTCUT_S = 1.0      # another key this soon means a shortcut; later it's a slip, and what was said must not be lost
 QUIET_S = 6           # recording this long without hearing anyone is worth a warning
@@ -222,7 +224,7 @@ class Session(threading.Thread):
         if self.client.quick and len(look[1]) > self.client.short_s * audio.RATE * 2:
             words = self._quickly(look[1]) if self._finished == piece else None
         else:
-            words = self._large(lambda: self.client.peek(look[1], f"{self.ticket}-{piece}", lambda: self._finished == piece), LARGE_S)
+            words = self._large(lambda over: self.client.peek(look[1], f"{self.ticket}-{piece}", lambda: self._finished == piece), LARGE_S)
         self._hearing = None
         if words is not None:
             self._ahead = piece, len(look[1]), words
@@ -243,7 +245,7 @@ class Session(threading.Thread):
             return ""
         known = (f"{self.ticket}-{piece}",) if self._ahead and self._ahead[0] == piece else ()
         long = len(pcm) > self.client.short_s * audio.RATE * 2
-        words = self._large(lambda: self.client.transcribe(pcm, *known), GRACE_S if long else LARGE_S)
+        words = self._large(lambda over: self.client.transcribe(pcm, *known, over=over), GRACE_S if long else LARGE_S)
         return words if words is not None else "" if self.abandoned else self.client.transcribe_quickly(pcm)
 
     def _quickly(self, pcm: bytes) -> str | None:
@@ -255,25 +257,27 @@ class Session(threading.Thread):
         """The large model is the most accurate, and has all the time while somebody goes on talking. Once the key is up, nobody should wait long for it, such as when the
         computer is busy: None, and the quick one hears it, also a piece that the large one hasn't finished."""
         if not self.client.quick:
-            return listen()
+            return listen(lambda: self.abandoned)
 
         def late(patience: float) -> bool:
             return self._up.is_set() and time.monotonic() - self.released > patience and self.client.quick_is_ready
         if late(patience - GRACE_S):  # it can't be done by then
             return None
         got: dict = {}
-        over = threading.Event()
+        done, enough = threading.Event(), threading.Event()
 
         def large() -> None:
             try:
-                got["words"] = listen()
+                got["words"] = listen(lambda: enough.is_set() or self.abandoned)
             except ServerError as e:
                 got["error"] = e
-            over.set()
+            done.set()
         threading.Thread(target=large, name="sotto-large", daemon=True).start()
-        while not over.wait(0.01):
+        while not done.wait(0.01):
             if late(patience):
                 log("the large model is late")
+                enough.set()  # it makes room for the quick one
+                self.client.hurry()
                 return None
         if "error" in got:
             raise got["error"]
@@ -333,13 +337,21 @@ class Session(threading.Thread):
                     found, guess = project.of_session(), True
                 self.guess, self.project = guess, found
 
+    _heard = 0.0  # when the last words were
+
+    def _until(self) -> float:
+        """By when the text should be there. Nobody waits while the key is down, and before the last words were heard, waiting for the clean-up costs nothing."""
+        if not self._up.is_set():
+            return math.inf
+        return max(self.released, self._heard or time.monotonic()) + TIDY_S
+
     def _clean(self, raw: str, before: str, halt: threading.Event | None = None) -> tuple[str, bool, str] | None:
         """The text, whether a model tidied it, and how it would have been without this person's habits, which is what new ones are learned from."""
         if self.as_heard:
             return raw, False, raw
-        if self._set_up and not self.client.checked:  # the very first time: is there a model at all?
-            self._set_up.join(3)
-        about = raw, self.category, self.style, self.personal, before, self.project, self.earlier
+        if not halt and self._up.is_set() and self._q.empty():
+            self._heard = self._heard or time.monotonic()
+        about = raw, self.category, self.style, self.personal, before, self.project, self.earlier, self._until
         got = self.client.clean_ahead(halt, *about) if halt else self.client.clean(*about)
         if got is None:
             return None

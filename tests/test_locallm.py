@@ -74,6 +74,7 @@ def test_the_engine_may_not_fill_the_memory_with_earlier_prompts(tmp_path, monke
     for name in locallm._ALL:
         locallm.LocalServer()._launch(name)
         assert int(started[-1][started[-1].index("--cache-ram") + 1]) <= 512
+        assert "--sleep-idle-seconds" not in started[-1], "the engine would fall asleep by a clock of its own, and somebody would wait until it's awake"
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="uses a script as the server")
@@ -107,3 +108,145 @@ def test_the_best_notes_model_is_used_unless_another_was_chosen(monkeypatch):
     for memory, best in ((16, "qwen3.5-4b"), (31, "qwen3.5-9b")):
         monkeypatch.setattr(locallm, "memory_gb", lambda m=memory: m)
         assert locallm.recommended_for_notes() == best
+
+
+# --- one clock, and more than one chance ------------------------------------------------------------------------
+
+@pytest.fixture
+def engine(tmp_path, monkeypatch):
+    """A stand-in for llama.cpp's server. Files in its folder say how it behaves: "no room" (on the graphics chip), "loading" and "deaf"."""
+    if sys.platform == "win32":
+        pytest.skip("uses a script as the server")
+    path = tmp_path / "llama-server"
+    path.write_text(f"#!{sys.executable} -S\n" + """import os, sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+here = lambda name: os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), name))
+chip = "none" not in sys.argv
+print("chip" if chip else "processor", file=open(__file__ + ".log", "a"))
+if chip and here("no room"): sys.exit(1)
+class H(BaseHTTPRequestHandler):
+    def do_GET(self):
+        while here("deaf"): pass
+        self.send_response(503 if here("loading") else 200); self.end_headers()
+    def log_message(self, *a): pass
+ThreadingHTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])), H).serve_forever()
+""")
+    path.chmod(0o755)
+    for name, value in (("root", lambda: tmp_path), ("_engine", lambda since=0: path), ("_file", lambda name: tmp_path / "model"), ("installed", lambda name: True), ("ON_PROCESSOR", set())):
+        monkeypatch.setattr(locallm, name, value)
+    made = []
+
+    def server(**options):
+        made.append(locallm.LocalServer(**options))
+        return made[-1]
+    server.folder = tmp_path
+    server.starts = lambda: (tmp_path / "llama-server.log").read_text().split()
+    yield server
+    for s in made:
+        s.close()
+
+
+def until(what, seconds=5):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end and not what():
+        time.sleep(0.01)
+    return what()
+
+
+def test_a_model_never_leaves_while_somebody_waits_for_it(engine):
+    """Notes on a slow computer take longer than the five minutes after which the model goes when nobody uses it."""
+    s = engine(idle=0.4)
+    assert s.ensure("qwen3.5-4b")
+    with s.busy():
+        time.sleep(0.7)
+        assert s.running
+    time.sleep(0.2)
+    assert s.running and until(lambda: not s.running, 1), "the time without use begins after the answer"
+    assert s.ensure("qwen3.5-4b")
+    with s.busy():
+        s.stop()
+        assert not s.running, "but whoever says so ends it at once"
+
+
+def test_one_failure_with_the_graphics_chip_is_not_for_ever(engine, monkeypatch):
+    (engine.folder / "no room").touch()
+    s = engine()
+    assert s.ensure("cohere-2b") and s.on_processor
+    (engine.folder / "no room").unlink()
+    assert s.ensure("cohere-2b") and s.on_processor and engine.starts() == ["chip", "processor"], "not at once"
+    assert any(getattr(t, "interval", 0) == locallm.AGAIN_S + 1 for t in threading.enumerate()), "but later, by itself"
+    monkeypatch.setattr(locallm, "AGAIN_S", -1)  # and this is later
+    with s.busy():
+        s._try_again()
+        assert s.ensure("cohere-2b") and s.on_processor, "nobody loses an answer over it"
+    s._try_again()
+    assert s.running and not s.on_processor and engine.starts() == ["chip", "processor", "chip"]
+
+
+def test_a_driver_that_always_crashes_is_tried_three_times(engine, monkeypatch):
+    monkeypatch.setattr(locallm, "AGAIN_S", -1)
+    monkeypatch.setattr(locallm.LocalServer, "_try_again", lambda self: None)
+    (engine.folder / "no room").touch()
+    s = engine()
+    for _ in range(5):
+        assert s.ensure("cohere-2b") and s.on_processor
+    assert engine.starts() == ["chip", "processor"] * 3
+
+
+def test_a_slow_load_is_no_failure(engine, monkeypatch):
+    monkeypatch.setattr(locallm, "SILENT_S", 0.6)
+    (engine.folder / "loading").touch()
+    threading.Timer(1.5, (engine.folder / "loading").unlink).start()
+    s, begun = engine(), time.monotonic()
+    assert s.ensure("cohere-2b") and not s.on_processor and time.monotonic() - begun > 1.4 and engine.starts() == ["chip"]
+    monkeypatch.setattr(locallm, "SILENT_S", 0.3)
+    (engine.folder / "deaf").touch()
+    assert not engine().ensure("cohere-2b"), "one that says nothing at all hangs"
+
+
+def test_two_models_that_need_the_same_engine_fetch_it_once(tmp_path, monkeypatch):
+    fetched, both = [], ("text-edit-2b", "text-edit-0.8b")
+
+    def fetch(url, to, sha, step, stopped):
+        part = to.with_name(to.name + ".part")
+        with open(part, "x") as f:  # two of them into one file would damage each other's
+            time.sleep(0.5)
+            f.write("x")
+        fetched.append(to.name)
+        part.rename(to)
+
+    class Packed:
+        def __init__(self, path):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def extractall(self, to, **_):
+            to.mkdir()
+            (to / ("llama-server.exe" if locallm.WINDOWS else "llama-server")).write_text("")
+    monkeypatch.setattr(locallm, "root", lambda: tmp_path)
+    monkeypatch.setattr(locallm, "_fetch", fetch)
+    monkeypatch.setattr(locallm, "_runtime", lambda: (13683, "x.tar.gz", "", 1))
+    monkeypatch.setattr(locallm.tarfile, "open", Packed)
+    both_at_once = [threading.Thread(target=locallm.download, args=(name, lambda *a: None)) for name in both]
+    for t in both_at_once:
+        t.start()
+    time.sleep(0.05)
+    locallm.download("text-edit-2b", lambda *a: None, stopped=lambda: True)
+    assert not fetched, "Cancel doesn't wait for the other one"
+    for t in both_at_once:
+        t.join(5)
+    assert all(map(locallm.installed, both)) and sum("bin" in name for name in fetched) == 1
+
+
+def test_a_model_is_used_once_before_anybody_needs_it(engine):
+    s, done = engine(), []
+    s.first = lambda: done.append(s.running)
+    assert s.ensure("cohere-2b") and s.ensure("cohere-2b") and done == [True]
+    s.stop()
+    with s.busy():
+        assert s.ensure("cohere-2b") and done == [True], "somebody waits already, so it's their turn at once"

@@ -2,6 +2,7 @@
 import json
 import threading
 import time
+from contextlib import nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
@@ -264,12 +265,19 @@ def test_stuck():
 @pytest.fixture
 def practising(tmp_path, monkeypatch):
     c = Client(Config(tmp_path / "c.json"))
-    done = []
-    c.local_llm = SimpleNamespace(key="a", url="http://127.0.0.1:1/v1", running=True, on_processor=False)
-    monkeypatch.setattr(c.http, "post", lambda url, json, **_: done.append(len(json["prompt"])))
-    monkeypatch.setattr(c, "_stream", lambda body, *a, **k: done.append(body["messages"][-1]["content"]))
+    c.done, c.taking = [], 0.0
+    c.local_llm = SimpleNamespace(key="a", url="http://127.0.0.1:1/v1", running=True, on_processor=False, busy=nullcontext, turn=threading.Lock())
+
+    def ask(question, patience, over):
+        end, body = time.monotonic() + c.taking, json.loads(question.content)
+        while not over() and time.monotonic() < end:
+            time.sleep(0.005)
+        if over():
+            raise clients.line.TakenBack
+        c.done.append(len(body["prompt"]) if "prompt" in body else body["messages"][-1]["content"])
+        yield b""
+    monkeypatch.setattr(clients.line, "ask", ask)
     monkeypatch.setattr(clients, "MAKE_WAY_S", 0.3)
-    c.done = done
     return c
 
 
@@ -282,15 +290,23 @@ def test_a_new_model_is_given_every_size_once(practising):
     assert not practising.done, "a processor has no first times"
 
 
-def test_practising_makes_way_for_whoever_talks(practising, monkeypatch):
-    practising._talked = time.monotonic()
+def test_practising_makes_way_for_whoever_talks(practising):
+    practising.taking = 0.05
     t = threading.Thread(target=practising.practise)
     t.start()
+    time.sleep(0.12)
+    practising._talked = time.monotonic()
+    time.sleep(0.03)
+    n = len(practising.done)
+    assert 0 < n < 5 and not practising.local_llm.turn.locked(), "in the middle of something, it hangs up"
     time.sleep(0.15)
-    assert not practising.done
-    t.join(2)
-    assert practising.done
-    practising.done.clear()
-    monkeypatch.setattr(practising, "_stream", lambda *a, **k: setattr(practising.local_llm, "key", "b") or practising.done.append("x"))
+    assert len(practising.done) == n
+    t.join(4)
+    assert len(practising.done) == 13 + len(clients.PRACTICE), "and goes on afterwards with what it hadn't finished"
+
+
+def test_nobody_practises_with_a_model_that_was_started_anew(practising, monkeypatch):
+    practising.taking = 0.05
+    threading.Timer(0.12, lambda: setattr(practising.local_llm, "key", "b")).start()
     practising.practise()
-    assert practising.done.count("x") == 1, "nobody practises with one that has been started anew: that one does it by itself"
+    assert len(practising.done) < 5, "that one does it by itself"

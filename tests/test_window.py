@@ -486,7 +486,7 @@ def test_the_last_dictation_again(window, tmp_path, monkeypatch):
     sound = tmp_path / "failed.wav"
     sound.write_bytes(wav_bytes(bytes(32000)))
     failed = w.store.add_failed("", 1, "The server didn't answer", str(sound))
-    monkeypatch.setattr(w.client, "transcribe", lambda pcm: "and the paint")
+    monkeypatch.setattr(w.client, "transcribe", lambda pcm, *a, **k: "and the paint")
     monkeypatch.setattr(w.client, "clean", lambda raw, *a, **k: ("And the paint.", False))
     w.engine._on_key("last", 0)
     assert w.wait(lambda: len(pasted) == 2, 3) and pasted[1] == "And the paint."

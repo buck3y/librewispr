@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 from functools import lru_cache
 
+from . import numbers
 from .learn import alike, common, sound
 
 LONGEST = 6            # words on either side
@@ -257,13 +258,14 @@ class Earlier:
 
 def made_up(raw: str, clean: str, seen: str) -> list[str]:
     """Numbers and unusual words in the answer that come from what the model was shown besides this dictation (`seen`: the person's words, and earlier dictations),
-    and that sound like nothing in it. "75 mg" must never become the "30 mg" of last week, nor a medicine misheard become another one."""
+    and that sound like nothing in it. A figure counts as said if its number was: "five minutes" is where the 5 comes from, and not GPT-5. "75 mg" must never become the "30 mg" of last week, nor a medicine misheard become another one."""
     said = re.findall(r"[^\W_]+", raw.lower())
     shown = set(re.findall(r"[^\W_]+", seen.lower()))
     near = [sound(" ".join(said[i:i + n])) for n in (1, 2, 3) for i in range(len(said) - n + 1)]
+    figures = "".join((*numbers.said(raw), *numbers.days(raw)))
     out = []
     for w in re.findall(r"[^\W_]+", clean.lower()):
-        if w in said or w not in shown:
+        if w in said or w not in shown or any(c.isdigit() for c in w) and re.sub(r"\D", "", w) in figures:
             continue
         if any(c.isdigit() for c in w) or len(w) > 3 and common().get(w, 99999) >= 1000 and not any(s[:3] == w[:3] for s in said) and max((alike(sound(w), s) for s in near), default=0) < 0.6:
             out.append(w)

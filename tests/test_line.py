@@ -246,7 +246,7 @@ def heard(tmp_path, monkeypatch):
 
 def test_no_model_is_asked_about_a_silent_end(heard):
     asked = []
-    heard.ears.transcribe = lambda pcm, talk="": asked.append(len(pcm)) or "Words that were said"
+    heard.ears.transcribe = lambda pcm, talk="", over=None: asked.append(len(pcm)) or "Words that were said"
     heard.feed(LOUD * 12)
     heard.finish(bytes(RATE), time.monotonic(), said_all=True)
     assert heard.there.wait(2) and len(asked) == 1 and heard.got["text"] == "Words that were said"
@@ -254,7 +254,7 @@ def test_no_model_is_asked_about_a_silent_end(heard):
 
 def test_a_quiet_last_word_is_still_heard(heard):
     asked = []
-    heard.ears.transcribe = lambda pcm, talk="": asked.append(len(pcm)) or ("Words that were said" if len(asked) == 1 else "quietly")
+    heard.ears.transcribe = lambda pcm, talk="", over=None: asked.append(len(pcm)) or ("Words that were said" if len(asked) == 1 else "quietly")
     heard.feed(LOUD * 12)
     heard.finish(LOUD, time.monotonic(), said_all=True)
     assert heard.there.wait(2) and len(asked) == 2 and "quietly" in heard.got["text"]
@@ -262,7 +262,7 @@ def test_a_quiet_last_word_is_still_heard(heard):
 
 def test_words_made_up_from_a_silent_piece_do_not_count(heard):
     words = iter(["Words that were said", "Okay.", "and some more words"])
-    heard.ears.transcribe = lambda pcm, talk="": next(words)
+    heard.ears.transcribe = lambda pcm, talk="", over=None: next(words)
     heard.feed(LOUD * 12)
     heard.feed(bytes(RATE * 2))
     heard.finish(LOUD * 3, time.monotonic())
@@ -271,7 +271,7 @@ def test_words_made_up_from_a_silent_piece_do_not_count(heard):
 
 def test_a_failure_waits_until_somebody_has_stopped_talking(heard):
     """It used to be reported at once, when nobody was waiting for it yet. Then the pill went on for ever, and nothing was kept."""
-    def broken(pcm, talk=""):
+    def broken(pcm, talk="", over=None):
         raise RuntimeError
     heard.ears.transcribe = broken
     heard.feed(sound(12))
@@ -288,7 +288,7 @@ def test_the_look_that_belongs_to_a_piece_is_known_however_late_its_turn_comes(h
     heard.ears.peek = lambda pcm, talk, wanted: "Looked at before"
     heard.look(LOUD * 4)
     time.sleep(0.1)
-    heard.ears.transcribe = lambda pcm, talk="": asked.append(len(pcm)) or "Heard once more"
+    heard.ears.transcribe = lambda pcm, talk="", over=None: asked.append(len(pcm)) or "Heard once more"
     heard.ears.peek = lambda pcm, talk, wanted: slow.wait(1) and "The end"
     heard._hearing = None
     heard.feed(LOUD * 4 + bytes(RATE), said_all=True)

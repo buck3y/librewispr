@@ -74,7 +74,7 @@ def speak(w, monkeypatch, heard, tmp_path, loud=1.0, seconds=1.2):
     pcm = np.frombuffer((HERE / "data/speech.wav").read_bytes()[44:], "<i2")
     sound.write_bytes((pcm * loud).astype("<i2").tobytes())
     w.config.data["mic_command"] = f'"{sys.executable}" "{HERE / "tools/fake_mic.py"}" "{sound}"'
-    monkeypatch.setattr(w.client, "transcribe", lambda pcm, *a: heard)
+    monkeypatch.setattr(w.client, "transcribe", lambda pcm, *a, **k: heard)
     monkeypatch.setattr(w.client, "clean", lambda *a, **k: pytest.fail("no clean-up: what counts is what was heard"))
     w.engine._on_key("down", 100.0)
     assert w.wait(lambda: w.engine.recorder and w.engine.recorder.seconds > seconds, 8)
@@ -192,7 +192,7 @@ def test_the_dictionary_opens_the_same_step(window, monkeypatch, tmp_path):
     for name, value in (("focused", {"class": "notes"}), ("clicked", False)):
         monkeypatch.setattr(w.engine.desktop.__class__, name, lambda s, value=value: value, raising=False)
     w.client.clean = lambda raw, *a, **k: (raw, False)
-    monkeypatch.setattr(w.client, "transcribe", lambda pcm, *a: "And from here on it types again.")
+    monkeypatch.setattr(w.client, "transcribe", lambda pcm, *a, **k: "And from here on it types again.")
     w.engine._on_key("down", 200.0)
     assert w.wait(lambda: w.engine.recorder and w.engine.recorder.seconds > 1, 8)
     w.engine._on_key("up", 201.5)
