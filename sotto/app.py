@@ -1155,6 +1155,8 @@ class App:
         self.hub.checkServer()
         self.hub.lookAtTheme()
         self.hub.poll.start()
+        if locallm.ROOMY and self.config["setup_done"]:
+            QTimer.singleShot(1500, lambda: threading.Thread(target=self.client.get_ready, name="sotto-ready", daemon=True).start())
         if not hidden or not self.config["setup_done"]:
             self.show()
         # Let Python see Ctrl+C / SIGTERM while Qt's loop is running.

@@ -77,7 +77,7 @@ SPEAKERS = {"speakers": {
     "base": "https://huggingface.co/onnx-community/Nemotron-3-Diarization-ONNX/resolve/353b6f8ad2cac3580e982d7fbdf0a010786b0406/onnx/",
     "files": {"model_q4.onnx_data": "4513ed877d7cb83944bcb27c747221a7180e03f790d1c703e50af01792b7b8f4",
               "model_q4.onnx": "3e5e93dfd8289770343c402079d36034faa4a2eac260f66115f85ba9a2de41b2"}}}
-IDLE_S = 1800  # give the memory back after half an hour of quiet; loading again takes a second or two
+IDLE_S = 12 * 3600 if memory_gb() >= 15.5 else 1800  # as in locallm.py: only where memory is short is it given back after half an hour of quiet
 
 
 class DownloadError(Exception):

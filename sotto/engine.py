@@ -88,6 +88,27 @@ def stop_left_out(heard: str, typed: str) -> bool:
 _TICKETS = itertools.count(1)
 
 
+class Ahead(threading.Thread):
+    """The clean-up of what was said so far, begun in a short pause. Most people let go of the key in one of those, and then the text is there already."""
+
+    def __init__(self, do, raw: str, before: str, project=None):
+        super().__init__(name="sotto-ahead", daemon=True)
+        self.do, self.about, self.out, self.halt = do, (raw, before), None, threading.Event()
+        self.project = project
+        self.start()
+
+    def run(self) -> None:
+        with suppress(Exception):  # then it's done as usual, when the time comes
+            self.out = self.do(*self.about, self.halt)
+
+    def get(self, raw: str, before: str) -> tuple | None:
+        """What came out, if it was about exactly this. Waits for it if it isn't done yet: that's sooner than beginning anew."""
+        if self.about != (raw, before):
+            return self.halt.set()
+        self.join()
+        return self.out
+
+
 class Session(threading.Thread):
     """Transcribes and cleans one dictation, starting while it is still being spoken."""
 
@@ -123,6 +144,9 @@ class Session(threading.Thread):
         self._q: queue.Queue = queue.Queue()
         # A piece is what lies between two longer pauses. While one is being spoken, it's listened to in advance at every short pause.
         self._finished = 0                    # how many pieces are complete
+        self._pending, self._pause = "", 0.0  # what was heard and belongs to no block yet, and how long it was quiet before that
+        self._early: Ahead | None = None
+        self._set_up: threading.Thread | None = None
         self._pauses: list[float] = []        # how long it was quiet before each of them, in seconds
         self._newest: tuple[int, bytes] | None = None     # the latest look: the number of its piece, and that piece so far
         self._blocks: list[tuple[str, str, bool, str, float]] = []  # what is finished: raw, clean, polished, clean without habits, the pause before it
@@ -176,6 +200,8 @@ class Session(threading.Thread):
 
     def abandon(self) -> None:
         self.abandoned = True
+        if self._early:
+            self._early.halt.set()
         self._finished = -1
         self._q.put((b"", True, False))
         self.client.hurry()
@@ -189,17 +215,67 @@ class Session(threading.Thread):
         self._hearing = None
         if words is not None:
             self._ahead = piece, len(look[1]), words
+            self._think(words, self._pauses_before(piece))
 
     def _hear(self, piece: int, pcm: bytes, said_all: bool) -> str:
         if said_all and self._ahead and self._newest and self._ahead[:2] == (piece, len(self._newest[1])) and self._newest[0] == piece:
             return self._ahead[2]
         return self.client.transcribe(pcm, f"{self.ticket}-{piece}") if self._ahead and self._ahead[0] == piece else self.client.transcribe(pcm)
 
-    def _clean(self, raw: str, before: str) -> tuple[str, bool, str]:
+    def _pauses_before(self, piece: int) -> float:
+        return self._pauses[piece] if piece < len(self._pauses) else 0.0
+
+    def _goes_with(self, heard: str, before: float) -> str:
+        """How the next words go on from what is there: "redo" (with the last block, as in "scratch that"), "new" (a paragraph may begin here) or ""."""
+        if heard and not self._pending and self._blocks and text.depends_on_previous(heard):
+            return "redo"
+        return "new" if heard and self._pending and before >= text.PAUSE_S and self.category in text.PROSE and not text.depends_on_previous(heard) else ""
+
+    def _think(self, words: str, before: float) -> None:
+        """If that was all, this is what will be asked for in a moment."""
+        if self.press_enter:
+            words = text.split_enter(words)[0]
+        raw = f"{self._pending} {words}".strip()
+        if not raw or self.editing or self.as_heard or self.abandoned or self._goes_with(words, before) or not self.client.thinks_ahead:
+            return
+        about = raw, self._said()
+        if self._early and self._early.about == about:
+            return
+        if self._early:
+            self._early.halt.set()
+        self._early = Ahead(self._clean, *about, self.project)
+
+    def _said(self) -> str:
+        return " ".join(b[1] for b in self._blocks)
+
+    def _prepare(self) -> None:
+        """What a text needs besides the words. On a busy disk or network this can take a while, and nobody should have to wait for it."""
+        with suppress(Exception):
+            self.client.check(warm=True)
+        with suppress(Exception):
+            if self.client.config["project_names"] and not self.project:
+                window, found, guess = self.target.get("class", ""), None, False
+                if self.folder:  # an agent told us
+                    found = project.of_folder(Path(self.folder))
+                elif self.reply:
+                    pass  # it goes to an agent whose folder isn't known
+                elif self.category == "prompts":
+                    found = project.of_terminal(self.target.get("pid", 0), told=text.categorize(window, "") == "prompts")
+                elif not window:  # Wayland doesn't say what is in front. Names can only help, but this may be an email: don't keep it with the project
+                    found, guess = project.of_session(), True
+                self.guess, self.project = guess, found
+
+    def _clean(self, raw: str, before: str, halt: threading.Event | None = None) -> tuple[str, bool, str] | None:
         """The text, whether a model tidied it, and how it would have been without this person's habits, which is what new ones are learned from."""
         if self.as_heard:
             return raw, False, raw
-        out, polished = self.client.clean(raw, self.category, self.style, self.personal, before, self.project, self.earlier)
+        if self._set_up and not self.client.checked:  # the very first time: is there a model at all?
+            self._set_up.join(3)
+        about = raw, self.category, self.style, self.personal, before, self.project, self.earlier
+        got = self.client.clean_ahead(halt, *about) if halt else self.client.clean(*about)
+        if got is None:
+            return None
+        out, polished = got
         out = self.names.fix(out)[0] if self.names else out
         return text.expand_snippets(self.habits.apply(out, self.category), self.snippets), polished, text.expand_snippets(out, self.snippets)
 
@@ -225,24 +301,21 @@ class Session(threading.Thread):
 
     def run(self) -> None:
         blocks = self._blocks
-        pending, pause = "", 0.0  # and how long it was quiet before that
         enter = False
 
-        def tidied() -> str:
-            blocks.append((pending, *self._clean(pending, " ".join(b[1] for b in blocks)), pause))
-            return ""
+        def tidied() -> None:
+            raw, before = self._pending, self._said()
+            if last and self._set_up:
+                self._set_up.join(0.3)  # the names of the open project are worth that much, but no more
+            early, self._early = self._early, None
+            got = early.get(raw, before) if early and early.project is self.project else None
+            blocks.append((raw, *(got or self._clean(raw, before)), self._pause))
+            self._pending = ""
         try:
-            if self.client.config["project_names"] and not self.project:
-                window = self.target.get("class", "")
-                if self.folder:  # an agent told us
-                    self.project = project.of_folder(Path(self.folder))
-                elif self.reply:
-                    pass  # it goes to an agent whose folder isn't known
-                elif self.category == "prompts":
-                    self.project = project.of_terminal(self.target.get("pid", 0), told=text.categorize(window, "") == "prompts")
-                elif not window:  # Wayland doesn't say what is in front. Names can only help, but this may be an email: don't keep it with the project
-                    self.project, self.guess = project.of_session(), True
-            self.client.check(warm=True)
+            self._set_up = threading.Thread(target=self._prepare, name="sotto-prepare", daemon=True)
+            self._set_up.start()
+            if self.client.config["stt_source"] != "builtin":
+                self._set_up.join()  # whether the speech server can be reached has to be known first
             last, piece = False, 0
             while not last:
                 pcm, last, said_all = self._q.get()
@@ -255,20 +328,21 @@ class Session(threading.Thread):
                 before = self._pauses[piece]
                 piece += 1
                 if self.editing:
-                    pending = f"{pending} {heard}".strip()
+                    self._pending = f"{self._pending} {heard}".strip()
                     if last:
-                        return self._edit("" if self._made_up(pending) else pending)
+                        return self._edit("" if self._made_up(self._pending) else self._pending)
                     continue
                 if last and self.press_enter:
                     heard, enter = text.split_enter(heard)
-                if heard and not pending and blocks and text.depends_on_previous(heard):
-                    pending, *_, pause = blocks.pop()  # "scratch that..." or "third, ...": redo them together
-                elif heard and pending and before >= text.PAUSE_S and self.category in text.PROSE and not text.depends_on_previous(heard):
-                    pending = tidied()  # a paragraph may begin here
-                pause = pause if pending else before
-                pending = f"{pending} {heard}".strip()
-                if pending and (last or len(pending.split()) >= BLOCK_WORDS):
-                    pending = tidied()
+                how = self._goes_with(heard, before)
+                if how == "redo":
+                    self._pending, *_, self._pause = blocks.pop()  # "scratch that..." or "third, ...": redo them together
+                elif how == "new":
+                    tidied()  # a paragraph may begin here
+                self._pause = self._pause if self._pending else before
+                self._pending = f"{self._pending} {heard}".strip()
+                if self._pending and (last or len(self._pending.split()) >= BLOCK_WORDS):
+                    tidied()
             if self._made_up(" ".join(b[0] for b in blocks)):
                 blocks.clear()
                 log("voice: none, so what the model wrote doesn't count")

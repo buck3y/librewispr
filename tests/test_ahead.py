@@ -136,8 +136,13 @@ class Ears:
         self.asked.append(("all", len(pcm), bool(talk)))
         return f"heard {len(pcm)}"
 
+    checked, thinks_ahead = True, False
+
     def clean(self, raw, *a):
         return raw, False
+
+    def clean_ahead(self, halt, *about):
+        return self.clean(*about)
 
 
 @pytest.fixture
@@ -330,3 +335,93 @@ def test_a_check_that_fails_never_costs_a_word(tmp_path, monkeypatch):
     s.start()
     s.finish(bytes(RATE), time.monotonic())
     assert there.wait(5) and got.get("text") == "Yes."
+
+
+# --- cleaning up in advance ------------------------------------------------------------------------------------
+
+@pytest.fixture
+def thinker(tmp_path, monkeypatch):
+    """A clean-up that takes 0.3 seconds, and words that are what the sound says: each second of it is a word."""
+    monkeypatch.setattr(audio, "voice", lambda pcm, own=(), least=5: True)
+    ears, got, there = Ears(tmp_path), {}, threading.Event()
+    ears.thinks_ahead, ears.cleaned, ears.halted = True, [], []
+    say = lambda pcm: " ".join(f"w{i}" for i in range(len(pcm) // (RATE * 2))) + "."  # noqa: E731
+    ears.transcribe = lambda pcm, talk="": say(pcm)
+    ears.peek = lambda pcm, talk, wanted: say(pcm) if wanted() else None
+
+    def clean(raw, *a, halt=None):
+        ears.cleaned.append(raw)
+        for _ in range(30):
+            time.sleep(0.01)
+            if halt and halt.is_set():
+                ears.halted.append(raw)
+                return None
+        return raw.upper(), True
+    ears.clean, ears.clean_ahead = clean, lambda halt, raw, *a: clean(raw, halt=halt)
+    s = engine.Session(ears, None, Personal(), [], lambda s, result: (got.update(result), there.set()))
+    s.start()
+    s.ears, s.got, s.there = ears, got, there
+    return s
+
+
+def sound(seconds):
+    return bytes(int(RATE * 2 * seconds))
+
+
+def test_the_text_is_ready_when_the_key_goes_up(thinker):
+    thinker.look(sound(3))
+    time.sleep(0.5)
+    begun = time.monotonic()
+    thinker.finish(sound(3), begun, said_all=True)
+    assert thinker.there.wait(2) and time.monotonic() - begun < 0.12, "nothing was left to do"
+    assert thinker.got["text"] == "W0 W1 W2." and thinker.ears.cleaned == ["w0 w1 w2."], "and nothing was done twice"
+
+
+def test_one_that_is_halfway_is_waited_for(thinker):
+    thinker.look(sound(3))
+    time.sleep(0.15)
+    begun = time.monotonic()
+    thinker.finish(sound(3), begun, said_all=True)
+    assert thinker.there.wait(2) and time.monotonic() - begun < 0.3 and thinker.ears.cleaned == ["w0 w1 w2."]
+
+
+def test_somebody_who_goes_on_talking_gets_all_of_it(thinker):
+    thinker.look(sound(3))
+    time.sleep(0.1)
+    thinker.look(sound(5))  # the next pause
+    time.sleep(0.1)
+    thinker.finish(sound(7), time.monotonic())
+    assert thinker.there.wait(3) and thinker.got["text"] == "W0 W1 W2 W3 W4 W5 W6."
+    assert thinker.ears.halted == ["w0 w1 w2.", "w0 w1 w2 w3 w4."], "what is out of date is given up at once"
+
+
+def test_a_cancelled_dictation_stops_thinking(thinker):
+    thinker.look(sound(3))
+    time.sleep(0.1)
+    thinker.abandon()
+    time.sleep(0.2)
+    assert thinker.ears.halted == ["w0 w1 w2."] and not thinker.got
+
+
+def test_scratch_that_is_done_anew(thinker, monkeypatch):
+    monkeypatch.setattr(engine, "BLOCK_WORDS", 3)
+    thinker.feed(sound(4))
+    time.sleep(0.4)
+    assert thinker._blocks
+    monkeypatch.setattr(engine.text, "depends_on_previous", lambda t: True)
+    thinker.look(sound(2))
+    time.sleep(0.1)
+    thinker.finish(sound(2), time.monotonic(), said_all=True)
+    assert thinker.there.wait(3) and thinker.got["text"] == "W0 W1 W2 W3. W0 W1." and len(thinker._blocks) == 1
+
+
+def test_a_slow_disk_or_server_holds_no_words_up(tmp_path, monkeypatch):
+    """Which project is open, and whether the clean-up server is there: that used to come before the first word was heard."""
+    monkeypatch.setattr(audio, "voice", lambda pcm, own=(), least=5: True)
+    ears, got, there = Ears(tmp_path), {}, threading.Event()
+    ears.check = lambda warm=False: time.sleep(4)
+    s = engine.Session(ears, None, Personal(), [], lambda s, result: (got.update(result), there.set()))
+    begun = time.monotonic()
+    s.start()
+    s.finish(bytes(RATE), begun)
+    assert there.wait(5) and time.monotonic() - begun < 1 and got["text"]

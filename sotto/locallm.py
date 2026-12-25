@@ -63,7 +63,8 @@ _RUNTIMES = {  # build, file, checksum, MB. Each can use the graphics chip and f
     "windows-x86_64": (13683, "win-vulkan-x64.zip", "1ead5466700663b7229ec90b5634e68352a88eb206726462352778610ce95f3a", 31),
 }
 _EARLIER = (12110,)  # still good for the models that came with them, so that nobody has to download again
-IDLE_S = 1800
+ROOMY = memory_gb() >= 15.5  # enough to keep the models of a dictation at hand
+IDLE_S = 12 * 3600 if ROOMY else 1800  # how long they stay without being used. Loading a large one again takes ten seconds, and somebody would be waiting for it
 
 
 def _runtime() -> tuple[int, str, str, int] | None:

@@ -427,7 +427,8 @@ class Recorder:
                 self.on_segment(seg)
                 self.pause, self._begun = 0.0, 0
                 self._looked, self._since, self._new = False, self.total, 0
-            elif self.on_look and self._new > _CLICK and (self.vad.quiet_ms >= LOOK_MS or self.total - self._since >= LOOK_S * RATE * 2):
+            elif self.on_look and self._new > _CLICK and (self.vad.quiet_ms >= LOOK_MS or not self._soon and self.total - self._since >= LOOK_S * RATE * 2):
+                # With `soon`, only in a pause: that model can't be stopped halfway, and somebody who lets go in the middle of it would wait for something out of date.
                 self._looked, self._since, self._new = True, self.total, 0
                 self.on_look(bytes(self._buf))
         if self._spool:

@@ -11,9 +11,11 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from urllib.parse import urlsplit
 
 import httpx
+import numpy as np
 
 from . import audio, jargon, locallm, localstt, providers, text
 from .config import Config
@@ -37,6 +39,8 @@ class Client:
         self.local_llm = locallm.LocalServer()
         self.local_big = locallm.LocalServer(idle=300)  # the notes model takes a lot of memory: let go of it soon
         self.llm_ready = False   # the clean-up model on a server can be used right now
+        self.checked = False     # and that has been found out
+        self._here = threading.local()
         self._warmed = 0.0
         self.away = False  # the speech server couldn't be reached at the last check
         self._plain: set[tuple[str, str]] = set()  # models that reject our optional settings
@@ -113,7 +117,7 @@ class Client:
             speech = self._probe("stt") if c["stt_url"] else "No speech server is set up"
             self.away = speech == "Can't reach it"
             speech = {"Can't reach it": "Can't reach the speech server", "It rejected the API key": "The speech server rejected the API key"}.get(speech, speech)
-        clean, self.llm_ready = "", False
+        clean, ready = "", False  # what was known before counts until this is over: somebody may be waiting for a text
         if not c["cleanup"]:
             clean = "off"
         elif c["llm_source"] == "server":
@@ -125,16 +129,25 @@ class Client:
                 clean = speech
             else:
                 clean = self._probe("llm")
-            self.llm_ready = clean == ""
+            ready = clean == ""
             if clean and self._built_in():
                 clean = "standby"
         elif not self._built_in():
             clean = "none"
+        self.llm_ready, self.checked = ready, True
         if warm and self.polisher == "builtin":
             threading.Thread(target=self.warm_up, daemon=True).start()
         elif warm and self.llm_ready and urlsplit(c["llm_url"]).port == 11434:
             self._wake_ollama()
         return {"ok": not speech, "message": speech, "llm": bool(self.polisher), "clean": clean}
+
+    def get_ready(self) -> None:
+        """Have everything in memory before the first dictation, and used once: the first time, graphics chips take a few seconds to get going."""
+        self.check(warm=True)
+        c = self.config
+        if c["stt_source"] == "builtin" and localstt.installed(c["stt_local"]):
+            with suppress(Exception):
+                self._local(c["stt_local"], (np.random.default_rng(1).normal(size=audio.RATE * 2) * 20).astype("<i2").tobytes())
 
     def warm_up(self) -> None:
         """Get the built-in model into memory, and its fixed instructions read, while the user is still talking."""
@@ -429,6 +442,7 @@ class Client:
         else:
             url, headers = self._url("llm", "/chat/completions"), self._headers("llm")
         out: list[str] = []
+        halt = getattr(self._here, "halt", None)
         deadline = time.monotonic() + first + 2 + limit / pace
         for attempt in (1, 2):
             try:
@@ -437,7 +451,7 @@ class Client:
                     if not r.is_success:
                         return r.status_code, None
                     for line in r.iter_lines():
-                        if time.monotonic() > deadline:
+                        if time.monotonic() > deadline or halt and halt.is_set():
                             return 0, None
                         if not line.startswith("data:") or line.endswith("[DONE]"):
                             continue
@@ -455,6 +469,20 @@ class Client:
             except (httpx.HTTPError, httpx.InvalidURL, ValueError):
                 return 0, None
         return 200, re.sub(r"(?s)^\s*<think>.*?</think>", "", "".join(out))
+
+    @property
+    def thinks_ahead(self) -> bool:
+        """May a text be cleaned up before it's certain that it's complete? Only where that costs nobody money and goes nowhere new."""
+        return self.polisher == "builtin" or self.polisher == "server" and providers.is_local(self.config["llm_url"])
+
+    def clean_ahead(self, halt: threading.Event, *what, **more) -> tuple[str, bool] | None:
+        """clean(), for a text that may still change. None if `halt` came first."""
+        self._here.halt = halt
+        try:
+            done = self.clean(*what, **more)
+            return None if halt.is_set() else done
+        finally:
+            self._here.halt = None
 
     def clean(self, raw: str, category: str, style: str, personal: Personal, before: str = "", project=None, earlier: Earlier | None = None) -> tuple[str, bool]:
         """The open project's names and personal vocabulary, then the model or basic rules. Returns the text and whether the model did it."""
