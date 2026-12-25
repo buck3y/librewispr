@@ -197,6 +197,11 @@ jobs:
         shell: pwsh
         run: |
           Start-Process (Get-Item release/*.exe) -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER' -Wait
+          $version = [regex]::Match((Get-Content sotto/__init__.py), '"(.+)"').Groups[1].Value
+          foreach ($file in (Get-Item release/*.exe), (Get-Item "$env:LOCALAPPDATA\Programs\LibreWispr\LibreWispr.exe"), (Get-Item "$env:LOCALAPPDATA\Programs\LibreWispr\sotto-cli.exe")) {
+            $info = $file.VersionInfo; Write-Output "$($file.Name): $($info.ProductName) $($info.ProductVersion)"
+            if ("$($info.ProductName)".Trim() -ne 'LibreWispr' -or "$($info.ProductVersion)".Trim() -ne $version) { exit 1 }  # whoever signs them goes by this
+          }
           $p = Start-Process "$env:LOCALAPPDATA\Programs\LibreWispr\LibreWispr.exe" -ArgumentList 'selftest','tests/data/speech.wav' -Wait -PassThru
           Get-Content selftest.json
           if ($p.ExitCode) { exit $p.ExitCode }

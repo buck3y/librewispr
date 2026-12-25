@@ -10,7 +10,7 @@ Get the file for your computer from the [latest release](https://github.com/libr
 | Ubuntu, Debian, Linux Mint, Pop!_OS | `librewispr_…_amd64.deb` |
 | Any other Linux | `LibreWispr-…-x86_64.AppImage` |
 
-LibreWispr isn't signed with a paid Apple or Microsoft certificate yet, so both systems ask you to confirm the first
+LibreWispr [isn't signed yet](code-signing.md), so both systems ask you to confirm the first
 time. You can check a download against `SHA256SUMS.txt` in the release, and every file is built in public by
 [GitHub Actions](https://github.com/librewispr-org/librewispr-app/actions) from the source in this repository.
 
