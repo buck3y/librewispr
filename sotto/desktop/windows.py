@@ -21,6 +21,7 @@ HOTKEYS = {
 _CAPS, _PAIR = 0x14, ((0xA2, 0xA3), (0x5B, 0x5C))  # and the keys of Ctrl + Win, on either side
 _VK = {"Control_R": 0xA3, "Alt_R": 0xA5, "Shift_R": 0xA1, "Caps_Lock": _CAPS, "Menu": 0x5D, "Pause": 0x13, "Insert": 0x2D, "Scroll_Lock": 0x91,
        **{f"F{n}": 0x6F + n for n in range(1, 25)}}
+_KEPT = {vk for name, vk in _VK.items() if name not in ("Control_R", "Alt_R", "Shift_R")}  # these do something by themselves, so as the dictation key they don't reach the program in front
 _ESC, _SPACE, _ALTS = 0x1B, 0x20, (0xA4, 0xA5)
 _WITH_REPLY = {0x0D: "enter", **{first + n: str(n) for first in (0x30, 0x60) for n in range(1, 10)}}  # both rows of digits
 _OURS = 0x50770  # marks our own synthetic keys, so they aren't taken for the user typing
@@ -139,14 +140,14 @@ class KeyWatcher(threading.Thread):
         self.key = name
 
     def held(self) -> bool:
-        """Is the dictation key down? Windows can't say that of Caps Lock, because it never hears about it. Should its release have got lost, the key has stopped
+        """Is the dictation key down? Windows can't say that of one that is kept from it, because it never hears about it. Should its release have got lost, the key has stopped
         repeating itself. Keys that programs press never do that, so it only counts for one that has."""
         return self._down and not (self._repeated and time.monotonic() - self._repeated > 2)
 
     def _dictation(self, vk: int, down: bool, now: float) -> bool:
-        """The dictation key goes down or up, or one of the two. True to keep it from Windows, or Caps Lock would switch capitals on."""
-        caps = self.code == _CAPS
-        if caps:
+        """The dictation key goes down or up, or one of the two. True to keep it from Windows, or Caps Lock would switch capitals on, and Menu open one."""
+        kept = self.code in _KEPT
+        if self.code == _CAPS:
             if down and not self._down and now - self._real > 1.5:  # it isn't repeating itself
                 self._real = now if _is_down(0x10) else 0.0
             if self._real:  # with Shift, it does what it always did
@@ -156,13 +157,13 @@ class KeyWatcher(threading.Thread):
             down = down and all(vk in part or _is_down(*part) for part in _PAIR)
         if down == self._down:  # holding a key repeats it
             self._repeated = now if down else 0.0
-            return caps
+            return kept
         self._down, self._since, self._repeated = down, now, 0.0
         self._reply = down and _is_down(*(alt for alt in _ALTS if alt != self.code))
-        if down and self.pair:
-            send_keys([(0xE8, True), (0xE8, False)])  # a key without a meaning. After Win alone, the Start menu would open
+        if down and self.pair or self.code == _VK["Alt_R"]:
+            send_keys([(0xE8, True), (0xE8, False)])  # a key without a meaning. After Win alone, the Start menu would open, and after Alt alone the menu of the program in front, which would then get our Ctrl+V. For Alt both times: Microsoft doesn't say whether it comes before or after the key that is being told
         self.on_key("reply" if self._reply else "down" if down else "up", now)
-        return caps
+        return kept
 
     def set_ask(self, sign: str) -> None:
         self._ask = user32.VkKeyScanW(ord(sign)) & 0xFF if sign else 0  # wherever it is on this keyboard
@@ -310,7 +311,7 @@ def _processes() -> dict[int, tuple[int, str]]:
     return out
 
 
-_CONSOLES = ("conhost", "openconsole")
+_HOSTS = ("conhost", "openconsole")  # they show what runs in a console, and aren't it
 _CONSOLES = ("windowsterminal", "conhost", "openconsole", "cmd", "powershell", "pwsh")  # they paste with Ctrl+V, unlike the other terminals
 _WITH_TABS = ("windowsterminal", "alacritty", "wezterm-gui", "tabby", "hyper")
 
@@ -331,12 +332,12 @@ def in_front(target: dict) -> list[dict[int, str]]:
                 todo += kids.get(here, [])
         return found
     if name in _WITH_TABS:
-        tabs = [under(p) for p in kids.get(pid, []) if all_[p][1] not in _CONSOLES]
+        tabs = [under(p) for p in kids.get(pid, []) if all_[p][1] not in _HOSTS]
         # What was started elsewhere, such as from the Start menu, can be shown there too, and nothing says so. Then only the window's title can tell.
         elsewhere = {p: n for p, (_, n) in all_.items() if n == "claude" and not any(p in t for t in tabs)}
         return [*tabs, elsewhere, {}] if elsewhere else tabs
     if user32.GetClassNameW(target["window"], buf := ctypes.create_unicode_buffer(64), 64) and buf.value == "ConsoleWindowClass":  # it says that it belongs to the program in it
-        return [under(all_[pid][0] if name in _CONSOLES and pid in all_ else pid)]
+        return [under(all_[pid][0] if name in _HOSTS and pid in all_ else pid)]
     return []
 
 
@@ -351,10 +352,11 @@ class Desktop:
         user32.GetClassNameW(hwnd, buf, 512)
         if buf.value in ("Progman", "WorkerW", "Shell_TrayWnd"):  # the desktop and the taskbar
             return None
+        console = buf.value == "ConsoleWindowClass"  # such a window belongs to the program in it, which can be any
         user32.GetWindowTextW(hwnd, buf, 512)
         title, (name, pid) = buf.value, _program(hwnd)
         low = name.lower()
-        return {"class": name, "title": title, "terminal": low in ("alacritty", "wezterm-gui", "ghostty", "kitty", "hyper", "tabby"), "parts": low in _CONSOLES or low == "mintty",
+        return {"class": name, "title": title, "terminal": low in ("alacritty", "wezterm-gui", "ghostty", "kitty", "hyper", "tabby"), "parts": console or low in _CONSOLES or low == "mintty",
                 "mintty": low == "mintty", "window": int(hwnd), "pid": pid}
 
     def windows(self) -> list[dict]:
@@ -440,7 +442,7 @@ class Desktop:
         return any(user32.GetAsyncKeyState(vk) & 0x8000 for vk in (0x10, 0x11, 0x12, 0x5B, 0x5C))
 
     def key_down(self, name: str) -> bool:
-        if name == "Caps_Lock":
+        if _VK.get(name) in _KEPT:
             return bool(_now["keys"] and _now["keys"].held())
         return all(_is_down(*part) for part in _PAIR) if name == "Control_Super" else _is_down(_VK.get(name, 0xA3))
 
@@ -465,7 +467,7 @@ class Desktop:
 
     def copy(self, target: dict) -> None:
         # Plain Ctrl+C would interrupt the program running in a terminal.
-        shell = target.get("terminal") or target["class"].lower() in _CONSOLES
+        shell = target.get("terminal") or target.get("parts")
         self._chord([0x11, 0x2D] if target.get("mintty") else [0x11, 0x10, 0x43] if shell else [0x11, 0x43])
 
     @staticmethod

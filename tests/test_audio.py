@@ -60,6 +60,23 @@ def test_a_microphone_that_cant_be_opened():
     r.stop()
 
 
+def test_a_command_for_the_microphone(monkeypatch):
+    """Windows breaks it into words itself. Done here, the quotes would become part of the program's name."""
+    monkeypatch.setattr(audio, "CommandSource", lambda command: command)
+    line = '"/opt/my tools/record" --rate 16000'
+    assert audio.open_source("", line) == (line if audio.WINDOWS else ["/opt/my tools/record", "--rate", "16000"])
+    monkeypatch.setattr(audio, "WINDOWS", True)
+    assert audio.open_source("", line) == line
+
+
+def test_a_file_with_an_unknown_kind_of_sound_is_refused(tmp_path):
+    damaged = bytearray(audio.wav_bytes(b"\1\0" * 4000))
+    damaged[20:22] = b"\x34\x12"  # what kind of sound it says that it holds
+    (tmp_path / "odd.wav").write_bytes(damaged)
+    with pytest.raises(RuntimeError, match="no sound in that file"):
+        audio.FileSource(str(tmp_path / "odd.wav"))
+
+
 def room(seconds, clicks=0):
     r = np.random.default_rng(1)
     x = r.normal(size=int(seconds * audio.RATE)) * 30
@@ -91,12 +108,13 @@ def test_a_voice_is_found_however_quiet_and_late():
     assert audio.voice(np.concatenate([room(7), first, room(1)]).astype("<i2").tobytes())
 
 
+@pytest.mark.parametrize("bends", [1.2, 3])
 @pytest.mark.parametrize("style", [s for s in sounds.CHOICES if s != "off"])
-def test_its_own_sounds_are_not_a_voice(style):
+def test_its_own_sounds_are_not_a_voice(style, bends):
     """Tapping the key wrote "Okay" and "Mm-hmm" on a laptop, whose microphone hears the start sound from the speakers."""
     def heard(name):  # by a microphone: 16 kHz, from a small speaker that distorts, much louder than the room
         x = sounds.render(style, name)
-        x = np.tanh(1.2 * x[:len(x) // 3 * 3].reshape(-1, 3).mean(1) / np.abs(x).max())
+        x = np.tanh(bends * x[:len(x) // 3 * 3].reshape(-1, 3).mean(1) / np.abs(x).max())
         return x / np.sqrt((x * x).mean()) * 900
     sound = room(1.2, 1)
     for name, at in (("stop", 0), ("start", 0.2), ("stop", 0.8)):
@@ -107,6 +125,23 @@ def test_its_own_sounds_are_not_a_voice(style):
         speech = np.frombuffer(f.readframes(f.getnframes()), "<i2").astype(float)
     sound[4000:16000] += speech[4000:16000]
     assert audio.voice(sound.clip(-32767, 32767).astype("<i2").tobytes(), sounds.bands(style)), "but somebody who talks over it is heard"
+
+
+def test_a_sound_that_a_full_disk_cut_short_is_made_again(monkeypatch, tmp_path):
+    played, real = [], wave.Wave_write.writeframes
+    monkeypatch.setattr(sounds, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(sounds, "_play", played.append)
+
+    def full(w, data):
+        real(w, data[:4000])
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(wave.Wave_write, "writeframes", full)
+    sounds.play("start")
+    assert not played and not list(tmp_path.iterdir())
+    monkeypatch.setattr(wave.Wave_write, "writeframes", real)
+    sounds.play("start")
+    with wave.open(str(played[0])) as f:
+        assert f.getnframes() == len(sounds.render("felt", "start")) and list(tmp_path.iterdir()) == played
 
 
 # --- microphones that come and go (macOS and Windows), with a stand-in for PortAudio ---------------------------------------------
@@ -224,6 +259,24 @@ def test_a_microphone_that_has_just_gone(port):
     with pytest.raises(RuntimeError):
         audio.DeviceSource("")
     assert not microphones._open
+
+
+@pytest.mark.parametrize("late", [True, False])
+def test_every_microphone_is_closed_once(port, late):
+    """A headset can take longer to open than anybody waits for it. For as long as one counts as open, no other is found."""
+    ready, got = threading.Event(), []
+    source = audio.Later(lambda: ready.wait(2) and audio.DeviceSource(""))
+    reader = threading.Thread(target=lambda: got.append(source.read()))
+    reader.start()
+    if not late:
+        ready.set()
+        assert eventually(lambda: port.open)
+    source.stop()
+    source.close()
+    ready.set()
+    reader.join(2)
+    assert got == [b""] and not port.open and not microphones._open and microphones.renew()
+    source.close()  # and a second time does nothing
 
 
 def test_names_that_windows_cuts_off(port, monkeypatch):

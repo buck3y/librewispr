@@ -2,7 +2,7 @@
 Runs on CI for macOS, Windows and Linux. Takes over the keyboard for about 20 seconds.
 
 usage: platform_e2e.py [model folder]   with a folder, speech recognition is the real built-in model
-SOTTO_TEST_KEY: another dictation key than the usual one: Caps_Lock or Control_Super (not on macOS), or Fn (only there)"""
+SOTTO_TEST_KEY: another dictation key than the usual one: Caps_Lock or Control_Super (not on macOS), F13 (only on Windows), or Fn (only on macOS)"""
 import json
 import os
 import sys
@@ -73,7 +73,7 @@ if sys.platform == "win32":
     from sotto.desktop import windows as W
     CODES = {"hot": 0xA3, "space": 0x20, "escape": 0x1B, "shift": 0xA0, "reply": 0xA4, "enter": 0x0D, "two": 0x32, "z": 0x5A, "n": 0x4E, "j": 0x4A, "tab": 0x09, "ask": W.user32.VkKeyScanW(ord("?")) & 0xFF}
     LAST = ("reply", "shift", "z")
-    HOT = {"Caps_Lock": [0x14], "Control_Super": [0xA2, 0x5B]}.get(KEY, [CODES["hot"]])
+    HOT = {"Caps_Lock": [0x14], "Control_Super": [0xA2, 0x5B], "F13": [0x7C]}.get(KEY, [CODES["hot"]])
 
     def key(name, down):
         W.send_keys([(k, down) for k in (HOT if name == "hot" else [CODES[name]])], tag=0)

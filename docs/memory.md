@@ -95,4 +95,4 @@ Dictations, recordings with their transcripts, slides and notes, and what you sa
 - "How often" and "list everything" are beyond it: it reads the best passages, not all of them.
 - A link opens the text at that moment. It doesn't play the sound.
 - **Wayland:** the desktop asks you to choose a shortcut of its own for asking. Where LibreWispr reads the keyboard directly there's no key, because the app in front would get the **?** too. Use the tray menu, Home or `librewispr ask`, or bind `librewispr ask --card` to a key in your desktop's settings.
-- **Mac:** the key is where **?** is on a US keyboard.
+- **Mac:** on a keyboard layout that has no **?**, the key is where it is on a US keyboard.

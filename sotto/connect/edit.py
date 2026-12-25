@@ -135,7 +135,7 @@ def _insert(text: str, node: Node, name: str | None, value: object) -> str:
         if text[at:node.end - 1].strip():  # only remarks in there
             return text[:at] + f"{nl}{here}{step}{entry}" + text[at:]
         return text[:at] + f"{nl}{here}{step}{entry}{nl}{here}" + text[node.end - 1:]
-    remark = re.compile(r"[ \t]*(?://[^\r\n]*|/\*[^\n]*?\*/[ \t]*(?=\r?\n))?")
+    remark = re.compile(r"[ \t]*(?://[^\r\n]*|/\*(?:(?!\*/)[^\n])*\*/[ \t]*(?=\r?\n))?")
     if node.items:
         last = node.items[-1].end
         comma = _skip(text, last)
@@ -153,8 +153,16 @@ def _insert(text: str, node: Node, name: str | None, value: object) -> str:
     return text[:at] + f"{flat}, " + text[at:]
 
 
+def _sure(text: str, path: tuple[str, ...], right) -> str:
+    """Read it once more before anybody writes it: what went in has to be in its place, and what came out has to be gone."""
+    if not right(get(text, path)):
+        raise Unreadable("it is written in a way that LibreWispr can't change safely")
+    return text
+
+
 def put(text: str, path: tuple[str, ...], value: object) -> str:
     """Set one member that isn't there yet, making the objects around it when they are missing."""
+    whole = json.loads(json.dumps(value))
     if not text.strip("\ufeff \t\r\n"):
         for name in reversed(path):
             value = {name: value}
@@ -166,7 +174,7 @@ def put(text: str, path: tuple[str, ...], value: object) -> str:
                 raise Unreadable(f"\"{'.'.join(path[:depth])}\" isn't an object")
             for name in reversed(path[depth + 1:]):
                 value = {name: value}
-            return _insert(text, parent, path[depth], value)
+            return _sure(_insert(text, parent, path[depth], value), path, lambda there: there == whole)
     raise AssertionError
 
 
@@ -177,7 +185,18 @@ def add(text: str, path: tuple[str, ...], item: object) -> str:
         return put(text, path, [item])
     if not isinstance(found.value, list):
         raise Unreadable(f"\"{'.'.join(path)}\" isn't a list")
-    return _insert(text, found, None, item)
+    return _sure(_insert(text, found, None, item), path, lambda there: there == [*found.value, json.loads(json.dumps(item))])
+
+
+_TOKEN = re.compile(r'"(?:[^"\\\n]|\\.)*"|//[^\n]*|/\*.*?\*/', re.S)
+
+
+def _close(before: str, gap: str, after: str) -> str:
+    """Both sides without what was between them. A // remark goes on until the end of its line, so there the line break stays."""
+    last = next(iter([m for m in _TOKEN.finditer(before)][-1:]), None)
+    if last and last[0].startswith("//") and last.end() == len(before) and not re.match(r"[ \t]*\r?\n", after):
+        return before + ("\r\n" if "\r\n" in gap else "\n") + after
+    return before + after
 
 
 def _cut(text: str, parent: Node, start: int, end: int) -> str:
@@ -186,13 +205,13 @@ def _cut(text: str, parent: Node, start: int, end: int) -> str:
     comma = _skip(text, end)
     if text[comma:comma + 1] == ",":
         if "\n" in text[before:start]:
-            return text[:before] + text[comma + 1:]
+            return _close(text[:before], text[before:start], text[comma + 1:])
         return text[:start if text[comma + 1:comma + 2] == " " else before] + text[comma + 1:].removeprefix(" ")  # on the same line as its neighbours
     others = [n.end for n in (*(n for _, n in parent.keys.values()), *parent.items) if n.end <= start]
     if others:  # the last one: the comma before it goes too
         comma = _skip(text, max(others))
-        return text[:comma] + text[comma + 1:max(before, comma + 1)] + text[end:]
-    return text[:before] + (text[end:].lstrip(" \t\r\n") if before == parent.start + 1 else text[end:])
+        return _close(text[:comma] + text[comma + 1:max(before, comma + 1)], text[before:start], text[end:])
+    return _close(text[:before], text[before:start], text[end:].lstrip(" \t\r\n") if before == parent.start + 1 else text[end:])
 
 
 def remove(text: str, path: tuple[str, ...], ours=lambda value: True) -> str:
@@ -214,7 +233,7 @@ def remove(text: str, path: tuple[str, ...], ours=lambda value: True) -> str:
             path = path[:-1]
             parent = _find(root, path[:-1])
         start, node = parent.keys[path[-1]]
-        return _cut(text, parent, start, node.end)
+        return _sure(_cut(text, parent, start, node.end), path, lambda there: there is None)
     return text
 
 

@@ -27,18 +27,22 @@ def ask_permission() -> None:
     pass
 
 
-def _list(what: str) -> list[dict]:
+def _list(what: str) -> list[dict] | None:
+    """None if the sound system doesn't answer. That is something else than nothing."""
     try:
         r = subprocess.run(["pactl", "-f", "json", "list", what], capture_output=True, text=True, timeout=3, env=_ENV)
-        return json.loads(r.stdout or "[]")
+        return None if r.returncode else json.loads(r.stdout or "[]")
     except (OSError, ValueError, subprocess.TimeoutExpired):
-        return []
+        return None
 
 
-def _streams() -> list[dict]:
+def _streams() -> list[dict] | None:
     """What is being played, with everything known about the programs behind it. Some of that is only in the list of clients."""
-    clients = {str(c.get("index")): c.get("properties", {}) for c in _list("clients")}
-    return [{**s, "properties": {**clients.get(str(s.get("client")), {}), **s.get("properties", {})}} for s in _list("sink-inputs")]
+    clients, streams = _list("clients"), _list("sink-inputs")
+    if clients is None or streams is None:
+        return None
+    clients = {str(c.get("index")): c.get("properties", {}) for c in clients}
+    return [{**s, "properties": {**clients.get(str(s.get("client")), {}), **s.get("properties", {})}} for s in streams]
 
 
 def _parents(pid: int) -> list[int]:
@@ -67,9 +71,9 @@ def choose(streams: list[dict], pid: int, name: str, parents: Callable[[int], li
 
 
 def mic_in_use() -> bool:
-    ours, sources = str(os.getpid()), {s["index"]: s["name"] for s in _list("sources")}
+    ours, sources = str(os.getpid()), {s["index"]: s["name"] for s in _list("sources") or []}
     return any(not sources.get(s.get("source"), "").endswith(".monitor") and s.get("properties", {}).get("application.name") != "LibreWispr"
-               and s.get("properties", {}).get("application.process.id") != ours and not s.get("corked") for s in _list("source-outputs"))
+               and s.get("properties", {}).get("application.process.id") != ours and not s.get("corked") for s in _list("source-outputs") or [])
 
 
 class _Stream(threading.Thread):
@@ -107,22 +111,27 @@ class Playing:
 
     def _listen(self) -> None:
         """Streams come and go: a browser opens a new one every time a video goes on after a pause."""
-        try:
-            self._events = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, text=True, env=_ENV)
-        except OSError:
-            return
-        if self._stopped:
-            self._events.terminate()
-        for line in self._events.stdout:
-            if "sink-input" in line and "'change'" not in line:
-                self._news.set()
+        while not self._stopped:
+            try:
+                self._events = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, text=True, env=_ENV)
+            except OSError:
+                return
+            if self._stopped:
+                self._events.terminate()
+            for line in self._events.stdout:
+                if "sink-input" in line and "'change'" not in line:
+                    self._news.set()
+            self._events.wait()
+            time.sleep(1)  # the sound system has been started again. What happened meanwhile, nobody has told
+            threading.Timer(1, self._news.set).start()
 
     def _follow(self) -> None:
         while not self._stopped:
             self._news.clear()
-            mine = choose(_streams(), self.pid, self.name) if self.pid or self.name else []
+            streams = _streams() if self.pid or self.name else []
+            mine = choose(streams or [], self.pid, self.name)
             self.alone = self.alone or bool(mine)  # once heard, silence means that it's silent
-            want = {*mine} if self.alone else {-1}
+            want = {-1} if not self.alone else {*mine} if streams is not None else set(self._streams)  # no answer: what is being recorded goes on
             for n in want - set(self._streams):
                 try:
                     self._streams[n] = _Stream("--device=@DEFAULT_MONITOR@" if n < 0 else f"--monitor-stream={n}", self._new_lane(), lambda n=n: self._over(n))
@@ -132,7 +141,7 @@ class Playing:
                 time.sleep(0.3)  # the new one takes a moment to start: better a word twice than a word lost
             for n in [n for n in self._streams if n not in want]:
                 self._streams.pop(n).stop()
-            self._news.wait(None if self._streams or self.alone else 2)
+            self._news.wait(None if streams is not None and (self._streams or self.alone) else 2)
         for s in list(self._streams.values()):
             s.stop()
 

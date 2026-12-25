@@ -1,4 +1,6 @@
 """What is particular to macOS, with stand-ins for its clipboard and its list of allowed apps. The real clipboard: tests/tools/clipboard.py, on GitHub."""
+import sys
+
 import pytest
 from PySide6.QtCore import QMimeData
 
@@ -165,3 +167,34 @@ def test_it_is_said_with_a_way_back(window, monkeypatch):
     assert w.wait(lambda: w.engine.notice, 1) and w.engine.notice.startswith("The globe key") and w.engine.action == "Undo"
     w.engine.act()
     assert undone == [1]
+
+
+US, GERMAN, FRENCH = ([("/", 44), ("m", 46), ("a", 0), ("-", 27), ("?", 44)], [("ß", 27), ("m", 46), ("a", 0), ("-", 44), ("?", 27), ("_", 44)],
+                      [("a", 12), ("q", 0), ("m", 41), (",", 46), ("?", 46)])
+
+
+@pytest.mark.parametrize("layout, sign, key, other", [(US, "?", 44, 27), (GERMAN, "?", 27, 44), (FRENCH, "?", 46, 44), (FRENCH, "a", 12, 0), (FRENCH, "m", 41, 46), ([("ф", 0)], "?", 44, 27), ([], "m", 46, 41)])
+def test_the_key_for_asking_is_where_its_sign_is(mac, monkeypatch, layout, sign, key, other):
+    """On a German keyboard, ? was taken for a shortcut and ended the dictation, and the key with the - on it asked."""
+    m, q, said, clock = mac.start(), mac.quartz, [], [1000.0]
+    monkeypatch.setattr(m.time, "monotonic", lambda: clock[0])
+    k = m.KeyWatcher("Alt_R", lambda what, at: said.append(what))
+    k.set_ask(sign)
+    monkeypatch.setattr(m, "_signs", lambda *states: layout)  # switched to another layout since the start
+    held = 0x40 | q.kCGEventFlagMaskAlternate
+    for code in (key, other):
+        k.capture_escape(False)
+        k._handle(q.kCGEventFlagsChanged, {"flags": held, q.kCGKeyboardEventKeycode: 61})
+        k.capture_escape(True)
+        clock[0] += 0.4
+        kept = k._handle(q.kCGEventKeyDown, {"flags": held | q.kCGEventFlagMaskShift, q.kCGKeyboardEventKeycode: code})
+        k._handle(q.kCGEventFlagsChanged, {"flags": 0, q.kCGKeyboardEventKeycode: 61})
+        assert kept == (code == key) and said == ["down", "ask" if kept else "other", "up"]
+        said.clear()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="asks macOS")
+def test_macos_says_what_is_on_the_keys():
+    from sotto.desktop import macos
+    there = macos._signs(0, 2)
+    assert {("v", 9), ("m", 46), ("?", 44)} <= set(there) and macos.key_for("v") == 9, there  # CI has a US keyboard

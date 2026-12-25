@@ -26,11 +26,18 @@ _HARMLESS = re.compile("|".join((
 )), re.A)
 
 
+def _whole_folder(command: str) -> bool:
+    """grep -r on all of the current folder also prints what is in hidden files, such as .env and .git/config. rg leaves those out by itself."""
+    words = re.sub(r" -[ABC] ?\d{1,3}(?= |$)", "", command).split(" ")
+    files = [w for w in words[1:] if w[0] != "-"][1:]  # the first one is what to look for
+    return words[0] == "grep" and any(w[0] == "-" and "r" in w for w in words) and (not files or "." in files)
+
+
 def harmless(does: str, words: str) -> bool:
     """May a clear spoken yes allow this?"""
     if does != "run" or _PRIVATE.search(words):
         return False
-    return all(_HARMLESS.fullmatch(part) for part in re.split(r" && | \| ", re.sub(r" 2>&1(?= |$)", "", words)))
+    return all(_HARMLESS.fullmatch(part) and not _whole_folder(part) for part in re.split(r" && | \| ", re.sub(r" 2>&1(?= |$)", "", words)))
 
 
 _YES = {"yes", "yes please", "yes go ahead", "yes do it", "yes do that", "yes you can", "yes you may", "yes allow it", "yes that's fine"}
@@ -73,6 +80,17 @@ def _wide(words: str) -> int:
     return sum(1 if ord(c) < 0x300 else 2 for c in words)
 
 
+def _broken(word: str, room: int) -> list[str]:
+    """A word that is too long for a line, in pieces that fit."""
+    out, begin, wide = [], 0, 0
+    for i, c in enumerate(word):
+        wide += _wide(c)
+        if wide > room:
+            out.append(word[begin:i])
+            begin, wide = i, _wide(c)
+    return [*out, word[begin:]]
+
+
 def rows(shown: str) -> list[str]:
     """The lines as the card shows them, wrapped only at spaces: left to itself, Qt also breaks "--force" after the dashes. A word that's too long for a line
     begins on its own and is broken. A line break in a command starts another command, so where it could be taken for a wrapped line, it gets a sign."""
@@ -86,10 +104,8 @@ def rows(shown: str) -> list[str]:
                 out.append(row)
                 row = None
             row = word if row is None else f"{row} {word}"
-            while _wide(row) > room:
-                n = next(n for n in range(len(row), 0, -1) if _wide(row[:n]) <= room)
-                out.append(row[:n])
-                row = row[n:]
+            *full, row = _broken(row, room)
+            out += full
         after = lines[i + 1].split(" ")[0] if i + 1 < len(lines) else ""
         out.append(row + RETURN if i + 1 < len(lines) and _wide(row) + 1 + _wide(after) > room else row)
     return out
@@ -97,4 +113,4 @@ def rows(shown: str) -> list[str]:
 
 def fits(shown: str) -> bool:
     """Can the card show all of it? What can't be seen can't be allowed there."""
-    return len(rows(shown)) <= LINES
+    return _wide(shown) <= (ACROSS + 1) * LINES and len(rows(shown)) <= LINES  # the first is quick, also for a very long one: with the space or line break after it, no line holds more

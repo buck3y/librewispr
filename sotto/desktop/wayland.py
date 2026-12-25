@@ -237,7 +237,7 @@ class Desktop(x11.Desktop):
 
     def key_down(self, name: str) -> bool:
         r = _now["keys"].reader if _now["keys"] else None
-        return evdev.KEYS.get(name) in r.held if r else True  # without a reader, trust the shortcut service
+        return r.code in r.held if r else True  # the reader's own: it can't read every key that may have been chosen on X11. Without one, trust the shortcut service
 
     def paste(self, target: dict) -> bool:
         """Shift+Insert works everywhere: apps paste the clipboard with it, terminals the highlighted text, so both hold the words."""

@@ -86,10 +86,10 @@ jobs:
         if: runner.os != 'Linux'
         run: uv run python tests/tools/platform_e2e.py models
         env: { SOTTO_SHOTS: shots }
-      - name: The same with the keys that people from Wispr Flow are used to (Windows)
+      - name: The same with the keys that people from Wispr Flow are used to, and one that is kept from other programs (Windows)
         if: runner.os == 'Windows'
         shell: bash
-        run: for key in Caps_Lock Control_Super; do SOTTO_TEST_KEY=$key uv run python tests/tools/platform_e2e.py models || exit 1; done
+        run: for key in Caps_Lock Control_Super F13; do SOTTO_TEST_KEY=$key uv run python tests/tools/platform_e2e.py models || exit 1; done
       - name: The same with the globe key (macOS)
         if: runner.os == 'macOS'
         run: uv run python tests/tools/platform_e2e.py models
@@ -97,6 +97,12 @@ jobs:
       - uses: LABSN/sound-ci-helpers@8d23f568d34e481a2ce2bc94445795476d29b53a  # v1.0.5: a made-up sound card
         if: runner.os != 'Linux' && !cancelled()
         continue-on-error: true
+      - name: Let programs use the microphone (Windows)
+        if: runner.os == 'Windows' && !cancelled()
+        shell: pwsh
+        run: |  # GitHub's Windows keeps it from them: a microphone is listed, but opening it fails with "Undefined external error"
+          $key = 'Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone'
+          foreach ($where in "HKLM\$key", "HKCU\$key", "HKCU\$key\NonPackaged") { reg add $where /v Value /t REG_SZ /d Allow /f }
       - name: Microphones that come and go
         if: runner.os != 'Linux' && !cancelled()
         run: uv run python -u tests/tools/microphones.py
