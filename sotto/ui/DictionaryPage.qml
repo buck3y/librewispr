@@ -84,7 +84,7 @@ Page {
                             id: tools
                             anchors { right: parent.right; rightMargin: -8 } opacity: over.hovered || children.some(b => b.visualFocus) ? 1 : 0
                             IconBtn { glyph: "pen"; text: "Edit"; onClicked: page.change(row.modelData) }
-                            IconBtn { glyph: "trash"; text: row.modelData.source === "you" ? "Delete" : "Delete, and don't learn it again"; onClicked: { if (page.changing === row.modelData.id) page.change(null); hub.deleteWord(row.modelData.id) } }
+                            Bin { text: row.modelData.source === "you" ? "Delete" : "Delete, and don't learn it again"; onBinned: { if (page.changing === row.modelData.id) page.change(null); hub.deleteWord(row.modelData.id) } }
                         }
                     }
                 }

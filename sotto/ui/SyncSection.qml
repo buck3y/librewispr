@@ -144,10 +144,9 @@ ColumnLayout {
                 required property var modelData
                 title: modelData.name + (modelData.here ? " (this one)" : "")
                 detail: modelData.here ? (root.s.last ? "Last synced: " + root.s.last : "Hasn't synced yet") : modelData.seen ? "Last synced: " + modelData.seen : "Hasn't synced yet"
-                Btn {
-                    property bool sure: false
-                    danger: !row.modelData.here; enabled: !root.s.busy; text: row.modelData.here ? "Sync now" : sure ? "Really remove" : "Remove"
-                    onClicked: { if (row.modelData.here) return devices.syncNow(); if (sure) devices.remove(row.modelData.id); sure = !sure }
+                Row {
+                    Btn { visible: row.modelData.here; text: "Sync now"; enabled: !root.s.busy; onClicked: devices.syncNow() }
+                    SureBtn { visible: !row.modelData.here; danger: true; what: "Remove"; ask: "Really remove"; about: row.modelData.id; enabled: !root.s.busy; onConfirmed: devices.remove(row.modelData.id) }
                 }
             }
         }
@@ -165,9 +164,9 @@ ColumnLayout {
                 title: "The server has moved"; detail: "Your account has to be on the new one already."
                 Row { spacing: 8; Field { id: moved; width: 210; placeholderText: "New address" } Btn { text: "Change"; enabled: !root.s.busy && moved.text.trim() !== ""; onClicked: devices.move(moved.text) } }
             }
-            SettingRow { title: "New recovery phrase"; detail: "If you've lost the old one, or someone may have seen it. The old one stops working."; Btn { property bool sure: false; text: sure ? "Really make a new one" : "Make a new one"; enabled: !root.s.busy; onClicked: { if (sure) devices.newPhrase(); sure = !sure } } }
-            SettingRow { title: "Stop on this device"; detail: "What's here stays here. Your other devices go on."; Btn { property bool sure: false; danger: true; text: sure ? "Really stop" : "Stop"; enabled: !root.s.busy; onClicked: { if (sure) devices.stop(false); sure = !sure } } }
-            SettingRow { last: true; title: "Delete everything on the server"; detail: "Sync ends on all your devices. Each keeps what it has."; Btn { property bool sure: false; danger: true; text: sure ? "Really delete" : "Delete"; enabled: !root.s.busy; onClicked: { if (sure) devices.stop(true); sure = !sure } } }
+            SettingRow { title: "New recovery phrase"; detail: "If you've lost the old one, or someone may have seen it. The old one stops working."; SureBtn { what: "Make a new one"; ask: "Really make a new one"; enabled: !root.s.busy; onConfirmed: devices.newPhrase() } }
+            SettingRow { title: "Stop on this device"; detail: "What's here stays here. Your other devices go on."; SureBtn { danger: true; what: "Stop"; ask: "Really stop"; enabled: !root.s.busy; onConfirmed: devices.stop(false) } }
+            SettingRow { last: true; title: "Delete everything on the server"; detail: "Sync ends on all your devices. Each keeps what it has."; SureBtn { danger: true; what: "Delete"; ask: "Really delete"; enabled: !root.s.busy; onConfirmed: devices.stop(true) } }
         }
         Body { Layout.topMargin: 14; font.pixelSize: 13; color: Theme.faint; text: "Sync is new and hasn't been independently audited. It's locked on your devices, and the server can see when and roughly how much, but not what." }
     }

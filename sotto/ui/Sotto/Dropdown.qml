@@ -13,8 +13,15 @@ ComboBox {
     function sync() { currentIndex = indexOfValue(value) }
     onValueChanged: sync()
     onCountChanged: sync()
+    onModelChanged: sync()  // which puts it back to the first entry
     Component.onCompleted: sync()
     onActivated: picked(currentValue)
+    // Closed, the arrows and letters would choose something right away, unseen and one step after the other. So they open the list first.
+    Keys.onPressed: e => {
+        const arrow = !popup.visible && [Qt.Key_Up, Qt.Key_Down, Qt.Key_Home, Qt.Key_End].includes(e.key)
+        if (arrow || !popup.visible && e.text > " ") popup.open()
+        e.accepted = arrow
+    }
     background: Rectangle { radius: 11; color: root.hovered ? (Theme.dark ? Qt.lighter(Theme.control, 1.18) : Theme.hover) : Theme.control; border.width: 1; border.color: root.visualFocus || root.popup.visible ? Theme.ink : Theme.line }
     contentItem: Text {
         leftPadding: 14; rightPadding: 34; text: root.currentIndex < 0 ? (root.value || "Choose") : root.displayText; textFormat: Text.PlainText; font: root.font; color: Theme.ink

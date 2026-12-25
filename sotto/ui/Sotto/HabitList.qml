@@ -22,7 +22,7 @@ ColumnLayout {
                 Item {  // how often, and in the same place the bin
                     implicitWidth: Math.max(count.implicitWidth, 24); implicitHeight: 32
                     Text { id: count; visible: !bin.opacity; anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: "you changed it " + row.modelData.fixed + " times"; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
-                    IconBtn { id: bin; anchors { right: parent.right; rightMargin: -8 } opacity: over.hovered || visualFocus ? 1 : 0; glyph: "trash"; text: "Delete, and don't learn it again"; onClicked: hub.deleteHabit(row.modelData.said, row.modelData.typed) }
+                    Bin { id: bin; anchors { right: parent.right; rightMargin: -8 } opacity: over.hovered || visualFocus ? 1 : 0; text: "Delete, and don't learn it again"; onBinned: hub.deleteHabit(row.modelData.said, row.modelData.typed) }
                 }
             }
         }

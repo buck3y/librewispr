@@ -529,9 +529,27 @@ class Hub(QObject):
         self.prune()
         self.toast.emit("History deleted")
 
+    @Slot(int, result=str)
+    def olderThan(self, days: int) -> str:
+        """What would be deleted if things were kept for so long, in words."""
+        return " and ".join(f"{n:,} {what}{'s' * (n != 1)}" for n, what in zip(self.store.older_than(days), ("dictation", "recording")) if n)
+
+    def _clock_holds(self) -> bool:
+        """With a wrong clock, everything looks too old, and what is deleted is gone. So when it has jumped since the last look, nothing is deleted until a look a day later."""
+        now, last, may = time.time(), self.config["tidied"].get("last", 0), self.config["tidied"].get("from", 0)
+        jumped = not last <= now <= last + 7 * 86400
+        if jumped or now > last + 3000:
+            self.config.set("tidied", {"last": now, "from": now + 86400 if jumped else may})
+        return not jumped and now >= may
+
     @Slot()
-    def prune(self) -> None:
-        gone = self.store.prune(int(self.config["keep_days"]), skip=self.notes.current if self.notes.active else 0)
+    def prune(self, sure: bool = False) -> None:
+        if sure:
+            self.config.set("tidied", {"last": time.time(), "from": 0})
+        days = int(self.config["keep_days"])
+        gone = []
+        with suppress(sqlite3.Error):  # a full disk takes no deleting either, and must not keep LibreWispr from starting. In an hour there's another try
+            gone = self.store.prune(days, skip=self.notes.current if self.notes.active else 0) if days and self._clock_holds() else []
         self.notes.forget_audio(gone)
         if gone:
             self.deleted.emit()
@@ -813,8 +831,8 @@ class Hub(QObject):
         if "notes_clock" in values:
             self.store.by_the_clock = self.config["notes_clock"]
             self.dataChanged.emit()
-        if "keep_days" in values:
-            self.prune()
+        if "keep_days" in values:  # the window has asked before it got here
+            self.prune(sure=True)
         if "updates" in values:
             self._updates.refresh()
 

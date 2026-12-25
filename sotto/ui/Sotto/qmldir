@@ -3,6 +3,8 @@ singleton Theme 1.0 Theme.qml
 Icon 1.0 Icon.qml
 Btn 1.0 Btn.qml
 IconBtn 1.0 IconBtn.qml
+SureBtn 1.0 SureBtn.qml
+Bin 1.0 Bin.qml
 RowBtn 1.0 RowBtn.qml
 Said 1.0 Said.qml
 SaidShort 1.0 SaidShort.qml

@@ -6,6 +6,13 @@ Page {
     id: page
     title: "Settings"
     readonly property var s: hub.settings
+    property int keep: -1  // the shorter time that was chosen for "Keep for", until there's a yes
+    property string tooOld
+    function keepFor(days) {
+        if (days === 0 || s.keep_days > 0 && days >= s.keep_days) { keep = -1; return hub.set("keep_days", days) }
+        tooOld = hub.olderThan(days); keep = days; calm.restart()
+    }
+    function back() { if (keep < 0) return false; keep = -1; kept.forceActiveFocus(); return true }
     Component.onCompleted: { hub.findMicrophones(); asking.findVoice() }
 
     component Heading: Text { font.family: Theme.serif; font.pixelSize: 27; color: Theme.ink; Layout.topMargin: 30; Layout.bottomMargin: 4 }
@@ -54,16 +61,26 @@ Page {
     SettingRow { title: "Learn overnight"; detail: "While the computer is plugged in and nobody uses it, LibreWispr goes over your corrections and learns how you like things written. New things are only kept if they help. Needs your history. Early version."; Toggle { checked: page.s.overnight; onClicked: hub.set("overnight", checked) } }
     SettingRow {
         title: "Keep for"; detail: "Older dictations and recordings are deleted automatically."
-        Dropdown { width: 200; model: [{ value: 0, label: "Forever" }, { value: 1, label: "1 day" }, { value: 7, label: "1 week" }, { value: 30, label: "30 days" }, { value: 90, label: "90 days" }, { value: 365, label: "1 year" }]; value: page.s.keep_days; onPicked: v => hub.set("keep_days", v) }
+        Dropdown { id: kept; width: 200; model: [{ value: 0, label: "Forever" }, { value: 1, label: "1 day" }, { value: 7, label: "1 week" }, { value: 30, label: "30 days" }, { value: 90, label: "90 days" }, { value: 365, label: "1 year" }]; value: page.keep < 0 ? page.s.keep_days : page.keep; onPicked: v => page.keepFor(v) }
+    }
+    SettingRow {  // a shorter time deletes at once and for good, so nothing is stored or deleted before a yes
+        visible: page.keep >= 0; title: page.tooOld ? "Delete " + page.tooOld + " now?" : "Delete what gets older than that?"
+        detail: page.tooOld ? "That is everything older, and it can't be undone. Later, what gets too old is deleted by itself." : "Nothing is that old yet. From then on it's deleted by itself, for good."
+        Row {
+            spacing: 8
+            Btn { id: no; text: "Cancel"; onClicked: page.back() }
+            Btn { danger: true; text: page.tooOld ? "Delete" : "Yes"; enabled: !calm.running; onClicked: { hub.set("keep_days", page.keep); page.back() } }  // not by the rest of a double click on the list
+        }
+        Timer { id: calm; interval: 600; onTriggered: if (page.keep >= 0) no.forceActiveFocus(Qt.TabFocusReason) }  // which also brings the question into view
     }
     SettingRow { title: "Keep the sound of long recordings"; detail: "Off deletes each piece of audio once it's been turned into text. On uses about 115 MB an hour."; Toggle { checked: page.s.keep_audio; onClicked: hub.set("keep_audio", checked) } }
     SettingRow {
         title: "Delete history"; detail: "Removes every dictation. Long recordings and your word count stay."
-        Btn { property bool sure: false; danger: true; text: sure ? "Really delete everything" : "Delete history"; onClicked: { if (sure) hub.clearHistory(); sure = !sure } }
+        SureBtn { danger: true; what: "Delete history"; ask: "Really delete everything"; onConfirmed: hub.clearHistory() }
     }
     SettingRow {
         last: true; title: "Forget what you've learned"; detail: "Keeps only the dictionary words you added yourself."
-        Btn { property bool sure: false; danger: true; text: sure ? "Really forget" : "Forget"; onClicked: { if (sure) hub.forgetLearned(); sure = !sure } }
+        SureBtn { danger: true; what: "Forget"; ask: "Really forget"; onConfirmed: hub.forgetLearned() }
     }
     SyncSection {}
     Text { Layout.topMargin: 26; text: "LibreWispr " + hub.version + ", free software under the GNU GPL"; font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint }
