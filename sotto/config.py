@@ -59,6 +59,7 @@ DEFAULTS: dict = {
     "notes_speakers": True,  # tell the voices in them apart, if the model for it is there
     "notes_style": "",     # the user's own instructions for them
     "notes_key": "n",      # with the dictation key: take notes of the window in front
+    "notice_fixes": True,  # a word that is put right just after a dictation is offered for the dictionary
     "hide_key": "h",       # with the dictation key: the pill drops out of sight, or comes back
     "hide_told": False,    # it was said once how to get it back
     "fix_key": "j",        # with the dictation key: put the last text right. Why J is in docs/editing.md

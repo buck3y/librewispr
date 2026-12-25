@@ -33,6 +33,9 @@ class Keyboard:
     """Stands in for the watcher of the dictation key, and for the desktop, so that no test needs a screen or presses a real key."""
     label, LAST = "", "Alt + Shift + Z"
 
+    def follow(self, on):
+        pass
+
     def __init__(self, *_):
         pass
 
@@ -78,6 +81,8 @@ class Window:
         self.hub.corrected.connect(self.asking.corrected)
         self.cards, self.fix = app.Cards(self.engine), app.Fix(self.hub)
         self.deck = app.Deck(self.cards, self.asking, self.fix, self.capture)
+        self.retouch = app.Retouch(self.engine, self.store)
+        self.engine.wordsLearned.connect(self.hub.dataChanged)
         for name in ("engine", "hub", "notes", "asking", "devices", "capture", "cards", "fix", "deck"):
             self.qml.rootContext().setContextProperty(name, getattr(self, name))
         self.complaints = []

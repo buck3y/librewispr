@@ -480,6 +480,19 @@ class Store:
         self._personal = None
         return learned
 
+    def add_fix(self, heard: str, typed: str) -> None:
+        """They put a word right and said yes to keeping it, so it counts even if it's an ordinary one, such as John for Jon."""
+        self._learn_fix(heard.lower(), typed)
+        self._personal = None
+
+    def _learn_fix(self, heard: str, typed: str) -> None:
+        with self.db:
+            self.db.execute("INSERT INTO confusions VALUES(?,?,1) ON CONFLICT(heard,typed) DO UPDATE SET n=max(n,0)+1", (heard, typed))
+            self.db.execute("DELETE FROM dictionary WHERE source='used' AND lower(word)=?", (heard,))  # we had learned the mistake
+            self.db.execute("DELETE FROM ignored WHERE word=?", (typed.lower(),))
+            if not self._learn_word(typed, "fixed", 1):
+                self.db.execute("UPDATE dictionary SET word=?, source=CASE source WHEN 'used' THEN 'fixed' ELSE source END WHERE word=? COLLATE NOCASE", (typed, typed))
+
     def learn_words(self, found: list[tuple[str, int]]) -> int:
         """Words found in the user's own writing."""
         with self.db:

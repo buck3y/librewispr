@@ -35,6 +35,9 @@ What you delete is gone from the index at once, and overwritten in the file. Que
 **The keyboard.** To notice your dictation key, LibreWispr gets told about every key press, as any app with a global shortcut does. It checks whether
 the key is the dictation key, Space, Escape, or the key for asking or for taking notes, and otherwise notes only that *something* was pressed. Which key it was is never
 stored, logged or sent. The code is in [`sotto/desktop`](../sotto/desktop).
+There is one case in which it follows what you type: when you delete and retype something right after a dictation, it does the same on a copy of the text it has just typed, in memory, to see which word you put right and offer it for your
+dictionary. It begins only with a key that goes back or deletes, and ends with the first key that means anything else, with Enter, with a click, or after a moment. The code is in [`sotto/retouch.py`](../sotto/retouch.py), and
+**Settings > Notice words I put right** switches it off.
 
 **Sound.** While you talk, a copy of the sound is kept next to the database, and deleted the moment it has become text. If a dictation fails, or the computer
 stops halfway, that copy stays so you can try again from the history, until you do or delete it. With history off, dictations are never written to disk. Long recordings are saved piece by piece and each piece is deleted once it's text, unless you choose to keep them.

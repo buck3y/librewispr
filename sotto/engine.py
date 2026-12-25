@@ -298,6 +298,10 @@ class Engine(QObject):
     rehearsed = Signal(bool)  # the key was tried before there is a model: was there a voice?
     unready = Signal()  # someone dictated without a model
     _key = Signal(str, float)
+    stroke = Signal(str)         # what was pressed while a text is being put right: see retouch.py
+    typed = Signal(str, bool)    # our own words have been typed, and whether they stand right after the ones before
+    lookedAway = Signal()        # a click, or the next dictation
+    wordsLearned = Signal()
     _done = Signal(object, dict)
     _told = Signal(str)
     _typed = Signal(bool)  # the last dictation was typed out, key by key
@@ -322,6 +326,7 @@ class Engine(QObject):
         self.outbox: list[tuple[Session, dict]] = []
         self._pressed_at = self._started = 0.0
         self._caret: Caret | None = None
+        self._pasted_to: dict = {}        # the window that our words went to last
         self._ended: Caret | None = None  # the same, but a click in a terminal doesn't end it: that moves no cursor there
         self._last_id = -1  # of the last dictation in the history, 0 when it isn't kept there, -1 when there is none
         self._last_raw = ""
@@ -360,6 +365,7 @@ class Engine(QObject):
         self.last_input = time.monotonic()  # when someone was last here
         QGuiApplication.clipboard().dataChanged.connect(lambda: setattr(self, "_copied", None))
         self.keys = KeyWatcher(config["hotkey"], self._key.emit)
+        self.keys.on_edit = self.stroke.emit
         self.keys.set_ask(config["ask_key"])
         self.keys.set_letters(self._letters())
         self.keys.set_last(config["paste_key"])
@@ -635,6 +641,7 @@ class Engine(QObject):
         self._live = self._sure = False
         self._on_level([0.0] * audio.BANDS)
         self._set("recording")  # at once, with dim dots until sound comes in
+        self.lookedAway.emit()
         session = self._new_session(self.card.target if self.card and self.card.active else self.desktop.focused(), self._editing)
         (self._to_agent if answering else prepare)(session)
         if self.config["history"] and not self._editing:
@@ -797,11 +804,18 @@ class Engine(QObject):
             return out if end.text[-1:].isspace() or out[:1].isspace() else " " + out
         return out
 
+    def still_there(self, text: str) -> None:
+        """A word was put right, and the cursor is at the end of our own words again."""
+        if last := self._pasted_to:
+            self._ended = Caret(last["class"], time.monotonic(), text, last)
+
     def _moved(self, by_click: bool) -> None:
         """Somebody typed or clicked, so the cursor may be somewhere else now."""
         self._caret = None
         if not (by_click and self._ended and self._ended.target.get("terminal")):
             self._ended = None
+            if by_click:
+                self.lookedAway.emit()
 
     def _follow_up(self, session: Session, out: str, target: dict) -> bool:
         """The end of a text whose beginning is there already. False if that can't be."""
@@ -1140,7 +1154,10 @@ class Engine(QObject):
             return self._flush()
         log("paste: keys sent")
         now = time.monotonic()
-        self._caret = self._ended = Caret(target["class"], now, mine.text(), target)
+        before, self._caret = self._ended, Caret(target["class"], now, mine.text(), target)
+        self._ended = self._caret
+        self._pasted_to = target
+        self.typed.emit(mine.text(), bool(before and (before.app, before.target.get("window")) == (target["class"], target.get("window"))))
         self._restore(mine, now, target)
 
     def _restore(self, mine: ClipboardText, since: float, target: dict) -> None:

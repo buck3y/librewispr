@@ -52,6 +52,7 @@ def keycode(d, name: str) -> int:
     return code
 
 
+_EDITS = {XK.XK_BackSpace: "back", XK.XK_Delete: "delete", XK.XK_Left: "left", XK.XK_Right: "right", XK.XK_End: "end"}
 _WHEEL = (4, 5, 6, 7)  # X11 calls each step of it a button. Reading back moves no cursor
 
 
@@ -82,6 +83,8 @@ class KeyWatcher(threading.Thread):
         self._wake_r, self._wake_w = os.pipe()
         self._running = True
         self.letters: dict[str, str] = {}
+        self._follow = False
+        self.on_edit: Callable[[str], None] = lambda key: None
         self.touched = 0.0  # when a key or button was last pressed by hand, rather than by a program such as this one
         self._pretend = self._pretenders()
         self.set_hotkey(hotkey)
@@ -104,6 +107,29 @@ class KeyWatcher(threading.Thread):
     def set_letters(self, letters: dict[str, str]) -> None:
         """{letter: what it does together with the dictation key}, "notes" or "fix"."""
         self.letters = letters
+
+    def follow(self, on: bool) -> None:
+        """Say what is pressed, for as long as somebody may be putting our own last words right: see retouch.py."""
+        self._follow = on
+
+    def _stroke(self, code: int) -> str | None:
+        """What a key does to a text: one of retouch.EDITS, a letter, or "" for everything else. None for a key like Shift, which does nothing by itself."""
+        state = self.root.query_pointer().mask
+        shift, caps, third = bool(state & X.ShiftMask), bool(state & X.LockMask), bool(state & X.Mod5Mask)
+        plain = self.d.keycode_to_keysym(code, 0)
+        if 0xFFE1 <= plain <= 0xFFEE or plain in (0xFE03, 0xFF7E, 0xFF7F):  # Shift and its kind
+            return None
+        by_word = bool(state & (X.ControlMask | X.Mod1Mask))
+        if state & X.Mod4Mask:
+            return ""
+        if plain in _EDITS and not shift:
+            what = _EDITS[plain]
+            return {"back": "word_back", "left": "word_left", "right": "word_right"}.get(what, "") if by_word else what
+        if by_word:
+            return "word_back" if state & X.ControlMask and plain == XK.XK_w else ""
+        sym = self.d.keycode_to_keysym(code, (4 if third else 0) + shift) or plain
+        letter = chr(sym) if 0x20 <= sym <= 0xFF else chr(sym - 0x01000000) if 0x01000100 <= sym <= 0x0110FFFF else ""
+        return letter.upper() if caps and not shift and letter.isalpha() else letter
 
     def ignore_for(self, seconds: float) -> None:
         """Our own synthetic paste must not look like the user typing."""
@@ -254,6 +280,8 @@ class KeyWatcher(threading.Thread):
                 due = due if code in shifts else None
                 self.on_key("choose" if what == "notes" and shifted else what if what
                             else "shift" if code in shifts else "other", now)
+                if self._follow and not what and not self._down and (stroke := self._stroke(code)) is not None:
+                    self.on_edit(stroke)
 
 
 class Moves:

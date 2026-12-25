@@ -39,6 +39,7 @@ from .habits import Habits
 from .learn import study
 from .notes import FULL, NO_MB, Notes
 from .outline import real
+from .retouch import Retouch
 from .rows import Rows
 from .store import NO_SHOWING, Store, label
 from .system import LINUX, MAC, desktop_entry, first_name, microphones, prefers_dark, prefers_still, refresh_login, start_at_login, starts_at_login, tidy
@@ -988,6 +989,8 @@ class App:
         self.capture.ours = self._ours
         self.choices = self.bar = self.right = None  # the capture card, what to choose from in pick mode, and the card that puts the last text right. Loaded when they're first needed
         self.fix = Fix(self.hub)
+        self.retouch = Retouch(self.engine, self.store, self.qt)
+        self.engine.wordsLearned.connect(self.hub.dataChanged)
         self.fix.opened.connect(self._show_fix)
         self.fix.closed.connect(lambda: self.right and self.right.hide())
         self.engine.on_us = self._on_us

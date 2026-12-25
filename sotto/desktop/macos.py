@@ -57,6 +57,8 @@ class KeyWatcher(threading.Thread):
         self._ask: int | None = None
         self._since = math.inf  # when the dictation key went down, if no other key was pressed after it
         self._letters: dict[int, str] = {}
+        self._follow = False
+        self.on_edit: Callable[[str], None] = lambda key: None
         self.set_hotkey(hotkey)
 
     def set_hotkey(self, name: str) -> None:
@@ -70,6 +72,23 @@ class KeyWatcher(threading.Thread):
     def set_letters(self, letters: dict[str, str]) -> None:
         """{letter: what it does together with the dictation key}, "notes" or "fix"."""
         self._letters = {_LETTERS[k]: what for k, what in letters.items() if k in _LETTERS}
+
+    def follow(self, on: bool) -> None:
+        """Say what is pressed, for as long as somebody may be putting our own last words right: see retouch.py."""
+        self._follow = on
+
+    @staticmethod
+    def _stroke(code: int, event) -> str:
+        """What a key does to a text: one of retouch.EDITS, a letter, or "" for everything else."""
+        flags = Q.CGEventGetFlags(event)
+        option, shift = bool(flags & Q.kCGEventFlagMaskAlternate), bool(flags & Q.kCGEventFlagMaskShift)
+        if flags & (Q.kCGEventFlagMaskCommand | Q.kCGEventFlagMaskControl):
+            return "word_back" if code == 13 and flags & Q.kCGEventFlagMaskControl else ""  # Ctrl+W, in terminals
+        what = {51: "back", 117: "delete", 123: "left", 124: "right", 119: "end"}.get(code)
+        if what and not shift:
+            return {"back": "word_back", "left": "word_left", "right": "word_right"}.get(what, "") if option else what
+        _, letters = Q.CGEventKeyboardGetUnicodeString(event, 4, None, None)
+        return letters if letters and len(letters) == 1 and letters.isprintable() else ""
 
     def ignore_for(self, seconds: float) -> None:
         pass  # our own keys carry a tag instead
@@ -135,6 +154,8 @@ class KeyWatcher(threading.Thread):
             return True
         self._since = math.inf
         self.on_key("other", time.monotonic())
+        if self._follow and not self._down:
+            self.on_edit(self._stroke(code, event))
         return False
 
     def run(self) -> None:

@@ -115,6 +115,9 @@ class KeyWatcher:
     def set_ask(self, sign: str) -> None:
         pass  # the user chooses that shortcut in the system dialog
 
+    def follow(self, on: bool) -> None:
+        pass  # which letter a key stands for isn't known here
+
     def set_letters(self, letters: dict[str, str]) -> None:
         pass  # a key can't be kept from the app in front here, and there Ctrl + N may well do something. The pill, `librewispr capture` and `librewispr fix` do it
 

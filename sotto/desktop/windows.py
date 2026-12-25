@@ -55,6 +55,7 @@ user32.CallNextHookEx.restype = _LRESULT
 user32.UnhookWindowsHookEx.argtypes = [w.HHOOK]
 user32.SendInput.argtypes = [w.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
 user32.GetForegroundWindow.restype = w.HWND
+user32.GetKeyboardLayout.restype = ctypes.c_void_p
 user32.IsWindow.argtypes = user32.IsWindowVisible.argtypes = user32.IsIconic.argtypes = [ctypes.c_void_p]
 user32.GetWindowTextW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
 user32.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
@@ -105,6 +106,8 @@ class KeyWatcher(threading.Thread):
         self._ask = 0
         self._since = math.inf  # when the dictation key went down, if no other key was pressed after it
         self._letters: dict[int, str] = {}
+        self._follow = False
+        self.on_edit: Callable[[str], None] = lambda key: None
         self.set_hotkey(hotkey)
 
     def set_hotkey(self, name: str) -> None:
@@ -117,6 +120,30 @@ class KeyWatcher(threading.Thread):
     def set_letters(self, letters: dict[str, str]) -> None:
         """{letter: what it does together with the dictation key}, "notes" or "fix"."""
         self._letters = {ord(k.upper()): what for k, what in letters.items() if k}
+
+    def follow(self, on: bool) -> None:
+        """Say what is pressed, for as long as somebody may be putting our own last words right: see retouch.py."""
+        self._follow = on
+
+    def _stroke(self, k: _KBD) -> str | None:
+        """What a key does to a text: one of retouch.EDITS, a letter, or "" for everything else. None for a key like Shift, which does nothing by itself."""
+        if k.vk in (0x10, 0x11, 0x12, 0x14, 0x5B, 0x5C, *range(0xA0, 0xA6)):
+            return None
+        shift, control, alt, win = (bool(user32.GetAsyncKeyState(vk) & 0x8000) for vk in (0x10, 0x11, 0x12, 0x5B))
+        if win:
+            return ""
+        what = {0x08: "back", 0x2E: "delete", 0x25: "left", 0x27: "right", 0x23: "end"}.get(k.vk)
+        if what and not shift:
+            return {"back": "word_back", "left": "word_left", "right": "word_right"}.get(what, "") if control or alt else what
+        if control != alt:  # both together are AltGr
+            return "word_back" if control and k.vk == 0x57 else ""
+        keys, out = (ctypes.c_ubyte * 256)(), ctypes.create_unicode_buffer(8)
+        for vk, on in ((0x10, shift), (0x11, control), (0x12, alt)):
+            keys[vk] = 0x80 if on else 0
+        keys[0x14] = user32.GetKeyState(0x14) & 1
+        layout = user32.GetKeyboardLayout(user32.GetWindowThreadProcessId(ctypes.c_void_p(user32.GetForegroundWindow()), None))
+        n = user32.ToUnicodeEx(k.vk, k.scan, keys, out, 8, 4, ctypes.c_void_p(layout))  # 4: it leaves a dead key that is waiting as it is
+        return out.value[:1] if n == 1 and out.value[:1].isprintable() else ""
 
     def ignore_for(self, seconds: float) -> None:
         pass  # our own keys carry a tag instead
@@ -168,6 +195,8 @@ class KeyWatcher(threading.Thread):
         if not shift:
             self._since = math.inf
         self.on_key("shift" if shift else "other", now)
+        if self._follow and not self._down and (stroke := self._stroke(k)) is not None:
+            self.on_edit(stroke)
         return False
 
     def run(self) -> None:
