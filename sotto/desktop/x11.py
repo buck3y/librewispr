@@ -880,7 +880,7 @@ class Desktop:
     def ping(self, target: dict):
         """Ask the program in front whether it's awake, the way window managers do. It answers in turn, so by then it has seen everything that came before,
         such as a new clipboard. Returns what tells when the answer came, 0.0 until then. None if this window can't be asked.
-        Programs made with Qt say that they answer, and don't: see answers()."""
+        Some say that they answer, and don't: see answers()."""
         try:
             d = self._asker = self._asker or display.Display()  # a connection of its own: these answers must not get lost among others
             w, root, kind, ping = d.create_resource_object("window", target["window"]), d.screen().root, d.intern_atom("WM_PROTOCOLS"), d.intern_atom("_NET_WM_PING")
@@ -889,7 +889,7 @@ class Desktop:
                 return None
             self._asked = self._asked % 0xFFFF + 1
             number = 0x4C570000 + self._asked  # the window manager asks the same question, with the time in this place
-            root.change_attributes(event_mask=X.SubstructureNotifyMask)
+            root.change_attributes(event_mask=X.SubstructureNotifyMask | X.StructureNotifyMask)  # Qt answers with the second, GTK with the first
             w.send_event(event.ClientMessage(window=w, client_type=kind, data=(32, [ping, number, w.id, 0, 0])), onerror=error.CatchError(error.BadWindow))
             d.flush()
         except (error.XError, error.ConnectionClosedError, KeyError, TypeError):
