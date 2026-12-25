@@ -1173,8 +1173,8 @@ class App:
     def _occupied(self) -> bool:
         """Would closing now interrupt somebody, or something that is on its way?"""
         return bool(self.engine.recorder or self.engine.working or self.engine.holding or self.engine.state in ("recording", "processing") or self.notes.active
-                    or self.notes.unfinished() and not self.notes.trouble or self.capture.isOpen or self.fix.isOpen or self.asking.standing() or self.hub.teach.stage
-                    or any(not j["error"] for j in self.hub._jobs.values()))
+                    or self.notes.unfinished() and not self.notes.trouble or self.capture.isOpen or self.fix.isOpen or self.asking.standing() or self.cards.shown or self.hub.teach.stage
+                    or any(not j["error"] for j in self.hub._jobs.values()) or any(c.property("transcribes") for c in self._asking.values()))
 
     def _presence(self) -> None:
         long = self.notes.active and not self.notes.paused and self.engine.state != "recording"
@@ -1294,6 +1294,7 @@ class App:
         """One piece of `librewispr transcribe`, cut and converted by that command: the same models, dictionary and clean-up for other programs."""
         key, personal = next(self._serial), self.store.personal()
         self._asking[key] = c
+        c.setProperty("transcribes", True)
         c.disconnected.connect(lambda: self._asking.pop(key, None))
 
         def work():

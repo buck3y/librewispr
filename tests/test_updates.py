@@ -3,6 +3,7 @@ import os
 import subprocess
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import releases
@@ -270,6 +271,34 @@ def test_not_in_the_middle_of_a_dictation(one):
     assert w.left == []
     talking[0] = False
     assert w.wait(lambda: w.left, 5) and w.end() == 0
+
+
+def test_what_an_update_waits_for(window, monkeypatch):
+    from PySide6.QtCore import QObject
+
+    from sotto import app as app_
+    w = window()
+    a = SimpleNamespace(engine=w.engine, notes=w.notes, capture=w.capture, fix=w.fix, asking=w.asking, cards=w.cards, hub=w.hub, _asking={})
+    busy = lambda: app_.App._occupied(a)  # noqa: E731
+    w.cards.shown = False  # as Cards.qml says when there is none
+    assert not busy()
+    for what, name, value in ((w.engine, "recorder", object()), (w.engine, "pending", [object()]), (w.engine, "outbox", [object()]), (w.engine, "_pasting", True), (w.engine, "_typing", True), (w.engine, "_ours", object()),
+                              (w.engine, "_state", "processing"), (w.notes, "_recorder", object()), (w.notes, "_ended", {1: True}), (w.notes, "_drafts", {1: None}), (w.capture, "_open", True), (w.fix, "_open", True),
+                              (w.asking, "_card", SimpleNamespace(stage="looking")), (w.cards, "_shown", True), (w.hub.teach, "_stage", "working"), (w.hub, "_jobs", {"ribbon": {"error": ""}})):
+        with monkeypatch.context() as m:
+            m.setattr(what, name, value)
+            assert busy(), name
+        assert not busy(), name
+    a._asking[1] = c = QObject()  # an agent whose own question is open, perhaps for hours
+    assert not busy()
+    c.setProperty("transcribes", True)  # `librewispr transcribe`
+    assert busy()
+    a._asking.clear()
+    monkeypatch.setattr(w.notes, "_ended", {1: True})  # the speech server is away: that recording is safe on the disk, and goes on after the update
+    monkeypatch.setattr(w.notes, "_trouble", "No answer")
+    assert not busy()
+    monkeypatch.setattr(w.hub, "_jobs", {"ribbon": {"error": "No room"}})
+    assert not busy()
 
 
 def test_the_pause_between_two_dictations_isnt_the_end(one):
