@@ -43,6 +43,39 @@ def test_ordinary_sentences_are_left_alone(here):
         assert here.fix(said) == said
 
 
+def made_of(*names):
+    p = project.Project()
+    for n in names:
+        stem, _, end = n.rpartition(".")
+        p.files.setdefault(end, {})[project._letters(stem)] = n
+    return p
+
+
+def test_the_next_sentence_is_not_the_end_of_a_file_name():
+    p = made_of("server.go", "test.c", "package.json", "Header.vue", "notes.txt", "app.config", "engine.py", "yarn.lock", "README.md")
+    for said in ("Restart the server. Go ahead and deploy.", "Run the test. See what happens.", "Run the test. C is slow.", "Update the package. Jason will review it.", "Change the header. View it on a small screen.", "Look at the notes. Text is too small.",
+                 "Start the engine. Pie is ready.", "Update the yarn. Lock the door.", "restart the server. go ahead", "We changed the header. view it now", "Open the readme. MD Anderson called."):
+        assert p.fix(said) == said
+    for said, want in {"Restart server dot go now": "Restart server.go now", "run test dot see": "run test.c", "look at package.jason": "look at package.json", "open package. json file": "open package.json file", "in header dot view": "in Header.vue",
+                       "read notes.text": "read notes.txt", "is it in engine.PY": "is it in engine.py", "the read me. md file": "the README.md file", "run server.go. Go ahead": "run server.go. Go ahead"}.items():
+        assert p.fix(said) == want
+
+
+def test_a_large_project_is_no_slower():
+    words = [f"{a}{b}{c}" for a in ("alpha", "render", "stock", "manage", "tidal", "polar", "quick", "zebra") for b in ("shelf", "cloud", "paper", "drift", "model", "token") for c in range(100, 220)]
+    p = made_of("client.py", *(f"{w}.{e}" for w, e in zip(words, ("go", "ts", "py", "json") * 9999)))
+    p.sounds("py")
+    begun = time.process_time()
+    assert p.fix("That is fine now. Go ahead and open klient dot py. " + "The list is long. Go through it. " * 9).startswith("That is fine now. Go ahead and open client.py. The")
+    assert time.process_time() - begun < 0.1
+
+
+def test_a_file_name_with_a_line_break_is_left_out(tmp_path):
+    for f in ("engine\r.py", "client.py"):
+        (tmp_path / f).write_text("")
+    assert project._read(tmp_path, 0).files == {"py": {"client": "client.py"}}
+
+
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc")
 def test_the_folder_of_a_terminal(tmp_path):
     import os

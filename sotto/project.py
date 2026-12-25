@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
-from .learn import alike, sound
+from .learn import Sounds, alike, sound
 from .system import MAC
 
 _DEFINED = re.compile(r"^[ \t]*(?:export\s+|pub(?:\([a-z]+\))?\s+|public\s+|private\s+|static\s+|async\s+|default\s+)*"
@@ -200,6 +200,7 @@ _ENDS = {"py": "py|p y|pie|pi|pai", "js": "js|j s|jay ?ess", "ts": "ts|t s", "ts
          "yml": "yml|y m l|yaml|iml|y ml|wml", "yaml": "yaml|yammel", "json": "json|jason|j son", "toml": "toml|tom l|tomal|tommel", "sh": "sh|s h", "css": "css|c s s", "html": "html|h t m l",
          "txt": "txt|t x t|text", "c": "c|see", "h": "h|aitch", "cpp": "cpp|c p p|c plus plus", "java": "java", "kt": "kt|k t", "rb": "rb|r b", "php": "php|p h p", "sql": "sql|s q l|sequel",
          "lock": "lock", "env": "env|e n v", "cfg": "cfg|c f g|config", "conf": "conf", "ini": "ini|i n i", "spec": "spec", "vue": "vue|view", "svelte": "svelte", "swift": "swift", "lua": "lua"}
+_WORDS = {"go", "c", "h", "java", "lock", "spec", "swift"}  # endings that begin a sentence just as well: "Restart the server. Go ahead."
 _CUE = r"function|method|class|variable|component|struct|type|interface|hook|module|test|constant"
 
 
@@ -211,33 +212,51 @@ def _parts(name: str) -> list[str]:
     return re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name).replace("_", " ").split()
 
 
+@lru_cache(maxsize=200)
+def _ending(end: str) -> tuple[re.Pattern, re.Pattern]:
+    """What finds file names with this ending: its end alone, to be quick, and with up to four words before it. "engine dot pie", "engine.pi", "engine. py", but not "Check the notes. Text is small"."""
+    real, heard = re.escape(end), _ENDS.get(end, re.escape(end))
+    dot = rf"(?: dot (?:{heard})|\.(?:{real}|(?-i:{heard}))" + ("" if end in _WORDS else rf"|(?-i:\. {real})") + r")\b"
+    return re.compile(dot, re.I), re.compile(rf"((?:[\w'-]+ ){{0,3}}[\w'-]+){dot}", re.I)
+
+
 @dataclass
 class Project:
     files: dict[str, dict[str, str]] = field(default_factory=dict)  # ending -> {letters of the stem: file name}
     folder: str = ""  # the top of the project
     names: dict[str, str] = field(default_factory=dict)  # letters of an identifier with several words -> the identifier
+    _heard: dict[str, tuple[Sounds, dict[str, str]]] = field(default_factory=dict, repr=False, compare=False)  # ending -> how the files sound
 
     def fix(self, said: str) -> str:
         """Spoken file names and identifiers, written the way the project writes them. Strict, because everyday words are everywhere in code."""
-        for end, stems in self.files.items():
-            if "dot" not in said.lower() and "." not in said:
-                break
-            rx = re.compile(rf"((?:[\w'-]+ ){{0,3}}[\w'-]+)(?: dot |\. ?)(?:{_ENDS.get(end, re.escape(end))})\b", re.I)
-            said = rx.sub(lambda m: self._file(m, stems), said)
+        for end in self.files if "." in said or " dot " in said.lower() else ():
+            there, whole = _ending(end)
+            if there.search(said):
+                said = whole.sub(lambda m: self._file(m, end), said)
         if self.names:
             said = re.sub(rf"\b({_CUE}) (?:called |named )?((?:[\w'-]+ ){{0,3}}[\w'-]+)", lambda m: self._after(m), said, flags=re.I)
             said = re.sub(rf"((?:[\w'-]+ ){{1,4}})({_CUE})\b", lambda m: self._before(m), said, flags=re.I)
             said = self._long(said)
         return said
 
-    @staticmethod
-    def _file(m: re.Match, stems: dict[str, str]) -> str:
+    def sounds(self, end: str) -> tuple[Sounds, dict[str, str]]:
+        """How the files with this ending sound: there may be thousands, so that's worked out once."""
+        if end not in self._heard:
+            heard: dict[str, str] = {}
+            for k, name in sorted(self.files[end].items(), key=lambda f: f[1]):
+                if len(k) > 3:
+                    heard[sound(k)] = name
+            self._heard[end] = Sounds(heard), heard
+        return self._heard[end]
+
+    def _file(self, m: re.Match, end: str) -> str:
         words = m[1].split(" ")
         for i in range(len(words)):  # the longest run of words that names a file
-            if name := stems.get(_letters("".join(words[i:]))):
+            if name := self.files[end].get(_letters("".join(words[i:]))):
                 return " ".join([*words[:i], name])
-        last = [(alike(sound(" ".join(words[i:])), sound(k)), i, n) for i in range(len(words)) for k, n in stems.items() if len(k) > 3]
-        best = max(last, default=(0, 0, ""))
+        sounds, names = self.sounds(end)
+        said = [sound(" ".join(words[i:])) for i in range(len(words))]
+        best = max(((alike(snd, s), i, names[s]) for i, snd in enumerate(said) for s in sounds.like(snd, 0.9, 1 + len(snd) // 3)), default=(0, 0, ""))
         return " ".join([*words[:best[1]], best[2]]) if best[0] >= 0.9 else m[0]
 
     def _after(self, m: re.Match) -> str:
@@ -277,8 +296,10 @@ def _read(folder: Path, _minute: int) -> Project:
     counts: Counter = Counter(f.name for f in files)
     for f in sorted(files, key=lambda f: (counts[f.name], len(f.parts))):
         stem, dot, ending = f.name.rpartition(".")
-        if dot and stem and ending.lower() in _ENDS and _letters(stem):
+        if dot and stem and ending.lower() in _ENDS and _letters(stem) and f.name.isprintable():  # a line break in a name would be typed as one
             project.files.setdefault(ending.lower(), {}).setdefault(_letters(stem), f.name)
+    for ending in project.files:
+        project.sounds(ending)
     changed = []
     for f in files:
         if f.suffix in _CODE:
