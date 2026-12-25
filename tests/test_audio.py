@@ -73,6 +73,13 @@ def test_a_key_click_is_not_a_voice():
     assert not audio.voice(room(3, 12).astype("<i2").tobytes())
 
 
+def test_a_hum_is_not_a_voice():
+    t = np.arange(audio.RATE * 2) / audio.RATE
+    for pitch in (100, 120, 180):  # a power supply, a fan
+        hum = sum(np.sin(2 * np.pi * pitch * n * t) / n for n in range(1, 9)) * 150
+        assert not audio.voice((hum + room(2, 1)).astype("<i2").tobytes())
+
+
 def test_a_voice_is_found_however_quiet_and_late():
     with wave.open(str(Path(__file__).parent / "data/speech.wav")) as f:
         speech = np.frombuffer(f.readframes(f.getnframes()), "<i2").astype(float)
