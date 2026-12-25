@@ -219,6 +219,17 @@ def test_a_word_that_is_said_every_day_doesnt_swallow_its_neighbours():
             assert Personal([Term(mine, uses=uses)]).fix(f"I spoke with {heard} about it")[0] == f"I spoke with {mine} about it"
 
 
+def test_swearing_is_no_misheard_name():
+    from sotto.store import Store
+    p = Personal([Term(w, uses=3000) for w in ("Bach", "Beach", "Bich", "Fuchs", "Schitt", "Fock", "Dyck", "Coq", "Krapp", "Hoar", "Tvat")])
+    for said in ("Yo, what's up, biatch? Let's get this shit done.", "What the fuck is going on, you asshole?", "That bitch of a bug is back, damn it.", "He's a dick, a prick and a twat.", "What a fuckin clusterfuck, this crap sucks ass.", "This shitshow was batshit from the start, dipshit."):
+        assert p.fix(said)[0] == said
+    s = Store(":memory:")
+    for _ in range(4):
+        s.learn_use("What a clusterfuck, biatch, and that is a shitshow")
+    assert not s.words(), "and nothing for the dictionary"
+
+
 def test_ordinary_sentences_stay_with_many_words_in_the_dictionary():
     import re
     here = learn.Path(__file__).resolve().parents[1]
