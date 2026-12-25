@@ -260,6 +260,41 @@ def test_a_word_they_have_needs_no_question(life):
     e.typed.emit("Ask kara", False)
     life.press(*["back"] * 4, "Kyra", "")
     assert e.state == "idle" and life.store.db.execute("SELECT heard FROM confusions WHERE typed='Kyra'").fetchone()[0] == "kara"
+    assert life.said == ["Got it. “kara” becomes “Kyra” from now on."], "but it says so, or it looks as if nothing had happened"
+    e.typed.emit("Ask kara", False)
+    life.press(*["back"] * 4, "Kyra", "")
+    assert len(life.said) == 1, "once"
+
+
+def test_a_word_they_have_can_be_written_differently(life):
+    """It was in the dictionary as "kyra", so that's what every dictation wrote, and changing it to "Kyra" did nothing."""
+    life.store.add_word("kyra", "keera")
+    e = life.engine
+    assert life.store.personal().fix("Ask Kira about it")[0]
+    e.typed.emit("Ask kyra about it", False)
+    life.press(*["left"] * 9, *["back"] * 4, "Kyra", "")
+    assert e._notice == "Write “Kyra” from now on?" and "kyra" in e._detail and e._action == "Yes"
+    assert [w["word"] for w in life.store.words()] == ["kyra"], "nothing without a yes"
+    e.act()
+    assert [(w["word"], w["sounds"]) for w in life.store.words()] == [("Kyra", "keera")]
+    assert life.store.personal().fix("tell keera hi")[0] == "tell Kyra hi"
+
+
+def test_small_letters_typed_in_a_hurry_change_nothing(life):
+    life.store.add_word("GitHub")
+    life.engine.typed.emit("open GitHub now", False)
+    life.press(*["left"] * 4, *["back"] * 6, "github", "")
+    assert life.engine.state == "idle" and [w["word"] for w in life.store.words()] == ["GitHub"]
+
+
+def test_misheard_and_written_differently_at_once(life):
+    life.store.add_word("kyra")
+    e = life.engine
+    e.typed.emit("Ask kara", False)
+    life.press(*["back"] * 4, "Kyra", "")
+    assert e._notice == "Write “Kyra” from now on?"
+    e.act()
+    assert life.store.personal().fix("Tell kara that I called")[0] == "Tell Kyra that I called"
 
 
 def test_switched_off_no_key_is_looked_at(life):

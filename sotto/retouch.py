@@ -161,9 +161,14 @@ class Copy:
                         or self.at == end and sounds[0] != sounds[1] and sounds[0].startswith(sounds[1]))
         return False
 
-    def found(self) -> list[Fix]:
+    def found(self, known: dict[str, str] | None = None) -> list[Fix]:
+        """`known`: the words of the dictionary, as they are written there."""
         out = []
         for old, new, start, end in self.changes():
+            was, now = learn.WORD.findall(old), learn.WORD.findall(new)
+            for x, y in zip(was, now) if len(was) == len(now) else ():  # only written differently: kyra, Kyra
+                if known and x != y and x.lower() == y.lower() and known.get(x.lower()) == x and not y.islower():  # small letters are quickly typed, and mean nothing
+                    out.append(Fix(x, y, x))
             for heard, typed in learn.changes(old, new):
                 heard, typed = (re.sub(r"[’']s$", "", w) for w in (heard, typed))
                 at = re.search(rf"(?<!\w){re.escape(typed)}(?!\w)", self.text[start:])
@@ -183,6 +188,7 @@ class Copy:
 class Fix(NamedTuple):
     heard: str
     typed: str
+    known: str = ""  # how it's written in the dictionary, if it's there already
 
 
 class Retouch(QObject):
@@ -200,6 +206,7 @@ class Retouch(QObject):
         self._since = 0.0            # when the first of these came up. 0: it isn't there
         self._shown = 0.0            # and for how long it could be read so far
         self._question = ""
+        self._learned = ""           # to be said as soon as nobody is talking
         self._clicked = 0.0
         self._window = None
         engine.changed.connect(self._show)
@@ -316,7 +323,8 @@ class Retouch(QObject):
         if not (still and any(c.halfway() for c in self.copies)):
             sense = {id(c): c.makes_sense() for c in self.copies}
             best = max(sense.values())
-            found = next(filter(None, (c.found() for c in sorted(self.copies, key=lambda c: -sense[id(c)]) if sense[id(c)] > best - 0.2)), [])
+            known = {t.word.lower(): t.word for t in self.store.personal().terms}
+            found = next(filter(None, (c.found(known) for c in sorted(self.copies, key=lambda c: -sense[id(c)]) if sense[id(c)] > best - 0.2)), [])
         # After a pause, a letter still belongs to it if it goes into the middle of the text, or where something was changed.
         self.begun = still and any(c.at < len(c.text) or any(start <= c.at <= end for _, _, start, end in c.changes()) for c in self.copies)
         personal = self.store.personal()
@@ -326,9 +334,16 @@ class Retouch(QObject):
             if pair in self._had:
                 continue
             self._had.add(pair)
-            if f.typed.lower() in known:
-                self.store.learn_fix(f.heard, known[f.typed.lower()])  # it's theirs already: only the mishearing is new
-            elif (f.typed.lower(), known.get(pair[0])) in personal.confusions:
+            mine = known.get(f.typed.lower(), "")
+            if mine and f.heard.lower() != mine.lower():  # it's theirs already: only the mishearing is new
+                new, always = (f.heard.lower(), mine) not in personal.confusions, learn.would_change(personal, f.heard, mine)
+                self.store.learn_fix(f.heard, mine)
+                if new and mine == f.typed and not self._waiting:
+                    self._learned = f"Got it. “{f.heard}” becomes “{mine}” from now on." if always else f"Got it. LibreWispr listens for {mine} there."
+            if mine == f.typed:
+                continue
+            f = f._replace(known=mine)
+            if (f.typed.lower(), known.get(pair[0])) in personal.confusions:
                 self.store.unlearn(f.typed, known[pair[0]])  # what they once said yes to was wrong this time
             elif self._asked[pair] < OFTEN and not self.store.refused(f.heard, f.typed):
                 self._asked[pair] += 1
@@ -348,9 +363,15 @@ class Retouch(QObject):
             self._shown, self._since = self._shown + time.monotonic() - self._since, 0.0
             if e.state == "idle" or self._shown > READ_S:  # it went by itself, or was there for long enough
                 self._next()
+        if self._learned and e.state == "idle" and not e.recorder and not e.working:
+            said, self._learned = self._learned, ""
+            return e.tell(said)
         if self._waiting and not self._since and e.state == "idle" and not e.recorder and not e.working:
             f = self._waiting[0]
             self._since = time.monotonic()
+            if f.known:
+                self._question = f"Write “{f.typed}” from now on?"
+                return e.offer(self._question, "Yes", self._add(f), f"In your dictionary it is “{f.known}”.")
             all_of_them = learn.would_change(self.store.personal(), f.heard, f.typed)
             self._question = f"Add “{f.typed}” to your dictionary?"
             e.offer(self._question, "Add", self._add(f), f"From then on, every “{f.heard}” becomes “{f.typed}”." if all_of_them else f"You changed it from “{f.heard}”.")
@@ -374,7 +395,10 @@ class Retouch(QObject):
         def add() -> None:
             self._waiting = deque(w for w in self._waiting if w != f)
             self._since = self._shown = 0.0
-            self.store.add_fix(f.heard, f.typed)
+            if f.known and (old := next((w for w in self.store.words() if w["word"] == f.known), None)):
+                self.store.change_word(old["id"], f.typed, old["sounds"])
+            else:
+                self.store.add_fix(f.heard, f.typed)
             self.engine.wordsLearned.emit()
             self.engine.tell(f"Got it. LibreWispr listens for {f.typed} now.")
         return add
