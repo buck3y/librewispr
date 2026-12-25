@@ -494,6 +494,11 @@ _IMAGE = "application/x-qt-image"
 PASSING = 'application/x-qt-windows-mime;value="ExcludeClipboardContentFromMonitorProcessing"' if WINDOWS else "x-kde-passwordManagerHint"
 
 
+def same(words: str, there: str) -> bool:
+    """Some clipboard managers tidy up what they keep."""
+    return bool(words) and "".join(words.split()) == "".join(there.split())
+
+
 class ClipboardText(QMimeData):
     """Remembers when apps asked what is on the clipboard, and when one actually fetched the text."""
 
@@ -502,6 +507,7 @@ class ClipboardText(QMimeData):
         self.asked = self.served = 0.0
         self.reads: list[float] = []
         self.serial = 0
+        self.taken = False  # a clipboard manager holds the words now, in our place
         self.words = value  # for ourselves: asking for text() would count as an app that fetched it
         self.setText(value)
         # Clipboard managers and Windows' clipboard history skip entries marked like this.
@@ -514,7 +520,8 @@ class ClipboardText(QMimeData):
 
     def retrieveData(self, mime, type_):
         self.served = time.monotonic()
-        self.reads.append(self.served)
+        if mime not in (PASSING, OURS):  # only clipboard managers look at these, and then they leave the words alone
+            self.reads.append(self.served)
         return super().retrieveData(mime, type_)
 
     def fetched(self) -> str:
@@ -1178,10 +1185,11 @@ class Engine(QObject):
         session.sent, session.sent_to, self._begun, self._stop, self._enter_after = done, target.get("window"), session, False, False
         self._paste(self._spaced(done, target), target, picture=self.picture.waiting())
 
-    def _not_begun(self) -> None:
-        """The beginning couldn't be typed after all, so the whole text is still to come."""
+    def _not_begun(self, left: str) -> None:
+        """The beginning couldn't be typed to its end, so what is left of it is still to come."""
         if self._begun:
-            self._begun.sent, self._begun = "", None
+            sent = self._begun.sent
+            self._begun.sent, self._begun = sent[:max(0, len(sent) - len(left))], None
 
     def _gap(self) -> int:
         """How long to wait before the next part goes on the clipboard, counted from the last key press. Apps then get SETTLE_MS more to notice it."""
@@ -1217,7 +1225,7 @@ class Engine(QObject):
             return False
         rest = out[len(session.sent):]
         self._pasting = True
-        QTimer.singleShot(self._gap(), lambda: self._paste(rest, target))
+        QTimer.singleShot(self._gap(), lambda: self._paste(rest, target) if rest.strip() else self._finish(target, self._over))  # nothing is left if the last sentence was taken back
         return True
 
     def _on_done(self, session: Session, result: dict) -> None:
@@ -1307,13 +1315,12 @@ class Engine(QObject):
             return self._leave(out)
         if self.desktop.clicked():
             self._moved(True)
-        self._stop = not edit and stop_left_out(result["raw"], out)
+        self._stop, self._enter_after = not edit and stop_left_out(result["raw"], out), result.get("enter", False)
         if session.sent:
             if not self._follow_up(session, out, target):
                 return
         else:
             self._paste(out if edit else self._spaced(out, target), target, picture=not edit and self.picture.waiting())
-        self._enter_after = result.get("enter", False)
         if session.remark:
             show("notice", session.remark)
         elif self._ours:  # otherwise it's still to come
@@ -1486,10 +1493,26 @@ class Engine(QObject):
         if self._ours is None and not known and hasattr(self.desktop, "read_clipboard"):
             self._copied = Copied(self.desktop.read_clipboard)
 
+    def _there(self, mine) -> bool:
+        """Is what we put on the clipboard still on it? Asked in a way that doesn't look like a program that comes for the words."""
+        return self.desktop.clipboard_serial() == mine.serial if mine.serial else QGuiApplication.clipboard().mimeData() is mine
+
+    def _taken(self, mine) -> bool | None:
+        """Somebody else has the clipboard now. Is it a clipboard manager, with our own words? None: that's still being found out."""
+        if not hasattr(self.desktop, "read_clipboard"):
+            return same(getattr(mine, "words", ""), QGuiApplication.clipboard().text())
+        if not self._copied:
+            self._copied = Copied(self.desktop.read_clipboard)
+        return same(getattr(mine, "words", ""), self._copied.data().text()) if self._copied.done else None
+
     def _keep_clipboard(self, then) -> None:
         """Remember what the user had copied, unless one of our own entries is on the clipboard now. Then go on."""
         if self._ours is not None:
-            return then()
+            if self._there(self._ours) or (taken := self._taken(self._ours)):
+                return then()
+            if taken is None:
+                return QTimer.singleShot(8, lambda: self._keep_clipboard(then))
+            self._ours = None  # somebody copied something else since
         if not hasattr(self.desktop, "read_clipboard"):
             self._saved = QMimeData()
             current, end = QGuiApplication.clipboard().mimeData(), time.monotonic() + CLIPBOARD_S
@@ -1559,10 +1582,10 @@ class Engine(QObject):
             # Code editors copy the whole line when nothing is selected.
             if value.endswith("\n") and value.count("\n") == 1 and (primary is None or primary.strip() != value.strip()):
                 value = ""
-            saved, self._ours, self._saved, self._pasting = self._saved, None, None, False
+            saved, self._ours, self._saved = self._saved, None, None
             self._give_back(saved)
             finish(value)
-            self._flush()
+            self._over()
         self._keep_clipboard(copy)
 
     def _paste(self, out: str, target: dict, waited: int = 0, picture: bool = False) -> None:
@@ -1575,32 +1598,46 @@ class Engine(QObject):
             if waited < 1500 or talking:
                 QTimer.singleShot(15, lambda: self._paste(out, target, waited + 15, picture))
                 return
-            self._pasting, self._ours, self._saved = False, None, None
-            self._leave(out + "".join(self._parts), f"A key was held down. Copied, so press {PASTE}")
-            self._parts = []
-            self._not_begun()
-            return self._flush()
+            return self._unanswered(out, "A key was held down")
         if not picture:
             return self._keep_clipboard(lambda: self._put(out, target))
         return self._keep_clipboard(lambda: self.picture.first(self._saved, target, out, lambda _done, rest: self._paste(rest, target)))
 
-    def _put(self, out: str, target: dict) -> None:
+    def _put(self, out: str, target: dict, since: float = 0.0, again: int = 0) -> None:
         log("paste: start", "terminal" if target.get("terminal") else "")
-        board = QGuiApplication.clipboard()
+        board, now, number = QGuiApplication.clipboard(), time.monotonic(), self.desktop.clipboard_serial()
         self._ours = mine = ClipboardText(out)
         self._show(mine)
+
+        def once_more() -> None:
+            self._put(out, target, since or now, again)
+        if not hasattr(self.desktop, "read_clipboard") and not self._there(mine):  # on Windows, another program may have it open. Keys pressed now would paste what was on it before
+            if since and now - since > CLIPBOARD_S:
+                return self._unanswered(out, "Another program was using the clipboard")
+            if new := self.desktop.clipboard_serial() != number:
+                self._ours = None  # something was copied at this very moment, so look at it first
+            return QTimer.singleShot(50, lambda: self._keep_clipboard(once_more) if new else once_more())
         self._also = None
         if hasattr(self.desktop, "prepare") or target.get("insert"):  # Shift+Insert, which terminals take from here
             self._also = ClipboardText(out)
             board.setMimeData(self._also, board.Mode.Selection)
-        self._send_keys(mine, target, time.monotonic(), self.desktop.ping(target) if hasattr(self.desktop, "ping") and not self.desktop.silent(target) else None)
+        self._send_keys(mine, target, time.monotonic(), self._ask(target), again)
         if self._state == "processing" and not self.pending:
             self._set("idle")
+
+    def _ask(self, target: dict):
+        """Is the program in front awake? Returns what tells when it answered, or None if it can't."""
+        return self.desktop.ping(target) if hasattr(self.desktop, "ping") and not self.desktop.silent(target) else None
 
     def _show(self, mine: ClipboardText) -> None:
         """Our own words on the clipboard, for as long as it takes to paste them."""
         if not (hasattr(self.desktop, "put") and self.desktop.put(mine)):
             QGuiApplication.clipboard().setMimeData(mine)
+        self._number(mine)
+
+    def _number(self, mine) -> None:
+        """On macOS, only the clipboard's number tells whether it's still ours. On Windows Qt knows, and there the number may go up when somebody fetches the words."""
+        mine.serial = self.desktop.clipboard_serial() if hasattr(self.desktop, "put") else 0
 
     def _give_back(self, saved: QMimeData) -> None:
         """What the user had copied, as it was."""
@@ -1610,132 +1647,207 @@ class Engine(QObject):
         board.setMimeData(marked(saved)) if saved.formats() else board.clear()
 
     @staticmethod
-    def settled(mine, since: float) -> bool:
-        """Has everybody had a look at what was put on the clipboard at that moment?"""
-        now = time.monotonic()
-        return now - max(since, mine.asked) >= SETTLE_MS / 1000 or now - since >= 0.25
+    def settling(mine, since: float) -> int:
+        """How many ms it takes until everybody has had a look at what was put on the clipboard at that moment."""
+        return max(0, math.ceil(1000 * (min(max(since, mine.asked) + SETTLE_MS / 1000, since + 0.25) - time.monotonic())))
 
     def own(self, data):
-        """This is ours, so it must not be kept as what the user had copied."""
+        """This goes on the clipboard and is ours, so it must not be kept as what the user had copied."""
         self._ours = marked(data)
+        QGuiApplication.clipboard().setMimeData(data)
+        self._number(data)
         return data
 
-    def _in_the_way(self) -> bool:
-        """Has the next dictation begun, with a key that would make another shortcut of the paste? Then it waits for that to end, as in _flush. Ctrl does no harm, and macOS is told which keys count."""
-        return not MAC and self.config["hotkey"] in ("Control_Super", "Super_R", "Alt_R", "Shift_R") and bool(self.recorder) and not self._free and self.desktop.modifiers_down()
+    def in_front(self, target: dict) -> bool:
+        """Is it still the same window that keys go to?"""
+        return (self.desktop.focused() or {}).get("window") == target.get("window")
 
-    def _send_keys(self, mine: ClipboardText, target: dict, since: float, awake=None) -> None:
+    def in_the_way(self, target: dict) -> bool:
+        """Is a key held that would make another shortcut of the paste? If the next dictation has begun with it, this waits for that to end, as in _flush.
+        Ctrl does no harm then, except to Shift+Insert, which xterm takes all the same. And macOS is told which keys count."""
+        if MAC or not self.desktop.modifiers_down():
+            return False
+        return not self.recorder or self._free or self.config["hotkey"] in ("Control_Super", "Super_R", "Alt_R", "Shift_R") or bool(target.get("insert")) and not target.get("xterm")
+
+    def _send_keys(self, mine: ClipboardText, target: dict, since: float, awake=None, again: int = 0) -> None:
         if self._ours is not mine:
             return
         # A program that is busy hasn't noticed the new clipboard yet. Keys that are pressed now would wait in its queue, and whatever is on the clipboard when
         # their turn comes would be pasted: the next text twice, for example, and this one never.
+        now = time.monotonic()
         answered = awake() if awake else since
-        if not answered and time.monotonic() - since > (PATIENT_S if self.desktop.answers(target) else ANSWERS_S):
+        if not answered and now - since > (PATIENT_S if self.desktop.answers(target) else ANSWERS_S):
             awake(last=True)
             if self.desktop.answers(target):
-                return self._unanswered(mine)
-            answered = since
-        if not answered:
-            return QTimer.singleShot(10, lambda: self._send_keys(mine, target, since, awake))
-        if time.monotonic() - since > 0.4:  # somebody may have done something else meanwhile
-            if (self.desktop.focused() or {}).get("window") != target.get("window"):
-                return self._unanswered(mine, "The window changed. Copied, so press " + PASTE)
-            if self.desktop.modifiers_down() and time.monotonic() - since < 60:
-                return QTimer.singleShot(15, lambda: self._send_keys(mine, target, since, awake))
+                return self._unanswered(mine.words)
+            awake, answered = None, since
         # GTK apps ask what a new clipboard holds as soon as it changes. Until they have the answer they
         # believe it is empty, and Ghostty then passes Ctrl+Shift+V to the program instead of pasting.
         # So let those questions come in and be answered before pressing the keys.
-        if not self.settled(mine, answered) or self._in_the_way():
-            return QTimer.singleShot(10, lambda: self._send_keys(mine, target, since, awake))
+        if wait := self.settling(mine, answered) if answered else 3 if now - since < 0.1 else 10:
+            return QTimer.singleShot(min(wait, 10), lambda: self._send_keys(mine, target, since, awake, again))
+        # Somebody may have done something else meanwhile. This has to be looked at now, and not earlier.
+        if self.in_the_way(target) or now - since > 0.4 and self.desktop.modifiers_down():
+            return self._paste(mine.words, target)  # that waits for the key
+        if not self.in_front(target):
+            return self._unanswered(mine.words, "The window changed")
+        if not mine.taken and not self._there(mine):
+            def look() -> None:
+                if self._ours is mine:  # a clipboard manager has the same words, so they can be pasted from there
+                    mine.taken = True
+                    return self._send_keys(mine, target, since, awake, again)
+                return self._put(mine.words, target, again=again + 1) if again < 2 else self._unanswered(mine.words, "Something else was copied at the same moment")
+            return self._keep_clipboard(look)
         self.keys.ignore_for(0.25)
         now = time.monotonic()  # before the keys: on Windows, apps come for the words within the same tick of the clock
         if self.desktop.paste({**target, "text": mine.words}) is False:  # not allowed to press keys: leave it ready to paste by hand
-            self._pasting, self._ours, self._saved, self._parts = False, None, None, []
-            self._not_begun()
+            if self._begun:  # all of it will say so
+                return self._unanswered(mine.words)
+            self._ours = self._saved = None
             QGuiApplication.clipboard().setMimeData(plain(self._last_text or mine.words))
             if getattr(self.desktop, "may_ask", False):
                 self.offer(f"Copied. Press {PASTE} to paste it", "Paste for me", lambda: self.desktop.ask_soon(self._allowed.emit))
             else:
                 self.tell(f"Copied. Press {PASTE} to paste it")
-            return self._flush()
+            return self._over()
         log("paste: keys sent")
         before, self._caret = self._ended, Caret(target["class"], now, mine.words, target, self._stop)
         self._ended = self._caret
         self._pasted_to = target
         self.typed.emit(mine.words, bool(before and (before.app, before.target.get("window")) == (target["class"], target.get("window"))))
-        self._restore(mine, now, target)
+        self._restore(mine, now, target, self._ask(target))
 
-    def _unanswered(self, mine: ClipboardText, why: str = f"That program isn't answering. Copied, so press {PASTE}") -> None:
-        """The words can't be pasted now. All of them stay on the clipboard."""
-        begun = self._begun
-        self._pasting, self._ours, self._saved, self._parts, self._ended, self._caret = False, None, None, [], None, None
-        self._not_begun()
-        if not begun:  # otherwise all of it is still to come
-            self._leave(self._last_text.strip() or mine.words, why)
+    def _over(self) -> None:
+        """A paste has ended, whatever came of it. What has waited for that goes on."""
+        self._pasting, self._enter_after, self._begun, self._parts = False, False, None, []
         self._flush()
+
+    def _finish(self, target: dict, then, since: float = 0.0) -> None:
+        """The words are there. If Enter was said, it belongs to them: only in the same window, never together with a key that is held, and before the next text."""
+        if self._enter_after:
+            since, held = since or time.monotonic(), self.desktop.modifiers_down()
+            if held and (self.recorder and not self._free or time.monotonic() - since < 1.5):
+                return QTimer.singleShot(15, lambda: self._finish(target, then, since))
+            if held or not self.in_front(target):
+                self.tell("A key was held down, so Enter wasn't pressed" if held else "The window changed, so Enter wasn't pressed")
+            else:
+                self.keys.ignore_for(0.25)
+                self.desktop.press_enter()
+                self._caret = self._ended = None  # most likely sent
+        then()
+
+    def _unanswered(self, left: str, why: str = "That program isn't answering") -> None:
+        """The words can't be pasted now. All of them stay on the clipboard. `left`: those that haven't been typed yet, without the parts that follow."""
+        saved, self._ours, self._saved = self._saved, None, None
+        left += "".join(self._parts)
+        if self._begun:  # all that is left is still to come
+            self._not_begun(left)
+            if saved:
+                self._give_back(saved)
+        else:
+            whole = self._last_text.strip() or left
+            self._leave(whole, f"{why}, so the end is missing there. All of it is copied" if len(left.strip()) < len(whole) else f"{why}. Copied, so press {PASTE}")
+        self._over()
 
     def _fetched(self, mine: ClipboardText, since: float) -> float:
         """When a program came for the words after the keys were pressed. 0.0: not yet."""
         return next((t for t in sorted([*mine.reads, *(self._also.reads if self._also else [])]) if t >= since), 0.0)
 
-    def _restore(self, mine: ClipboardText, since: float, target: dict) -> None:
-        told = False
+    def _restore(self, mine: ClipboardText, since: float, target: dict, awake=None) -> None:
+        """The next text may follow as soon as a program has come for this one, and what the user had copied goes back on the clipboard a moment later.
+        `awake`: asked after the keys, so until it answers, the program stands still. The keys wait in its queue then, and it will come for whatever is on the clipboard
+        when it gets to them. Ghostty even crashed when that had changed."""
+        begun, unseen = self._begun is not None, hasattr(self.desktop, "prepare")  # on Wayland nobody can be seen coming
+        told = ending = over = False
+        heard, asked, lost = 0.0 if awake else since, since, 0.0
+
+        def end() -> None:
+            nonlocal over
+            over = True
+            self._over()
 
         def step():
-            nonlocal told
-            if self._ours is not mine:
-                return  # a newer paste took over
-            board = QGuiApplication.clipboard()
-            now = time.monotonic()
-            serial = self.desktop.clipboard_serial()
-            mine.serial = mine.serial or serial
-            asked = mine.asked
-            # Without a number that goes up, Qt only knows that the clipboard is this program's. But people copy in LibreWispr's window too.
-            gone = serial != mine.serial if serial else not board.ownsClipboard() or not board.mimeData().hasFormat(PASSING)
-            mine.asked = asked  # that was us
+            nonlocal told, ending, over, awake, heard, asked, lost
+            over = over or not self._pasting  # correct() has given up on it
+            if self._ours is not mine or over and self._pasting:  # a newer paste took over
+                return awake and awake(last=True)
+            now, came = time.monotonic(), self._fetched(mine, since)
+            answer = awake() if awake else since
+            if answer and (not heard or answer - asked > 0.3):
+                heard = answer
+            deaf = not answer and self.desktop.answers(target) and now - asked > (0.3 if heard else 0)
+            if awake and answer and not came and now - asked > 1:  # is it still there? It may have stopped halfway
+                awake, asked = self._ask(target), now
+            gone = False
+            if not mine.taken and not self._there(mine):
+                lost = lost or now
+                taken = self._taken(mine) if hasattr(self.desktop, "read_clipboard") else False
+                if taken is None:
+                    return QTimer.singleShot(8, step)
+                mine.taken = taken and lost - (came or since) < 0.6  # later, somebody may have copied just what we typed
+                gone = not mine.taken  # the user copied something meanwhile
+            if gone and deaf and not came and now - since < PATIENT_S:  # there's still time to put the words back
+                def back() -> None:
+                    self._ours = new = ClipboardText(mine.words)
+                    self._show(new)
+                    self._restore(new, since, target, awake)
+                return self._keep_clipboard(back)
             if gone:
-                self._ours = self._saved = None  # the user copied something meanwhile
-            came = self._fetched(mine, since)
-            blind = MAC and not came and bool(mine.reads)  # macOS keeps the words after the first program has fetched them, and nobody can be seen after that
+                self._ours = self._saved = None
+            blind = not came and (mine.taken or MAC and bool(mine.reads))  # macOS keeps the words after the first program has fetched them, and nobody can be seen after that
+            nobody = not came and not blind and not unseen
             calm = 0 if target.get("terminal") or self._parts else max(CALM_S, 1.5 * (came - since))  # whoever was slow to come is slow with the rest as well
             done = gone or came and (now - max(came, mine.asked) >= calm or now - came > 1.5)
-            if self._pasting and (done or not came and now - since > (0.4 if hasattr(self.desktop, "prepare") else 0.8 if blind else COMES_S)):  # on Wayland nobody can be seen coming
-                if self._parts and not came and not gone and not mine.reads and not hasattr(self.desktop, "prepare"):
-                    return self._unanswered(mine)
-                if self._parts:  # the rest of a long text
+            late = not came and now - max(heard, since) > (0.4 if unseen else 0.8 if blind else COMES_S)
+            if not over and not ending and (gone or not deaf and (done or late) or deaf and now - since > (COMES_S if came else PATIENT_S)):
+                if awake and not answer:
+                    awake(last=True)
+                if nobody:
+                    self._ended = self._caret = None
+                if nobody and begun:
+                    self._not_begun(mine.words + "".join(self._parts))
+                elif nobody and gone:
+                    self.tell("Something else was copied at that moment, so your words may be missing", self._last_text.strip() or mine.words)
+                elif nobody and (self._parts or deaf):
+                    return self._unanswered(mine.words)
+                elif self._parts:  # the rest of a long text
                     wait = max(self._gap(), round(PART_MS - SETTLE_MS - (now - came) * 1000))
                     return QTimer.singleShot(wait, lambda: self._paste(self._parts.pop(0), target))
-                self._pasting, self._begun = False, None
-                if self._enter_after:
-                    self._enter_after = False
-                    self._caret = self._ended = None  # most likely sent
-                    QTimer.singleShot(60, lambda: (self.keys.ignore_for(0.25), self.desktop.press_enter()))
-                self._flush()
-                if self._pasting or self._ours is not mine:
-                    return  # the next paste takes over. If nothing came of it, there is none, and this one goes on to give back what was copied
+                ending = True
+                if nobody and gone:
+                    QTimer.singleShot(1000, end)  # it may be on its way to the clipboard just now, and must not take the next text for this one
+                elif self._enter_after and not nobody:
+                    QTimer.singleShot(60, lambda: self._finish(target, end))
+                else:
+                    end()
+                    if self._pasting:
+                        return None  # the next one takes over. If nothing came of it, there is none, and this one goes on to give back what was copied
             if gone:
-                return
+                return None
             # Slow apps can take seconds to ask for the text. Restoring too soon would paste the old clipboard.
             # Count from the first read after the keys were pressed: earlier ones are clipboard managers having a look,
             # and one that keeps looking must not hold things up.
-            nobody, words = not came and not blind and not hasattr(self.desktop, "prepare"), self._last_text.strip() or mine.words.strip()
-            if nobody and not told and now - since > NOBODY_S and self._state == "idle":
+            words = self._last_text.strip() or mine.words.strip()
+            if nobody and not begun and not told and not deaf and now - max(heard, since) > NOBODY_S and self._state == "idle":
                 told = True
                 self.tell(LEFT, words)
             elif told and came and self._detail == words:
                 self._dismiss()  # it only took its time
-            if nobody and now - since > 7:  # what had been copied before would be of less use now
+            if nobody and not begun and over and now - since > 7:  # what had been copied before would be of less use now
                 self._ours = self._saved = None
-                board.setMimeData(plain(words))
-            elif not self._pasting and (came and now - came > 0.8 or now - since > (2.5 if blind else 7)):
+                QGuiApplication.clipboard().setMimeData(plain(words))
+            elif over and (came and now - came > 0.8 or now - since > (60 if deaf else 2.5 if blind else 7)):
+                if mine.taken and (still := self._taken(mine)) is None:
+                    return QTimer.singleShot(8, step)
                 saved, self._ours, self._saved = self._saved, None, None
-                if hasattr(self.desktop, "copied_since") and self.desktop.copied_since():
-                    return
+                if mine.taken and not still or hasattr(self.desktop, "copied_since") and self.desktop.copied_since():  # something new
+                    return None
                 log("clipboard: restoring, was read:", bool(mine.served))
                 self._give_back(saved)
                 self.picture.ours()
             else:
                 QTimer.singleShot(60, step)
+            return None
         QTimer.singleShot(60, step)
 
     def _leave(self, words: str, why: str = LEFT) -> None:
@@ -1822,9 +1934,9 @@ class Engine(QObject):
                 self._restore(mine, when, caret.target)
                 return arrived(when)
             log("swap: not possible")
-            self._pasting, self._ours, self._saved, self._caret, self._ended = False, None, None, None, None
+            self._ours = self._saved = self._caret = self._ended = None
             done(False)
-            return self._flush()
+            return self._over()
 
         def arrived(when: float) -> None:
             """A box that has been locked meanwhile lets text be highlighted, but may never come to fetch the new one."""
@@ -1832,9 +1944,8 @@ class Engine(QObject):
             if not came and time.monotonic() - when < 1:
                 return QTimer.singleShot(20, lambda: arrived(when))
             self._caret = self._ended = self._caret if came else None
-            if not came:
-                self._pasting = False
-            return done(bool(came))
+            done(bool(came))
+            return None if came else self._over()
 
         def ready() -> None:
             nonlocal mine
@@ -1847,7 +1958,7 @@ class Engine(QObject):
             if now_ - max(since, mine.asked) < 0.05 and now_ - since < 0.25 or not gone:
                 return QTimer.singleShot(5, lambda: settle(since))
             here = (desktop.focused() or {}).get("window") == caret.target["window"]
-            if self._caret is not caret or now_ - gone > 1.5:
+            if self._caret is not caret or now_ - gone > 1.5 or not self._there(mine):
                 return end()
             if not here or desktop.modifiers_down():
                 return QTimer.singleShot(3, lambda: settle(since))

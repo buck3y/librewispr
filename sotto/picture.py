@@ -175,13 +175,14 @@ class Picture:
         look()
 
     def _hand_over(self, saved: QMimeData, target: dict, words: str, gap: str, then) -> None:
-        e, board, since = self.engine, QGuiApplication.clipboard(), time.monotonic()
+        e, since = self.engine, time.monotonic()
         mine = e.own(Handed(saved, e.PASSING))
-        board.setMimeData(mine)
 
         def settle() -> None:
-            if not e.settled(mine, since):
+            if e.settling(mine, since) or e.in_the_way(target) and time.monotonic() - since < 1.5:
                 return QTimer.singleShot(10, settle)
+            if not e.in_front(target):  # the words will say so
+                return then(False, words)
             e.keys.ignore_for(0.25)
             e.desktop.paste_picture(target, words.startswith(" "))  # the space that keeps it apart from what was said before
             pressed = time.monotonic()
