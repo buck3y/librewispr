@@ -136,3 +136,20 @@ def test_only_english_is_changed():
     from sotto.text import figures
     assert figures("Ich habe twenty two gesagt und dann nichts mehr") == "Ich habe twenty two gesagt und dann nichts mehr"
     assert figures("I said twenty two and then nothing") == "I said 22 and then nothing"
+
+
+@pytest.mark.parametrize("said, typed", [
+    ("It costs ten euros fifty.", "It costs €10.50."), ("That will be twenty dollars ninety, please.", "That will be $20.90, please."), ("It was ten dollars twenty five and I paid.", "It was $10.25 and I paid."), ("It's 10 euros 50.", "It's €10.50."),
+    ("Ten dollars ten of us could pay.", "$10 10 of us could pay."), ("He gave me ten dollars and fifty kisses.", "He gave me $10 and 50 kisses."), ("I have ten dollars twenty or thirty times.", "I have $10 20 or 30 times."),
+    ("In sixteen hundred the plague came.", "In 1600 the plague came."), ("In eighteen hundred and five Nelson died.", "In 1805 Nelson died."), ("We live in sixteen hundred homes.", "We live in 1,600 homes."),
+    ("Text me the code four five five nine two one three.", "Text me the code 4559213."), ("Call me at five five five oh one four two, area code two one two.", "Call me at 555-0142, area code 212."),
+    ("Open localhost colon three thousand.", "Open localhost:3000."), ("open localhost colon eight zero eight zero in the browser", "open localhost:8080 in the browser"), ("a ten k run", "a 10k run"),
+])
+def test_prices_years_codes_and_ports(said, typed):
+    assert write(said) == typed and write(typed) == typed
+
+
+@pytest.mark.parametrize("said", ["It's our one hundred and first try.", "the two hundred and first episode", "our one hundred and twenty first try", "In chapter 10, dollars are explained.", "As of 2024, dollars are strong.", "On page 3, percent is misspelled.",
+                                  "We filed the 10-K with the SEC.", "We need to port three services to Go.", "The list is 1,2,3 and 10,000 people."])
+def test_what_belongs_to_something_else_stays(said):
+    assert write(said) == said
