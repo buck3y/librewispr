@@ -239,9 +239,9 @@ class Stopwatch:
         took, good = [], True
         for n in (1, 2, 3):
             self._check()
-            begun = time.monotonic()
+            begun = time.perf_counter()  # on Windows, the other clock only moves every 16 ms
             good = once(n) and good
-            took.append((time.monotonic() - begun) * 1000)
+            took.append((time.perf_counter() - begun) * 1000)
             if took[0] > 8000:  # that says enough
                 break
         self._check()

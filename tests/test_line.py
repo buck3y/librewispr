@@ -203,15 +203,15 @@ def test_nothing_on_the_disk_stands_before_the_microphone_or_the_keys(desk, monk
     opened = []
 
     class Later:
-        name = ""
+        name, on = "", True
 
         def read(self):
             opened.append(1)
             time.sleep(0.02)
-            return b"\1\0" * (audio.CHUNK // 2)
+            return b"\1\0" * (audio.CHUNK // 2) if self.on else b""
 
         def stop(self):
-            pass
+            self.on = False
         close = stop
     monkeypatch.setattr(e, "_microphone", lambda since: Later())
     monkeypatch.setattr(engine.Session, "run", lambda self: None)

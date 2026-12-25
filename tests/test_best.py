@@ -175,7 +175,7 @@ def test_the_engine_is_told_which_chip(tmp_path, monkeypatch):
     started = []
 
     class Runs:
-        pid, stdin = 1, None
+        pid, stdin, _handle = 1, None, 0
 
         def __init__(self, cmd, **_):
             started.append(cmd[cmd.index("--device") + 1] if "--device" in cmd else "graphics")
