@@ -25,7 +25,7 @@ jobs:
       matrix:
         os: ${{ inputs.only && fromJSON(format('["{0}"]', inputs.only)) || fromJSON('["ubuntu-22.04", "macos-15", "windows-2025"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 40  # on Windows the tests alone take 18
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

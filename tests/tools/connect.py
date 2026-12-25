@@ -9,7 +9,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from contextlib import suppress
 from pathlib import Path
 
 from Xlib import XK, X, display
@@ -79,8 +81,23 @@ time.sleep(3)
 key("Control_R", True)
 expect(wait(lambda: "listening" in mark(), 2), f"it says listening while the key is down: {mark()!r}")
 time.sleep(seconds)
+seen, watching, files = set(), True, list(tmp.rglob("state"))
+
+
+def watch():
+    """What it says from now on. It can be over within a hundredth of a second, so asking the command each time would miss it."""
+    while watching:
+        for f in files:
+            with suppress(OSError):
+                seen.add(f.read_text(encoding="utf-8").partition("\n")[0].partition(" ")[2])
+        time.sleep(0.001)
+
+
+watcher = threading.Thread(target=watch, daemon=True)
+watcher.start()
 key("Control_R", False)
-expect(wait(lambda: "tidying up" in mark(), 2), "it says tidying up afterwards")
+expect(wait(lambda: "tidying up" in seen, 3), f"it says tidying up afterwards: {seen}")
+watching = False
 expect(wait(lambda: "\033[2m" in mark(), 10), f"and then it is ready again: {mark()!r}")
 back = run(sotto, "recap", cwd=repo).stdout.splitlines() or [""]
 expect("engine.py" in back[-1] and "read_selection" in back[-1], f"names come from the session, and librewispr recap knows them: {back[-1]!r}")
