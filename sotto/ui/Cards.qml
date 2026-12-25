@@ -59,13 +59,13 @@ Window {
                 Row {
                     id: title
                     spacing: 4; width: parent.width - side.width - 10
-                    Words { id: who; width: Math.min(implicitWidth, parent.width - (verb.text ? verb.implicitWidth + 4 : 0)); text: root.v.who; font.pixelSize: 13; font.weight: Font.DemiBold; color: "#FFDB80" }
-                    Words { id: verb; text: root.v.verb; font.pixelSize: 13; color: "#B9B7A8"; width: Math.min(implicitWidth, title.width) }
+                    Words { id: who; objectName: "who"; width: Math.min(implicitWidth, Math.max(title.width * 0.45, title.width - (verb.text ? verb.implicitWidth + 4 : 0))); text: root.v.who; font.pixelSize: 13; font.weight: Font.DemiBold; color: "#FFDB80" }
+                    Words { id: verb; objectName: "verb"; text: root.v.verb; font.pixelSize: 13; color: "#B9B7A8"; width: Math.min(implicitWidth, title.width - who.width - 4) }  // both whole, over more lines if need be: this is who asks, and for what
                 }
                 Row {
                     id: side
                     anchors.right: parent.right; spacing: 10; height: 18
-                    Words { text: root.v.next; font.pixelSize: 13; color: "#B9B7A8"; anchors.verticalCenter: parent.verticalCenter }
+                    Words { objectName: "next"; text: root.v.next; width: Math.min(implicitWidth, col.width * 0.34); wrapMode: Text.NoWrap; elide: Text.ElideRight; font.pixelSize: 13; color: "#B9B7A8"; anchors.verticalCenter: parent.verticalCenter }
                     Icon {
                         visible: root.v.later; name: "x"; size: 13; stroke: 2.2; color: away.containsMouse ? "#FDFCF0" : "#B9B7A8"; anchors.verticalCenter: parent.verticalCenter
                         Accessible.role: Accessible.Button; Accessible.name: "Later"; Accessible.onPressAction: cards.later()

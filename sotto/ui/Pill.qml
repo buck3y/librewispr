@@ -56,7 +56,7 @@ Window {
 
     Rectangle {
         id: pill
-        readonly property int goalWidth: odd(win.note ? noteRow.implicitWidth + (capture.running ? 98 : 72) : win.open ? hint.implicitWidth + 84
+        readonly property int goalWidth: odd(win.note ? noteRow.implicitWidth + (capture.running ? 98 : 72) : win.open ? Math.min(hint.implicitWidth + 84, win.width - 12)
             : win.whole ? 77 : win.resting ? (cards.aside ? 37 : 41) : win.mode === "recording" && engine.buttons ? 129 : engine.editing || engine.asking ? 105 : 77)
         readonly property int goalHeight: win.resting && !win.open && !win.note && !win.whole ? 8 : win.tall
         readonly property int below: win.gap + win.tall + 16
@@ -107,7 +107,7 @@ Window {
             Row {
                 id: hint
                 x: 15; anchors.verticalCenter: parent.verticalCenter; spacing: 5
-                Text { visible: cards.aside; text: cards.aside; textFormat: Text.PlainText; color: "#FFDB80"; font.family: Theme.sans; font.pixelSize: 13 }
+                Text { visible: cards.aside; text: cards.aside; width: Math.min(implicitWidth, win.width - 96); elide: Text.ElideRight; textFormat: Text.PlainText; color: "#FFDB80"; font.family: Theme.sans; font.pixelSize: 13 }
                 Text { visible: !cards.aside; text: "Hold"; color: "#B9B7A8"; font.family: Theme.sans; font.pixelSize: 13 }
                 Text { visible: !cards.aside; text: engine.hotkeyLabel; color: "#FFDB80"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold }
                 Text { visible: !cards.aside; text: "or click to dictate"; color: "#B9B7A8"; font.family: Theme.sans; font.pixelSize: 13 }

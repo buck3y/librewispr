@@ -140,15 +140,15 @@ Window {
                 property string message
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom }
                 anchors.bottomMargin: undo.on ? 70 : 22  // both can be there
-                width: toastText.implicitWidth + 32; height: 36; radius: 18; color: "#161614"; border.color: Theme.dark ? Theme.line : "#161614"; opacity: 0; visible: opacity > 0; transform: Translate { id: rise }
-                Text { textFormat: Text.PlainText; id: toastText; anchors.centerIn: parent; text: toast.message; color: "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 14 }
+                width: toastText.width + 32; height: toastText.implicitHeight + 18; radius: 18; color: "#161614"; border.color: Theme.dark ? Theme.line : "#161614"; opacity: 0; visible: opacity > 0; transform: Translate { id: rise }
+                Text { textFormat: Text.PlainText; id: toastText; anchors.centerIn: parent; width: Math.min(implicitWidth, sheet.width - 72); wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight; text: toast.message; color: "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 14 }
                 SequentialAnimation {
                     id: toastAnim
                     ParallelAnimation {
                         NumberAnimation { target: toast; property: "opacity"; to: 1; duration: Theme.ms(120) }
                         NumberAnimation { target: rise; property: "y"; from: 6; to: 0; duration: Theme.ms(120); easing.type: Easing.OutCubic }
                     }
-                    PauseAnimation { duration: 1300 }
+                    PauseAnimation { duration: 1300 + 40 * Math.max(0, toast.message.length - 40) }  // time to read it
                     NumberAnimation { target: toast; property: "opacity"; to: 0; duration: Theme.ms(220) }
                 }
                 Connections { target: hub; function onToast(m) { toast.message = m; toastAnim.restart() } }

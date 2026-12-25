@@ -866,3 +866,42 @@ def test_nothing_is_looked_up_for_a_closed_window(window, monkeypatch):
     w.win.show()
     w.wait()
     assert w.find("The newest.") and w.find("102 words said, not typed") is None and "history" in asked
+
+
+def test_long_names_fit(window, monkeypatch):
+    from PySide6.QtCore import QObject, QUrl
+
+    from sotto import cards
+    monkeypatch.setattr(cards.route, "agents", lambda: [])
+    w = window()
+
+    def ask(name, does):
+        w.cards.news({"event": "permission", "does": does, "text": "npm publish", "name": name, "session": name, "ask": name, "pane": name}, lambda got: None)
+    w.qml.load(QUrl.fromLocalFile(str(UI / "Cards.qml")))
+    card = w.qml.rootObjects()[-1]
+    ask("librewispr-app", "mcp__github__create_issue")
+    ask("a-project-with-quite-a-long-name-of-its-own", "run")
+    ask("docs", "run")
+    assert w.wait(lambda: card.property("up") and card.isVisible(), 3), (w.cards.view, w.deck.top)
+    w.wait()
+    who, verb, after = (card.findChild(QObject, name) for name in ("who", "verb", "next"))
+    left = [c.mapToScene(QPointF(0, 0)).x() for c in (who, verb, after)]
+    right = [c.mapToScene(QPointF(c.width(), 0)).x() for c in (who, verb, after)]
+    assert who.property("text") == "librewispr-app" and who.width() >= who.implicitWidth() and "mcp__github__create_issue" in verb.property("text") and not verb.property("truncated")
+    assert 0 < left[0] < right[0] <= left[1] < right[1] <= left[2] < right[2] <= card.width()
+
+    w.hub.toast.emit("Learned " + ", ".join(f"Halloranov{i}" for i in range(40)))
+    w.wait(seconds=0.3)
+    toast = next(c for c in w.items() if str(c.property("message") or "").startswith("Learned"))
+    assert toast.mapToScene(QPointF(0, 0)).x() > 230 and toast.mapToScene(QPointF(toast.width(), 0)).x() < 1080 and toast.height() > 40
+
+    for _ in range(2):
+        w.cards.later()
+        w.wait()
+    assert "librewispr-app and a-project-with" in w.cards.aside
+    w.qml.load(QUrl.fromLocalFile(str(UI / "Pill.qml")))
+    pill = w.qml.rootObjects()[-1]
+    pill.setProperty("near", True)
+    w.wait()
+    hot = pill.property("hot")
+    assert hot.x() >= 0 and hot.x() + hot.width() <= pill.width()
