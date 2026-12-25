@@ -174,6 +174,22 @@ def test_not_when_it_was_pasted_by_hand(agent):
     assert agent.said() == ["words"]
 
 
+@pytest.mark.parametrize("comes", [False, True])
+def test_neither_the_picture_nor_the_words_go_into_another_window(agent, comes):
+    """Somebody goes on to another window before the keys for the picture, or while the agent takes its time to come for it."""
+    e, d, come = agent.engine, agent.desk, agent.desk.paste_picture
+    agent.copy()
+    s = e._new_session(d.front)
+    e._started = time.monotonic()
+    d.paste_picture = lambda target, space=False: (agent.order.append("keys"), QTimer.singleShot(300, lambda: come(target)))
+    e.pending.append(s)
+    e._on_done(s, {"raw": "Look.", "text": "Look.", "polished": False})
+    assert agent.wait(lambda: "keys" in agent.order if comes else isinstance(e._ours, picture.Handed), 2)
+    d.front = {**d.front, "window": 2}
+    assert agent.wait(lambda: e.notice.startswith("The window changed") and not e.working, 3)
+    assert not d.pasted and agent.order == (["keys", b"PICTURE"] if comes else []) and agent.board.text() == "Look."
+
+
 def test_nobody_gets_it_unasked():
     assert config.DEFAULTS["picture_along"] is False
     assert "picture_first" not in config.DEFAULTS  # 0.9.3 stored that as on for everybody, so it must not count any more

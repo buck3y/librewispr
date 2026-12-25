@@ -1585,7 +1585,7 @@ class Engine(QObject):
                 if self._ours is mine:  # a clipboard manager has the same words, so they can be pasted from there
                     mine.taken = True
                     return self._send_keys(mine, target, since, awake, again)
-                return self._put(mine.words, target, again=again + 1) if again < 2 else self._unanswered(mine.words, "Something else was copied at the same moment")
+                return self._put(mine.words, target, again=again + 1) if again < 2 else self._unanswered(mine.words, "Another program keeps changing the clipboard")
             return self._keep_clipboard(look)
         self.keys.ignore_for(0.25)
         now = time.monotonic()  # before the keys: on Windows, apps come for the words within the same tick of the clock

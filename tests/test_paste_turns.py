@@ -1,6 +1,7 @@
 """One paste after the other: who has the clipboard, when the next may begin, and what is left when something comes in between."""
 import time
 
+import days
 import pytest
 
 from sotto import engine
@@ -115,6 +116,15 @@ def test_a_program_that_keeps_the_clipboard_open(desk, monkeypatch, held):  # no
         assert desk.wait(lambda: desk.desk.pasted, 3) and desk.desk.pasted == ["Some words."]
     else:
         assert desk.wait(lambda: desk.engine.notice.startswith("Another program was using the clipboard"), 3) and not desk.desk.pasted and not desk.engine.working
+
+
+def test_a_program_that_copies_over_our_words_again_and_again(desk, board):  # noqa: F811
+    """They would never be pasted, or something else would in their place. So they're left on the clipboard, and that is said."""
+    put = board.setMimeData
+    board.setMimeData = lambda data, *a: (put(data, *a), isinstance(data, engine.ClipboardText) and engine.QTimer.singleShot(10, lambda: put(engine.plain("something else"))))
+    ready(desk, "Some words.")
+    assert desk.wait(lambda: desk.engine.notice.startswith("Another program keeps changing the clipboard"), 3)
+    assert not desk.desk.pasted and board.text() == "Some words." and not desk.engine.working
 
 
 @pytest.mark.parametrize("target, talking, waits", [({}, False, True), ({"insert": True}, True, True), ({"insert": True, "xterm": True}, True, False), ({}, True, False)])
@@ -233,3 +243,11 @@ def test_enter_goes_nowhere_else(desk, monkeypatch, what):  # noqa: F811
         desk.engine.recorder, d.modifiers_down, d.paste = None, lambda: False, paste
         assert desk.wait(lambda: d.enters == 1, 1)
     assert desk.wait(lambda: not desk.engine.working, 2)
+
+
+# --- many made-up days ------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("may", ["windows", "windows keys enter", "still", "still enter windows", "manager", "manager windows enter"])
+def test_whatever_happens_each_text_arrives_once_or_is_left_with_a_message(monkeypatch, may):
+    wrong = {n: found for n in range(150) if (found := days.day(monkeypatch, n, set(may.split())))}
+    assert not wrong
