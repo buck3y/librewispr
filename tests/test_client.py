@@ -1,6 +1,7 @@
 """The server client against a small fake server."""
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -17,6 +18,7 @@ class Fake(BaseHTTPRequestHandler):
     seen: list = []
     picky = False  # refuse temperature and max_tokens, as current reasoning models do
     reply = "Send it by Thursday."
+    waits: dict = {}  # how long somebody with this key has to wait
 
     def log_message(self, *a):
         pass
@@ -40,6 +42,7 @@ class Fake(BaseHTTPRequestHandler):
         Fake.seen.append(("chat", self.headers.get("authorization"), d))
         if Fake.picky and "temperature" in d:
             return self._send(400, b'{"error": "temperature"}')
+        time.sleep(Fake.waits.get(self.headers.get("authorization"), 0))
         reply = Fake.reply if isinstance(Fake.reply, str) else Fake.reply.pop(0)
         pieces = [reply[i:i + 4] for i in range(0, len(reply), 4)] if len(reply) > 400 else [reply]
         chunks = [{"choices": [{"delta": {"content": w}}]} for w in ("<think>hm</think>", *pieces)]
@@ -50,7 +53,7 @@ class Fake(BaseHTTPRequestHandler):
 def client(tmp_path):
     srv = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    Fake.seen, Fake.picky, Fake.reply = [], False, "Send it by Thursday."
+    Fake.seen, Fake.picky, Fake.reply, Fake.waits = [], False, "Send it by Thursday.", {}
     c = Config(tmp_path / "c.json")
     url = f"http://127.0.0.1:{srv.server_port}/v1"
     c.update({"stt_source": "server", "stt_url": url, "stt_key": "sk", "stt_model": "m", "llm_source": "server", "llm_url": url, "llm_key": "lk", "llm_model": "q"})
@@ -85,6 +88,36 @@ def test_the_built_in_model_stands_in_when_the_server_is_away(client, monkeypatc
     _, key, body = Fake.seen[-1]
     assert key == "Bearer local" and body["messages"][1]["content"] == "<transcript>\nsend it by friday no wait thursday\n</transcript>"
     assert "Qwen" in body["messages"][0]["content"] and "personal chat" in body["messages"][0]["content"]
+
+
+def test_a_server_that_keeps_somebody_waiting_is_relieved(client, monkeypatch):
+    """It was busy with something else, and every dictation waited five seconds for it, only to come out as it was heard."""
+    from sotto import locallm
+    client.check()
+    Fake.waits = {"Bearer lk": 3}
+    begun = time.monotonic()
+    assert client.clean("send it by friday no wait thursday", "chat", "casual", Personal())[1] and 2 < time.monotonic() - begun, "nobody else is there"
+    monkeypatch.setattr(locallm, "installed", lambda n: n == "text-edit-0.8b")
+    monkeypatch.setattr(client.local_llm, "ready", lambda name, wait: True)
+    client.local_llm.url, client.local_llm.key = client.config["llm_url"], "local"
+    begun = time.monotonic()
+    assert client.clean("send it by friday no wait thursday", "chat", "casual", Personal()) == ("Send it by Thursday", True)
+    assert time.monotonic() - begun < 1.2 and Fake.seen[-1][1] == "Bearer local"
+    assert Fake.seen[-1][2]["messages"][1]["content"].startswith("<transcript>\n"), "asked the way the smaller model knows it"
+    begun = time.monotonic()
+    client.clean("and then the other thing um", "chat", "casual", Personal())
+    assert time.monotonic() - begun < 0.4 and Fake.seen[-1][1] == "Bearer local", "and it isn't tried again with every sentence"
+    client._slow_until, Fake.waits = 0, {}
+    client.clean("and then the other thing um", "chat", "casual", Personal())
+    assert Fake.seen[-1][1] == "Bearer lk"
+
+
+def test_whoever_tries_a_model_out_has_the_time(client, monkeypatch):
+    from sotto import locallm
+    client.check()
+    monkeypatch.setattr(locallm, "installed", lambda n: True)
+    Fake.waits = {"Bearer lk": 1.2}
+    assert client.polish("send it by friday no wait thursday", "other", "formal", []) == "Send it by Thursday."
 
 
 def test_an_answer_instead_of_a_cleanup_is_rejected(client):

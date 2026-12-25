@@ -50,9 +50,12 @@ NOTES_MODELS = {
         "eyes": (_QWEN9 + "mmproj-F16.gguf", "Qwen3.5-9B-mmproj-F16.gguf", "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f")},
 }
 # The full-size Cohere Transcribe. It listens instead of reading, but runs on the same engine. localstt.py offers it.
-SPEECH = "cohere-2b"
+SPEECH, QUICK = "cohere-2b", "cohere-nano"
 _COHERE = "https://huggingface.co/ggml-org/cohere-transcribe-2.0-GGUF/resolve/b26fe47af11efd31155c56ae45299a56840fcfb8/"
-_SPEECH = {SPEECH: {
+_NANO = "https://huggingface.co/ggml-org/cohere-transcribe-2.0-nano-GGUF/resolve/b136349f147af4160b079e667e00601eda37a4a8/"
+_SPEECH = {QUICK: {
+    "mb": 473, "since": 13683, "url": _NANO + "cohere-transcribe-2.0-nano-Q8_0.gguf", "sha256": "f74c2d3aad7fd4d21a35d4f073c52f773174f23f08e45714310defbc5ca711b7",
+    "eyes": (_NANO + "mmproj-cohere-transcribe-2.0-nano-Q8_0.gguf", "mmproj-cohere-transcribe-2.0-nano-Q8_0.gguf", "8d63b09ac86cea21f190e35a3e7dabd0a1357499590fa9c7984c6e72c51ef90c")}, SPEECH: {
     "mb": 2266, "since": 13683, "url": _COHERE + "cohere-transcribe-2.0-Q8_0.gguf", "sha256": "5f116bff673ecc27741874ee67d1a21e81afac19ea6bdf0444a49d91dbf1077b",
     "eyes": (_COHERE + "mmproj-cohere-transcribe-2.0-Q8_0.gguf", "mmproj-cohere-transcribe-2.0-Q8_0.gguf", "0e454afa0be67a1bd0b9bd9ee04ddd3edaec613a0ba709d0ef9b067000b94a7a")}}
 _ALL = {**MODELS, **NOTES_MODELS, **_SPEECH}

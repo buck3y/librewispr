@@ -356,7 +356,7 @@ class Recorder:
     MAX_SEGMENT_S = 60
 
     def __init__(self, source, on_segment: Callable[[bytes], None], on_level: Callable[[list], None],
-                 on_error: Callable[[str], None], muted: Callable[[], bool] = lambda: False, spool: Path | None = None, on_look: Callable[[bytes], None] | None = None, soon: bool = False):
+                 on_error: Callable[[str], None], muted: Callable[[], bool] = lambda: False, spool: Path | None = None, on_look: Callable[[bytes], None] | None = None, soon: bool | str = False):
         self._spool = None  # a copy on disk, in case the app doesn't live to finish. On a full disk it goes without
         with suppress(OSError):
             self._spool = open(spool, "wb", buffering=0) if spool else None
@@ -376,10 +376,12 @@ class Recorder:
         self._ref = 1.0  # loudest band seen recently, for scaling the waveform
 
     @classmethod
-    def pause_needed(cls, seconds: float, soon: bool = False) -> float:
+    def pause_needed(cls, seconds: float, soon: bool | str = False) -> float:
         """How long a pause (ms) ends a segment. Fussy at first, then less so as the segment grows. `soon`: for a dictation with a model that takes long over
         long pieces (16 seconds of sound take 2 seconds on a graphics chip in a laptop, 8 take 0.7), because somebody waits for the last one. With these pauses, 9 of 10
         times no more than 11 seconds are left when the key goes up; with longer ones it was 19. From 5 seconds on, clearly more words are misheard."""
+        if soon == "long":  # a quick model hears the last one, so there may be more left, and longer pieces are heard better
+            return float("inf") if seconds < 8 else 400 if seconds < 10 else 260 if seconds < 13 else 160 if seconds < 16 else 80 if seconds < 22 else 0
         if soon:
             return float("inf") if seconds < 8 else 240 if seconds < 10 else 160 if seconds < 13 else 100 if seconds < 17 else 60 if seconds < 24 else 0
         if seconds < cls.MIN_SEGMENT_S:
@@ -449,6 +451,11 @@ class Recorder:
         if self._thread:
             self._thread.join(3)
         self.source.close()
+        return bytes(self._buf)
+
+    @property
+    def so_far(self) -> bytes:
+        """The piece that is being recorded."""
         return bytes(self._buf)
 
     @property

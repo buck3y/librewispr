@@ -108,3 +108,36 @@ def test_windows_doesnt_allow_it(talk, monkeypatch):
     assert talk.wait(lambda: e.notice == engine.NOT_ALLOWED, 2), "and when it can't even be opened"
     e.act()
     assert opened == [1, 1]
+
+
+def beep(seconds):
+    """What a laptop's microphone hears of our own start sound."""
+    x = engine.sounds.render("felt", "start")
+    x = np.tanh(1.2 * x[:len(x) // 3 * 3].reshape(-1, 3).mean(1) / np.abs(x).max()) * 1500
+    out = np.random.default_rng(1).normal(size=int(seconds * audio.RATE)) * 20
+    out[1600:1600 + len(x)] += x[:len(out) - 1600]
+    return out.astype("<i2")
+
+
+@pytest.mark.parametrize("after", [0.3, 1.5, 4.0])
+def test_the_pill_is_put_away_however_long_the_key_was_held_before(window, monkeypatch, after):
+    """Our own sound was taken for somebody talking, so H had to come within a fraction of a second."""
+    import wave
+    from pathlib import Path
+    from types import SimpleNamespace
+    w = window()
+    e, done = w.engine, []
+    monkeypatch.setattr(e, "cancel", lambda silent=False: done.append(silent))
+    monkeypatch.setattr(e, "togglePill", lambda: done.append("away"))
+    sound = beep(after)
+    e.session = SimpleNamespace(pcm=[], reply=None, asking=False)
+    e.recorder = SimpleNamespace(vad=SimpleNamespace(spoke=True), so_far=sound.tobytes())
+    e._on_key("hide", time.monotonic())
+    assert done == [True, "away"]
+    with wave.open(str(Path(__file__).parent / "data/speech.wav")) as f:
+        speech = np.frombuffer(f.readframes(f.getnframes()), "<i2")
+    done.clear()
+    e.recorder.so_far = np.concatenate([sound, speech[:audio.RATE * 2]]).tobytes()
+    e._on_key("hide", time.monotonic())
+    assert done == ["away"], "but what was said goes on"
+    e.recorder = None

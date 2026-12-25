@@ -30,6 +30,8 @@ MODELS = {
     "cohere-2b": {
         "label": "Cohere Transcribe, full size", "detail": "The most accurate by far. 14 languages. For Macs with Apple silicon, and computers with a graphics chip and 16 GB of memory.",
         "mb": 2266, "engine": "llama"},  # its files are listed in locallm.py, whose engine runs it
+    "cohere-nano": {
+        "label": "Cohere Nano", "detail": "The fastest with a graphics chip, and nearly as accurate. 14 languages.", "mb": 473, "engine": "llama"},
     "cohere": {
         "label": "Cohere Transcribe", "detail": "Accurate, and runs on any fairly recent computer. 14 languages.", "mb": 954,
         "folder": "sherpa-onnx-cohere-transcribe-2.0-nano-int8",

@@ -136,7 +136,7 @@ class Ears:
         self.asked.append(("all", len(pcm), bool(talk)))
         return f"heard {len(pcm)}"
 
-    checked, thinks_ahead = True, False
+    checked, thinks_ahead, quick = True, False, ""
 
     def clean(self, raw, *a):
         return raw, False
@@ -425,3 +425,70 @@ def test_a_slow_disk_or_server_holds_no_words_up(tmp_path, monkeypatch):
     s.start()
     s.finish(bytes(RATE), begun)
     assert there.wait(5) and time.monotonic() - begun < 1 and got["text"]
+
+
+# --- a large model for the long part, a quick one for the end ---------------------------------------------------
+
+@pytest.fixture
+def pair(thinker):
+    ears, heard = thinker.ears, []
+    ears.quick, ears.thinks_ahead = "quick", False
+    n = lambda pcm: len(pcm) // (RATE * 2)  # noqa: E731
+
+    def large(pcm, talk=""):
+        heard.append(("large", n(pcm)))
+        time.sleep(0.5)
+        heard.append(("large done", n(pcm)))
+        return f"large{n(pcm)}"
+
+    def quickly(pcm):
+        heard.append(("quick", n(pcm)))
+        time.sleep(0.05)
+        return f"quick{n(pcm)}"
+    ears.transcribe, ears.transcribe_quickly, ears.clean, thinker.heard = large, quickly, lambda raw, *a: (raw, False), heard
+    return thinker
+
+
+def test_the_large_one_hears_what_there_is_time_for(pair):
+    pair.feed(sound(12))
+    time.sleep(0.8)
+    begun = time.monotonic()
+    pair.finish(sound(9), begun)
+    assert pair.there.wait(2) and pair.got["text"] == "large12 quick9" and time.monotonic() - begun < 0.25
+
+
+def test_nobody_waits_for_the_large_one_once_the_key_is_up(pair):
+    pair.feed(sound(12))
+    pair.feed(sound(10))
+    time.sleep(0.15)  # it's in the middle of the first
+    begun = time.monotonic()
+    pair.finish(sound(8), begun)
+    assert pair.there.wait(2) and pair.got["text"] == "quick12 quick10 quick8" and time.monotonic() - begun < 0.45
+
+
+def test_the_large_one_may_finish_if_it_is_nearly_done(pair):
+    pair.feed(sound(12))
+    time.sleep(0.45)
+    pair.finish(sound(8), time.monotonic())
+    assert pair.there.wait(2) and pair.got["text"] == "large12 quick8"
+
+
+def test_a_few_words_get_the_large_one(pair):
+    pair.finish(sound(2), time.monotonic())
+    assert pair.there.wait(2) and pair.got["text"] == "large2"
+
+
+def test_a_pause_is_listened_to_by_the_quick_one(pair):
+    pair.look(sound(7))
+    time.sleep(0.2)
+    begun = time.monotonic()
+    pair.finish(sound(7), begun, said_all=True)
+    assert pair.there.wait(2) and pair.got["text"] == "quick7" and time.monotonic() - begun < 0.1 and pair.heard == [("quick", 7)]
+
+
+def test_a_large_one_that_fails_is_not_passed_over_in_silence(pair):
+    def broken(pcm, talk=""):
+        raise engine.ServerError("The speech model stopped working")
+    pair.ears.transcribe = broken
+    pair.feed(sound(12))
+    assert pair.there.wait(2) and pair.got == {"error": "The speech model stopped working"}

@@ -51,6 +51,8 @@ LEFT = f"Copied. Click a text box, then press {PASTE}"
 CLIPBOARD_S = 2       # how long an app may take to hand over what was copied in it
 PART_MS = 120         # between two parts of a long text for a terminal. Claude Code takes what comes within 100 ms for one paste, and hides it
 SETTLE_MS = 50        # apps ask what a new clipboard holds. That has to be over before the keys are pressed
+SHORT_S = 3          # so few seconds of sound are no work for the large speech model either
+GRACE_S = 0.1        # it may be about to finish when the key goes up
 EARLY = 200           # so many characters are worth typing while the last sentence is still being heard
 BLOCK_WORDS = 30      # long dictations are cleaned up in blocks while the speaker is still talking
 
@@ -144,6 +146,7 @@ class Session(threading.Thread):
         self._q: queue.Queue = queue.Queue()
         # A piece is what lies between two longer pauses. While one is being spoken, it's listened to in advance at every short pause.
         self._finished = 0                    # how many pieces are complete
+        self._up = threading.Event()  # the key was let go
         self._pending, self._pause = "", 0.0  # what was heard and belongs to no block yet, and how long it was quiet before that
         self._early: Ahead | None = None
         self._set_up: threading.Thread | None = None
@@ -178,6 +181,7 @@ class Session(threading.Thread):
         self._pauses.append(pause)
         self.seconds = sum(map(len, self.pcm)) / (audio.RATE * 2)
         self.released = released
+        self._up.set()
         self._next(pcm, True, said_all)
 
     def so_far(self) -> str:
@@ -200,6 +204,7 @@ class Session(threading.Thread):
 
     def abandon(self) -> None:
         self.abandoned = True
+        self._up.set()
         if self._early:
             self._early.halt.set()
         self._finished = -1
@@ -211,7 +216,10 @@ class Session(threading.Thread):
         if not look or look[0] != piece or self._ahead and self._ahead[:2] == (piece, len(look[1])):
             return
         self._hearing = piece, len(look[1])
-        words = self.client.peek(look[1], f"{self.ticket}-{piece}", lambda: self._finished == piece)
+        if self.client.quick and len(look[1]) > SHORT_S * audio.RATE * 2:
+            words = self._quickly(look[1]) if self._finished == piece else None
+        else:
+            words = self.client.peek(look[1], f"{self.ticket}-{piece}", lambda: self._finished == piece)
         self._hearing = None
         if words is not None:
             self._ahead = piece, len(look[1]), words
@@ -220,7 +228,36 @@ class Session(threading.Thread):
     def _hear(self, piece: int, pcm: bytes, said_all: bool) -> str:
         if said_all and self._ahead and self._newest and self._ahead[:2] == (piece, len(self._newest[1])) and self._newest[0] == piece:
             return self._ahead[2]
+        if self.client.quick and len(pcm) > SHORT_S * audio.RATE * 2:
+            return self._with_two(pcm)
         return self.client.transcribe(pcm, f"{self.ticket}-{piece}") if self._ahead and self._ahead[0] == piece else self.client.transcribe(pcm)
+
+    def _quickly(self, pcm: bytes) -> str | None:
+        with suppress(ServerError):
+            return self.client.transcribe_quickly(pcm)
+        return None
+
+    def _with_two(self, pcm: bytes) -> str:
+        """The large model is the most accurate, and has all the time while somebody goes on talking. Once the key is up, nobody should wait for it: then the
+        quick one hears what is left, also of a piece that the large one hasn't finished."""
+        if self._up.is_set():
+            return self.client.transcribe_quickly(pcm)
+        got: dict = {}
+        over = threading.Event()
+
+        def large() -> None:
+            try:
+                got["words"] = self.client.transcribe(pcm)
+            except ServerError as e:
+                got["error"] = e
+            over.set()
+        threading.Thread(target=large, name="sotto-large", daemon=True).start()
+        while not over.wait(0.02):
+            if self._up.is_set() and not over.wait(GRACE_S):
+                return self.client.transcribe_quickly(pcm)
+        if "error" in got:
+            raise got["error"]
+        return got["words"]
 
     def _pauses_before(self, piece: int) -> float:
         return self._pauses[piece] if piece < len(self._pauses) else 0.0
@@ -703,7 +740,7 @@ class Engine(QObject):
             elif not active:
                 self._pressed_at = at
                 self._start(free=False, prepare=self._to_memory)
-            elif not self._free and not self.session.reply and (at - self._pressed_at < SHORTCUT_S or not self.recorder.vad.spoke):  # later it's a slip
+            elif not self._free and not self.session.reply and (at - self._pressed_at < SHORTCUT_S or not self.spoke):  # later it's a slip
                 self._to_memory(self.session)
                 self._certain.stop()
                 self._settle()
@@ -711,7 +748,7 @@ class Engine(QObject):
             self.longRecording.emit()
         elif what == "up":
             if active and not self._free and not self._tap.isActive():
-                if self.session.asking and at - self._pressed_at < SHORTCUT_S and not self.recorder.vad.spoke:  # both keys were only tapped: listen without them
+                if self.session.asking and at - self._pressed_at < SHORTCUT_S and not self.spoke:  # both keys were only tapped: listen without them
                     self._free = True
                     self._settle()
                 elif at - self._pressed_at < TAP_S:
@@ -728,7 +765,7 @@ class Engine(QObject):
         elif what == "escape" and self._typing:
             self._stop_typing.set()
         elif what == "escape":
-            if active and self.session.reply and self.cards and not self.recorder.vad.spoke:
+            if active and self.session.reply and self.cards and not self.spoke:
                 self.cards.later()  # nothing was said yet, so this is about the card
             elif active or self.cards and self.cards.sending:  # a dictation, or a message that is about to go to an agent
                 self.cancel()
@@ -748,7 +785,7 @@ class Engine(QObject):
             self.cancel(silent=True)
             self.fixLast.emit()
         elif what == "hide":
-            if not (self.recorder and self.recorder.vad.spoke):  # in the middle of a sentence, that goes on
+            if not self.spoke:  # in the middle of a sentence, that goes on
                 self.cancel(silent=True)
             self.togglePill()
         else:
@@ -757,6 +794,19 @@ class Engine(QObject):
             # Hotkey plus another key is an ordinary shortcut, not dictation.
             if what == "other" and active and not self._free and at - self._pressed_at < SHORTCUT_S and (self.config["hotkey"].endswith("_R") or self.config["hotkey"] in ("Fn", "Caps_Lock", "Control_Super")):
                 self.cancel(silent=True)
+
+    @property
+    def spoke(self) -> bool:
+        """Has somebody said something into this recording? The click of the key and our own sound are loud enough to look like it, so somebody who took their time
+        with the second key of a shortcut was taken for talking."""
+        rec, session = self.recorder, self.session
+        if not rec or not rec.vad.spoke:
+            return False
+        if session.pcm:  # a whole piece is finished already
+            return True
+        with suppress(Exception):
+            return audio.voice(rec.so_far, sounds.bands(self.config["sound"]))
+        return True
 
     def _watchdog(self) -> None:
         if not self.recorder:
@@ -914,7 +964,7 @@ class Engine(QObject):
         if not self.recorder:
             return
         if self._rehearsing:
-            heard = self.recorder.vad.spoke
+            heard = self.spoke
             self.cancel(silent=True)
             return self.rehearsed.emit(heard)
         released = time.monotonic()

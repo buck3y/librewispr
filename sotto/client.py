@@ -24,6 +24,11 @@ from .learn import Personal
 from .system import HERE
 
 FIRST_TOKEN_S = 5  # a busy or cold model: after this long, basic clean-up is the better answer
+PROMPT_S = 0.7     # and for a server, if a model on this computer can take over
+
+
+class _Slow(Exception):
+    """The clean-up server keeps somebody waiting, and there is a model on this computer."""
 
 
 class ServerError(Exception):
@@ -35,11 +40,13 @@ class Client:
         self.config = config
         self.http = httpx.Client(mounts=HERE, timeout=httpx.Timeout(60, connect=3), limits=httpx.Limits(keepalive_expiry=120), follow_redirects=True)
         self.local = localstt.Recognizer()
+        self.local_quick = localstt.Recognizer()  # hears the last words, while the usual one may still be busy with those before
         self.ear = localstt.Recognizer()  # tells speakers apart, next to the speech model
         self.local_llm = locallm.LocalServer()
         self.local_big = locallm.LocalServer(idle=300)  # the notes model takes a lot of memory: let go of it soon
         self.llm_ready = False   # the clean-up model on a server can be used right now
         self.checked = False     # and that has been found out
+        self._slow_until = 0.0   # it kept somebody waiting, so the model on this computer does it until then
         self._here = threading.local()
         self._warmed = 0.0
         self.away = False  # the speech server couldn't be reached at the last check
@@ -62,7 +69,7 @@ class Client:
         c = self.config
         if not c["cleanup"]:
             return ""
-        if c["llm_source"] == "server" and self.has_server_llm and self.llm_ready:
+        if c["llm_source"] == "server" and self.has_server_llm and self.llm_ready and not (time.monotonic() < self._slow_until and self._built_in()):
             return "server"
         return "builtin" if self._built_in() else ""  # chosen, or standing in for a server that is away
 
@@ -147,7 +154,12 @@ class Client:
         c = self.config
         if c["stt_source"] == "builtin" and localstt.installed(c["stt_local"]):
             with suppress(Exception):
-                self._local(c["stt_local"], (np.random.default_rng(1).normal(size=audio.RATE * 2) * 20).astype("<i2").tobytes())
+                hush = (np.random.default_rng(1).normal(size=audio.RATE * 2) * 20).astype("<i2").tobytes()
+                self._local(c["stt_local"], hush)
+                if self.quick:
+                    self.transcribe_quickly(hush)
+        if c["cleanup"] and c["llm_source"] == "server" and self._built_in():
+            self.warm_up()  # should the server keep somebody waiting
 
     def warm_up(self) -> None:
         """Get the built-in model into memory, and its fixed instructions read, while the user is still talking."""
@@ -208,15 +220,28 @@ class Client:
             raise ServerError(str(e)) from None
 
     @property
+    def quick(self) -> str:
+        """A second speech model for the last words, if there is one: a third as large as the chosen one, nearly as accurate, and three times as fast."""
+        c = self.config
+        return locallm.QUICK if c["stt_source"] == "builtin" and c["stt_local"] == locallm.SPEECH and locallm.ROOMY and localstt.installed(locallm.QUICK) else ""
+
+    def transcribe_quickly(self, pcm: bytes) -> str:
+        """With the quick model, or the usual one if that doesn't work."""
+        if len(pcm) >= audio.RATE * 2 * 0.2 and (name := self.quick):
+            with suppress(localstt.SpeechError):
+                return self._tidy(self.local_quick.transcribe(name, pcm, self.config["language"]))
+        return self.transcribe(pcm)
+
+    @property
     def peeks(self) -> bool:
         """Whether a dictation is listened to while it is still being spoken: only on this computer, where it costs nobody anything."""
         c = self.config
         return c["stt_source"] == "builtin" and localstt.installed(c["stt_local"])
 
     @property
-    def short_pieces(self) -> bool:
-        """Whether the speech model takes much longer over long pieces, and hears shorter ones just as well."""
-        return self.peeks and localstt._llama(self.config["stt_local"])
+    def short_pieces(self) -> bool | str:
+        """Whether the speech model takes much longer over long pieces, and hears shorter ones just as well. "long": it does, but a quick one takes over at the end."""
+        return self.peeks and localstt._llama(self.config["stt_local"]) and ("long" if self.quick else True)
 
     def hurry(self) -> None:
         self.local.hurry()
@@ -296,6 +321,7 @@ class Client:
             if not self.local_llm.ready(model, FIRST_TOKEN_S):
                 return None
         limit = len(raw.split()) * 3 + 80
+        spare = not builtin and getattr(self._here, "hurried", False) and bool(self._built_in())  # somebody waits, and somebody else can take over
         if not builtin and not providers.is_local(url):
             like = ()  # what was said earlier stays here
         if text.is_tuned(model):
@@ -308,7 +334,11 @@ class Client:
         # Current Claude and OpenAI reasoning models refuse a temperature or max_tokens. Learn that once.
         plain = (url, model) in self._plain or urlsplit(url).hostname == "api.anthropic.com"
         for attempt in (1, 2):
-            status, out = self._stream(self._body(msgs, limit, plain, url, model), limit, builtin=builtin)
+            begun = time.monotonic()
+            status, out = self._stream(self._body(msgs, limit, plain, url, model), limit, first=PROMPT_S if spare else FIRST_TOKEN_S, builtin=builtin)
+            if out is None and status == 0 and spare and time.monotonic() - begun > PROMPT_S * 0.9 and not self._halted:
+                self._slow_until = time.monotonic() + 60  # it's busy with something else, and somebody is waiting
+                raise _Slow
             if status == 400 and not plain:
                 plain = True
                 self._plain.add((url, model))
@@ -471,6 +501,11 @@ class Client:
         return 200, re.sub(r"(?s)^\s*<think>.*?</think>", "", "".join(out))
 
     @property
+    def _halted(self) -> bool:
+        halt = getattr(self._here, "halt", None)
+        return bool(halt and halt.is_set())
+
+    @property
     def thinks_ahead(self) -> bool:
         """May a text be cleaned up before it's certain that it's complete? Only where that costs nobody money and goes nowhere new."""
         return self.polisher == "builtin" or self.polisher == "server" and providers.is_local(self.config["llm_url"])
@@ -506,7 +541,13 @@ class Client:
             fixed = text.drop_opener(fixed)  # before the model sees it: of "okay so remember" it often leaves the "okay"
         if self.polisher:
             if hints or self.config["style_notes"].get(category) or text.needs_llm(fixed, style):
-                done = self.polish(fixed, category, style, named, before, hints, earlier.like(raw, category) if earlier else ())
+                try:
+                    self._here.hurried = True
+                    done = self.polish(fixed, category, style, named, before, hints, earlier.like(raw, category) if earlier else ())
+                except _Slow:  # from the beginning, because the smaller model gets its text prepared
+                    return self.clean(raw, category, style, personal, before, project, earlier)
+                finally:
+                    self._here.hurried = False
             else:
                 done = fixed
         out = done if done is not None else text.quick_clean(fixed)
