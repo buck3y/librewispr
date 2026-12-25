@@ -151,12 +151,13 @@ Window {
     PillCard {
         id: card
         readonly property bool deaf: win.mode === "recording" && engine.quiet
-        on: (win.mode === "notice" || deaf) && !menu.on
-        text: deaf ? "I can't hear you. Is the microphone on?" : engine.notice
-        detail: deaf ? "" : engine.detail
-        action: deaf ? "" : engine.action
+        readonly property bool ending: win.mode === "recording" && engine.ending
+        on: (win.mode === "notice" || deaf || ending) && !menu.on
+        text: deaf ? "I can't hear you. Is the microphone on?" : ending ? "One minute left" : engine.notice
+        detail: deaf || ending ? "" : engine.detail
+        action: deaf || ending ? "" : engine.action
         room: win.width - 12
-        lift: win.gap + (deaf || win.note ? win.tall : 8) + 10
+        lift: win.gap + (deaf || ending || win.note ? win.tall : 8) + 10
         onActed: engine.act()
         onClosed: engine.dismiss()
         onHoveredChanged: engine.linger(hovered)

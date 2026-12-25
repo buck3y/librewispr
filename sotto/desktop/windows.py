@@ -249,6 +249,7 @@ def _processes() -> dict[int, tuple[int, str]]:
 
 
 _CONSOLES = ("conhost", "openconsole")
+_CONSOLES = ("windowsterminal", "conhost", "openconsole", "cmd", "powershell", "pwsh")  # they paste with Ctrl+V, unlike the other terminals
 _WITH_TABS = ("windowsterminal", "alacritty", "wezterm-gui", "tabby", "hyper")
 
 
@@ -291,7 +292,7 @@ class Desktop:
         user32.GetWindowTextW(hwnd, buf, 512)
         title, (name, pid) = buf.value, _program(hwnd)
         low = name.lower()
-        return {"class": name, "title": title, "terminal": low in ("alacritty", "wezterm-gui", "ghostty", "kitty", "hyper", "tabby"),
+        return {"class": name, "title": title, "terminal": low in ("alacritty", "wezterm-gui", "ghostty", "kitty", "hyper", "tabby"), "parts": low in _CONSOLES or low == "mintty",
                 "mintty": low == "mintty", "window": int(hwnd), "pid": pid}
 
     def windows(self) -> list[dict]:
@@ -400,7 +401,7 @@ class Desktop:
 
     def copy(self, target: dict) -> None:
         # Plain Ctrl+C would interrupt the program running in a terminal.
-        shell = target.get("terminal") or target["class"].lower() in ("windowsterminal", "conhost", "cmd", "powershell", "pwsh")
+        shell = target.get("terminal") or target["class"].lower() in _CONSOLES
         self._chord([0x11, 0x2D] if target.get("mintty") else [0x11, 0x10, 0x43] if shell else [0x11, 0x43])
 
     @staticmethod

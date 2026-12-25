@@ -32,6 +32,8 @@ XK.load_keysym_group("xkb")  # AltGr is in there
 XK_PRIMARY = 1  # the predefined atom
 _RAW_PRESS, _RAW_RELEASE, _RAW_BUTTON = 13, 14, 15
 _TERMINALS = ("ghostty", "terminal", "kitty", "alacritty", "konsole", "wezterm", "tilix", "terminator", "foot", "guake", "tabby", "hyper")
+# These paste with Shift+Insert: a terminal in VS Code leaves Ctrl+V to the program in it, and in Emacs and Vim that means something else.
+_INSERT = ("xterm", "code", "code-oss", "code - insiders", "vscodium", "codium", "cursor", "windsurf", "devin", "emacs", "gvim")
 _DESKTOPS = ("nemo-desktop", "caja-desktop", "xfdesktop", "desktop_window")
 
 
@@ -636,7 +638,7 @@ class Desktop:
             title = t.value.decode("utf-8", "replace") if t and isinstance(t.value, bytes) else (w.get_wm_name() or "")
             joined = " ".join(cls).lower()
             owner = w.get_full_property(self.d.intern_atom("_NET_WM_PID"), X.AnyPropertyType)
-            return {"class": cls[1], "title": str(title), "terminal": any(n in joined for n in _TERMINALS), "xterm": "xterm" in joined,
+            return {"class": cls[1], "title": str(title), "terminal": any(n in joined for n in _TERMINALS), "xterm": "xterm" in joined, "insert": "xterm" in joined or any(c.lower() in _INSERT for c in cls),
                     "pid": int(owner.value[0]) if owner and owner.value else 0, "window": window}
         except (error.XError, AttributeError):
             return {"class": "", "title": "", "terminal": False}
@@ -739,7 +741,7 @@ class Desktop:
 
     def paste(self, target: dict) -> None:
         """Ctrl+V, or Ctrl+Shift+V in terminals. The text must already be on the clipboard."""
-        self._chord(["Shift_L", "Insert"] if target.get("xterm") else ["Control_L", *(["Shift_L"] if target.get("terminal") else []), "v"])
+        self._chord(["Shift_L", "Insert"] if target.get("insert") else ["Control_L", *(["Shift_L"] if target.get("terminal") else []), "v"])
 
     @staticmethod
     def in_front(target: dict) -> list[dict[int, str]]:

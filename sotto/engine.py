@@ -4,6 +4,7 @@ from __future__ import annotations
 import itertools
 import os
 import queue
+import re
 import sqlite3
 import sys
 import threading
@@ -36,6 +37,8 @@ SURE_MS = 140         # held this long, it's no tap: play the sound and let Esca
 TAIL_MS = 130         # people let go during their last syllable
 ASKED_MS = 1800       # a question asked hands-free is over after a pause this long
 MAX_MINUTES = 20
+NOBODY_S = 1.5       # when no program has come for the words by then, there was no text box. Slow ones may still come
+LONG_S = 5           # somebody who talked for this long said something, even if nothing was recognised
 PASTE = "Cmd+V" if MAC else "Ctrl+V"
 CLIPBOARD_S = 2       # how long an app may take to hand over what was copied in it
 PART_MS = 120         # between two parts of a long text for a terminal. Claude Code takes what comes within 100 ms for one paste, and hides it
@@ -59,6 +62,16 @@ class Caret(NamedTuple):
     at: float
     text: str
     target: dict
+    stop: bool = False  # it ends a sentence, but without its full stop, as in a chat
+
+
+_NO_SENTENCE = re.compile(r"[/\\@_~=<>{}|]|\w[.:]\w|^[-.]")  # a path, an address or a piece of code at the end: a full stop would become part of it
+
+
+def stop_left_out(heard: str, typed: str) -> bool:
+    """Casual texts end without a full stop. If more follows, it's missing."""
+    last = (typed.split() or [""])[-1]
+    return heard.rstrip()[-1:] == "." and (last[-1:].isalnum() or last[-1:] in ")\"'\u201d\u2019") and not _NO_SENTENCE.search(last)
 
 
 _TICKETS = itertools.count(1)
@@ -89,6 +102,7 @@ class Session(threading.Thread):
         self.spool: Path | None = None  # the sound so far, on disk while recording
         self.remark = ""  # shown after the text arrives
         self.kept = 0  # history entry holding this dictation's sound after a failure
+        self.voice = False  # did it sound like somebody talking?
         self.pcm: list[bytes] = []
         self.seconds = 0.0
         self.released = 0.0
@@ -319,7 +333,7 @@ class Engine(QObject):
         self.desktop = Desktop()
         self._state = "idle"  # idle | recording | processing | notice
         self._live = self._sure = False  # sound is coming in; it's more than a tap
-        self._free = self._editing = self._quiet = False
+        self._free = self._editing = self._quiet = self._ending = False
         self._notice = self._action = self._detail = ""
         self._bands = [0.0] * audio.BANDS
         self.recorder: audio.Recorder | None = None
@@ -333,11 +347,13 @@ class Engine(QObject):
         self._ended: Caret | None = None  # the same, but a click in a terminal doesn't end it: that moves no cursor there
         self._last_id = -1  # of the last dictation in the history, 0 when it isn't kept there, -1 when there is none
         self._last_raw = ""
+        self._stop = False  # does what was typed last end a sentence without its full stop?
         self.card = None  # to put the last text right: fix.py
         self.on_us = lambda: False  # is the mouse on the pill or a card of ours?
         self._saved: QMimeData | None = None
         self._copied: Copied | None = None
         self._ours: ClipboardText | None = None
+        self._also: ClipboardText | None = None  # the same words, as highlighted text
         self._pasting = self._enter_after = self._typing = False
         self._stop_typing = threading.Event()
         self._after_typing = None  # what stopped it, done as soon as it has stopped
@@ -386,6 +402,7 @@ class Engine(QObject):
     state = Property(str, lambda s: s._state, notify=changed)
     live = Property(bool, lambda s: s._live, notify=changed)
     quiet = Property(bool, lambda s: s._quiet, notify=changed)
+    ending = Property(bool, lambda s: s._ending, notify=changed)  # the last minute has begun
     editing = Property(bool, lambda s: s._editing, notify=changed)
     asking = Property(bool, lambda s: bool(s.session and s.session.asking), notify=changed)
     free = Property(bool, lambda s: s._free, notify=changed)
@@ -591,7 +608,15 @@ class Engine(QObject):
             self._quiet = quiet
             log("quiet", quiet)
             self.changed.emit()
-        if time.monotonic() - self._started > MAX_MINUTES * 60 or self._free and self.session.asking and self.recorder.vad.spoke and self.recorder.vad.quiet_ms > ASKED_MS:
+        talking = time.monotonic() - self._started
+        if talking > (MAX_MINUTES - 1) * 60 and not self._ending:
+            self._ending = True
+            sounds.play("start", self.config["sound"])
+            self.changed.emit()
+        if talking > MAX_MINUTES * 60:
+            self.session.remark = f"That was {MAX_MINUTES} minutes, the most in one go. Just go on in a new one"
+            self.stop()
+        elif self._free and self.session.asking and self.recorder.vad.spoke and self.recorder.vad.quiet_ms > ASKED_MS:
             self.stop()
         elif not self._free and not self._tap.isActive() and not self.desktop.key_down(self.config["hotkey"]):
             self.stop()  # the release was missed
@@ -679,7 +704,7 @@ class Engine(QObject):
     def _end_recording(self) -> tuple[audio.Recorder, Session]:
         rec, session = self.recorder, self.session
         self.recorder = self.session = None
-        self._free = self._editing = self._quiet = self._live = False
+        self._free = self._editing = self._quiet = self._live = self._ending = False
         for t in (self._certain, self._tap, self._watch):
             t.stop()
         self.keys.capture_escape(bool(self.cards and self.cards.sending))
@@ -700,6 +725,7 @@ class Engine(QObject):
             return self.rehearsed.emit(heard)
         released = time.monotonic()
         rec, session = self._end_recording()
+        session.voice = rec.vad.spoke
         self.pending.append(session)
         self._set("processing")
         sounds.play("stop", self.config["sound"])
@@ -737,6 +763,8 @@ class Engine(QObject):
         else:
             self.last = session
             self._set("notice", "Cancelled", "Undo")
+            if seconds > 30:  # a slip of the finger would cost more here
+                self._clear.start(20_000)
         self._flush()
 
     @Slot()
@@ -791,7 +819,7 @@ class Engine(QObject):
             return
         if self.desktop.clicked():
             self._moved(True)
-        session.sent, session.sent_to, self._begun = done, target.get("window"), session
+        session.sent, session.sent_to, self._begun, self._stop = done, target.get("window"), session, False
         self._paste(self._spaced(done, target), target, picture=self.picture.waiting())
 
     def _not_begun(self) -> None:
@@ -808,13 +836,15 @@ class Engine(QObject):
         """Straight after our own text, a space is needed. Where the app can't be known (Wayland), only trust that for a moment."""
         end = self._ended
         if end and (end.app, end.target.get("window")) == (target["class"], target.get("window")) and time.monotonic() - end.at < (THINKS_S if target["class"] else 12):
-            return out if end.text[-1:].isspace() or out[:1].isspace() else " " + out
+            if end.text[-1:].isspace() or out[:1].isspace():
+                return out
+            return (". " if end.stop and end.text[-1:] not in ".,;:!?\u2026" and (out[:1].isalnum() or out[:1] in "\"'(\u201c\u2018") else " ") + out
         return out
 
     def still_there(self, text: str) -> None:
         """A word was put right, and the cursor is at the end of our own words again."""
         if last := self._pasted_to:
-            self._ended = Caret(last["class"], time.monotonic(), text, last)
+            self._ended = Caret(last["class"], time.monotonic(), text, last, self._stop)
 
     def _moved(self, by_click: bool) -> None:
         """Somebody typed or clicked, so the cursor may be somewhere else now."""
@@ -878,6 +908,10 @@ class Engine(QObject):
                 self.keys.ignore_for(0.25)
                 self.desktop.press_enter()
                 return show("idle")
+            if session.voice and session.seconds >= LONG_S and not result["raw"].strip():
+                self.last = session
+                self._keep_failed(session, "Nothing was recognized")
+                return show("notice", "Didn't catch that", "Try again", "What you said is in your history." if session.kept else "")
             return show("notice", "Didn't catch that")
         if self.card and self.card.say(out):  # it's part of a correction, not a text of its own
             if result.get("enter"):
@@ -891,12 +925,12 @@ class Engine(QObject):
             return self._leave(out)
         if self.desktop.clicked():
             self._moved(True)
+        self._stop = not edit and stop_left_out(result["raw"], out)
         if session.sent:
             if not self._follow_up(session, out, target):
                 return
         else:
-            out = out if edit else self._spaced(out, target)
-            self._paste(out, target, picture=not edit and self.picture.waiting())
+            self._paste(out if edit else self._spaced(out, target), target, picture=not edit and self.picture.waiting())
         self._last_text = out
         self._enter_after = result.get("enter", False)
         if session.remark:
@@ -1123,7 +1157,7 @@ class Engine(QObject):
 
     def _paste(self, out: str, target: dict, waited: int = 0, picture: bool = False) -> None:
         self._pasting = True
-        if target.get("terminal") and not self._parts:
+        if (target.get("terminal") or target.get("parts")) and not self._parts:
             out, *self._parts = text.in_parts(out) or [out]
         if self.desktop.modifiers_down():  # held keys would turn the paste into some other shortcut
             # The dictation key gets longer: someone may still be holding it after the microphone dropped out, or be talking again.
@@ -1145,8 +1179,10 @@ class Engine(QObject):
         board = QGuiApplication.clipboard()
         self._ours = mine = ClipboardText(out)
         board.setMimeData(mine)
-        if hasattr(self.desktop, "prepare") or target.get("xterm"):  # Shift+Insert, which terminals take from here
-            board.setMimeData(plain(out), board.Mode.Selection)
+        self._also = None
+        if hasattr(self.desktop, "prepare") or target.get("insert"):  # Shift+Insert, which terminals take from here
+            self._also = ClipboardText(out)
+            board.setMimeData(self._also, board.Mode.Selection)
         self._send_keys(mine, target, time.monotonic())
         if self._state == "processing" and not self.pending:
             self._set("idle")
@@ -1181,14 +1217,23 @@ class Engine(QObject):
             return self._flush()
         log("paste: keys sent")
         now = time.monotonic()
-        before, self._caret = self._ended, Caret(target["class"], now, mine.text(), target)
+        before, self._caret = self._ended, Caret(target["class"], now, mine.text(), target, self._stop)
         self._ended = self._caret
         self._pasted_to = target
         self.typed.emit(mine.text(), bool(before and (before.app, before.target.get("window")) == (target["class"], target.get("window"))))
         self._restore(mine, now, target)
 
+    def _nobody(self, mine: ClipboardText, since: float) -> bool:
+        """Has no program come for the words? On X11 every one that does is seen. Elsewhere the system keeps them after somebody has looked, such as a clipboard
+        manager, so there it's only sure if nobody ever has. On Wayland the compositor is always first."""
+        reads = [*mine.reads, *(self._also.reads if self._also else [])]
+        return not hasattr(self.desktop, "prepare") and not (any(t > since for t in reads) if LINUX else reads)
+
     def _restore(self, mine: ClipboardText, since: float, target: dict) -> None:
+        told = False
+
         def step():
+            nonlocal told
             if self._ours is not mine:
                 return  # a newer paste took over
             board = QGuiApplication.clipboard()
@@ -1212,8 +1257,17 @@ class Engine(QObject):
             # Slow apps can take seconds to ask for the text. Restoring too soon would paste the old clipboard.
             # Count from the first read after the keys were pressed: earlier ones are clipboard managers having a look,
             # and one that keeps looking must not hold things up.
+            nobody, words = self._nobody(mine, since), self._last_text.strip() or mine.text().strip()
+            if nobody and not told and now - since > NOBODY_S and self._state == "idle":
+                told = True
+                self.tell(f"No text box took this. It's copied: click one, then press {PASTE}", words)
+            elif told and not nobody and self._detail == words:
+                self._dismiss()  # it only took its time
             read = next((t for t in mine.reads if t > since), 0)
-            if read and now - read > 0.8 or now - since > 7:
+            if nobody and now - since > 7:  # what had been copied before would be of less use now
+                self._ours = self._saved = None
+                board.setMimeData(plain(words))
+            elif read and now - read > 0.8 or now - since > 7:
                 saved, self._ours, self._saved = self._saved, None, None
                 if hasattr(self.desktop, "copied_since") and self.desktop.copied_since():
                     return
@@ -1248,7 +1302,7 @@ class Engine(QObject):
         if target is None:
             self._leave(words)
         elif words:
-            self._last_text, self._last_id = words, -1
+            self._last_text, self._last_id, self._stop = words, -1, False
             self._paste(words, target)
 
     # --- putting the last text right --------------------------------------------------------------------------
@@ -1280,7 +1334,7 @@ class Engine(QObject):
 
     def where(self, words: str) -> dict:
         """The window in which these words still stand just before the cursor, if there is one."""
-        return self._caret.target if self._caret and self._caret.text.strip() == words else {}
+        return self._caret.target if self._caret and self._caret.text.strip().removeprefix(". ") == words else {}
 
     def corrected(self, id_: int, before: str, after: str) -> None:
         """What "Paste the last one again" pastes is right from now on, too."""
