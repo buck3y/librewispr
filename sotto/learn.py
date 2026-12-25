@@ -333,6 +333,8 @@ class Personal:
                     continue
                 if same and same.word[-1] in ".!?" and all(map(ordinary, heard)) and (begins[i] or heard[0].islower()):  # "Go!" is a game, and "go" isn't
                     same = None
+                if same and n == 1 and ordinary(key) and key not in names() and letters(key, True) != letters(same.word, True):  # "Jose" is José, but a bar isn't Mr. Bär, and "resume" no résumé
+                    same = None
                 if same and (n == 1 and not ordinary(key) or n == len(same.word.split()) and not ordinary(same.word)):
                     found.append((1.5, i, n, same))  # only capitals, hyphens or spaces differ
                     continue

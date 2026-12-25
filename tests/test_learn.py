@@ -197,6 +197,13 @@ def test_words_with_accents_and_signs_change_nothing_else(tmp_path, word, heard,
     assert word not in [w["word"] for w in s.words()] and s.personal().fix("then zorblatt came")[0] == "then zorblatt came", "deleted means deleted"
 
 
+def test_everyday_words_that_only_lack_the_accent_stay():
+    p = Personal([Term(w, uses=500) for w in ("Löw", "Bär", "résumé", "Hà", "exposé", "José", "Zoë", "Müller")])
+    for said in ("We went to the bar, ha", "The battery is low, resume the build and expose the port", "Low tide", "I'd like a rose"):
+        assert p.fix(said)[0] == said
+    assert p.fix("Ask Jose, zoe and Muller, and send my résumé to Löw")[0] == "Ask José, Zoë and Müller, and send my résumé to Löw"
+
+
 def test_a_name_with_an_accent_in_the_title_of_a_chat():
     for title in ("Noé Martin | Microsoft Teams", "Léa Dubois - Slack"):
         said = "No, I have no time today, I am in LA"
