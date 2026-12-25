@@ -127,9 +127,8 @@ def tuned_messages(raw: str, category: str, style: str, words: list[str], hints=
     names = list(dict.fromkeys([*(h.word for h in hints), *words]))
     if names:
         system.append(TUNED_DICTIONARY + ", ".join(names))
-    kind = TUNED_KINDS.get(category) if style in TUNED_TONES or category == "email" else None
-    if kind or style in TUNED_TONES:  # "formal" here means ordinary written English, which is what it does without a tone. But an email has its lines
-        system.append(" ".join(filter(None, (kind, TUNED_TONES.get(style)))))
+    if style in TUNED_TONES:  # "formal" here means ordinary written English, which is what it does without a tone
+        system.append(" ".join(filter(None, (TUNED_KINDS.get(category), TUNED_TONES[style]))))
     return [{"role": "system", "content": "\n\n".join(system)}, {"role": "user", "content": f"<transcript>\n{raw}\n</transcript>"}]
 
 
@@ -384,7 +383,7 @@ _JOINED = {"tsx": "Aa", "jsx": "Aa", "java": "Aa", "ts": "aA", "js": "aA", "py":
 _LIBRARIES = set("node next nuxt vue react three express ember angular alpine chart d3 p5 discord moment solid backbone svelte".split())  # "our internal Node.js server"
 _KNOWN = {"docker compose", "package lock", "pnpm lock", "pre commit config"}
 _LONG = re.compile(rf"(?:(?P<dirs>(?<![\w/])(?:(?:tilde|dot dot|dot|{_NOT_A_NAME}(?:dot )?[a-z][\w-]*) )?(?:slash (?:dot )?[a-z][\w-]* )*slash )|\b(?P<cue>{_DOES}|is|was|a|an|the|my|our|your|this|in|to|from|of|for|with|into|called|named|than) )"
-                   rf"(?P<name>{_BIT}(?: {_BIT}){{0,2}})(?P<more>(?:{_DOT}[a-z][\w-]*)*?){_DOT}(?P<end>{_FILE})\b(?! dot\b|\.\w)", re.I)
+                   rf"(?P<name>{_BIT}(?: {_NOT_A_NAME}[a-z][a-z0-9]*){{0,2}})(?P<more>(?:{_DOT}[a-z][\w-]*)*?){_DOT}(?P<end>{_FILE})\b(?! dot\b|\.\w)", re.I)
 
 
 def _long(m) -> str:
@@ -539,7 +538,7 @@ def new_paragraph(before: str, after: str, quiet: float) -> bool:
 _WHO = r"(?!I\b)(?:(?:Mr|Mrs|Ms|Miss|Dr|Prof|Professor)\.? )?[A-Z][\w'’-]*(?: [A-Z][\w'’-]*){0,2}"
 _THEM = r"(?i:everyone|everybody|all|both|team|there|folks|guys|sir or madam|sir|madam)"
 _HELLO = r"(?:[Hh]i|[Hh]ello|[Hh]ey|[Dd]ear|[Gg]ood (?:morning|afternoon|evening))"
-_GREETS = re.compile(rf"({_HELLO},? (?:{_WHO}(?:,? and {_WHO})?|{_THEM})|(?:Hi|Hello|Good (?:morning|afternoon|evening))(?=, (?:[a-z]|I\b)))(?:, (?=\S)"
+_GREETS = re.compile(rf"({_HELLO},? (?:{_WHO}(?:,? and {_WHO})?|{_THEM})|[Dd]ear (?!me\b|god\b)[a-z]+(?: [a-z]+){{0,2}}(?=, )|(?:Hi|Hello|Good (?:morning|afternoon|evening))(?=, (?:[a-z]|I\b)))(?:, (?=\S)"
                      r"| (?=(?:thanks|thank you|the|this|I|I'm|I've|I'd|we|we're|here|just|please|can|could|would|how|your|my|sorry|attached|hope|it's|as)\b))")
 _BYE = r"(?:[Bb]est|[Kk]ind|[Kk]indest|[Ww]arm|[Ww]armest) [Rr]egards|[Rr]egards|[Bb]est wishes|[Yy]ours (?:sincerely|truly|faithfully)|[Ss]incerely(?: yours)?"
 _THANKS = r"[Bb]est|[Aa]ll the best|[Tt]hanks(?: again| so much| a lot)?|[Mm]any thanks|[Tt]hank you(?: so much| very much)?|[Cc]heers|[Tt]ake care|[Tt]alk soon|[Ss]ee you soon|[Ll]ove"
@@ -547,7 +546,8 @@ _SIGNED = re.compile(rf"(?<=[.!?\n])\s+(?:(?P<bye>{_BYE}),?(?:\s+(?P<a>{_WHO}))?
 
 
 def letter(t: str) -> str:
-    """An email with its greeting and its sign-off on lines of their own."""
+    """An email with its greeting and its sign-off on lines of their own. Told that it's an email, the small model does this too, but then it takes the Anna
+    of "You did well. Thanks, Anna." for the sender."""
     m = _GREETS.match(t)
     greeted = m[1] if m else ""
     if m and len(t[m.end():].split()) > 2:

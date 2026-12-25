@@ -261,7 +261,7 @@ def test_an_address_is_written_whole_or_left_whole():
     for said, typed in (("Write me at a dot b dot smith at mail dot example dot co dot uk please.", "Write me at a.b.smith@mail.example.co.uk please."), ("Email support at example dot com if it breaks.", "Email support@example.com if it breaks."),
                         ("cc jane dot doe at example dot com and tom underscore b at example dot com.", "cc jane.doe@example.com and tom_b@example.com."), ("My email is sam at example dot com.", "My email is sam@example.com."),
                         ("It's on www.example.com slash docs.", "It's on www.example.com/docs."), ("Copy tilde slash notes dot txt to slash etc slash hosts dot txt.", "Copy ~/notes.txt to /etc/hosts.txt."),
-                        ("Put it in dot env dot local.", "Put it in .env.local."), ("Why does user card dot tsx crash?", "Why does UserCard.tsx crash?"), ("What does auth middleware dot ts do?", "What does authMiddleware.ts do?")):
+                        ("Put it in dot env dot local.", "Put it in .env.local."), ("Why does user card dot tsx crash?", "Why does UserCard.tsx crash?"), ("What does auth middleware dot ts do?", "What does authMiddleware.ts do?"), ("Call it from api client dot ts.", "Call it from apiClient.ts.")):
         assert text.spelled(said) == typed and text.spelled(typed) == typed
     for said in ("Send it to jane dot doe at the office dot com.", "Go to example dot com slash about us.", "Go to example dot com slash blog slash twenty twenty six.", "Import it from src slash ui kit slash button dot tsx."):
         assert text.spelled(said) == said, "half of it would be worse than none"
@@ -299,9 +299,9 @@ def test_signs_that_are_said():
 
 def test_a_greeting_and_a_sign_off_get_their_own_lines():
     for said, typed in (("Hi Tom, Sarah and I went to the shop.", "Hi Tom,\n\nSarah and I went to the shop."), ("Dear Sir or Madam, I am writing about the flat. Yours sincerely, Ruth Keller", "Dear Sir or Madam,\n\nI am writing about the flat.\n\nYours sincerely,\nRuth Keller"),
-                        ("Good evening, I would like to book a table.", "Good evening,\n\nI would like to book a table."), ("It went well. Best regards.", "It went well.\n\nBest regards"), ("Hi Tom,\nThe paint is here.", "Hi Tom,\nThe paint is here.")):
+                        ("Good evening, I would like to book a table.", "Good evening,\n\nI would like to book a table."), ("Dear parents, the school tour is on Friday.", "Dear parents,\n\nThe school tour is on Friday."), ("It went well. Best regards.", "It went well.\n\nBest regards"), ("Hi Tom,\nThe paint is here.", "Hi Tom,\nThe paint is here.")):
         assert text.letter(said) == typed and text.letter(typed) == typed
-    for kept in ("Hi Tom, sounds good.", "Hey, that's great, thanks for sending it.", "Give her my best regards.", "We stayed at a hotel by the sea. Best Western", "Dear Santa Claus is a film.", "Thanks, Monday works for me."):
+    for kept in ("Hi Tom, sounds good.", "Hey, that's great, thanks for sending it.", "Give her my best regards.", "We stayed at a hotel by the sea. Best Western", "Dear Santa Claus is a film.", "Thanks, Monday works for me.", "Dear me, what a day that was.", "Dear customers are hard to find."):
         assert text.letter(kept) == kept
 
 

@@ -40,15 +40,17 @@ if __name__ == "__main__":
     client = Client(Config(Path(tempfile.mkdtemp(prefix="sotto-sentences-")) / "config.json"))
     client.config.data["cleanup"] = "rules" not in sys.argv
     client.wake()
-    good, wrong, harmed, total = {True: 0, False: 0}, 0, 0, {True: 0, False: 0}
+    good, wrong, harmed, late, total = {True: 0, False: 0}, 0, 0, 0, {True: 0, False: 0}
     for kind, heard, wanted in rows():
-        out, _ = client.clean(heard, kind, DEFAULTS["styles"][kind], Personal())
+        out, polished = client.clean(heard, kind, DEFAULTS["styles"][kind], Personal())
         ok, change, off = right(out, wanted), heard != wanted, edits(level(out), level(wanted))
         good[change] += ok
         total[change] += 1
         wrong += off
         harmed += off * (not change)
+        late += bool(client.polisher) and not polished
         if not ok or "-v" in sys.argv:
             print(f"{'ok  ' if ok else 'NOT '} {kind:8} {out!r}" + ("" if ok else f"\n       wanted: {wanted!r}"))
     client.local_llm.stop()
-    print(f"{client.polisher or 'rules'}: {good[True]} of {total[True]} put right, {good[False]} of {total[False]} left as they were. {harmed} right words changed in those, {wrong} words to fix in all")
+    print(f"{client.polisher or 'rules'}: {good[True]} of {total[True]} put right, {good[False]} of {total[False]} left as they were. {harmed} right words changed in those, {wrong} words to fix in all"
+          + (f". For {late} the model was too slow or its answer was refused, so the rules did it" if late else ""))
