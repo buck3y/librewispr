@@ -613,6 +613,9 @@ class Desktop:
         self._camera = None
         self._cut = False  # the pill's window is reduced to what can be seen of it
         self._asker, self._asked = None, 0
+        self._waiting: dict[int, float] = {}  # questions that are open, and when the answers came
+        self._answering: set[str] = set()     # the programs that answer
+        self._silent: set[str] = set()        # and those that didn't, the last time
 
     def focused(self) -> dict | None:
         """{"class", "title", "terminal"} of the focused window, or None when there is nothing to type into."""
@@ -722,35 +725,56 @@ class Desktop:
 
     def ping(self, target: dict):
         """Ask the program in front whether it's awake, the way window managers do. It answers in turn, so by then it has seen everything that came before,
-        such as a new clipboard. Returns what tells when the answer came, 0.0 until then. None if this window can't be asked."""
+        such as a new clipboard. Returns what tells when the answer came, 0.0 until then. None if this window can't be asked.
+        Programs made with Qt say that they answer, and don't: see answers()."""
         try:
             d = self._asker = self._asker or display.Display()  # a connection of its own: these answers must not get lost among others
             w, root, kind, ping = d.create_resource_object("window", target["window"]), d.screen().root, d.intern_atom("WM_PROTOCOLS"), d.intern_atom("_NET_WM_PING")
             knows = w.get_full_property(kind, X.AnyPropertyType)
             if not knows or ping not in knows.value:
                 return None
-            self._asked = number = self._asked % 0xFFFF + 1
-            number += 0x4C570000  # the window manager asks the same question, with the time in this place
+            self._asked = self._asked % 0xFFFF + 1
+            number = 0x4C570000 + self._asked  # the window manager asks the same question, with the time in this place
             root.change_attributes(event_mask=X.SubstructureNotifyMask)
             w.send_event(event.ClientMessage(window=w, client_type=kind, data=(32, [ping, number, w.id, 0, 0])), onerror=error.CatchError(error.BadWindow))
             d.flush()
         except (error.XError, error.ConnectionClosedError, KeyError, TypeError):
             return None
-        came = 0.0
+        self._waiting[number] = 0.0
 
-        def answered() -> float:
-            nonlocal came
+        def answered(last: bool = False) -> float:
+            """`last`: nobody asks again."""
             try:
-                while not came and d.pending_events():
+                while d.pending_events():
                     e = d.next_event()
-                    if e.type == X.ClientMessage and e.client_type == kind and e.data[1][1] == number:
-                        came = time.monotonic()
+                    if e.type == X.ClientMessage and e.client_type == kind and e.data[1][1] in self._waiting:
+                        self._waiting[e.data[1][1]] = time.monotonic()
+                came = self._waiting.get(number, 0.0)
+                if came:
+                    self._answering.add(target["class"])
+                    self._silent.discard(target["class"])
+                elif last:
+                    self._silent.add(target["class"])
+                if came or last:
+                    self._waiting.pop(number, None)
+                    if not self._waiting:  # nothing more to listen to
                         root.change_attributes(event_mask=X.NoEventMask)
                         d.flush()
+                    answered.came = came or answered.came
             except (error.XError, error.ConnectionClosedError):
-                came = came or time.monotonic()
-            return came
+                self._asker = None
+                answered.came = answered.came or time.monotonic()
+            return answered.came
+        answered.came = 0.0
         return answered
+
+    def answers(self, target: dict) -> bool:
+        """Has this program ever answered? Then it's busy if it doesn't."""
+        return target["class"] in self._answering
+
+    def silent(self, target: dict) -> bool:
+        """It has never answered, so there's no use in waiting for that."""
+        return target["class"] in self._silent and not self.answers(target)
 
     def modifiers_down(self) -> bool:
         return bool(self.root.query_pointer().mask & (X.ShiftMask | X.ControlMask | X.Mod1Mask | X.Mod4Mask))

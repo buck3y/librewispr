@@ -37,7 +37,9 @@ TAIL_MS = 130         # people let go during their last syllable
 ASKED_MS = 1800       # a question asked hands-free is over after a pause this long
 MAX_MINUTES = 20
 PATIENT_S = 8        # how long a busy program may take before it even notices the keys
+ANSWERS_S = 0.4      # one that has never answered may not be able to, so don't wait for that
 COMES_S = 3          # and how long after them until it fetches the words. Until then, nothing else may go on the clipboard: it would get that instead
+CALM_S = 0.3         # Chrome fetches the words in 0.1 s and puts them in 0.2 s later. If the clipboard changes in between, it drops them. Terminals are done at once
 SLIP_S = 2           # a key held no longer than this, without a word, was held by mistake
 PASTE = "Cmd+V" if MAC else "Ctrl+V"
 CLIPBOARD_S = 2       # how long an app may take to hand over what was copied in it
@@ -671,6 +673,8 @@ class Engine(QObject):
         self._set("recording")  # at once, with dim dots until sound comes in
         self.lookedAway.emit()
         session = self._new_session(self.card.target if self.card and self.card.active else self.desktop.focused(), self._editing)
+        if session.target and hasattr(self.desktop, "ping") and (awake := self.desktop.ping(session.target)):  # does it answer? Good to know when it's busy later
+            QTimer.singleShot(500, lambda: awake(last=True))
         (self._to_agent if answering else prepare)(session)
         if self.config["history"] and not self._editing:
             session.spool = self._untranscribed() / f"live-{time.time_ns()}.pcm"
@@ -1172,7 +1176,7 @@ class Engine(QObject):
         if hasattr(self.desktop, "prepare") or target.get("xterm"):  # Shift+Insert, which terminals take from here
             self._also = ClipboardText(out)
             board.setMimeData(self._also, board.Mode.Selection)
-        self._send_keys(mine, target, time.monotonic(), self.desktop.ping(target) if hasattr(self.desktop, "ping") else None)
+        self._send_keys(mine, target, time.monotonic(), self.desktop.ping(target) if hasattr(self.desktop, "ping") and not self.desktop.silent(target) else None)
         if self._state == "processing" and not self.pending:
             self._set("idle")
 
@@ -1193,9 +1197,12 @@ class Engine(QObject):
         # A program that is busy hasn't noticed the new clipboard yet. Keys that are pressed now would wait in its queue, and whatever is on the clipboard when
         # their turn comes would be pasted: the next text twice, for example, and this one never.
         answered = awake() if awake else since
-        if not answered:
-            if time.monotonic() - since > PATIENT_S:
+        if not answered and time.monotonic() - since > (PATIENT_S if self.desktop.answers(target) else ANSWERS_S):
+            awake(last=True)
+            if self.desktop.answers(target):
                 return self._unanswered(mine)
+            answered = since
+        if not answered:
             return QTimer.singleShot(10, lambda: self._send_keys(mine, target, since, awake))
         if time.monotonic() - since > 0.4:  # somebody may have done something else meanwhile
             if (self.desktop.focused() or {}).get("window") != target.get("window"):
@@ -1244,9 +1251,19 @@ class Engine(QObject):
                 return  # a newer paste took over
             board = QGuiApplication.clipboard()
             now = time.monotonic()
+            serial = self.desktop.clipboard_serial()
+            mine.serial = mine.serial or serial
+            asked = mine.asked
+            # Without a number that goes up, Qt only knows that the clipboard is this program's. But people copy in LibreWispr's window too.
+            gone = serial != mine.serial if serial else not board.ownsClipboard() or not board.mimeData().hasFormat(PASSING)
+            mine.asked = asked  # that was us
+            if gone:
+                self._ours = self._saved = None  # the user copied something meanwhile
             came = self._fetched(mine, since)
-            if self._pasting and (came or now - since > (0.4 if hasattr(self.desktop, "prepare") else COMES_S)):  # on Wayland nobody can be seen coming
-                if self._parts and not came and not mine.reads and not hasattr(self.desktop, "prepare"):
+            calm = 0 if target.get("terminal") or self._parts else max(CALM_S, 1.5 * (came - since))  # whoever was slow to come is slow with the rest as well
+            done = gone or came and (now - max(came, mine.asked) >= calm or now - came > 1.5)
+            if self._pasting and (done or not came and now - since > (0.4 if hasattr(self.desktop, "prepare") else COMES_S)):  # on Wayland nobody can be seen coming
+                if self._parts and not came and not gone and not mine.reads and not hasattr(self.desktop, "prepare"):
                     return self._unanswered(mine)
                 if self._parts:  # the rest of a long text
                     wait = max(self._gap(), round(PART_MS - SETTLE_MS - (now - came) * 1000))
@@ -1257,17 +1274,13 @@ class Engine(QObject):
                     self._caret = self._ended = None  # most likely sent
                     QTimer.singleShot(60, lambda: (self.keys.ignore_for(0.25), self.desktop.press_enter()))
                 if self.outbox:
-                    return self._flush() if not self.recorder or self._free else QTimer.singleShot(60, step)
-            serial = self.desktop.clipboard_serial()
-            mine.serial = mine.serial or serial
-            # Without a number that goes up, Qt only knows that the clipboard is this program's. But people copy in LibreWispr's window too.
-            if serial != mine.serial if serial else not board.ownsClipboard() or not board.mimeData().hasFormat(PASSING):
-                self._ours = self._saved = None  # the user copied something meanwhile
+                    return self._flush() if not self.recorder or self._free else gone or QTimer.singleShot(60, step)
+            if gone:
                 return
             # Slow apps can take seconds to ask for the text. Restoring too soon would paste the old clipboard.
             # Count from the first read after the keys were pressed: earlier ones are clipboard managers having a look,
             # and one that keeps looking must not hold things up.
-            if came and now - came > 0.8 or now - since > 7:
+            if not self._pasting and (came and now - came > 0.8 or now - since > 7):
                 saved, self._ours, self._saved = self._saved, None, None
                 if hasattr(self.desktop, "copied_since") and self.desktop.copied_since():
                     return

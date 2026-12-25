@@ -110,12 +110,30 @@ def test_the_next_words_wait_until_the_app_has_fetched_the_ones_before(desk):
         s = desk.engine._new_session(desk.desk.front)
         desk.engine.pending.append(s)
         desk.engine._on_done(s, {"raw": words, "text": words, "polished": False})
-    assert desk.wait(lambda: len(desk.desk.pasted) == 4, 6) and desk.desk.pasted == ["One.", " Two.", " Three.", " Four."]
+    assert desk.wait(lambda: len(desk.desk.pasted) == 4, 12) and desk.desk.pasted == ["One.", " Two.", " Three.", " Four."]
+
+
+def test_something_copied_right_after_a_paste_stays_and_holds_nothing_up(desk):
+    """Chrome gets a moment to put the words in. Whoever copies something just then keeps it, and can go on dictating."""
+    desk.say("Some words.")
+    desk.board.setMimeData(engine.plain("NEW"))
+    assert desk.wait(lambda: not desk.engine.working, 1) and desk.board.text() == "NEW"
+    assert desk.say("More.") == " More." and desk.wait(lambda: desk.engine._ours is None, 3)
+
+
+def test_enter_is_pressed_when_the_words_are_there(desk):
+    """Chrome puts them in 0.2 seconds after it has fetched them."""
+    s = desk.engine._new_session(desk.desk.front)
+    desk.engine.pending.append(s)
+    desk.engine._on_done(s, {"raw": "Send it.", "text": "Send it.", "polished": False, "enter": True})
+    assert desk.wait(lambda: desk.desk.pasted, 2)
+    desk.wait(seconds=0.25)
+    assert not desk.desk.enters and desk.wait(lambda: desk.desk.enters == 1, 1)
 
 
 def test_no_keys_before_the_window_in_front_has_answered(desk):
     answer = [0.0]
-    desk.desk.ping = lambda target: lambda: answer[0]
+    desk.desk.ping, desk.desk.answers, desk.desk.silent = lambda target: lambda last=False: answer[0], lambda target: True, lambda target: False
     s = desk.engine._new_session(desk.desk.front)
     desk.engine.pending.append(s)
     desk.engine._on_done(s, {"raw": "Some words.", "text": "Some words.", "polished": False})
@@ -127,7 +145,7 @@ def test_no_keys_before_the_window_in_front_has_answered(desk):
 
 def test_a_window_that_never_answers_leaves_the_words_copied(desk, monkeypatch):
     monkeypatch.setattr(engine, "PATIENT_S", 0.3)
-    desk.desk.ping = lambda target: lambda: 0.0
+    desk.desk.ping, desk.desk.answers, desk.desk.silent = lambda target: lambda last=False: 0.0, lambda target: True, lambda target: False
     s = desk.engine._new_session(desk.desk.front)
     desk.engine.pending.append(s)
     desk.engine._on_done(s, {"raw": "Some words.", "text": "Some words.", "polished": False})
@@ -136,9 +154,18 @@ def test_a_window_that_never_answers_leaves_the_words_copied(desk, monkeypatch):
     assert desk.board.text() == "Some words."
 
 
+def test_a_program_that_cannot_answer_gets_the_words_all_the_same(desk):
+    """Programs made with Qt say that they answer a ping, and never do."""
+    desk.desk.ping, desk.desk.answers, desk.desk.silent = lambda target: lambda last=False: 0.0, lambda target: False, lambda target: False
+    s = desk.engine._new_session(desk.desk.front)
+    desk.engine.pending.append(s)
+    desk.engine._on_done(s, {"raw": "Some words.", "text": "Some words.", "polished": False})
+    assert desk.wait(lambda: desk.desk.pasted == ["Some words."], 1.5)
+
+
 def test_another_window_came_to_the_front_meanwhile(desk):
     answer = [0.0]
-    desk.desk.ping = lambda target: lambda: answer[0]
+    desk.desk.ping, desk.desk.answers, desk.desk.silent = lambda target: lambda last=False: answer[0], lambda target: True, lambda target: False
     s = desk.engine._new_session(desk.desk.front)
     desk.engine.pending.append(s)
     desk.engine._on_done(s, {"raw": "Some words.", "text": "Some words.", "polished": False})
