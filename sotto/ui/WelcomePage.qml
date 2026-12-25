@@ -4,11 +4,18 @@ import QtQuick.Layouts
 import QtQuick.Window
 import Sotto
 
-// The first run, in place of Home: one download, and a box to try it in.
+// The first run, in place of Home: one download, a box to try it in, and then the user's own words.
 Page {
     id: page
-    title: "Welcome to LibreWispr"
-    subtitle: "Hold a key, talk, and let go. Your words land where your cursor is."
+    property bool words: false    // the second step
+    title: words ? "Now your own words" : "Welcome to LibreWispr"
+    subtitle: words ? "Names are easily misheard. Type yours and a few words you use often, then say them once. LibreWispr compares what it heard with what you typed, and puts it right from then on."
+        : "Hold a key, talk, and let go. Your words land where your cursor is."
+    onWordsChanged: contentY = 0
+    // What was heard makes the page longer: keep the button in view, as far as the words stay there too.
+    property bool follow: false
+    onContentHeightChanged: if (follow) contentY = Math.max(0, Math.min(contentHeight - height, lesson.y))
+    onMovementStarted: follow = false
 
     readonly property bool ready: hub.server.ok
     readonly property bool front: Window.active
@@ -34,7 +41,7 @@ Page {
     Component.onDestruction: engine.rehearsing = false
     Connections {
         target: engine
-        function onChanged() { if (engine.state === "recording" && page.front) box.forceActiveFocus() }
+        function onChanged() { if (engine.state === "recording" && page.front && !page.words) box.forceActiveFocus() }
         function onRehearsed(heard) { page.heard = heard; page.deaf = !heard }
         function onDelivered() { if (page.front) { page.result = hub.lastDictation(); said.done = 0; landing.restart() } }
     }
@@ -73,18 +80,22 @@ Page {
             }
         }
         Progress { visible: page.busy; value: page.share; Layout.fillWidth: true }
+        RowLayout {
+            visible: !page.busy && !page.ready; spacing: 12
+            Text { text: "I speak"; font.family: Theme.sans; font.pixelSize: 15; color: Theme.ink }
+            Dropdown { implicitWidth: 180; label: "The language I speak"; model: hub.languages; value: hub.spoken; onPicked: v => hub.speak(v) }
+            Detail { Layout.bottomMargin: 0; font.pixelSize: 13; text: hub.spoken ? "" : "LibreWispr can't understand it on this computer yet. A server or an API key may know it." }
+        }
         Text {
             visible: !page.busy && !page.ready; textFormat: Text.StyledText; linkColor: Theme.ink; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft
             text: "Have a server or an API key? <a href='models'>Choose something else</a>"
-            onLinkActivated: hub.openPage("cpu")
+            onLinkActivated: hub.openPage("models")
             HoverHandler { cursorShape: Qt.PointingHandCursor }
         }
     }
 
     Rectangle {
-        id: stage
-        readonly property bool held: engine.state === "recording"
-        Layout.fillWidth: true; Layout.bottomMargin: 22; implicitHeight: inside.implicitHeight + 60; radius: 20; color: Theme.green
+        visible: !page.words; Layout.fillWidth: true; Layout.bottomMargin: 22; implicitHeight: inside.implicitHeight + 60; radius: 20; color: Theme.green
         ColumnLayout {
             id: inside
             anchors { left: parent.left; right: parent.right; margins: 32; verticalCenter: parent.verticalCenter } spacing: 18
@@ -92,16 +103,7 @@ Page {
                 spacing: 12
                 component Big: Text { font.family: Theme.serif; font.pixelSize: 34; color: "#FDFCF0" }
                 Big { text: "Hold" }
-                Rectangle {
-                    implicitWidth: cap.implicitWidth + 30; implicitHeight: 42; radius: 11; color: "#08302B"
-                    Rectangle {
-                        width: parent.width; height: parent.height - 4; radius: 11; y: stage.held ? 4 : 0
-                        color: stage.held ? "#FFDB80" : "#FDFCF0"
-                        Behavior on y { NumberAnimation { duration: Theme.ms(60) } }
-                        Behavior on color { ColorAnimation { duration: Theme.ms(80) } }
-                        Text { id: cap; anchors.centerIn: parent; text: engine.hotkeyLabel; font.family: Theme.sans; font.pixelSize: 16; font.weight: Font.DemiBold; color: "#1A1A1A" }
-                    }
-                }
+                KeyCap { held: engine.state === "recording" }
                 Big { text: "and talk"; Layout.fillWidth: true }
                 Bars { visible: inside.width > 400; Layout.rightMargin: 6; count: 9; maxHeight: 30; bands: engine.bands; live: engine.live; color: "#FFDB80" }
             }
@@ -143,9 +145,29 @@ Page {
         }
     }
 
+    Loader { id: lesson; active: page.words; visible: active; Layout.fillWidth: true; Layout.bottomMargin: 22; sourceComponent: SayWords { onAnswered: page.follow = true } }
+
+    RowLayout {  // at the last step, which is this one for those who don't want to practise
+        visible: page.ready && (page.words || page.result === null); Layout.fillWidth: true; Layout.bottomMargin: 18; spacing: 16
+        ColumnLayout {
+            spacing: 5
+            Text { text: "Start LibreWispr when I log in"; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.Medium; color: Theme.ink }
+            Detail { font.pixelSize: 13; text: "So that the key still works after a restart" }
+        }
+        Toggle { id: autostart; label: "Start LibreWispr when I log in"; checked: true }
+    }
     RowLayout {
         visible: page.ready; spacing: 14
-        Btn { primary: page.result !== null; text: page.result ? "Start using LibreWispr" : "Skip the practice"; onClicked: hub.set("setup_done", true) }
-        Text { visible: page.result !== null; Layout.fillWidth: true; wrapMode: Text.Wrap; text: "That's it. It works the same in every app."; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft }
+        Btn {
+            readonly property var own: page.words ? lesson.item : null
+            primary: page.words ? own !== null && own.said : page.result !== null
+            text: !page.words ? (page.result ? "Next" : "Skip the practice") : !own || own.said ? "Start using LibreWispr" : own.typed ? "Add them without saying them" : "Skip this"
+            onClicked: {
+                if (!page.words && page.result) { page.words = true; return }
+                if (page.words && own.typed) hub.teach.save()
+                hub.finishSetUp(autostart.checked)
+            }
+        }
+        Detail { visible: text !== ""; Layout.bottomMargin: 0; text: !page.words && page.result ? "That's it. It works the same in every app. One more minute, and it knows your name too." : "" }
     }
 }

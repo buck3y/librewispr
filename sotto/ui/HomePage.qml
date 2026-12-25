@@ -13,7 +13,7 @@ Page {
         if (edited) edited.leave(); else if (search.text) { search.clear(); hub.search(""); asking.ask("") } else if (hub.shownDay) hub.showAll(); else return false
         return true
     }
-    function find() { contentY = 0; search.forceActiveFocus(); search.selectAll() }
+    function find() { contentY = 0; search.forceActiveFocus(); search.selectAll(); return true }
     onContentYChanged: if (contentY + height > contentHeight - 400) hub.moreHistory()
     GridLayout {
         Layout.fillWidth: true; Layout.bottomMargin: 22; columnSpacing: 16; rowSpacing: 4
@@ -220,6 +220,10 @@ Page {
                     id: heard
                     active: entry.showRaw; x: 90; anchors { top: words.bottom; topMargin: 6 } width: words.width
                     sourceComponent: Heard { heard: entry.modelData.raw; wrote: entry.modelData.text }
+                }
+                IconBtn {
+                    visible: entry.showRaw && !entry.editing; anchors { right: parent.right; rightMargin: 38; top: heard.top; topMargin: -5 } opacity: over.hovered || visualFocus ? 1 : 0
+                    glyph: "copy"; text: "Copy what was heard"; onClicked: hub.copy(entry.modelData.raw)
                 }
                 RowLayout {
                     id: failed

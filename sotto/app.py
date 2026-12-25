@@ -23,7 +23,7 @@ from PySide6.QtQuick import QQuickTextDocument
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
-from . import __version__, bring, connect, locallm, localstt, memory, overnight, playing, presence, project, providers, recall, route, sheet, sounds, text
+from . import __version__, bring, connect, locallm, localstt, memory, overnight, playing, presence, project, providers, recall, rich, route, sheet, sounds, text
 from .asking import Asking
 from .capture import Capture
 from .cards import Cards
@@ -43,11 +43,13 @@ from .retouch import Retouch
 from .rows import Rows
 from .store import NO_SHOWING, Store, label
 from .system import LINUX, MAC, desktop_entry, first_name, microphones, prefers_dark, prefers_still, refresh_login, start_at_login, starts_at_login, tidy
+from .teach import Teach
 from .updates import Updates
 
 UI = Path(__file__).parent / "ui"
 KINDS = {"chat": "personal chats", "work": "work chats", "email": "email", "prompts": "terminals and AI", "other": "documents"}
 PAGE = 40  # rows of history shown before scrolling further
+UNDO_MS = 6000  # for so long, what was deleted can be got back
 SOCKET = f"sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '')}"  # one instance per display
 
 
@@ -94,6 +96,7 @@ class Hub(QObject):
     statusChanged = Signal()
     modelsChanged = Signal()
     toast = Signal(str)
+    undoable = Signal(str)  # something was deleted that can still be got back. Empty: not any more
     themeChanged = Signal()
     _scheme = Signal(bool, bool)
     openPage = Signal(str)
@@ -122,6 +125,9 @@ class Hub(QObject):
         super().__init__()
         self.config, self.store, self.client, self.engine, self.notes = config, store, client, engine, notes
         self._query, self._shown, self._rows = "", PAGE, Rows()
+        self._gone: dict[str, set[int]] = {"history": set(), "word": set(), "snippet": set()}  # deleted for the user, and in a moment for good
+        self._bin = QTimer(self, interval=UNDO_MS, singleShot=True)
+        self._bin.timeout.connect(self.emptyBin)
         self._around = 0  # the dictation an answer came from: only its day is shown
         self._dark = prefers_dark() if config["theme"] == "system" else False
         self._still = False
@@ -132,6 +138,7 @@ class Hub(QObject):
         self._jobs: dict[str, dict] = {}  # downloads in progress: {name: {"progress", "stage", "error"}}
         self._stop: set[str] = set()
         self._next: list[str] = []  # to download after the current one
+        self._spoken = next((x for x in (config["language"], localstt.system_language()) if x in localstt.LANGUAGES), "")
         self._trial: dict = {}
         self._status.connect(self._set_status)
         self._found.connect(self._set_found)
@@ -161,6 +168,8 @@ class Hub(QObject):
         engine.delivered.connect(self.dataChanged)
         notes.dataChanged.connect(self.dataChanged)
         self._updates = Updates(config, self)
+        self._teach = Teach(config, store, engine, self)
+        self._teach.learned.connect(self.dataChanged)
         self.poll = QTimer(self, interval=30000)
         self.poll.timeout.connect(self.checkServer)
         self._sweep = QTimer(self, interval=3600_000)
@@ -183,8 +192,8 @@ class Hub(QObject):
     wordsSaid = Property(int, lambda s: s.store.words_said(), notify=dataChanged)
     shownEntry = Property(int, lambda s: s._around, notify=dataChanged)
     shownDay = Property(str, lambda s: next((h["day"] for h in s.store.history(around=s._around)), "") if s._around else "", notify=dataChanged)
-    words = Property(list, lambda s: s.store.words(), notify=dataChanged)
-    snippets = Property(list, lambda s: s.store.snippets(), notify=dataChanged)
+    words = Property(list, lambda s: [w for w in s.store.words() if w["id"] not in s._gone["word"]], notify=dataChanged)
+    snippets = Property(list, lambda s: [x for x in s.store.snippets() if x["id"] not in s._gone["snippet"]], notify=dataChanged)
     recordings = Property(list, lambda s: s.store.notes(), notify=dataChanged)
 
     @Slot(QQuickTextDocument, int)
@@ -220,7 +229,42 @@ class Hub(QObject):
             cursor.mergeCharFormat(form)
 
     def _show_history(self) -> None:
-        self._rows.show(self.store.history(self._query, self._shown, self._around))
+        gone, day = self._gone["history"], None
+        rows = [h for h in self.store.history(self._query, self._shown + len(gone), self._around) if h["id"] not in gone]
+        for h in rows if gone else ():  # the day stands above its first row, which may be the one that is gone
+            h["first"], day = h["day"] != day, h["day"]
+        self._rows.show(rows if self._around else rows[:self._shown])
+
+    # --- deleting, with a moment to think again ---------------------------------------------------------------
+    def _delete(self, kind: str, id_: int) -> None:
+        self._gone[kind].add(id_)
+        self._bin.start()
+        self.dataChanged.emit()
+        n = sum(map(len, self._gone.values()))
+        self.undoable.emit("Deleted" if n == 1 else f"{n} deleted")
+
+    @Slot()
+    def undoDelete(self) -> None:
+        self._bin.stop()
+        for ids in self._gone.values():
+            ids.clear()
+        self.undoable.emit("")
+        self.dataChanged.emit()
+
+    @Slot()
+    def emptyBin(self) -> None:
+        """Now it's really deleted: the moment is over, the window or LibreWispr was closed, or something new may take the same place."""
+        self._bin.stop()
+        gone, self._gone = self._gone, {k: set() for k in self._gone}
+        if not any(gone.values()):
+            return
+        for kind, delete in (("history", self.store.delete_history), ("word", self.store.delete_word), ("snippet", self.store.delete_snippet)):
+            for id_ in gone[kind]:
+                delete(id_)
+        self.undoable.emit("")
+        if gone["history"]:
+            self.deleted.emit()
+        self.prune()
 
     @Slot()
     def moreHistory(self) -> None:
@@ -265,11 +309,18 @@ class Hub(QObject):
         QGuiApplication.clipboard().setMimeData(plain(value))
         self.toast.emit("Copied")
 
+    @Slot(str)
+    def copyNotes(self, markdown: str) -> None:
+        """For a mail or a document, with headings and lists. Where only plain text goes, it's the Markdown."""
+        data = plain(markdown)
+        data.setHtml(rich.html(markdown))
+        QGuiApplication.clipboard().setMimeData(data)
+        self.toast.emit("Copied")
+
     @Slot(int)
     def deleteEntry(self, id_: int) -> None:
-        self.store.delete_history(id_)
+        self._delete("history", id_)
         self.deleted.emit()
-        self.prune()
 
     retrying = Property(list, lambda s: list(s._retrying), notify=dataChanged)
 
@@ -438,6 +489,7 @@ class Hub(QObject):
 
     @Slot()
     def forgetLearned(self) -> None:
+        self.emptyBin()
         self.store.forget_learned()
         self.dataChanged.emit()
         self.toast.emit("Forgotten")
@@ -465,6 +517,7 @@ class Hub(QObject):
 
     @Slot()
     def clearHistory(self) -> None:
+        self.emptyBin()
         self.store.delete_history()
         self.deleted.emit()
         self.prune()
@@ -484,23 +537,35 @@ class Hub(QObject):
 
     @Slot(str, str)
     def addWord(self, word: str, sounds: str) -> None:
+        self.emptyBin()  # it may be in there
         self.store.add_word(word, sounds)
+        self.dataChanged.emit()
+
+    @Slot(int, str, str)
+    def changeWord(self, id_: int, word: str, sounds: str) -> None:
+        self.emptyBin()
+        self.store.change_word(id_, word, sounds)
         self.dataChanged.emit()
 
     @Slot(int)
     def deleteWord(self, id_: int) -> None:
-        self.store.delete_word(id_)
-        self.dataChanged.emit()
+        self._delete("word", id_)
 
     @Slot(str, str)
     def addSnippet(self, trigger: str, value: str) -> None:
+        self.emptyBin()
         self.store.add_snippet(trigger, value)
+        self.dataChanged.emit()
+
+    @Slot(int, str, str)
+    def changeSnippet(self, id_: int, trigger: str, value: str) -> None:
+        self.emptyBin()
+        self.store.change_snippet(id_, trigger, value)
         self.dataChanged.emit()
 
     @Slot(int)
     def deleteSnippet(self, id_: int) -> None:
-        self.store.delete_snippet(id_)
-        self.dataChanged.emit()
+        self._delete("snippet", id_)
 
     @Slot(str, result=str)
     def lookOver(self, value: str) -> str:
@@ -510,15 +575,16 @@ class Hub(QObject):
 
     @Slot(result=str)
     def readList(self) -> str:
-        path, _ = QFileDialog.getOpenFileName(None, "Choose a list of words", str(Path.home()), "Lists (*.csv *.tsv *.txt *.md);;All files (*)")
+        path, _ = QFileDialog.getOpenFileName(None, "Choose a list of words", str(Path.home()), "Lists (*.csv *.tsv *.txt *.md *.json);;All files (*)")
         try:
-            return Path(path).read_text(encoding="utf-8-sig", errors="replace")[:1_000_000] if path else ""
+            return Path(path).read_text(encoding="utf-8-sig", errors="replace")[:3_000_000] if path else ""
         except OSError as e:
             self.toast.emit(e.strerror or "Couldn't read that file")
             return ""
 
     @Slot(str)
     def bringList(self, value: str) -> None:
+        self.emptyBin()
         found = self.store.bring(value)
         self.dataChanged.emit()
         self.toast.emit(f"Added {found}")
@@ -528,7 +594,7 @@ class Hub(QObject):
         path, _ = QFileDialog.getSaveFileName(None, "Save your words and snippets", str(Path.home() / "sotto-words.csv"), "CSV (*.csv)")
         if path:
             try:
-                Path(path).write_text(bring.write(self.store.words(), self.store.snippets()), encoding="utf-8")
+                Path(path).write_text(bring.write(self.words, self.snippets), encoding="utf-8")
                 self.toast.emit("Saved")
             except OSError as e:
                 self.toast.emit(e.strerror or "Couldn't save there")
@@ -697,6 +763,7 @@ class Hub(QObject):
     hotkeys = Property(list, lambda s: [{"value": k, "label": v} for k, v in HOTKEYS.items()], constant=True)
     version = Property(str, lambda s: __version__, constant=True)
     updates = Property(QObject, lambda s: s._updates, constant=True)
+    teach = Property(QObject, lambda s: s._teach, constant=True)
 
     mics = Property(list, lambda s: s._mics, notify=micsChanged)
 
@@ -768,7 +835,7 @@ class Hub(QObject):
     lists = Property(dict, lambda s: s._lists, notify=modelsChanged)
     trial = Property(dict, lambda s: s._trial, notify=modelsChanged)
     jobs = Property(dict, lambda s: s._jobs, notify=modelsChanged)
-    localModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "best": k == localstt.recommended(), "installed": localstt.installed(k)}
+    localModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "best": k == localstt.recommended(s.config["language"]), "installed": localstt.installed(k)}
                                             for k, m in localstt.MODELS.items() if k in localstt.available()], notify=modelsChanged)
 
     cleanupModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "best": k == locallm.recommended(), "installed": locallm.installed(k)}
@@ -826,6 +893,25 @@ class Hub(QObject):
         self.configure({"stt_local": speech, "stt_source": "builtin", "cleanup": True, "llm_source": "builtin", "llm_local": cleaner})
         self._next = [m for m, there in ((speech, localstt.installed(speech)), (cleaner, locallm.installed(cleaner) or not locallm.available())) if not there]
         self._download_next()
+
+    # What somebody speaks, for choosing the model in the first run. "" is a language that none of them knows.
+    languages = Property(list, lambda s: [{"value": k, "label": v} for k, v in sorted(localstt.LANGUAGES.items(), key=lambda x: x[1])] + [{"value": "", "label": "Another one"}], constant=True)
+    spoken = Property(str, lambda s: s._spoken, notify=modelsChanged)
+
+    @Slot(str)
+    def speak(self, language: str) -> None:
+        """Only somebody who has chosen one gets it as a fixed setting. Otherwise the model goes on working it out, because the computer may be set to another."""
+        self._spoken = language
+        self.configure({"language": language if language in localstt.COHERE else "", "stt_local": localstt.recommended(language)})
+
+    @Slot(bool)
+    def finishSetUp(self, autostart: bool) -> None:
+        """The last button of the first run."""
+        try:
+            start_at_login(autostart)
+        except OSError:
+            self.toast.emit("LibreWispr couldn't be set to start by itself")
+        self.configure({"setup_done": True})
 
     def _setup(self) -> dict:
         """The first run's downloads as one: GB still to come, how far it is, and what went wrong."""
@@ -963,7 +1049,7 @@ class App:
 
         self.config = Config()
         if self.config["stt_local"] not in localstt.available() or not (self.config["setup_done"] or localstt.installed(self.config["stt_local"])):
-            self.config.data["stt_local"] = localstt.recommended()
+            self.config.data["stt_local"] = localstt.recommended(self.config["language"])
         self.store = Store()
         self.store.by_the_clock = self.config["notes_clock"]
         self.client = Client(self.config)
@@ -1172,6 +1258,7 @@ class App:
 
     def _words_changed(self) -> None:
         """`librewispr words` has written to the dictionary from outside."""
+        self.hub.emptyBin()
         self.store.reread()
         self.hub.dataChanged.emit()
 
@@ -1402,6 +1489,7 @@ class App:
                 back = max(1, int(q.get("back", 1)))
                 reply({"text": self.notes.hand_over(ready[back - 1])} if len(ready) >= back else {"error": "There is no recording to hand over"})
             elif what == "add_words":
+                self.hub.emptyBin()
                 words = [str(w).strip() for w in q.get("words", []) if 1 < len(str(w).strip()) <= 60][:100]
                 for w in words:
                     self.store.add_word(w)
@@ -1466,6 +1554,7 @@ class App:
 
     def run(self) -> int:
         code = self.qt.exec()
+        self.hub.emptyBin()
         self.capture.shutdown()
         presence.gone()
         self.devices.shutdown()

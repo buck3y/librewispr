@@ -48,7 +48,7 @@ Page {
                 id: doing
                 spacing: 8
                 Btn { visible: page.open !== null && page.open.file !== ""; text: "Open file"; onClicked: hub.openFile(page.openId) }
-                Btn { text: page.reading ? "Copy notes" : "Copy text"; onClicked: page.reading ? hub.copy(page.open.written) : hub.copyRecording(page.openId) }
+                Btn { text: page.reading ? "Copy notes" : "Copy text"; onClicked: page.reading ? hub.copyNotes(page.open.written) : hub.copyRecording(page.openId) }
                 Btn { text: "Export"; onClicked: hub.exportRecording(page.openId) }
                 Btn { property bool sure: false; danger: true; text: sure ? "Really delete" : "Delete"; onClicked: { if (sure) { const id = page.openId; page.show(0); notes.delete(id) } sure = !sure } }
             }

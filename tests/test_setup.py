@@ -1,3 +1,5 @@
+import pytest
+
 from sotto import app, locallm, localstt
 from sotto.client import Client
 from sotto.config import Config
@@ -72,3 +74,52 @@ def test_the_first_run_says_what_to_do_next(window, monkeypatch, tmp_path):
     w.wait()
     assert len([c for c in w.items() if c.property("text") == "Not enough disk space"]) == 2  # on the page, and at the side
     assert w.complaints == []
+
+
+@pytest.mark.parametrize("language, mac, gb, cores, model", [
+    ("en", False, 16, 16, "cohere"), ("en", False, 8, 4, "parakeet-en"), ("en", True, 16, 8, "cohere-2b"), ("en", True, 8, 8, "cohere"),
+    ("de", False, 8, 4, "ribbon"), ("de", True, 16, 8, "cohere-2b"),
+    ("sv", False, 16, 16, "ribbon"), ("uk", True, 32, 12, "ribbon"),  # Cohere doesn't know these, however strong the computer is
+    ("ja", False, 8, 4, "cohere"), ("vi", True, 8, 8, "cohere"),      # and nothing smaller knows these
+])
+def test_the_model_suits_the_language_and_the_computer(monkeypatch, language, mac, gb, cores, model):
+    monkeypatch.setattr(localstt, "available", lambda: list(localstt.MODELS))
+    monkeypatch.setattr(localstt, "MAC", mac)
+    monkeypatch.setattr(localstt.platform, "machine", lambda: "arm64")
+    monkeypatch.setattr(localstt, "memory_gb", lambda: gb)
+    monkeypatch.setattr(localstt.os, "cpu_count", lambda: cores)
+    assert localstt.recommended(language) == model
+    monkeypatch.setattr(localstt, "system_language", lambda: language)
+    assert localstt.recommended() == model
+
+
+def test_the_languages_are_the_same_everywhere():
+    cohere = pytest.importorskip("sotto.cohere")
+    assert set(cohere.LANGUAGES) == set(localstt.COHERE) and set(localstt.LANGUAGES) == {*localstt.COHERE, *localstt.RIBBON} and len(localstt.RIBBON) == 25
+
+
+def test_choosing_a_language_changes_the_download(window, monkeypatch, tmp_path):
+    monkeypatch.setenv("SOTTO_MODELS", str(tmp_path / "none"))
+    monkeypatch.setattr(localstt, "available", lambda: list(localstt.MODELS))
+    monkeypatch.setattr(localstt, "system_language", lambda: "en")
+    monkeypatch.setattr(localstt, "MAC", False)
+    monkeypatch.setattr(localstt.os, "cpu_count", lambda: 16)
+    monkeypatch.setattr(locallm, "available", lambda: False)
+    w = window(setup_done=False, stt_source="builtin", stt_local="cohere")
+    w.hub._set_status({"ok": False, "llm": False, "message": "", "clean": "none"})
+    w.wait()
+    assert w.find("One download first, 1.0 GB") and w.hub.spoken == "en" and w.config["language"] == ""  # not chosen, so it isn't set
+    choice = next(c for c in w.items() if c.property("displayText") == "English")
+    choice.picked.emit("sv")
+    w.wait()
+    assert w.config["stt_local"] == "ribbon" and w.config["language"] == "" and w.find("One download first, 0.5 GB") and choice.property("displayText") == "Swedish"
+    choice.picked.emit("de")
+    w.wait()
+    assert (w.config["stt_local"], w.config["language"]) == ("cohere", "de")
+    choice.picked.emit("")
+    w.wait()
+    assert any("A server or an API key may know it" in str(c.property("text")) for c in w.items())
+    link = next(c for c in w.items() if "Choose something else" in str(c.property("text")))
+    link.linkActivated.emit("models")
+    w.wait()
+    assert w.win.property("page") == 5 and w.complaints == []

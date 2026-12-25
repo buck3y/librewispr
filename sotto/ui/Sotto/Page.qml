@@ -13,7 +13,7 @@ Flickable {
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     function back() { return false }  // Escape was pressed: undo, clear or leave something, and say so
-    function find() {}                // Ctrl+F was pressed
+    function find() { return false }  // Ctrl+F was pressed: go to the search field, if there is one
     // Moving through the page with the keyboard brings what is reached into view.
     Connections {
         target: root.Window.window
