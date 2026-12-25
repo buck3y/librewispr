@@ -255,6 +255,37 @@ def test_what_goes_back_on_the_clipboard_is_tried_again_on_windows(desk, monkeyp
     assert desk.wait(lambda: not desk.engine.holding, 3) and desk.wait(lambda: desk.board.text() == "OLD", 2)
 
 
+# --- what is said about it, and what comes after --------------------------------------------------------------------
+
+@pytest.mark.parametrize("copies", [False, True])
+def test_somebody_who_talks_again_is_told_afterwards(desk, copies):  # noqa: F811
+    e = desk.engine
+    e.recorder = object()
+    e._leave("These words went nowhere.", "The window changed")
+    e._set("recording")
+    desk.wait(seconds=0.1)
+    assert e.state == "recording"
+    if copies:
+        desk.board.setMimeData(engine.plain("NEW"))
+    e.recorder = None
+    e._set("idle")
+    desk.wait(seconds=0.1)
+    assert (e.notice, e.detail) == (("", "") if copies else ("The window changed", "These words went nowhere.")) and not e._unsaid
+
+
+def test_the_button_does_what_the_message_says(desk):  # noqa: F811
+    """A failed dictation came up while there was another message with a button, and "Try again" did what that one offered."""
+    e, opened = desk.engine, []
+    s = e._new_session(desk.desk.front)
+    s.pcm = [b"\0\0" * 1600]
+    e.pending.append(s)
+    e.offer("Your notes are ready", "Open", lambda: opened.append(1))
+    e._on_done(s, {"error": "The speech server took too long"})
+    assert e.action == "Try again"
+    e.act()
+    assert e.pending and not opened
+
+
 # --- many made-up days ------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("may", ["windows", "windows keys enter", "still", "still enter windows", "manager", "manager windows enter"])

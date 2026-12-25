@@ -582,6 +582,7 @@ class Engine(QObject):
         self.on_us = lambda: False  # is the mouse on the pill or a card of ours?
         self._saved: QMimeData | None = None
         self._copied: Copied | None = None
+        self._unsaid: tuple[str, str] | None = None  # why words were left on the clipboard, and which, for as long as somebody talks
         self._ours: ClipboardText | None = None
         self._also: ClipboardText | None = None  # the same words, as highlighted text
         self._pasting = self._enter_after = self._typing = False
@@ -661,8 +662,9 @@ class Engine(QObject):
 
     def _set(self, state: str, notice: str = "", action: str = "", detail: str = "") -> None:
         self._state, self._notice, self._action, self._detail = state, notice, action, detail
-        if state != "notice":
-            self._offer = None
+        self._offer = None  # offer() sets it right after this
+        if state == "idle" and self._unsaid:
+            QTimer.singleShot(0, self._overdue)
         log("state", state, notice.partition("“")[0])  # a title from another window is quoted
         self._clear.stop()
         if state == "notice":
@@ -1742,7 +1744,10 @@ class Engine(QObject):
                 self._dismiss()  # it only took its time
             if nobody and not begun and over and now - since > 7:  # what had been copied before would be of less use now
                 self._ours = self._saved = None
-                QGuiApplication.clipboard().setMimeData(plain(words))
+                self._copy(lambda: plain(words))
+                if not told:
+                    self._unsaid = LEFT, words
+                    self._overdue()
             elif over and (came and now - came > 0.8 or now - since > (60 if deaf else 2.5 if blind else 7)):
                 if mine.taken and (still := self._taken(mine)) is None:
                     return QTimer.singleShot(8, step)
@@ -1759,8 +1764,18 @@ class Engine(QObject):
 
     def _leave(self, words: str, why: str = LEFT) -> None:
         """The words can't be typed now: leave them on the clipboard, and show that they aren't lost."""
-        QGuiApplication.clipboard().setMimeData(plain(words))
-        self.tell(why, words.strip())
+        self._copy(lambda: plain(words))
+        self._unsaid = why, words
+        self._overdue(at_once=True)
+
+    def _overdue(self, at_once: bool = False) -> None:
+        """Say why words were left on the clipboard. If somebody is talking just now, it's said once that is over, unless something else is on the clipboard by then."""
+        if not self._unsaid or self.recorder or not at_once and (self._state != "idle" or self.working or self.holding):
+            return
+        (why, words), self._unsaid = self._unsaid, None
+        board = QGuiApplication.clipboard()
+        if at_once or (MAC or board.ownsClipboard()) and same(words, board.text()):
+            self.tell(why, words.strip())
 
     @Slot(str)
     def tell(self, message: str, detail: str = "") -> None:
