@@ -391,8 +391,8 @@ def test_what_is_right_already_needs_no_model(said):
     assert not text.needs_llm(said, "casual")
 
 
-@pytest.mark.parametrize("said", ["Um, let's do that.", "Make it green, no wait, blue.", "I I think so.", "Send it to anna at example dot com.", "We have three of them left.", "Make it blue. Then make it green.",
-                                  "Scratch that and start again.", "Let's look at the page that we made for the new customers yesterday."])
+@pytest.mark.parametrize("said", ["Um, let's do that.", "Make it green, no wait, blue.", "I I think so.", "Send it to anna at example dot com.", "We have three of them left.", "Make it blue. then make it green.",
+                                  "Scratch that and start again."])
 def test_what_needs_work_gets_it(said):
     assert text.needs_llm(said, "casual")
 
@@ -431,3 +431,21 @@ def test_swearing_is_written_as_it_was_said(said):
 def test_a_model_that_softens_it_is_corrected():
     assert text.own_words("This is fucking broken, and that bitch of a bug is back.", "This is really broken, and that beast of a bug is back.").count("bitch") == 1
     assert text.lost("What the fuck is going on?", "What is going on?") == ["fuck"]
+
+
+@pytest.mark.parametrize("said", ["I moved the index to its own migration so the deploy doesn't lock the table.", "Can you look at the login page? The button is too small, and nobody finds it.",
+                                  "Tell her that the package arrives on Monday, and that she doesn't have to be there for it.", "It took 300 ms before, and now it's instant.", "What the fuck is going on with this build, and who broke it?"])
+def test_whole_sentences_that_are_right_need_no_model(said):
+    for style in ("casual", "formal"):
+        assert not text.needs_llm(said, style)
+        assert text.tidy(text.quick_clean(said), style).rstrip(".") == said.rstrip(".")
+    assert text.needs_llm(said, "formal", "email"), "a greeting and a closing need lines of their own"
+    assert text.needs_llm(said, "very_casual")
+
+
+@pytest.mark.parametrize("said", ["Let's meet on Tuesday, no, Wednesday would be better for all of us.", "I went to the, um, shop because we had no milk left.", "The un- unimportant ones will not write to you again.",
+                                  "Give him the G T N spray and call me when it's done.", "We need three things for this. First, a new door for the shop.", "That's, like, the best thing that I've seen all year.",
+                                  "Send it to her at the the office before you go home.", "This is a long sentence that nobody has finished yet because", "Write the title, new line, and then the name of the author.",
+                                  "We signed it on the fourteenth of February in the old town hall.", "I'd say wait until the build is through before you merge it."])
+def test_whatever_a_model_could_put_right_goes_to_it(said):
+    assert text.needs_llm(said, "casual")

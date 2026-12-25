@@ -497,11 +497,31 @@ _WORK = re.compile(r"\b(wait|actually|scratch|sorry|mean|new|line|paragraph|comm
                    r"hundred|thousand|million|quote|dash|hyphen)\b|\b(\w+)\W+\2\b|\d|[,;:\u2026]", re.I)
 
 
-def needs_llm(raw: str, style: str) -> bool:
-    """Short, clean utterances ("Sounds good.", "Let's go ahead and do that.") are right already: skip the round trip. Nobody should have to wait for those."""
-    if style not in ("formal", "casual") or length(raw) > (4 if style == "formal" else 9):
+# What only a model can put right in whole sentences: a change of mind, signs and lists that were said, a word that was broken off, letters one by one, fillers that are words as well.
+_UNCLEAR = re.compile(r"\b(?:wait|actually|scratch|sorry|i mean|rather|instead|never ?mind|let me|correction|paragraph|bullet|comma|period|colon|full stop|mark|quote|unquote|dash|hyphen|slash|backslash|"
+                      r"underscore|dot|point|at sign|hashtag|percent|dollars?|euros?|hundred|thousand|million|first(?:ly)?|second(?:ly)?|third(?:ly)?|fourth|fifth|sixth|seventh|eighth|ninth|tenth|"
+                      r"\w+(?:teenth|tieth)|number one|new line)\b|[,.] no\b|\bno,|\b(\w+)\W+\1\b|\w- |[;:\u2026]|\b(?:like|you know|kind of|sort of|basically|i guess|right),|, (?:like|you know|right)\b", re.I)
+_LETTERS = re.compile(r"\b(?![AI]\b)[A-Z]\b(?!')|(?<!')\b(?!a\b)[b-z]\b(?!')|\d [a-z]\b")
+_BROKEN = re.compile(r"[.!?]\s+[a-z]|[^.!?]$")  # a sentence that begins small, or doesn't end
+
+
+def _right_already(t: str) -> bool:
+    """Whole sentences with nothing in them for a model to do. Of 137 pieces of real recordings, that was more than half, and with the model, more of the words in them were wrong
+    than without it: it writes "won't" for "will not"."""
+    return length(t) <= 45 and is_english(t) and not (_UNCLEAR.search(t) or _LETTERS.search(t) or _BROKEN.search(t))
+
+
+def needs_llm(raw: str, style: str, category: str = "") -> bool:
+    """Clean utterances ("Sounds good.", "Let's go ahead and do that.") are right already: skip the round trip. Nobody should have to wait for those."""
+    if style not in ("formal", "casual"):
         return True
-    return bool(_FILLER.search(raw) or _WORK.search(raw) or re.search(r"[.!?]\s", raw) or any(n in raw.lower().split() for n in (*numbers._ONES, *numbers._TENS)))
+    if _FILLER.search(raw) or any(n in raw.lower().split() for n in (*numbers._ONES, *numbers._TENS)):
+        return True
+    if category != "email" and _right_already(raw):
+        return False
+    if length(raw) > (4 if style == "formal" else 9):
+        return True
+    return bool(_WORK.search(raw) or re.search(r"[.!?]\s", raw))
 
 
 def head_and_tail(raw: str, least: int = 12) -> tuple[str, str]:

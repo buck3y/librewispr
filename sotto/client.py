@@ -642,7 +642,7 @@ class Client:
         elif not before:
             fixed = text.drop_opener(fixed)  # before the model sees it: of "okay so remember" it often leaves the "okay"
         if who:
-            if hints or self.config["style_notes"].get(category) or text.needs_llm(fixed, style):
+            if hints or self.config["style_notes"].get(category) or text.needs_llm(fixed, style, category):
                 try:
                     self._here.hurried = True
                     done = self.polish(fixed, category, style, named, before, hints, earlier.like(raw, category) if earlier else (), who, until)
