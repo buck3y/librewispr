@@ -159,9 +159,17 @@ class Session(threading.Thread):
         out, polished = self.client.clean(raw, self.category, self.style, self.personal, before, self.project, self.earlier)
         return text.expand_snippets(self.habits.apply(out, self.category), self.snippets), polished, text.expand_snippets(out, self.snippets)
 
+    def voice(self) -> bool:
+        """Did anybody say anything?"""
+        try:
+            return audio.voice(b"".join(self.pcm), sounds.bands(self.client.config["sound"]))
+        except Exception:  # in doubt, what was heard is written
+            log("voice: the check failed")
+            return True
+
     def _made_up(self, words: str) -> bool:
         """Speech models write "Oh" or "Thank you" when there is nothing to hear. Only a few words, so more than that are believed even without a voice."""
-        return 0 < len(words.split()) <= 3 and not audio.voice(b"".join(self.pcm))
+        return 0 < len(words.split()) <= 3 and not self.voice()
 
     def _edit(self, instruction: str) -> None:
         self.selected.wait(5)
@@ -209,6 +217,7 @@ class Session(threading.Thread):
                     pending = ""
             if self._made_up(" ".join(b[0] for b in blocks)):
                 blocks.clear()
+                log("voice: none, so what the model wrote doesn't count")
                 enter = False
             log("session: blocks", len(blocks))
             self.done(self, {"raw": " ".join(b[0] for b in blocks), "text": text.join(b[1] for b in blocks),
@@ -887,7 +896,7 @@ class Engine(QObject):
                 self.keys.ignore_for(0.25)
                 self.desktop.press_enter()
                 return show("idle")
-            if session.seconds < SLIP_S and session.pcm and not audio.voice(b"".join(session.pcm)):
+            if session.seconds < SLIP_S and session.pcm and not session.voice():
                 return show("idle")  # nobody said anything, so there's nothing to say about it
             return show("notice", "Didn't catch that")
         if self.card and self.card.say(out):  # it's part of a correction, not a text of its own

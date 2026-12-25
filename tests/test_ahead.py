@@ -142,7 +142,7 @@ class Ears:
 
 @pytest.fixture
 def talk(tmp_path, monkeypatch):
-    monkeypatch.setattr(audio, "voice", lambda pcm: True)  # the sound here is made of nothing
+    monkeypatch.setattr(audio, "voice", lambda pcm, own=(): True)  # the sound here is made of nothing
     ears, got = Ears(tmp_path), {}
     there = threading.Event()
     s = engine.Session(ears, None, Personal(), [], lambda s, result: (got.update(result), there.set()))
@@ -311,7 +311,7 @@ def test_words_never_move_from_one_dictation_into_the_next(tmp_path):
                                                       ("A whole sentence without any pitch.", False, "A whole sentence without any pitch.")])
 @pytest.mark.parametrize("editing", [False, True])
 def test_what_a_model_makes_up_from_silence_is_not_written(tmp_path, monkeypatch, words, voice, kept, editing):
-    monkeypatch.setattr(audio, "voice", lambda pcm: voice)
+    monkeypatch.setattr(audio, "voice", lambda pcm, own=(): voice)
     ears, got, there = Ears(tmp_path), {}, threading.Event()
     monkeypatch.setattr(ears, "transcribe", lambda pcm, talk="": words)
     monkeypatch.setattr(ears, "edit", lambda instruction, *a: f"done: {instruction}", raising=False)
@@ -320,3 +320,13 @@ def test_what_a_model_makes_up_from_silence_is_not_written(tmp_path, monkeypatch
     s.start()
     s.finish(bytes(RATE), time.monotonic())
     assert there.wait(5) and got["text"] == (f"done: {kept}" if editing and kept else kept)
+
+
+def test_a_check_that_fails_never_costs_a_word(tmp_path, monkeypatch):
+    monkeypatch.setattr(audio, "voice", lambda pcm, own=(): 1 / 0)
+    ears, got, there = Ears(tmp_path), {}, threading.Event()
+    monkeypatch.setattr(ears, "transcribe", lambda pcm, talk="": "Yes.")
+    s = engine.Session(ears, None, Personal(), [], lambda s, result: (got.update(result), there.set()))
+    s.start()
+    s.finish(bytes(RATE), time.monotonic())
+    assert there.wait(5) and got.get("text") == "Yes."

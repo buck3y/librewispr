@@ -49,6 +49,16 @@ def render(style: str, name: str) -> np.ndarray:
     return x / np.abs(x).max() * (0.085 if start else 0.065)
 
 
+# The notes above, as (lowest, highest) in Hz, how many overtones a small speaker adds that matter, and how far a microphone smears them.
+_NOTES = {"felt": (((294, 294), (440, 440)), 4, 45), "drop": (((290, 430),), 1, 60), "wood": (((196, 233), (529, 629)), 1, 60)}
+
+
+def bands(style: str) -> list[tuple[int, int]]:
+    """Where these sounds are to be found, in Hz. The microphone of a laptop hears them as well, and they have a pitch like a voice."""
+    notes, times, wide = _NOTES.get(style, ((), 0, 0))
+    return [(low * n - wide, high * n + wide) for low, high in notes for n in range(1, times + 1)]
+
+
 def play(name: str, style: str = "felt") -> None:
     if style not in CHOICES or style == "off":
         return

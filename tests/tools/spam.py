@@ -11,6 +11,8 @@ import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import numpy as np
+
 repo = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(repo))
 tmp, failures, asked, answer = Path(tempfile.mkdtemp(prefix="sotto-spam-")), [], [], ["Woo!"]
@@ -40,7 +42,17 @@ class Model(BaseHTTPRequestHandler):
 
 server = ThreadingHTTPServer(("127.0.0.1", 0), Model)
 threading.Thread(target=server.serve_forever, daemon=True).start()
-(tmp / "mic.py").write_text(f'''import os, random, struct, sys, time
+from sotto import sounds  # noqa: E402
+
+chime = np.zeros(16000 * 30)  # the app's own sounds, as the microphone of a laptop hears them from its speakers
+for name, at in (("stop", 0.0), ("start", 0.18)):
+    x = sounds.render("felt", name)
+    x = np.tanh(1.2 * x[:len(x) // 3 * 3].reshape(-1, 3).mean(1) / np.abs(x).max()) * 1500
+    chime[int(at * 16000):][:len(x)] += x
+(tmp / "chime.pcm").write_bytes(chime.astype("<i2").tobytes())
+sounds._play = lambda path: None  # not on the real speakers
+(tmp / "mic.py").write_text(f'''import array, os, random, struct, sys, time
+own = array.array("h", open({str(tmp / "chime.pcm")!r}, "rb").read())
 speech = open({str(tmp / "now")!r}).read()
 data, t, i = open(speech, "rb").read() if speech else b"", time.time(), 0
 while True:
@@ -48,6 +60,7 @@ while True:
     if len(c) < 640:  # a room, and now and then the click of a key
         loud = 6000 if random.random() < 0.05 or i == 6 else 25
         c = struct.pack("<320h", *[random.randint(-loud, loud) if n < 60 else random.randint(-25, 25) for n in range(320)])
+    c = struct.pack("<320h", *[max(-32767, min(32767, a + b)) for a, b in zip(struct.unpack("<320h", c), own[i * 320:(i + 1) * 320] or [0] * 320)])
     try:
         sys.stdout.buffer.write(c), sys.stdout.buffer.flush()
     except BrokenPipeError:
@@ -66,7 +79,7 @@ from Xlib.ext import xtest  # noqa: E402
 from sotto import app, config  # noqa: E402
 
 config.CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-(config.CONFIG_DIR / "config.json").write_text(json.dumps({"setup_done": True, "sound": "off", "cleanup": False, "stt_source": "server", "stt_url": f"http://127.0.0.1:{server.server_port}/v1", "hotkey": "Control_R",
+(config.CONFIG_DIR / "config.json").write_text(json.dumps({"setup_done": True, "sound": "felt", "cleanup": False, "stt_source": "server", "stt_url": f"http://127.0.0.1:{server.server_port}/v1", "hotkey": "Control_R",
                                                           "mic_command": f"{sys.executable} {tmp / 'mic.py'}"}))
 a, d, dice = app.App(sys.argv[:1], hidden=True), display.Display(), random.Random(3)
 a.hub.poll.stop()
@@ -115,7 +128,7 @@ for name, n, held, between in (("as fast as it goes", rounds, (0.02, 0.09), (0.0
     expect(rest, f"{name}: at rest again after {n} presses")
     pump(0.5)
     expect(not box.toPlainText(), f"{name}: nothing is written, though the model made something up {len(asked)} times: {box.toPlainText()[:60]!r}")
-    print(f"     messages: {said}", flush=True)
+    expect(not said, f"{name}: and nothing is said about it: {said}")
     answer[0], _ = "Can you send me the report?", (tmp / "now").write_text(str(tmp / "speech.pcm"))
     key(True), pump(length + 0.2), key(False)
     pump(6, lambda: "report" in box.toPlainText())

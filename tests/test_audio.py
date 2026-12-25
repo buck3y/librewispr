@@ -5,7 +5,9 @@ from pathlib import Path
 
 import numpy as np
 
-from sotto import audio
+import pytest
+
+from sotto import audio, sounds
 
 
 class Mic:
@@ -86,3 +88,22 @@ def test_a_voice_is_found_however_quiet_and_late():
     assert audio.voice(speech.astype("<i2").tobytes()) and audio.voice((speech / 30).astype("<i2").tobytes())
     first = speech[:audio.RATE]
     assert audio.voice(np.concatenate([room(7), first, room(1)]).astype("<i2").tobytes())
+
+
+@pytest.mark.parametrize("style", [s for s in sounds.CHOICES if s != "off"])
+def test_its_own_sounds_are_not_a_voice(style):
+    """Tapping the key wrote "Okay" and "Mm-hmm" on a laptop, whose microphone hears the start sound from the speakers."""
+    def heard(name):  # by a microphone: 16 kHz, from a small speaker that distorts, much louder than the room
+        x = sounds.render(style, name)
+        x = np.tanh(1.2 * x[:len(x) // 3 * 3].reshape(-1, 3).mean(1) / np.abs(x).max())
+        return x / np.sqrt((x * x).mean()) * 900
+    sound = room(1.2, 1)
+    for name, at in (("stop", 0), ("start", 0.2), ("stop", 0.8)):
+        x = heard(name)[:int((1.2 - at) * audio.RATE)]
+        sound[int(at * audio.RATE):][:len(x)] += x
+    assert audio.voice(sound.astype("<i2").tobytes()), "this is what went wrong"
+    assert not audio.voice(sound.astype("<i2").tobytes(), sounds.bands(style))
+    with wave.open(str(Path(__file__).parent / "data/speech.wav")) as f:
+        speech = np.frombuffer(f.readframes(f.getnframes()), "<i2").astype(float)
+    sound[4000:16000] += speech[4000:16000]
+    assert audio.voice(sound.clip(-32767, 32767).astype("<i2").tobytes(), sounds.bands(style)), "but somebody who talks over it is heard"

@@ -284,14 +284,17 @@ LOOK_S = 3     # and without a pause, look this often
 _CLICK = 3     # so many 20 ms of noise are a key or a chair, and not a word
 
 
-def voice(pcm: bytes) -> bool:
+def voice(pcm: bytes, own=()) -> bool:
     """Is there a voice in it, however quiet? A voice has a pitch, which key clicks, typing, breath and the noise of a room don't have. Whispering
     has just enough of one. Loudness says nothing: a click of the dictation key is louder than many people talk. The hum of a fan or a power supply
-    has a pitch too, but it's always the same, and a voice rises above what is there anyway.
+    has a pitch too, but it's always the same, and a voice rises above what is there anyway. `own`: the notes of the sounds that LibreWispr makes itself
+    when the key goes down and up. They come out of the loudspeaker next to the microphone, so what counts has to be more than these.
     Measured with public recordings: found in 657 of 660 single words and in all of 106 quiet, noisy and whispered dictations, of which one second was enough."""
     size, step = RATE // 25, RATE // 100  # 40 ms, every 10 ms
     window = np.hanning(size)
-    own = np.fft.irfft(np.abs(np.fft.rfft(window, 2048)) ** 2)[:size]
+    alone = np.fft.irfft(np.abs(np.fft.rfft(window, 2048)) ** 2)[:size]
+    hz = np.fft.rfftfreq(2048, 1 / RATE)
+    theirs = ~np.any([(hz >= low) & (hz <= high) for low, high in own], axis=0) if own else None
     x, found = np.frombuffer(pcm[:len(pcm) // 2 * 2], "<i2").astype(np.float32), 0
     if len(x) < size:
         return False
@@ -305,8 +308,11 @@ def voice(pcm: bytes) -> bool:
         w = np.lib.stride_tricks.sliding_window_view(part, size)[::step]
         w = w - w.mean(1, keepdims=True)
         loud = np.sqrt((w * w).mean(1)) > least
-        same = np.fft.irfft(np.abs(np.fft.rfft(w * window, 2048)) ** 2)[:, :size]
-        same = same / np.maximum(same[:, :1], 1e-3) * (own[0] / np.maximum(own, 1e-3))  # how alike the sound is to itself a moment later
+        power = np.abs(np.fft.rfft(w * window, 2048)) ** 2
+        if theirs is not None:
+            loud &= power[:, theirs].sum(1) > 0.3 * power.sum(1)
+        same = np.fft.irfft(power)[:, :size]
+        same = same / np.maximum(same[:, :1], 1e-3) * (alone[0] / np.maximum(alone, 1e-3))  # how alike the sound is to itself a moment later
         found += int(((same[:, RATE // 400:RATE // 70].max(1) > 0.55) & loud).sum())
         if found >= 5:
             return True
