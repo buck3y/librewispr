@@ -1398,9 +1398,13 @@ class Engine(QObject):
         self._copied = None
         then()
 
-    def _read_selection(self, session: Session) -> None:
+    def _read_selection(self, session: Session, waited: int = 0) -> None:
         """Copy what is highlighted in the focused app, then put the clipboard back."""
         target, board = self.desktop.focused(), QGuiApplication.clipboard()
+        # On Wayland the app in front is unknown, and Ctrl+C in a terminal stops what is running there.
+        no_copy = target is None or LINUX and (target["terminal"] or hasattr(self.desktop, "prepare"))
+        if (self._pasting or self._typing) and not no_copy and waited < 5000:  # the text before this hasn't been fetched yet
+            return QTimer.singleShot(15, lambda: self._read_selection(session, waited + 15))
 
         def finish(value: str) -> None:
             session.selection = value
@@ -1412,8 +1416,7 @@ class Engine(QObject):
         if LINUX:
             seen = self.desktop.copied(primary=True) if hasattr(self.desktop, "copied") else None
             primary = from_formats(seen).text() if seen is not None else board.text(board.Mode.Selection) if self.desktop.owns_primary() else ""
-        # On Wayland the app in front is unknown, and Ctrl+C in a terminal stops what is running there.
-        if target is None or LINUX and (target["terminal"] or hasattr(self.desktop, "prepare")):
+        if no_copy or self._pasting or self._typing:
             return finish(primary or "")
         self._pasting = True
         begun = sent = 0.0
