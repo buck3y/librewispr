@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from difflib import SequenceMatcher
 from itertools import zip_longest
 
 from . import numbers
+from .habits import _HUMS
 from .learn import common
 
 # Kept identical between requests so the server can reuse its prompt cache; everything that varies
@@ -166,11 +168,21 @@ def tidy_edit(out: str, selection: str) -> str:
     return lead + t.strip() + trail if selection.strip() else t.strip()
 
 
+_DENSE = "\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uff66-\uff9f"  # Japanese, Chinese, Thai and a few others: written without spaces between the words
+_DENSE_ONE = re.compile(rf"[{_DENSE}]")
+
+
+def length(t: str) -> int:
+    """How many words that is. Without spaces between them, two characters count as one."""
+    dense = len(_DENSE_ONE.findall(t))
+    return dense // 2 + len(re.findall(r"\w+", _DENSE_ONE.sub(" ", t))) if dense else len(t.split())
+
+
 def in_parts(words: str, limit: int = 700, lines: int = 2) -> list[str]:
     """Split a long text for pasting into a terminal. Claude Code and other agents hide a long paste behind "[Pasted text]";
     several short ones stay readable. Joined together, the parts are exactly the original."""
     parts, now, breaks = [], "", 0
-    for piece in re.findall(r"\S+\s*|\s+", words):
+    for piece in re.findall(r"[^\s\u3001\u3002\uff01\uff0c\uff1f]*[\u3001\u3002\uff01\uff0c\uff1f]+\s*|\S+\s*|\s+", words):  # also after the signs of languages without spaces
         n = piece.count("\n")
         if now and (len(now) + len(piece) > limit or breaks + n > lines):
             parts.append(now)
@@ -206,19 +218,25 @@ _ENGLISH = set("the a an and is are was i you we it that this to of in on for my
 
 def blocks(raw: str, most: int = 260) -> list[str]:
     """A long transcript in parts that a clean-up model can handle, cut between sentences."""
-    if len(raw.split()) <= most:
+    if length(raw) <= most:
         return [raw]
-    out, now = [], []
-    for sentence in re.split(r"(?<=[.!?\u3002\uff01\uff1f])\s+", raw):
-        words = sentence.split()
-        while len(words) > most:  # no punctuation at all
-            out.append(" ".join([*now, *words[:most - len(now)]]))
-            words, now = words[most - len(now):], []
-        if now and len(now) + len(words) > most:
-            out.append(" ".join(now))
-            now = []
-        now += words
-    return [*out, " ".join(now)] if now else out
+    out, now = [], ""
+    for sentence in re.split(r"(?<=[.!?])\s+|(?<=[\u3002\uff01\uff1f])\s*", raw):
+        gap = " " if now and now[-1] not in "\u3002\uff01\uff1f" else ""
+        if length(sentence) > most:  # no punctuation at all
+            words = re.findall(rf"[{_DENSE}]|[^\s{_DENSE}]+\s*|\s+", now + gap + sentence)
+            now = ""
+            for w in words:
+                if length(now + w) > most:
+                    out.append(now.strip())
+                    now = ""
+                now += w
+        elif now and length(now + gap + sentence) > most:
+            out.append(now.strip())
+            now = sentence
+        else:
+            now += gap + sentence
+    return [*out, now.strip()] if now.strip() else out
 
 
 # "So do I", "so did Tom" and "so far" mean something.
@@ -481,7 +499,7 @@ _WORK = re.compile(r"\b(wait|actually|scratch|sorry|mean|new|line|paragraph|comm
 
 def needs_llm(raw: str, style: str) -> bool:
     """Short, clean utterances ("Sounds good.", "Let's go ahead and do that.") are right already: skip the round trip. Nobody should have to wait for those."""
-    if style not in ("formal", "casual") or len(raw.split()) > (4 if style == "formal" else 9):
+    if style not in ("formal", "casual") or length(raw) > (4 if style == "formal" else 9):
         return True
     return bool(_FILLER.search(raw) or _WORK.search(raw) or re.search(r"[.!?]\s", raw) or any(n in raw.lower().split() for n in (*numbers._ONES, *numbers._TENS)))
 
@@ -577,8 +595,11 @@ def letter(t: str) -> str:
     return t
 
 
+_WORD = re.compile(rf"[{_DENSE}]|(?:[^\W_{_DENSE}]|')+")
+
+
 def _norm(t: str) -> list[str]:
-    return [w for w in re.findall(r"[a-z0-9']+", t.lower().replace("’", "'"))]
+    return _WORD.findall(unicodedata.normalize("NFC", t).lower().replace("’", "'"))
 
 
 def plausible(raw: str, clean: str, vocabulary: list[str] = ()) -> bool:
@@ -587,38 +608,65 @@ def plausible(raw: str, clean: str, vocabulary: list[str] = ()) -> bool:
     if not r:
         return not c
     if not c:
-        return len([w for w in r if not _FILLER.fullmatch(w)]) <= 3
-    if len(c) > len(r) * 1.35 + 6:
+        return all(w in _HUMS or clean.strip() and w in _SIGNS for w in r)
+    if len(c) > len(r) * 1.35 + 6 or _twice(c) and not _twice(r):
         return False
     if len(r) >= 14 and len(c) < len(r) * (0.2 if _CORRECTION.search(raw) else 0.45):
         return False
     known = set(r) | set(_norm(" ".join(vocabulary)))
-    joined = "".join(r)
+    joined, typed = "".join(r), "".join(c)
     new = [w for w in c if w not in known and w not in joined and not _NUM.match(w)]
+    if len(new) == len(c) and SequenceMatcher(None, joined, typed).ratio() < 0.5:  # not a word of it was said
+        return False
+    meant = {w for w in r if _means_something(w)}
+    if len(meant) > 1 and not any(w[:5] in typed or any(SequenceMatcher(None, w, t).ratio() > 0.6 for t in c) for w in meant) and not set(c) & known - set(r):
+        return False
     return len(new) <= max(2, len(c) * 0.3)
 
 
-_CHANGED_MIND = re.compile(r"\b(no|nope|wait|actually|sorry|scratch|make (?:it|that)|rather|instead|correction|i mean|or (?:maybe|no)|let me|never ?mind)\b", re.I)
+def _twice(words: list[str]) -> bool:
+    half = len(words) // 2
+    return half > 1 and words[:half] == words[half:half * 2]
+
+
+_CHANGED_MIND = re.compile(r"\b(no|nope|wait|actually|sorry|scratch|make (?:it|that)|rather|instead|correction|i mean|or (?:maybe|no)|let me|never ?mind|nein|quatsch|pardon|perd[oó]n)\b", re.I)
 _EMPTY = set("about actually again alright also basically been could does doing guess have honestly just kind kinda know like literally mean maybe okay please pretty probably really right should some something "
-             "sort stuff that their them then there these they thing things think this those very want well were what when where which will with would yeah your".split())
+             "sort stuff that their them then there these they thing things think this those very want well were what when where which will with would yeah your "
+             "halt eben genau quasi irgendwie sozusagen eigentlich einfach naja alors enfin voilà quoi donc bref bueno pues entonces digamos allora cioè insomma então gewoon eigenlijk значит короче типа просто".split())
 
 
 _SIGNS = set("underscore slash backslash dash hyphen dot point comma period colon semicolon quote quotes unquote bracket brackets parenthesis parentheses brace braces equals plus minus star asterisk "
              "tilde hash hashtag percent dollar dollars euro euros cent cents ampersand caret pipe space tab line paragraph bullet newline capital capitals caps lowercase uppercase letter exclamation question mark stop "
-             "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth zero double triple half quarter noon midnight number".split()) | set(numbers._FIRST) | set(numbers._TENS) | set(numbers._ONES)
+             "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth zero double triple half quarter noon midnight number pound pounds degree degrees inch inches prozent komma punkt grad".split()) | set(numbers._FIRST) | set(numbers._TENS) | set(numbers._ONES)
+
+
+_ZAHL = re.compile(r"(?:ein|zwei|drei|dritt|vier|fünf|sechs?|sieben|sieb|acht|neun|zehn|elf|zwölf|zwanzig|z?ig|ßig|und|hundert|tausend)+(?:s?te[nrms]?|s)?")  # German numbers, which numbers.py can't write
+
+
+def _means_something(w: str) -> bool:
+    return len(w) >= 4 and w.isalpha() and w not in _EMPTY and w not in _SIGNS and not _NUM.match(w) and not _ZAHL.fullmatch(w)
 
 
 def lost(raw: str, clean: str) -> list[str]:
-    """Words with a meaning that were said and are gone, although the speaker didn't change their mind around there. Not those that became a sign or a figure."""
+    """Words with a meaning that were said and are gone, although the speaker didn't change their mind around there. Not those that became a sign or a figure, and
+    not those that something else stands for now: "Jason" became JSON, "three hundred milliseconds" 300 ms, and "pull request" PR."""
+    raw = figures(raw)
     said, typed = _norm(raw), _norm(clean)
     kept, joined = {w[:5] for w in typed}, "".join(typed)
-    turns = {i for m in _CHANGED_MIND.finditer(raw) for i in [len(_norm(raw[:m.start()]))]}
+    turns = {len(_norm(raw[:m.start()])) for m in _CHANGED_MIND.finditer(raw)}
     out = []
-    for i, w in enumerate(said):
-        if len(w) < 4 or not w.isalpha() or w in _EMPTY or w in _SIGNS or _NUM.match(w) or w[:5] in kept or w in joined or any(t - 12 <= i <= t + 4 for t in turns):
-            continue
-        out.append(w)
+    for op, a, b, c, d in SequenceMatcher(None, said, typed, autojunk=False).get_opcodes():
+        if op in ("delete", "replace"):
+            gone = [w for i, w in enumerate(said[a:b], a) if _means_something(w) and w[:5] not in kept and w not in joined and not any(t - 12 <= i <= t + 4 for t in turns)]
+            initials = "".join(w[0] for w in said[a:b])
+            if len(gone) > 2 * sum(len(w) if len(w) > 1 and w.removesuffix("s") in initials else 1 for w in typed[c:d] if w not in _GLUE):
+                out += gone
     return out
+
+
+def too_much(raw: str, gone: list[str]) -> bool:
+    """Is so much missing that the text is better off without the model?"""
+    return len(gone) > 2 or len(gone) * 4 > sum(map(_means_something, _norm(raw)))
 
 
 def own_words(raw: str, clean: str, known: list[str] = ()) -> str:

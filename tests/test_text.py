@@ -109,6 +109,17 @@ def test_long_transcripts_are_cleaned_in_parts():
     assert " ".join(text.blocks("word " * 900)).split() == ["word"] * 900
 
 
+def test_languages_without_spaces_are_measured_and_divided_too():
+    said = "明日の会議は三時に変更になりました。資料を準備して、全員にメールで送ってください。場所は二階の会議室です。"
+    assert 20 < text.length(said) < 40 and text.length("We meet at three, don't we?") == 6
+    assert text.needs_llm(said, "formal") and not text.needs_llm("はい。", "formal")
+    parts = text.in_parts(said * 30)
+    assert "".join(parts) == said * 30 and len(parts) == 3 and all(len(p) <= 700 and p[-1] in "。、" for p in parts)
+    parts = text.blocks(said * 30)
+    assert "".join(parts) == said * 30 and len(parts) > 2 and all(text.length(p) <= 260 and p[-1] == "。" for p in parts)
+    assert "".join(text.blocks("会" * 1500)) == "会" * 1500
+
+
 def test_openers_go_and_words_that_mean_something_stay():
     from sotto.text import drop_opener
     for said, typed in (("Okay, so can you send it?", "Can you send it?"), ("So I was thinking we wait.", "I was thinking we wait."), ("okay so we need chairs", "we need chairs"),
