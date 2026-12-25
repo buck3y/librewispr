@@ -366,3 +366,4 @@ def test_an_agent_that_asks_at_once_hears_of_the_last_dictation(desk):  # noqa: 
     from sotto import app
     app.App._request(a, SimpleNamespace(disconnected=SimpleNamespace(connect=lambda f: None)), '{"do": "nothing that exists"}')
     assert [h["text"] for h in e.store.history(limit=5)] == ["The newest words."]
+    assert desk.wait(lambda: e._ours is None, 3)  # or it would go on in the middle of another test
