@@ -61,7 +61,10 @@ def text():
 
 
 def dictate(words):
-    e.paste_text(words)
+    s = e._new_session(e.desktop.focused())
+    e._started = time.monotonic()
+    e.pending.append(s)
+    e._on_done(s, {"raw": words, "text": words, "polished": False})
     pump(3, lambda: not e._pasting)
     pump(0.8)
 

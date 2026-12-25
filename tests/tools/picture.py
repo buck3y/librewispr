@@ -170,7 +170,7 @@ def say(words, **more):
     e.pending.append(s)
     e._on_done(s, {"raw": words, "text": words, "polished": False, **more})
     begun = time.monotonic()
-    pump(4, lambda: not e._pasting)
+    pump(9, lambda: not e._pasting)
     return time.monotonic() - begun
 
 
@@ -250,6 +250,7 @@ def with_claude(way):
     print("     in front:", front, e.desktop.in_front(front), picture.agent(e.desktop, front), flush=True)
     one = copy(1)
     took = say("What is wrong in this picture?")
+    print(f"     fetched after {e.picture.took:.2f} s", flush=True)
     pump(1)
     shoot(f"{way}-first")
     begun = time.monotonic()

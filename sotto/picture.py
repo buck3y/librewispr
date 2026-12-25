@@ -21,8 +21,9 @@ from .system import LINUX, MAC, WINDOWS
 
 FRESH_S = 180        # how old a picture may be when somebody begins to talk
 FIND_S = 0.6         # how long looking for the agent may take
-FETCH_S = 1.2        # how long the agent may take to come for the picture. It starts a program for that
+FETCH_S = 5.0        # how long the agent may take to come for the picture. The first time can be slow, and words that overtake the keys for it got lost in Claude Code
 AFTER_MS = 40        # and how long after that before the words follow
+SLOW_S = 0.8         # if it took longer than this, it's busy, and gets more time for the rest as well
 
 TAKES = {"claude", "grok"} if WINDOWS else {"claude", "codex", "gemini", "grok", "opencode", "pi"}  # agents that take a picture from the clipboard with the keys in paste_picture
 _SPACE = {"claude", "opencode"}  # those that put a space after it themselves. Pi, for one, writes the name of a file and nothing after it
@@ -82,6 +83,7 @@ class Picture:
         self.engine = engine
         self._at = 0.0        # when something was last copied that hasn't been pasted since
         self._gone = b""      # the last picture that was pasted, as a fingerprint
+        self.took = 0.0       # how long the last one took to be fetched
         self._by_hand = None  # what was on the clipboard when somebody pasted it
         self._serial = 0
         if MAC:  # there, Qt only notices once its own window is in front
@@ -101,7 +103,7 @@ class Picture:
         self._serial = self.engine.desktop.clipboard_serial() if MAC else 0
 
     def _changed(self) -> None:
-        if not self.engine.working and self.engine.desktop.clipboard_serial() != self._serial:
+        if not self.engine.working and not self.engine.holding and self.engine.desktop.clipboard_serial() != self._serial:
             self.ours()
             self.copied()
 
@@ -185,7 +187,8 @@ class Picture:
 
             def fetched() -> None:
                 if mine.served > pressed:
-                    return QTimer.singleShot(AFTER_MS, lambda: then(True, gap + words.lstrip(" ")))
+                    self.took = mine.served - pressed
+                    return QTimer.singleShot(AFTER_MS if self.took < SLOW_S else 600, lambda: then(True, gap + words.lstrip(" ")))
                 if time.monotonic() - pressed > FETCH_S:
                     return then(False, words.lstrip(" "))
                 return QTimer.singleShot(5, fetched)

@@ -189,6 +189,33 @@ def test_an_agent_that_does_not_come_for_it(agent, monkeypatch):
     assert agent.said() == ["words"] and agent.desk.pasted == ["Look at this."]
 
 
+def test_the_words_never_overtake_the_picture(agent):
+    """The first time, an agent may take seconds to come for it."""
+    come = agent.desk.paste_picture
+    agent.desk.paste_picture = lambda target, space: QTimer.singleShot(1100, lambda: come(target))
+    agent.copy()
+    assert agent.said() == [b"PICTURE", "words"] and agent.engine.picture.took > 1
+
+
+def test_on_a_mac_only_what_others_copy_is_new(agent, monkeypatch):
+    """There the clipboard only has a number that goes up, also when it's us."""
+    monkeypatch.setattr(picture, "MAC", True)
+    p, serial = agent.engine.picture, [1]
+    agent.desk.clipboard_serial = lambda: serial[0]
+    p.ours()
+    agent.engine._ours, serial[0] = object(), 2  # our words are on it
+    p._changed()
+    assert not p.waiting()
+    agent.engine._ours, serial[0] = None, 3  # and now what was there before
+    p.ours()
+    p._changed()
+    assert not p.waiting()
+    serial[0] = 4
+    p._changed()
+    agent.engine._started = time.monotonic()
+    assert p.waiting()
+
+
 def test_looking_for_the_agent_never_holds_the_words_up(agent, monkeypatch):
     monkeypatch.setattr(picture, "FIND_S", 0.1)
     monkeypatch.setattr(picture, "agent", lambda desktop, target: time.sleep(1))

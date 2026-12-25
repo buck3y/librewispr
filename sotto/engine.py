@@ -1282,6 +1282,11 @@ class Engine(QObject):
     def working(self) -> bool:
         return bool(self.pending or self.outbox or self._pasting or self._typing)
 
+    @property
+    def holding(self) -> bool:
+        """Is something of ours on the clipboard, with what the user had copied still to be put back?"""
+        return self._ours is not None
+
     def last_text(self) -> tuple[int, str, str] | None:
         """The last dictation, wherever it went: its number in the history or 0, the text as it is now, and what was heard."""
         if self._last_id == 0 and self._last_text.strip():
