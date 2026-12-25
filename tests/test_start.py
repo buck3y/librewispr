@@ -218,3 +218,12 @@ def test_on_a_new_computer_nobody_else_can_look_into_the_folder(tmp_path):
     store, trouble = rescue.opened(tmp_path / "b/sotto/sotto.db")
     store.db.close()
     assert not trouble and [(tmp_path / f"{x}/sotto").stat().st_mode & 0o077 for x in "ab"] == [0, 0]
+
+
+def test_the_self_test_leaves_the_running_app_alone(running, tmp_path):
+    """It took over the socket, and from then on no command and no agent reached the app."""
+    door = app.SOCKET
+    code = ("import sys\nfrom sotto import app, selftest\nseen = []\nclass App:\n    def __init__(self, *_): seen.append(app.SOCKET); raise SystemExit\napp.App = App\n"
+            "selftest.run([])\nprint(seen[0], file=sys.stderr)")
+    said = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60).stderr.strip().splitlines()[-1]
+    assert said.startswith("sotto-selftest-") and said != door

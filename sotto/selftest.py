@@ -34,6 +34,7 @@ def run(args: list[str]) -> int:
         from PySide6.QtCore import QTimer
 
         from . import app
+        app.SOCKET = f"sotto-selftest-{os.getpid()}"  # or it would take the place of the one that somebody is dictating with
         a = app.App(sys.argv[:1])
         pages = []
         for i in range(a.window.property("pageCount")):
