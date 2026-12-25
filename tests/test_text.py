@@ -368,3 +368,8 @@ def test_a_part_of_a_number_is_not_the_number():
 
 def test_ums_take_their_dots_with_them():
     assert text.quick_clean("Um... can we join you?") == "Can we join you?" and text.quick_clean("Uh..., where is it?") == "Where is it?" and text.quick_clean("Hmm?") == ""
+
+
+def test_websites_that_are_chats():
+    for title, kind in (("(2) Messaging | LinkedIn", "work"), ("Priya Raghunathan - Google Chat", "work"), ("Instagram • Messages", "chat"), ("LinkedIn invitations - Inbox - Gmail", "email"), ("Holiday pictures", "other")):
+        assert text.categorize("firefox", title + " — Mozilla Firefox") == kind

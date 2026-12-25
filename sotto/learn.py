@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import math
 import re
+import unicodedata
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
@@ -34,6 +35,12 @@ def common() -> dict[str, int]:
     return {w: i for i, w in enumerate(lines)}
 
 
+@lru_cache(maxsize=1)
+def names() -> frozenset[str]:
+    """Those of them that are only ever somebody's name: "sarah", but not "mark"."""
+    return frozenset((Path(__file__).parent / "data/names-en.txt").read_text(encoding="utf-8").split())
+
+
 def ordinary(word: str) -> bool:
     w = word.lower().replace("’", "'")
     return w in common() or w.removesuffix("'s") in common() or (w.endswith("s") and w[:-1] in common()) or not re.search(r"[a-z]", w)
@@ -46,14 +53,40 @@ def everydayness(word: str) -> float:
     return 0.0 if rank == 99999 and not ordinary(word) else max(0.1, min(1.0, 1 - (rank - 1500) / 18000))
 
 
+def everyday(word: str) -> bool:
+    return ordinary(word) and everydayness(word) > 0.3
+
+
+# Of the most frequent English words, those that people also say in German, French, Spanish, Italian, Portuguese or Dutch.
+_SHARED = set("""a i is on was as not or so me will no were also see do in an am all man had come part state son during under party team service public real national general local power music name war hand
+art still last best set game city video after over we of for at men per control social area court fact person problem office university level home open water week case point place change long large live line
+order run full final post person minute story four hard given early mean video t m d plan force american mind age use made did die little center""".split())
+
+
+@lru_cache(maxsize=1)
+def _english() -> frozenset[str]:
+    return frozenset(w for w, rank in common().items() if rank < 400 and w not in _SHARED) | set("ask asked send sent talk write wrote meet met bring buy hear speak fix hey hello dear sorry".split())
+
+
+def english(text: str, least: int = 3) -> bool:
+    """Certainly English, and at least so many words? Only then does a word that isn't in the list of everyday ones stand out."""
+    words = [w.lower().replace("’", "'") for w in WORD.findall(text)]
+    return len(words) >= least and any(w in _english() for w in words) and sum(map(ordinary, words)) >= 0.5 * len(words)
+
+
 # --- how words sound -------------------------------------------------------------------------------------
 
 _SOUNDS = [(re.compile(a), b) for a, b in [
-    (r"[^a-z]", ""), (r"^(?:kn|gn|pn)", "n"), (r"^wr", "r"), (r"^ps", "s"), (r"^x", "s"), (r"^gh", "g"), (r"ght", "t"), (r"ph", "f"), (r"gh", ""),
-    (r"tch|ch", "C"), (r"sch", "sk"), (r"sh|ti(?=on)|ci(?=an|ou)", "S"), (r"th", "0"), (r"dge|dj|j", "J"), (r"qu|qw|q", "kw"), (r"ck", "k"), (r"x", "ks"),
-    (r"c(?=[eiy])", "s"), (r"c", "k"), (r"z", "s"), (r"wh", "w"), (r"mb$", "m"), (r"(?<=[aeiouy])r?h", ""),
-    (r"ee|ea|ie|ei|ey|y$|i$", "I"), (r"oo|ou|ew|ue|u", "U"), (r"ai|ay|a(?=[^aeiou]e$)", "E"), (r"aw|au|al(?=[kl])|o", "O"), (r"(?<=[a-zA-Z0])e$", ""), (r"y", "I"), (r"i", "I"),
+    (r"[^a-z]", ""), (r"^(?:kn|gn|pn)", "n"), (r"^wr", "r"), (r"^ps", "s"), (r"^x", "s"), (r"^gh", "g"), (r"ght", "t"), (r"ph", "f"), (r"gh", ""), (r"ch(?=[lr])", "k"), (r"(?<!g)g(?=y)", "J"),
+    (r"sch(?=[mnlrw]|er|e$)", "S"), (r"sch", "sk"), (r"tch|ch", "C"), (r"sh|ti(?=on)|ci(?=an|ou)", "S"), (r"th", "0"), (r"dge|dj|j", "J"), (r"qu|qw|q", "kw"), (r"ck", "k"), (r"x", "ks"),
+    (r"c(?=[eiy])", "s"), (r"c", "k"), (r"z", "s"), (r"wh", "w"), (r"mb$", "m"), (r"dt(?![aeiouy])", "t"), (r"mps", "ms"), (r"(?<=[aeiouy])r?h", ""),
+    (r"ee|ea|ie|ei|ey|y$|i$", "I"), (r"oo|ou|ew|ue|u", "U"), (r"ai|ay|a(?=[^aeiou]e$)", "E"), (r"aw|au|al(?=k|l(?![aeiouy]))|o", "O"), (r"(?<=[a-zA-Z0])e$", ""), (r"y", "I"), (r"i", "I"),
     (r"(.)\1+", r"\1")]]
+# Names that aren't said the way they are written, in letters that are.
+_SAID = dict(pair.split("=") for pair in (
+    "aisling=ashling aoife=eefa caoimhe=keeva ciara=keera eoin=owen niamh=neeve saoirse=sersha siobhan=shivon tadhg=tiger sean=shawn shaun=shawn sinead=shinaid seamus=shaymus geoff=jeff geoffrey=jeffrey graham=gram graeme=gram "
+    "hugh=hew huw=hew isaac=izak louis=lewis rhys=reese stephen=steven rachael=rachel gene=jean jean=jeen xavier=zavier joaquin=wakeen juan=wan jose=hosay jorge=horhay javier=havier ximena=himena jimena=himena "
+    "nicholas=nicolas zoe=zoey nguyen=win nietzsche=neecha leicester=lester worcester=wooster gloucester=gloster edinburgh=edinburra").split())
 _VOWELS = set("aeIUEO")
 _NEAR = {frozenset(p) for p in ("bp", "dt", "gk", "vf", "sS", "CS", "CJ", "mn", "0t", "0f", "wv", "lr", "0s", "Jg")}
 
@@ -61,7 +94,8 @@ _NEAR = {frozenset(p) for p in ("bp", "dt", "gk", "vf", "sS", "CS", "CJ", "mn", 
 @lru_cache(maxsize=20000)
 def sound(words: str) -> str:
     """A rough spelling of the pronunciation: "Quen" and "Qwen" both become "kwen"."""
-    s = words.lower()
+    s = "".join(c for c in unicodedata.normalize("NFKD", words.lower().replace("ß", "ss")) if not unicodedata.combining(c))
+    s = re.sub(r"[a-z]+", lambda m: _SAID.get(m[0], m[0]), s)
     for rx, to in _SOUNDS:
         s = rx.sub(to, s)
     return s
@@ -104,10 +138,15 @@ class Term:
     uses: int = 0
     near: dict[str, int] = field(default_factory=dict)  # words that tend to be close by
     trusted: bool = True  # added or confirmed by the user, or found in their own writing
+    passing: bool = False  # only for one dictation, see names_in
 
     def __post_init__(self):
         self.sound = sound(self.word)
         self.plain = re.sub(r"[^a-z0-9]", "", self.word.lower())
+
+
+# After these comes a person, or something that is spoken to like one: "ask cloud to fix it", but not "upload it to the cloud".
+_ADDRESSED = set("ask asked asking tell told telling hey hi hello dear thank thanks remind reminded email emailed text texted message messaged met invite invited".split())
 
 
 @dataclass
@@ -142,6 +181,27 @@ class Personal:
         c = next((c for c in s if c not in _VOWELS), "")
         return {"p": "b", "t": "d", "k": "g", "f": "v", "S": "s", "C": "s", "J": "s", "0": "d", "n": "m", "w": "g" if s[:1] in "kg" else "w"}.get(c, c)
 
+    def with_names(self, names: list[str]) -> Personal:
+        """The same, and these names, which aren't kept."""
+        return Personal([*self.terms, *(Term(n, trusted=False, passing=True) for n in names if n not in {t.word for t in self.terms})], self.confusions, self.same)
+
+    def _meant(self, tokens: list[str], i: int, n: int, begins: bool, term: Term, misheard: int, around: set[str]) -> bool:
+        """What was misheard once may be right all the other times. Does it look like the name here? "Mark called" and "mark it", "ask cloud to" and "in the cloud"."""
+        words = [re.sub(r"[’']s$", "", w) for w in tokens[i:i + n]]
+        word, low, name = words[0], words[0].lower(), term.word == term.word.capitalize()
+        if n > 1:  # "red is" and "in video" are said all the time, "engine x" isn't
+            return n > 2 or not (all(map(everyday, words)) and any(common().get(w.lower(), 999) < 300 for w in words))
+        if low in names():
+            return name or word.islower()  # a Jason isn't JSON, but nobody writes his name like this: "the jason file"
+        if not ordinary(word):
+            return misheard > 0 or not word.isupper() or term.word.isupper()  # "CLI" isn't Chloe
+        if not word.islower():
+            return name and (not everyday(word) or not begins and not (i and tokens[i - 1][:1].isupper()))  # "Google Cloud"
+        if name and i and tokens[i - 1].lower() in _ADDRESSED:
+            return True
+        total = sum(term.near.values())
+        return misheard > 2 and bool(total) and 3 * sum(term.near.get(w, 0) for w in around) >= 0.5 * total
+
     def _score(self, heard: list[str], term: Term, around: set[str], misheard: int) -> float:
         """Probability that `heard` was really `term`."""
         joined = " ".join(heard).lower()
@@ -172,6 +232,8 @@ class Personal:
         spots = [m for i, m in enumerate(spots) if i not in said_path]
         tokens = [m.group() for m in spots]
         around_all = [w.lower() for w in tokens]
+        begins = [not re.search(r"[\w,;’')]\s*$", said[:m.start()]) for m in spots]  # a sentence, so a capital means nothing
+        passing = any(t.passing for t in self.terms) and english(said, 2)  # in other languages, too many words sound like some name
         found: list[tuple[float, int, int, Term]] = []
         for i in range(len(tokens)):
             for n in (1, 2, 3):
@@ -179,7 +241,9 @@ class Personal:
                     break
                 heard = tokens[i:i + n]
                 key = " ".join(heard).lower()
+                bare = re.sub(r"[’']s$", "", key)
                 same = self._plain.get(re.sub(r"[^a-z0-9]", "", key))
+                same = None if same and same.passing and not passing else same
                 if same and " ".join(heard) == same.word:
                     found.append((2.0, i, n, same))  # already right: also shields it from other terms
                     continue
@@ -189,17 +253,20 @@ class Personal:
                 if n > 1 and (heard[0].lower() in _SMALL or heard[-1].lower() in _SMALL) and key not in self._known:
                     continue  # "a Lama swap": the "a" isn't part of the name
                 around = set(around_all[max(0, i - 8):i] + around_all[i + n:i + n + 8])
-                options: dict[int, tuple[Term, int]] = {id(t): (t, c) for t, c in self._known.get(key, [])}
-                snd, digits = sound(re.sub(r"[’']s$", "", key)), re.sub(r"\D", "", key)
+                options: dict[int, tuple[Term, int]] = {id(t): (t, c) for t, c in self._known.get(key) or self._known.get(bare, [])}
+                snd, digits = sound(bare), re.sub(r"\D", "", key)
                 for t in self._by_start.get(self._start(snd), []) if snd else []:
-                    if abs(len(t.sound) - len(snd)) <= 2 + len(snd) // 4 and digits == re.sub(r"\D", "", t.word):  # digits have no sound here: "8 GB" isn't "1 GB"
+                    if abs(len(t.sound) - len(snd)) <= 2 + len(snd) // 4 and digits == re.sub(r"\D", "", t.word) and (passing or not t.passing):  # digits have no sound here: "8 GB" isn't "1 GB"
                         options.setdefault(id(t), (t, 0))
-                best = sorted(((self._score(heard, t, around, c), t) for t, c in options.values()), key=lambda b: -b[0])
-                if best and best[0][0] >= MAYBE:
-                    p, t = best[0]
+                best = sorted(((self._score(heard, t, around, c), t, c) for t, c in options.values()), key=lambda b: -b[0])
+                if best:
+                    p, t, c = best[0]
+                    if p < 1:  # otherwise they said themselves how it is misheard
+                        p = min(p, SURE - 0.01) if not self._meant(tokens, i, n, begins[i], t, c, around) else max(p, 0.95) if c > 0 else p
                     if len(best) > 1 and best[1][0] > p - 0.05 and p < 1:
                         p = min(p, SURE - 0.01)  # two words fit about equally well: don't guess
-                    found.append((p, i, n, t))
+                    if p >= MAYBE:
+                        found.append((p, i, n, t))
         taken: set[int] = set()
         edits: list[tuple[int, int, str]] = []
         hints: list[Hint] = []
@@ -230,21 +297,45 @@ class Personal:
 
 def corrections(before: str, after: str) -> list[tuple[str, str]]:
     """[(heard, typed)] for changes that look like a misheard word, not a change of mind."""
+    return [(heard.lower(), typed) for heard, typed in changes(before, after)]
+
+
+def like_words(heard: str, typed: str) -> float:
+    """How alike they sound, or how alike they are written: that finds "Nietzche"."""
+    like = alike(sound(heard), sound(typed))
+    return like if like >= 0.8 or like < 0.4 else max(like, w if (w := SequenceMatcher(None, heard.lower(), typed.lower()).ratio()) >= 0.8 else 0)
+
+
+def changes(before: str, after: str) -> list[tuple[str, str]]:
+    """The same, with what was heard as it was written."""
     a, b = WORD.findall(before), WORD.findall(after)
     out: list[tuple[str, str]] = []
 
     def pair(xs: list[str], ys: list[str]) -> None:
-        heard, typed = " ".join(xs), " ".join(ys)
-        if len(xs) == len(ys) > 1:  # several changes side by side, unless together they form one name
-            each = [x.lower() == y.lower() or alike(sound(x), sound(y)) >= 0.55 for x, y in zip(xs, ys)]
-            name = all(x[:1].isupper() for x in xs) or all(y[:1].isupper() for y in ys)
-            if not all(each) or not name:
-                for x, y in zip(xs, ys):
-                    if x.lower() != y.lower():
-                        pair([x], [y])
+        if not xs or not ys or len(xs) * len(ys) > 150:  # that much is somebody writing it anew
+            return
+        if len(xs) == len(ys) > 1 and len(xs) <= 3:  # several changes side by side, unless together they form one name
+            each = [x.lower() == y.lower() or like_words(x, y) >= 0.55 for x, y in zip(xs, ys)]
+            if all(each) and (all(x[:1].isupper() for x in xs) or all(y[:1].isupper() for y in ys)):
+                out.append((" ".join(xs), " ".join(ys)))
                 return
-        if len(xs) <= 3 and len(ys) <= 3 and alike(sound(heard), sound(typed)) >= 0.55:
-            out.append((heard.lower(), typed))
+        # Of all that was typed, what sounds most like any of what was taken away? "Kyra about the plan" for "kira".
+        best = (0.0, 0, 0, 0, 0, 0)
+        for i in range(len(xs)):
+            for n in range(1, min(3, len(xs) - i) + 1):
+                for j in range(len(ys)):
+                    for m in range(1, min(3, len(ys) - j) + 1):
+                        like = like_words(" ".join(xs[i:i + n]), " ".join(ys[j:j + m]))
+                        if like >= (0.55 if n == len(xs) or n == m == 1 and len(xs) == len(ys) and i == j else 0.65):
+                            best = max(best, (round(like, 2), -abs(n - m), n + m, i, n, j, m)[:3] + (i, n, j, m))
+        if not best[0]:
+            return
+        i, n, j, m = best[3:]
+        pair(xs[:i], ys[:j])
+        heard, typed = " ".join(xs[i:i + n]), " ".join(ys[j:j + m])
+        if heard.lower() != typed.lower() or typed not in (typed.lower(), typed.capitalize()):
+            out.append((heard, typed))
+        pair(xs[i + n:], ys[j + m:])
 
     # Runs of changed words. New capitals next to a changed word belong to it: "cloud code", "Claude Code".
     xs: list[str] = []
@@ -258,12 +349,87 @@ def corrections(before: str, after: str) -> list[tuple[str, str]]:
             if x != y:
                 xs, ys, changed = [*xs, x], [*ys, y], changed or y not in (y.lower(), y.capitalize())
                 continue
-            if changed and xs and ys:
+            if changed:
                 pair(xs, ys)
             xs, ys, changed = [], [], False
-    if changed and xs and ys:
+    if changed:
         pair(xs, ys)
     return out
+
+
+# These are never misheard names, whatever they sound like. (In most other languages they have no capital, and there only names are asked about.)
+_DAYS = set("""monday tuesday wednesday thursday friday saturday sunday mon tue tues wed thu thur thurs fri sat sun january february march april may june july august september october november december
+jan feb mar apr jun jul aug sep sept oct nov dec montag dienstag mittwoch donnerstag freitag samstag sonnabend sonntag januar jänner februar märz mai juni juli oktober dezember""".split())
+_ENDINGS = set("s es ed d ing er ers or ors r rs ly al ally ment ments ness able ful n en in innen".split())
+_BEGINNINGS = set("re un de in dis pre non over under mis sub inter".split())
+
+
+def _grammar(a: str, b: str) -> bool:
+    """The same word in another form: "refactor", "refactored"."""
+    n = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    long, short = sorted((a, b), key=len, reverse=True)
+    return n >= 3 and {a[n:], b[n:]} <= _ENDINGS | {"", "e"} or long.endswith(short) and long[:-len(short)] in _BEGINNINGS
+
+
+def _slip(a: str, b: str) -> bool:
+    """A few letters wrong or in the wrong order: "recieve"."""
+    if abs(len(a) - len(b)) > 1:
+        return False
+    row, older = list(range(len(b) + 1)), []
+    for i, x in enumerate(a, 1):
+        new = [i]
+        for j, y in enumerate(b, 1):
+            new.append(min(new[-1] + 1, row[j] + 1, row[j - 1] + (x != y)))
+            if i > 1 and j > 1 and x == b[j - 2] and a[i - 2] == y:
+                new[-1] = min(new[-1], older[j - 2] + 1)
+        older, row = row, new
+    return row[-1] <= (1 if len(a) < 9 else 2)
+
+
+def would_change(personal: Personal, heard: str, typed: str) -> bool:
+    """After a yes, does this put every such word right, also where it was meant? That needs saying."""
+    if not all(everyday(w) or w.lower() in names() for w in heard.split()):
+        return False
+    said = f"We saw {heard} there"
+    return Personal([*personal.terms, Term(typed)], {**personal.confusions, (heard.lower(), typed): 1}).fix(said)[0] != said
+
+
+def worth_asking(heard: str, typed: str, said: str = "", inside: bool = True) -> bool:
+    """Somebody typed this over what was heard. Is it a word that was misheard and will come again? Or did they change their mind (Mark to Mike), the grammar or a
+    slip of the keyboard, or is it a word that everybody uses? `said`: the text around it. `inside`: it doesn't begin a sentence, so a capital means something."""
+    old, new = heard.split(), typed.split()
+    a, b = (re.sub(r"[\W_]", "", x.lower()) for x in (heard, typed))
+    digits = re.sub(r"\D", "", a)
+    if len(re.findall(r"[^\W\d_]", typed)) < 2 or digits and (a == b or digits != re.sub(r"\D", "", b)) or _DAYS & {w.lower() for w in (*old, *new)}:
+        return False
+    usual, capital = all(everyday(w) or w.lower() in names() for w in new), typed != typed.lower()
+    own = any(w != w.lower() and w != w.capitalize() for w in new)  # written like no other word: GitHub, JSON
+    if a == b:  # the same letters
+        return own and not (typed.isupper() and usual) or len(old) != len(new) and not usual and (capital and not ordinary(typed) or old[0].lower() in ("a", "an", "i"))
+    if b == a + "s" or min(len(a), len(b)) > 2 and abs(len(a) - len(b)) > 2 and (a in b or b in a):  # Chris and Christine, or not finished yet
+        return False
+    like = alike(sound(heard), sound(typed))
+    if capital and all(map(everyday, old)) and re.fullmatch(rf"{re.escape(min(a, b, key=len))}(?:a|le|ne)", max(a, b, key=len)):  # Paul and Paula, Daniel and Danielle
+        return False
+    if not english(said, 2):  # every word may be an everyday one there, and in German most of them have a capital
+        return capital and like >= 0.87 and not (a.startswith(b) or b.startswith(a))
+    as_words = heard == heard.lower() and all(map(everyday, old))  # not heard as a name at all
+    little = as_words and all(common().get(w, 999) < 300 for w in old)  # "her" for "Harry"
+    if usual and not own:
+        if not capital or not inside and typed.lower() not in names() and len(new) == 1:
+            return False
+        if len(new) > 1:  # "Proton Mail"
+            return typed == " ".join(w.capitalize() for w in new) and like >= 0.7
+        if as_words:
+            return like >= (0.85 if all(map(everyday, new)) else 0.7) and not little
+        if all(map(everyday, old)):  # from one name to another: only if both sound the same
+            return like >= 0.93
+        return like >= 0.7 or SequenceMatcher(None, a, b).ratio() >= 0.85
+    if not capital and len(old) == len(new) == 1 and (_grammar(a, b) or everyday(heard) and (_slip(a, b) or a[:3] == b[:3] and like >= 0.95)):  # or "tonite"
+        return False
+    if as_words:
+        return like >= (0.85 if little else 0.55 if capital else 0.7)
+    return like >= (0.8 if all(map(everyday, old)) else 0.7) or not all(map(everyday, old)) and SequenceMatcher(None, a, b).ratio() >= 0.8
 
 
 def unusual(text: str) -> list[str]:
@@ -271,6 +437,26 @@ def unusual(text: str) -> list[str]:
     words = WORD.findall(text)
     odd = [w for w in words if not ordinary(w) and 3 <= len(w) <= 24 and sum(c.isdigit() for c in w) <= 2 and not re.search(r"\.\w{2,4}$|’|'", w)]
     return [] if len(odd) > max(3, 0.45 * len(words)) else odd  # probably another language
+
+
+_APPS = set("""slack microsoft teams outlook gmail google chrome chromium mozilla firefox thunderbird discord telegram whatsapp signal linkedin instagram messenger facebook zoom mattermost proton protonmail fastmail
+brave vivaldi edge opera safari librewolf jira github gitlab element beeper vesktop evolution geary mailspring betterbird superhuman hotmail yahoo icloud webmail exchange inbox confluence notion trello asana
+posteingang gesendet entwürfe betreff antwort kanal besprechung""".split())
+# Windows whose title is nobody's business: private ones, and wherever a password is typed.
+_CLOSED = re.compile(r"priv[aeé]|prywat|приват|プライベート|隐私|無痕|in[ck]ogn|inc[oó]gn|anonym|anonim|navegação an|passw|passcode|passphrase|kennwort|contraseñ|mot de passe|\bsenha\b|sign(?:ing)?[ -]?in\b|log[ -]?in\b|logon|anmeld|connexion|unlock|bitwarden|keepass|pinentry|keychain", re.I)
+
+
+# Browsers in which nothing tells whether a window is a private one. Firefox and Edge write it into the title.
+_SILENT = re.compile(r"chrom|brave|vivaldi|opera|safari|\barc\b", re.I)
+
+
+def names_in(title: str, own: str = "", program: str = "") -> list[str]:
+    """Up to five names from the title of a chat or an email, "Priya Raghunathan | Microsoft Teams", and the user's `own`. For one dictation, and never kept."""
+    title = "" if _SILENT.search(program) else title
+    if _CLOSED.search(title):
+        return []
+    words = [re.sub(r"[’']s?$", "", w) for w in WORD.findall(re.sub(r"\S+@\S+|\S+://\S+|\b[\w-]+(?:\.[\w-]+)*\.[a-z]{2,4}\b", " ", f"{own} | {title}"))]
+    return list(dict.fromkeys(w for w in words if 3 <= len(w) <= 24 and w[0].isupper() and not w.isupper() and not re.search(r"[\d.]", w) and not ordinary(w) and w.lower() not in _APPS))[:5]
 
 
 def study(folder: Path, limit: int = 400, max_files: int = 4000, stopped=lambda: False) -> list[tuple[str, int]]:
@@ -291,8 +477,9 @@ def study(folder: Path, limit: int = 400, max_files: int = 4000, stopped=lambda:
         except OSError:
             continue
         count += 1
+        known = english(body[:20000])  # in other languages, only words that are written like no other
         body = re.sub(r"(?s)```.*?```|`[^`\n]*`|https?://\S+|\S+@\S+|<[^>\n]+>|\[\[|\]\]", " ", body)
-        here = Counter(w for w in WORD.findall(body) if 3 <= len(w) <= 24 and not ordinary(w) and not re.search(r"\d.*\d.*\d|^\d|\.\w{2,4}$|['’]", w))
+        here = Counter(w for w in WORD.findall(body) if (known or re.search(r"\w[A-Z]", w)) and 3 <= len(w) <= 24 and not ordinary(w) and not re.search(r"\d.*\d.*\d|^\d|\.\w{2,4}$|['’]", w))
         for w, n in here.items():
             seen[w.lower()][w] += n
         files.update({w.lower() for w in here})

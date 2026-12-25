@@ -48,3 +48,26 @@ def test_the_keys_as_they_come_with_the_dictation_key_are_asked_for_first(key, h
     assert len(server.kept) == len(set(server.kept)) == 2 * 4 * 10  # and none of the others is forgotten
     w._grab(keys, False)
     assert not server.kept
+
+
+@pytest.mark.parametrize("key, shift, by_word, what", [
+    ("back", False, False, "back"), ("back", True, False, "back"), ("back", False, True, "word_back"), ("delete", False, True, "word_delete"), ("delete", True, False, ""),
+    ("left", True, False, "mark_left"), ("left", True, True, "mark_word_left"), ("right", False, True, "word_right"), ("home", False, False, "home"), ("end", True, False, "mark_end"), ("end", False, True, "")])
+def test_what_a_key_does_to_a_text(key, shift, by_word, what):
+    from sotto.desktop import stroke
+    from sotto.retouch import EDITS
+    assert stroke(key, shift, by_word) == what and what in EDITS | {""}
+
+
+def test_a_key_that_is_held_down_counts_every_time():
+    w, done = x11.KeyWatcher.__new__(x11.KeyWatcher), []
+    w.on_edit, w._follow, w._down, w._pressed_last = done.append, True, False, (22, "back")
+    r = x11.Repeats.__new__(x11.Repeats)
+    r.again, r.down, r.d = w._again, set(), None
+    presses = [(X.KeyPress, 22)] * 4 + [(X.KeyRelease, 22), (X.KeyPress, 22), (X.KeyRelease, 22), (X.KeyPress, 38), (X.KeyPress, 38)]
+    for kind, code in presses:
+        r.told(kind, code)
+    assert done == ["back"] * 3, "the first time, raw events have told already, and 38 isn't the last key that did something"
+    w._follow = False
+    r.told(X.KeyPress, 22), r.told(X.KeyPress, 22)
+    assert len(done) == 3

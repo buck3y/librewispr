@@ -9,7 +9,7 @@ from collections.abc import Callable
 from ctypes import wintypes as w
 from pathlib import PureWindowsPath
 
-from . import ASK_S
+from . import ASK_S, stroke
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -135,9 +135,9 @@ class KeyWatcher(threading.Thread):
         shift, control, alt, win = (bool(user32.GetAsyncKeyState(vk) & 0x8000) for vk in (0x10, 0x11, 0x12, 0x5B))
         if win:
             return ""
-        what = {0x08: "back", 0x2E: "delete", 0x25: "left", 0x27: "right", 0x23: "end"}.get(k.vk)
-        if what and not shift:
-            return {"back": "word_back", "left": "word_left", "right": "word_right"}.get(what, "") if control or alt else what
+        what = {0x08: "back", 0x2E: "delete", 0x25: "left", 0x27: "right", 0x24: "home", 0x23: "end"}.get(k.vk)
+        if what:
+            return stroke(what, shift, control or alt)
         if control != alt:  # both together are AltGr
             return "word_back" if control and k.vk == 0x57 else ""
         keys, out = (ctypes.c_ubyte * 256)(), ctypes.create_unicode_buffer(8)
@@ -200,8 +200,8 @@ class KeyWatcher(threading.Thread):
         if not shift:
             self._since = math.inf
         self.on_key("shift" if shift else "other", now)
-        if self._follow and not self._down and (stroke := self._stroke(k)) is not None:
-            self.on_edit(stroke)
+        if self._follow and not self._down and (done := self._stroke(k)) is not None:
+            self.on_edit(done)
         return False
 
     def run(self) -> None:

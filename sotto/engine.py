@@ -16,7 +16,7 @@ from typing import NamedTuple
 from PySide6.QtCore import Property, QMimeData, QObject, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication, QImage
 
-from . import audio, localstt, project, sounds, text
+from . import audio, learn, localstt, project, providers, sounds, text
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
 from .desktop import HOTKEYS, Desktop, KeyWatcher
@@ -96,6 +96,7 @@ class Session(threading.Thread):
         self.category = text.categorize(self.target.get("class", ""), self.target.get("title", ""))
         self.style = cfg["styles"].get(self.category, "formal")
         self.editing = editing
+        self.names: Personal | None = None  # the user's words, and the names in the title of the window: only for this one dictation
         self.press_enter = cfg["press_enter"] and not editing
         self.selection = ""  # what the instruction is about; filled in once `selected` is set
         self.selected = threading.Event()
@@ -124,6 +125,12 @@ class Session(threading.Thread):
         self.sent_to = 0   # and the window
         self._hearing: tuple[int, int] | None = None      # the one that is being listened to right now
         self._ahead: tuple[int, int, str] | None = None   # the last one that was listened to: its piece, how long it was, and the words
+
+    def know(self, names: list[str], elsewhere: bool) -> None:
+        """`elsewhere`: a server on the internet cleans up. It doesn't get to see them, so they are only put right afterwards."""
+        if names and not self.editing:
+            self.names = self.personal.with_names(names)
+            self.personal = self.personal if elsewhere else self.names
 
     def look(self, pcm: bytes) -> None:
         """The piece so far, while it's still being spoken."""
@@ -185,6 +192,7 @@ class Session(threading.Thread):
     def _clean(self, raw: str, before: str) -> tuple[str, bool, str]:
         """The text, whether a model tidied it, and how it would have been without this person's habits, which is what new ones are learned from."""
         out, polished = self.client.clean(raw, self.category, self.style, self.personal, before, self.project, self.earlier)
+        out = self.names.fix(out)[0] if self.names else out
         return text.expand_snippets(self.habits.apply(out, self.category), self.snippets), polished, text.expand_snippets(out, self.snippets)
 
     def voice(self) -> bool:
@@ -361,6 +369,7 @@ class Engine(QObject):
     stroke = Signal(str)         # what was pressed while a text is being put right: see retouch.py
     typed = Signal(str, bool)    # our own words have been typed, and whether they stand right after the ones before
     lookedAway = Signal()        # a click, or the next dictation
+    closed = Signal()            # somebody closed a message, rather than let it go by itself
     wordsLearned = Signal()
     PASSING = PASSING
     _done = Signal(object, dict)
@@ -486,6 +495,7 @@ class Engine(QObject):
         """A message was closed."""
         if self._state == "notice":
             self.last = None
+            self.closed.emit()
             self._dismiss()
 
     @Slot(bool)
@@ -704,6 +714,9 @@ class Engine(QObject):
     def _new_session(self, target: dict | None, editing: bool = False) -> Session:
         learned = (self.store.habits(), self.store.earlier()) if self.config["overnight"] else ()
         session = Session(self.client, target, self.store.personal(), self.store.snippets(), self._done.emit, editing, *learned)
+        if session.category in ("chat", "work", "email"):
+            elsewhere = self.config["llm_source"] == "server" and not providers.is_local(self.config["llm_url"])
+            session.know(learn.names_in(session.target.get("title", ""), self.config["name"], session.target["class"]), elsewhere)
         session.may_begin = bool((target or {}).get("terminal")) and not editing
         return session
 

@@ -66,8 +66,8 @@ _CLASS_RULES = [
 ]
 _TITLE_RULES = [
     ("email", r"gmail|outlook|proton ?mail|fastmail|inbox"),
-    ("work", r"slack|microsoft teams|linear|jira"),
-    ("chat", r"discord|whatsapp|messenger|telegram|messages for web"),
+    ("work", r"slack|microsoft teams|google chat|linkedin|linear|jira"),
+    ("chat", r"discord|whatsapp|messenger|telegram|instagram|messages for web"),
     ("prompts", r"claude|chatgpt|gemini|open webui|github|localhost"),
 ]
 

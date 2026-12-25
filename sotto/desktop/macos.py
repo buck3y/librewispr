@@ -14,7 +14,7 @@ import objc
 import Quartz as Q
 
 from .. import project
-from . import ASK_S
+from . import ASK_S, stroke
 
 HOTKEYS = {"Alt_R": "Right Option", "Super_R": "Right Command", "Fn": "Fn", "Control_R": "Right Control", "Shift_R": "Right Shift",
            **{f"F{n}": f"F{n}" for n in range(1, 21)}}
@@ -119,11 +119,13 @@ class KeyWatcher(threading.Thread):
         """What a key does to a text: one of retouch.EDITS, a letter, or "" for everything else."""
         flags = Q.CGEventGetFlags(event)
         option, shift = bool(flags & Q.kCGEventFlagMaskAlternate), bool(flags & Q.kCGEventFlagMaskShift)
+        if flags & Q.kCGEventFlagMaskCommand and code in (123, 124):
+            return stroke("home" if code == 123 else "end", shift, False)
         if flags & (Q.kCGEventFlagMaskCommand | Q.kCGEventFlagMaskControl):
             return "word_back" if code == 13 and flags & Q.kCGEventFlagMaskControl else ""  # Ctrl+W, in terminals
-        what = {51: "back", 117: "delete", 123: "left", 124: "right", 119: "end"}.get(code)
-        if what and not shift:
-            return {"back": "word_back", "left": "word_left", "right": "word_right"}.get(what, "") if option else what
+        what = {51: "back", 117: "delete", 123: "left", 124: "right", 115: "home", 119: "end"}.get(code)
+        if what:
+            return stroke(what, shift, option)
         _, letters = Q.CGEventKeyboardGetUnicodeString(event, 4, None, None)
         return letters if letters and len(letters) == 1 and letters.isprintable() else ""
 
