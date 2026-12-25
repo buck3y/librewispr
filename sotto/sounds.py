@@ -11,7 +11,7 @@ from .config import CACHE_DIR
 from .system import play as _play
 
 CHOICES = {"felt": "Felt piano", "drop": "Water drop", "wood": "Wood", "off": "None"}
-_RATE, _VERSION = 48000, 2
+_RATE, _VERSION = 48000, 3
 
 
 def _note(hz, seconds: float, fade: float, attack: float = 0.016, warmth: float = 0.07) -> np.ndarray:
@@ -50,7 +50,7 @@ def render(style: str, name: str) -> np.ndarray:
 
 
 # The notes above, as (lowest, highest) in Hz, how many overtones a small speaker adds that matter, and how far a microphone smears them.
-_NOTES = {"felt": (((294, 294), (440, 440)), 4, 45), "drop": (((290, 430),), 1, 60), "wood": (((196, 233), (529, 629)), 1, 60)}
+_NOTES = {"felt": (((294, 294), (440, 440)), 4, 45), "drop": (((290, 430),), 3, 60), "wood": (((196, 233), (529, 629)), 3, 60)}
 
 
 def bands(style: str) -> list[tuple[int, int]]:
@@ -66,11 +66,16 @@ def play(name: str, style: str = "felt") -> None:
     try:
         if not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
-            with wave.open(str(path), "wb") as w:
-                w.setnchannels(1)
-                w.setsampwidth(2)
-                w.setframerate(_RATE)
-                w.writeframes((render(style, name) * 32767).astype("<i2").tobytes())
+            part = path.with_suffix(".part")  # it gets its name once it's whole: a sound cut short by a full disk would stay so for good
+            try:
+                with wave.open(str(part), "wb") as w:
+                    w.setnchannels(1)
+                    w.setsampwidth(2)
+                    w.setframerate(_RATE)
+                    w.writeframes((render(style, name) * 32767).astype("<i2").tobytes())
+                part.replace(path)
+            finally:
+                part.unlink(missing_ok=True)
         _play(path)
     except OSError:
         pass

@@ -64,7 +64,7 @@ def wav_bytes(pcm: bytes) -> bytes:
 class CommandSource:
     """A program that writes PCM to stdout."""
 
-    def __init__(self, command: list[str]):
+    def __init__(self, command: list[str] | str):
         self._proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
 
     def read(self) -> bytes:
@@ -176,7 +176,7 @@ class FileSource:
         try:
             self._file = av.open(path, options={"format_whitelist": _FORMATS, "protocol_whitelist": "file"})
             stream = self._file.streams.audio[0]
-            if not 0 < stream.codec_context.channels <= _CHANNELS:  # the converter crashes on absurd numbers
+            if not stream.codec_context or not 0 < stream.codec_context.channels <= _CHANNELS:  # no decoder knows this kind, or absurd numbers, on which the converter crashes
                 raise OSError
         except (av.FFmpegError, IndexError, OSError, ValueError) as e:
             raise RuntimeError("There's no sound in that file that LibreWispr can read") from e
@@ -251,7 +251,7 @@ def pieces(source):
 
 def open_source(mic: str = "", override: str = ""):
     if override:
-        return CommandSource(shlex.split(override, posix=not WINDOWS))
+        return CommandSource(override if WINDOWS else shlex.split(override))  # Windows takes it as it is, and knows what the quotes in it mean
     if LINUX and shutil.which("parecord"):  # starts in ~50 ms; pw-record takes ~150 ms and clips the first syllable
         return CommandSource(["parecord", "--raw", f"--rate={RATE}", "--channels=1", "--format=s16le", "--latency-msec=20",
                               "--client-name=LibreWispr"] + ([f"--device={mic}"] if mic else []))
@@ -266,7 +266,7 @@ class Later:
 
     def __init__(self, open_: Callable):
         self._open, self._source = open_, None
-        self._lock, self._stopped = threading.Lock(), False
+        self._lock, self._stopped, self._closed = threading.Lock(), False, False
 
     def read(self) -> bytes:
         if not self._source:
@@ -278,6 +278,10 @@ class Later:
                 self._source = source
                 if self._stopped:
                     source.stop()
+                late = self._closed
+            if late:  # nobody waited for it. Left open, it would keep every other microphone from being found
+                source.close()
+                return b""
         return self._source.read()
 
     def stop(self) -> None:
@@ -287,8 +291,10 @@ class Later:
                 self._source.stop()
 
     def close(self) -> None:
-        if self._source:
-            self._source.close()
+        with self._lock:
+            source, self._closed = None if self._closed else self._source, True
+        if source:
+            source.close()
 
     @property
     def name(self) -> str:
