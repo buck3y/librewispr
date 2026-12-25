@@ -5,6 +5,7 @@ import json
 import re
 import sqlite3
 import time
+import unicodedata
 from collections import Counter
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
@@ -74,6 +75,11 @@ def day_name(day: date, today: date) -> str:
 def clock(seconds: float) -> str:
     s = int(seconds)
     return f"{s // 3600}:{s // 60 % 60:02}:{s % 60:02}" if s >= 3600 else f"{s // 60}:{s % 60:02}"
+
+
+def typable(word: str) -> str:
+    """On one line and without control characters, which would do something in a terminal."""
+    return " ".join("".join(c for c in word if c.isspace() or unicodedata.category(c) != "Cc").split())
 
 
 def folder_name(folder: str) -> str:
@@ -431,32 +437,89 @@ class Store:
         return self._all("SELECT id, word, sounds, source, uses FROM dictionary ORDER BY word COLLATE NOCASE")
 
     def add_word(self, word: str, sounds: str = "") -> None:
-        if word.strip():
-            with self.db:
-                self.db.execute("INSERT INTO dictionary(word,sounds) VALUES(?,?) ON CONFLICT(word) DO UPDATE SET sounds=excluded.sounds, source='you'",
-                                (word.strip(), sounds.strip()))
-                self.db.execute("DELETE FROM ignored WHERE word=?", (word.strip().lower(),))
-            self._personal = None
+        """What it is known to be misheard as stays. To take that away, use change_word."""
+        self._add_words([(word, sounds)])
+
+    def _add_words(self, words: list[tuple[str, str]]) -> None:
+        words = [(word, sounds) for w, sounds in words if (word := typable(w))]
+        with self.db:
+            for word, sounds in words:
+                self._keep_as(word, "you", sounds)
+                self._allow(word)
+            self._drop_misheard(words)
+        self._personal = None
 
     def change_word(self, id_: int, word: str, sounds: str) -> None:
         """Another spelling, or other things it's misheard as. What was learned for it stays with it."""
-        word, sounds = word.strip(), sounds.strip()
+        word, sounds = typable(word), sounds.strip()
         old = next(iter(self._all("SELECT word FROM dictionary WHERE id=?", id_)), None)
         if not old or not word:
             return self.add_word(word, sounds)
         with self.db:
-            self.db.execute("DELETE FROM dictionary WHERE word=? AND id<>?", (word, id_))
+            for f in self._forms(word):
+                if f["id"] != id_ and (f["word"] == word or f["source"] == "used"):
+                    self.db.execute("DELETE FROM dictionary WHERE id=?", (f["id"],))
+                    self._move(f["word"], word)
             self.db.execute("UPDATE dictionary SET word=?, sounds=?, source='you' WHERE id=?", (word, sounds, id_))
-            self.db.execute("UPDATE OR REPLACE confusions SET typed=? WHERE typed=?", (word, old["word"]))
-            self.db.execute("DELETE FROM ignored WHERE word=?", (word.lower(),))
+            self._move(old["word"], word)
+            self._allow(word)
+            self._drop_misheard([(word, sounds)])
         self._personal = None
 
     def delete_word(self, id_: int) -> None:
+        word = next((r["word"] for r in self._all("SELECT word FROM dictionary WHERE id=?", id_)), "")
         with self.db:
-            self.db.execute("INSERT OR IGNORE INTO ignored SELECT lower(word) FROM dictionary WHERE id=?", (id_,))
-            self.db.execute("DELETE FROM confusions WHERE typed=(SELECT word FROM dictionary WHERE id=?)", (id_,))
-            self.db.execute("DELETE FROM dictionary WHERE id=?", (id_,))
+            forms = self._forms(word)
+            self.db.executemany("DELETE FROM dictionary WHERE id=?", [(f["id"],) for f in forms if f["id"] == id_ or f["source"] == "used"])
+            stay = {f["word"] for f in self._forms(word)}  # they have "US" and "us", and only want one of them
+            self.db.executemany("DELETE FROM confusions WHERE typed=?", [(c["typed"],) for c in self._all("SELECT DISTINCT typed FROM confusions") if c["typed"].lower() == word.lower() and c["typed"] not in stay])
+            if word:
+                self.db.execute("INSERT OR IGNORE INTO ignored VALUES(?)", (word.lower(),))
+        memory.wipe(self.db)
         self._personal = None
+
+    # One word in several capitals: "kaspian" was picked up, and "Kaspian" is what they add. All of these compare in Python, because SQLite's lower() only knows A to Z.
+    def _forms(self, word: str) -> list[dict]:
+        """This word in the dictionary, whatever its capitals. The person's own come first."""
+        return [r for r in self._all("SELECT * FROM dictionary WHERE length(word)=length(?) ORDER BY source='used', id", word) if r["word"].lower() == word.lower()]
+
+    def _keep_as(self, word: str, source: str, sounds: str = "") -> None:
+        """It's in the dictionary, written like this. What was only picked up in other capitals becomes this one, and what a person has added in other capitals stays ("US", "us")
+        unless it's put right just now (`source` "fixed")."""
+        forms = self._forms(word)
+        mine = next((f for f in forms if f["word"] == word), None) or next((f for f in forms if source == "fixed" or f["source"] == "used"), None)
+        if not mine:
+            self.db.execute("INSERT INTO dictionary(word, sounds, source, uses) VALUES(?,?,?,?)", (word, sounds.strip(), source, int(source == "fixed")))
+            return
+        same = [mine, *(f for f in forms if f is not mine and f["source"] == "used")]
+        known: dict[str, str] = {}
+        for x in filter(None, map(str.strip, ",".join([*(f["sounds"] for f in same), sounds]).split(","))):
+            known.setdefault(x.lower(), x)
+        near = sum((Counter(json.loads(f["near"])) for f in same), Counter())
+        source = source if source == "you" or mine["source"] == "used" else mine["source"]
+        self.db.executemany("DELETE FROM dictionary WHERE id=?", [(f["id"],) for f in same[1:]])
+        self.db.execute("UPDATE dictionary SET word=?, sounds=?, source=?, uses=?, near=? WHERE id=?",
+                        (word, ", ".join(known.values()), source, sum(f["uses"] for f in same), json.dumps(dict(near.most_common(30))), mine["id"]))
+        for f in same:
+            self._move(f["word"], word)
+
+    def _move(self, old: str, new: str) -> None:
+        """What the one was misheard as, the other is now."""
+        if old != new:
+            for c in self._all("SELECT heard, n FROM confusions WHERE typed=?", old):
+                self.db.execute("INSERT INTO confusions VALUES(?,?,?) ON CONFLICT(heard,typed) DO UPDATE SET n=n+excluded.n", (c["heard"], new, c["n"]))
+            self.db.execute("DELETE FROM confusions WHERE typed=?", (old,))
+
+    def _drop_misheard(self, words: list[tuple[str, str]]) -> None:
+        """Something that was only picked up and would be put right now was one of these all along, misheard: "Keera", for Kyra."""
+        new = Personal([Term(word, sounds.split(",")) for word, sounds in words])
+        self.db.executemany("DELETE FROM dictionary WHERE id=?", [(r["id"],) for r in self._all("SELECT id, word FROM dictionary WHERE source='used'") if new.fix(r["word"])[0] != r["word"]])
+
+    def _ignored(self, word: str) -> list[tuple[str]]:
+        return [(r["word"],) for r in self._all("SELECT word FROM ignored") if r["word"].lower() == word.lower()]
+
+    def _allow(self, word: str) -> None:
+        self.db.executemany("DELETE FROM ignored WHERE word=?", self._ignored(word))
 
     # learning ---------------------------------------------------------------------
     def personal(self) -> Personal:
@@ -470,9 +533,7 @@ class Store:
         return self._personal
 
     def _learn_word(self, word: str, source: str, uses: int = 0) -> bool:
-        if self.db.execute("SELECT 1 FROM ignored WHERE word=?", (word.lower(),)).fetchone():
-            return False
-        if self.db.execute("SELECT 1 FROM dictionary WHERE word=? COLLATE NOCASE", (word,)).fetchone():
+        if self._forms(word) or self._ignored(word):
             return False
         self.db.execute("INSERT INTO dictionary(word,source,uses) VALUES(?,?,?)", (word, source, uses))
         return True
@@ -481,10 +542,13 @@ class Store:
         """After a dictation: which of their words did they use, near what, and is there a new one?"""
         words = WORD.findall(text)
         low = [w.lower() for w in words]
+        spots: dict[str, list[int]] = {}
+        for i in range(len(words)):
+            for n in range(1, 7):
+                spots.setdefault(" ".join(words[i:i + n]), []).append(i)
         with self.db:
             for t in self.personal().terms:
-                n = len(t.word.split())
-                at = [i for i in range(len(words) - n + 1) if " ".join(words[i:i + n]) == t.word]
+                n, at = len(t.word.split()), sorted(set(spots.get(t.word, ())))
                 if not at:
                     continue
                 near = Counter(t.near)
@@ -516,11 +580,10 @@ class Store:
                     continue  # "14 30", or "1GB" written "1 GB": an amount, not a word of theirs
                 if all(ordinary(w) and w in (w.lower(), w.capitalize()) for w in typed.split()) and not (" " in typed and typed == typed.title()):
                     continue  # there/their: ordinary words, nothing personal
-                self.db.execute("INSERT INTO confusions VALUES(?,?,1) ON CONFLICT(heard,typed) DO UPDATE SET n=max(n,0)+1", (heard, typed))
-                self.db.execute("DELETE FROM dictionary WHERE source='used' AND lower(word)=?", (heard,))  # we had learned the mistake
-                self.db.execute("DELETE FROM ignored WHERE word=?", (typed.lower(),))
-                if not self._learn_word(typed, "fixed", 1):
-                    self.db.execute("UPDATE dictionary SET word=?, source=CASE source WHEN 'used' THEN 'fixed' ELSE source END WHERE word=? COLLATE NOCASE", (typed, typed))
+                there = mine.get(typed.lower(), typed)
+                if sum(map(str.isupper, there)) > sum(map(str.isupper, typed)):  # small letters are quickly typed, and mean nothing
+                    typed = there
+                self._put_right(heard, typed)
                 learned.append(typed)
         self._personal = None
         return learned
@@ -532,7 +595,8 @@ class Store:
         self.learn_fix(heard, typed)
 
     def learn_fix(self, heard: str, typed: str) -> None:
-        self._learn_fix(heard.lower(), typed)
+        with self.db:
+            self._put_right(heard.lower(), typed)
         self._personal = None
 
     def unlearn(self, heard: str, typed: str) -> None:
@@ -552,13 +616,12 @@ class Store:
     def refused(self, heard: str, typed: str) -> bool:
         return bool(self.db.execute("SELECT 1 FROM refused WHERE heard=? AND typed=?", (heard.lower(), typed)).fetchone())
 
-    def _learn_fix(self, heard: str, typed: str) -> None:
-        with self.db:
-            self.db.execute("INSERT INTO confusions VALUES(?,?,1) ON CONFLICT(heard,typed) DO UPDATE SET n=max(n,0)+1", (heard, typed))
-            self.db.execute("DELETE FROM dictionary WHERE source='used' AND lower(word)=?", (heard,))  # we had learned the mistake
-            self.db.execute("DELETE FROM ignored WHERE word=?", (typed.lower(),))
-            if not self._learn_word(typed, "fixed", 1):
-                self.db.execute("UPDATE dictionary SET word=?, source=CASE source WHEN 'used' THEN 'fixed' ELSE source END WHERE word=? COLLATE NOCASE", (typed, typed))
+    def _put_right(self, heard: str, typed: str) -> None:
+        self.db.execute("INSERT INTO confusions VALUES(?,?,1) ON CONFLICT(heard,typed) DO UPDATE SET n=max(n,0)+1", (heard, typed))
+        if heard != typed.lower():  # we had learned the mistake
+            self.db.executemany("DELETE FROM dictionary WHERE id=?", [(f["id"],) for f in self._forms(heard) if f["source"] == "used"])
+        self._allow(typed)
+        self._keep_as(typed, "fixed")
 
     def learn_words(self, found: list[tuple[str, int]]) -> int:
         """Words found in the user's own writing."""
@@ -610,12 +673,7 @@ class Store:
         """Words and snippets from a list out of another app. What is there already stays, and gains what the list adds."""
         got = bring.read(text)
         have = {w["word"].lower(): w for w in self.words()}
-        for word, sounds in got.words:
-            old = have.get(word.lower())
-            known = [s.strip() for s in old["sounds"].split(",") if s.strip()] if old else []
-            new = [s.strip() for s in sounds.split(",") if s.strip() and s.strip().lower() not in {k.lower() for k in known}]
-            if not old or new or old["source"] != "you":
-                self.add_word(old["word"] if old else word, ", ".join([*known, *new]))
+        self._add_words([(old["word"] if (old := have.get(word.lower())) and old["source"] != "used" else word, sounds) for word, sounds in got.words])
         there = {s["trigger"].lower() for s in self.snippets()}
         for trigger, value in got.snippets:
             if trigger.lower() not in there:

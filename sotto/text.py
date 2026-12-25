@@ -8,7 +8,7 @@ from itertools import zip_longest
 
 from . import numbers
 from .habits import _HUMS
-from .learn import common
+from .learn import common, english
 
 # Kept identical between requests so the server can reuse its prompt cache; everything that varies
 # (style, app, vocabulary) goes into the last user message.
@@ -203,14 +203,41 @@ def split_enter(raw: str) -> tuple[str, bool]:
 
 # --- rules that need no model ---------------------------------------------------------------------
 
-_FILLER = re.compile(r"(?:(?<=^)|(?<=[\s,.?!]))(?:u+m+|u+h+|(?-i:[Ee]r)|e+r+m+|h+m+|mhm)\b(?!-)[,.\u2026]*\s*", re.I)  # not the ER, and not uh-oh
+_FILLER = re.compile(r"(?:(?<=^)|(?<=[\s,.?!]))(?:[Uu]u*(?:h*m+|h+)|[Ee]r|[Ee]e*r+m+|[Hh]h*m+|[Mm]hm)\b(?!-)[,.\u2026]*\s*")  # not the ER or an HMM, and not uh-oh
 # Only little words that nobody says twice on purpose: "I gave her her book" is right, and so is "if we don't end war, war will end us".
 _REPEAT = re.compile(r"\b(the|a|an|i|to|of|and|we|they|she|my|your|our|if|but|or|i'm|it's|we're|with|from|could|would|should|because)(?:\s+\1\b)+(?!-)", re.I)
+# "Who do I talk to to get a refund?" and "the address it was sent to to arrive in time". Not "talk to to the manager".
+_TO_TO = re.compile(r"\b(?:(?:talk|speak|listen|belong|refer|respond|connect|report|assign|attach|point|add)(?:s|ed|ing)?|(?:subscrib|mov|relat)(?:e|es|ed|ing)|(?:appl|repl)(?:y|ies|ied|ying)|writ(?:e|es|ing|ten)|wrote|spoken?|sen[dt]|sends|sending|go|goes|went|gone) $", re.I)
 
 
 def is_english(raw: str) -> bool:
-    words = [w for w in re.findall(r"[^\W\d_]+", raw) if not _FILLER.fullmatch(w)]
-    return not words or raw.isascii() and sum(w.lower() in common() for w in words) >= 0.7 * len(words) and any(w.lower() in _ENGLISH for w in words) or len(words) < 3 and raw.isascii()
+    words = [w.lower() for w in re.findall(r"[^\W\d_]+", raw) if not _FILLER.fullmatch(w)]
+    plain = all(map(str.isascii, words))
+    return not words or sum(w in common() for w in words) >= 0.7 * len(words) and any(w in _ENGLISH for w in words) and (plain or english(raw)) or len(words) < 3 and plain  # "the café" is English
+
+
+def _drop_hums(raw: str) -> str:
+    """Without um, uh, er and hmm. In German "er" is he, and "um" is at: where a few words don't prove that it's English, these two only go if they stand by themselves."""
+    sure = english(_FILLER.sub(" ", raw))
+
+    def gone(m) -> str:
+        alone = re.search(r"[,.\u2026]", m[0]) and re.search(r"(?:^|[,.!?\u2026])\s*$", raw[:m.start()]) or m[0] == raw
+        return "" if sure or alone or re.sub(r"\W", "", m[0]).lower() not in ("um", "er") else m[0]
+    return _FILLER.sub(gone, raw)
+
+
+def _once(m) -> str:
+    """"The the" is a stutter. "Vitamin A a few times", "World War I I think" and "who do I talk to to get it" aren't."""
+    before, after = m.string[:m.start()], m.string[m.end():]
+    if m[1] == "A" and re.search(r"\w $", before) or m[1] == "I" and re.search(r"[\w,;] [A-Z][\w'’]+ $", before) \
+            or m[1] == "to" and _TO_TO.search(before) and re.match(r" (?!(?:the|a|an|my|your|our|his|her|their|this|that|these|those)\b)[a-z]", after):
+        return m[0]
+    return m[1]
+
+
+def _capital(t: str) -> str:
+    """How a sentence begins. Not with "IPhone"."""
+    return t if re.match(r"[a-z]+[A-Z]", t) else t[:1].upper() + t[1:]
 
 
 _ENGLISH = set("the a an and is are was i you we it that this to of in on for my your with have do can be not at so if but what how he she they them there would just".split())
@@ -259,7 +286,7 @@ def drop_opener(t: str) -> str:
     if not m:
         return t
     rest = t[m.end():]
-    return rest[:1].upper() + rest[1:] if t[:1].isupper() else rest
+    return _capital(rest) if t[:1].isupper() else rest
 
 
 _GREETED = re.compile(r"^((?:hi|hey|hello|morning|good (?:morning|afternoon|evening))(?: (?!so\b|okay\b|right\b)[^\W\d_][\w'-]*){0,2}), (?:ok(?:ay)?,? )?so,? " + _SO_MEANS + r"(?=\w)", re.I)
@@ -311,7 +338,7 @@ def drop_fillers(t: str, start: bool = True) -> str:
         return t
 
     def big(m, rest: str) -> str:
-        return rest[:1].upper() + rest[1:] if m[0][:1].isupper() else rest
+        return _capital(rest) if m[0][:1].isupper() else rest
     if start:
         t = drop_opener(t)
         if m := _GREETED.match(t):
@@ -325,7 +352,7 @@ def drop_fillers(t: str, start: bool = True) -> str:
         out.append(t[done:m.start()])
         done = m.end()
         if m[0][:1].isupper():
-            out.append(t[done].upper())
+            out.append(_capital(t[done:])[0])
             done += 1
     t = "".join(out) + t[done:]
     t = _LIKES.sub(_like, _YOU_KNOW.sub(_aside, t))
@@ -461,14 +488,14 @@ def marked(t: str) -> str:
             word, sign = m[2].lower(), _MARKS.get(m[2].lower(), "\n")
             before, after = re.search(r"([\w'’-]+)\W*$", t[:m.start()]), re.match(r"\s*([\w'’-]+)", t[m.end():])
             last, then = before[1].lower() if before else "", after[1] if after else ""
-            if not last or last in _THE_SIGN or last.endswith("est") or last in ("is", "are", "was") and sign[0] != "\n" or then.lower() in _ITSELF.get(sign, ()) or last not in _ONLY.get(word, {last}):
+            if not last or last in _THE_SIGN or last.endswith("est") or sign[0] == "\n" and re.search(r"['’]s$", last) or last in ("is", "are", "was") and sign[0] != "\n" or then.lower() in _ITSELF.get(sign, ()) or last not in _ONLY.get(word, {last}):
                 continue
             if then and then != "new" and not then[0].isupper() and (word == "period" or sign in "!?" and not _ASKS.search(t[:m.start()])):  # "that question mark over it"
                 continue
         piece = t[done:m.start() if m else len(t)]
         piece = piece.lstrip() if out.endswith("\n") else piece
         at = re.search(r"\w", piece)
-        out += piece[:at.start()] + piece[at.start()].upper() + piece[at.end():] if begins and at else piece
+        out += piece[:at.start()] + _capital(piece[at.start():]) if begins and at else piece
         if m:
             stays = m[1] if sign[0] == "\n" and (m[1] not in (",", ";") or _HEAD.search(out)) else ""  # the comma of "Dear Ms Novak, new line"
             out, done, begins = out + stays + sign, m.end(), sign not in ",:"
@@ -479,13 +506,15 @@ def quick_clean(raw: str) -> str:
     """Fillers, stutters and signs that were said. Used when the LLM is off, unavailable or too slow."""
     if not is_english(raw) and not (_MARK.search(raw) and is_english("so this is the " + raw)):  # "um" is a word in Portuguese and German, and French says "nous nous"
         return raw.strip()
-    t = _FILLER.sub("", raw)
+    t = _drop_hums(raw)
     if not re.search(r"\w", t):  # nothing but "hmm?"
         return ""
-    t = _REPEAT.sub(lambda m: m[1], t)
-    t = re.sub(r"\s+([,.?!])(?!\w)", r"\1", re.sub(r"[ \t]+", " ", t)).strip(" ,")  # but "the .env file"
+    t = _REPEAT.sub(_once, t)
+    here = (m := re.search(r"(\w+) \.\s*$", raw)) and not _FILLER.fullmatch(m[1])  # "Run git add ." was heard like this
+    t = re.sub(r"[ \t]+", " ", t).rstrip()
+    t = re.sub(r"\s+(?!\.\.(?:\s|$))([,.?!]+)(?=[\s\"')\]\u201d\u2019]|$)", lambda m: m[0] if here and m.end() == len(t) else m[1], t).strip(" ,")  # but "the .env file", "sh ./configure", "cd .." and "x != y"
     t = marked(t).strip()
-    return t if re.match(r"\S+(?:@|://)\w", t) else t[:1].upper() + t[1:]
+    return t if re.match(r"\S+(?:@|://)\w", t) else _capital(t)
 
 
 def figures(t: str, words=()) -> str:
@@ -538,15 +567,11 @@ def head_and_tail(raw: str, least: int = 12) -> tuple[str, str]:
 
 
 def expand_snippets(text: str, snippets: list[dict]) -> str:
-    for s in sorted(snippets, key=lambda s: -len(s["trigger"])):
-        parts = [re.escape(w) for w in re.findall(r"[\w']+", s["trigger"])]
-        if not parts:
-            continue
-        rx = r"[\s,.\-]+".join(parts)
-        if re.fullmatch(rf"\W*{rx}\W*", text, re.I):
-            return s["text"]
-        text = re.sub(rf"(?<!\w){rx}(?!\w)", lambda _: s["text"], text, flags=re.I)
-    return text
+    """All of them at once, the longest first: what was put in isn't looked through again."""
+    said = [(r"[\s,.\-]+".join(map(re.escape, words)), s["text"]) for s in sorted(snippets, key=lambda s: -len(s["trigger"])) if (words := re.findall(r"[\w']+", s["trigger"]))]
+    if whole := next((put for rx, put in said if re.fullmatch(rf"\W*{rx}\W*", text, re.I)), None):
+        return whole
+    return re.sub(rf"(?<!\w)(?:{'|'.join(f'({rx})' for rx, _ in said)})(?!\w)", lambda m: said[m.lastindex - 1][1], text, flags=re.I) if said else text
 
 
 _CORRECTION = re.compile(r"scratch that|no wait|never ?mind|i mean|actually|sorry|start over|delete that|strike that", re.I)
@@ -594,11 +619,13 @@ def new_paragraph(before: str, after: str, quiet: float) -> bool:
 
 
 # --- emails ---
+_GOES_ON = r"(?i:thanks|thank you|the|this|I|I['’]m|I['’]ve|I['’]d|we|we['’]re|here|just|please|can|could|would|how|your|my|sorry|attached|hope(?!,)|it['’]s|as)\b"  # what comes after a greeting. Anna Hope is a name
 _WHO = r"(?!I\b)(?:(?:Mr|Mrs|Ms|Miss|Dr|Prof|Professor)\.? )?[A-Z][\w'’-]*(?: [A-Z][\w'’-]*){0,2}"
+_TO_WHOM = _WHO.replace("(?: [A-Z]", rf"(?: (?!{_GOES_ON})[A-Z]")  # "Hi Tom Can we meet": he isn't called Tom Can
 _THEM = r"(?i:everyone|everybody|all|both|team|there|folks|guys|sir or madam|sir|madam)"
 _HELLO = r"(?:[Hh]i|[Hh]ello|[Hh]ey|[Dd]ear|[Gg]ood (?:morning|afternoon|evening))"
-_GREETS = re.compile(rf"({_HELLO},? (?:{_WHO}(?:,? and {_WHO})?|{_THEM})|[Dd]ear (?!me\b|god\b)[a-z]+(?: [a-z]+){{0,2}}(?=, )|(?:Hi|Hello|Good (?:morning|afternoon|evening))(?=, (?:[a-z]|I\b)))(?:, (?=\S)"
-                     r"| (?=(?:thanks|thank you|the|this|I|I'm|I've|I'd|we|we're|here|just|please|can|could|would|how|your|my|sorry|attached|hope|it's|as)\b))")
+_GREETS = re.compile(rf"({_HELLO},? (?:{_TO_WHOM}(?:,? and {_TO_WHOM})?|{_THEM})|[Dd]ear (?!me\b|god\b)[a-z]+(?: [a-z]+){{0,2}}(?=, )|(?:Hi|Hello|Good (?:morning|afternoon|evening))(?=, (?:[a-z]|I\b)))(?:, (?=\S)"
+                     rf"| (?={_GOES_ON}))")
 _BYE = r"(?:[Bb]est|[Kk]ind|[Kk]indest|[Ww]arm|[Ww]armest) [Rr]egards|[Rr]egards|[Bb]est wishes|[Yy]ours (?:sincerely|truly|faithfully)|[Ss]incerely(?: yours)?"
 _THANKS = r"[Bb]est|[Aa]ll the best|[Tt]hanks(?: again| so much| a lot)?|[Mm]any thanks|[Tt]hank you(?: so much| very much)?|[Cc]heers|[Tt]ake care|[Tt]alk soon|[Ss]ee you soon|[Ll]ove"
 _SIGNED = re.compile(rf"(?<=[.!?\n])\s+(?:(?P<bye>{_BYE}),?(?:\s+(?P<a>{_WHO}))?|(?P<thanks>{_THANKS}),\s+(?P<b>{_WHO}))\.?$")
@@ -813,7 +840,7 @@ def tidy(clean: str, style: str = "formal") -> str:
     t = re.sub(r"\s*\u2014\s*", ", ", t).replace("`", "")
     # Small models follow the wording of a style but forget its last full stop.
     if style == "very_casual" or style == "casual" and "\n" not in t and not re.search(r"[.!?]\s", t):
-        t = re.sub(r"(?<!\.)\.$", "", t)
+        t = re.sub(r"(?<=[^\s.])(?<!\b\w\.\w)\.$", "", t)  # the dot of "git add ." and of "5 p.m." belongs there
     return t
 
 

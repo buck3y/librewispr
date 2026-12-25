@@ -60,3 +60,20 @@ def test_nothing_that_was_said_may_disappear():
 def test_it_reads_well_in_the_list():
     assert Habit("blood pressure <1> over <2>", "BP <1>/<2>", ()).shown() == ("blood pressure 12 over 34", "BP 12/34")
     assert Habit("the <1>nd of", "<1>", ()).shown() == ("the 22nd of", "22") and Habit("um", "", ()).shown() == ("um", "(nothing)")
+
+
+def test_one_word_for_another_is_a_change_of_mind_however_often():
+    from sotto.habits import _harmless
+    for said, typed in (("staging", "production"), ("Thursday", "Friday"), ("Marcus", "Priya"), ("the staging", "the production"), ("approve", "reject")):
+        assert not _harmless(said, typed)
+        assert learn([ex(f"We talk about {said} number {i}, please.", f"We talk about {typed} number {i}, please.") for i in range(9)]) == []
+    for said, typed in (("patient", "pt"), ("milligrams", "mg"), ("number", "No."), ("thanks", "thx"), ("doctor", "Dr"), ("twice a day", "BD"), ("zum beispiel", "z. B."), ("and", "&"), ("e-mail", "email"), ("colour", "color"), ("cannot", "can't"), ("monday", "Mon")):
+        assert _harmless(said, typed), (said, typed)
+
+
+def test_it_stops_at_once_when_somebody_is_back():
+    some = [ex(f"The blood pressure of patient {i} is fine today.", f"The BP of pt {i} is fine today.") for i in range(60)]
+    asked = []
+    known = [Habit("query", "?", ("other",))]
+    assert learn(some, known, stopped=lambda: asked.append(1) or len(asked) > 5) == known and len(asked) < 9
+    assert len(learn(some, known)) > 1

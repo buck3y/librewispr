@@ -52,6 +52,110 @@ def test_words_used_often_are_learned_but_not_repeated_mistakes():
     assert "Priyanka" not in {w["word"] for w in s.words()}, "deleted means deleted"
 
 
+def kept(s):
+    return [(w["word"], w["sounds"], w["source"]) for w in s.words()], {(r["heard"], r["typed"]): r["n"] for r in s.db.execute("SELECT * FROM confusions")}
+
+
+def test_a_word_that_was_picked_up_in_other_capitals_becomes_the_one_they_add():
+    for add in (lambda s: s.add_word("Kaspian"), lambda s: s.bring("Kaspian\n"), lambda s: s.change_word(s.add_word("X") or next(w["id"] for w in s.words() if w["word"] == "X"), "Kaspian", ""), lambda s: s.add_fix("caspyan", "Kaspian")):
+        s = Store(":memory:")
+        for _ in range(3):
+            s.learn_use("I met kaspian at the station and we went home")
+        assert [w["word"] for w in s.words()] == ["kaspian"]
+        add(s)
+        s.add_fix("caspyan", "Kaspian")
+        assert s.learn_correction("then kaspien came", "then Kaspian came") == ["Kaspian"]
+        assert [w["word"] for w in s.words()] == ["Kaspian"] and s.personal().fix("ask kaspian, caspyan and kaspien")[0] == "ask Kaspian, Kaspian and Kaspian"
+
+
+def test_two_spellings_that_a_person_added_stay_two():
+    s = Store(":memory:")
+    s.add_word("US")
+    s.add_word("us")
+    s.add_fix("yoo ess", "US")
+    assert [w["word"] for w in s.words()] == ["US", "us"] and s.personal().fix("The US gave us yoo ess dollars")[0] == "The US gave us US dollars"
+    s.delete_word(next(w["id"] for w in s.words() if w["word"] == "us"))
+    assert kept(s) == ([("US", "", "you")], {("yoo ess", "US"): 1})
+
+
+def test_quickly_typed_small_letters_dont_change_a_word():
+    s = Store(":memory:")
+    s.add_word("Kyra")
+    assert s.learn_correction("ask kira about it", "ask kyra about it") == ["Kyra"]
+    assert kept(s) == ([("Kyra", "", "you")], {("kira", "Kyra"): 1})
+    s = Store(":memory:")
+    s.learn_correction("ask kira about it", "ask kyra about it")
+    s.learn_correction("then kira went home", "then Kyra went home")
+    assert kept(s) == ([("Kyra", "", "fixed")], {("kira", "Kyra"): 2}) and s.personal().fix("ask kira")[0] == "ask Kyra"
+    s.delete_word(s.words()[0]["id"])
+    assert kept(s) == ([], {}) and s.personal().fix("ask kira")[0] == "ask kira"
+
+
+def test_two_forms_that_are_already_there_are_no_trouble():
+    """From an earlier LibreWispr, or from another device."""
+    s = Store(":memory:")
+    s.db.executescript("INSERT INTO dictionary(word, source, uses) VALUES('ghostty', 'used', 9), ('GhosTTY', 'you', 1); INSERT INTO confusions VALUES('ghosty', 'ghostty', 2), ('gostee', 'GhosTTY', 1);")
+    assert s.personal().fix("ghostty, ghosty and gostee")[0] == "GhosTTY, GhosTTY and GhosTTY"
+    s.add_fix("ghosty", "GhosTTY")
+    assert kept(s) == ([("GhosTTY", "", "you")], {("ghosty", "GhosTTY"): 3, ("gostee", "GhosTTY"): 1}) and s.words()[0]["uses"] == 10
+
+
+def test_what_was_picked_up_doesnt_stand_in_the_way_of_what_they_say():
+    from sotto import teach
+    for add in (lambda s: s.add_word("Kyra", "Keera"), lambda s: s.add_word("Kyra"), lambda s: s.bring("heard,typed\nkeera,Kyra\n"), lambda s: teach.keep(s, "Kyra", "Keera")):
+        s = Store(":memory:")
+        s.add_word("Kiera")
+        for _ in range(3):
+            s.learn_use("I met Anoushka and Keyboardio at the station")
+        s._learn_word("Keera", "used", 3)
+        s.delete_word(next(w["id"] for w in s.words() if w["word"] == "Kiera"))
+        add(s)
+        assert {w["word"] for w in s.words()} == {"Kyra", "Anoushka", "Keyboardio"} and s.personal().fix("Ask Keera about it")[0] == "Ask Kyra about it"
+    s = Store(":memory:")
+    s.add_word("Keera")
+    s.add_word("Kyra")
+    assert {w["word"] for w in s.words()} == {"Keera", "Kyra"} and s.personal().fix("Ask Keera and Kyra")[0] == "Ask Keera and Kyra", "both are theirs"
+
+
+def test_adding_a_word_again_forgets_nothing():
+    s = Store(":memory:")
+    s.add_word("Kyra", "keera, kaira")
+    s.add_word("Kyra")
+    s.add_word("Kyra", "Keera, kiera")
+    assert kept(s)[0] == [("Kyra", "keera, kaira, kiera", "you")]
+    s.change_word(s.words()[0]["id"], "Kyra", "")
+    assert kept(s)[0] == [("Kyra", "", "you")]
+
+
+def test_deleted_means_deleted_in_every_alphabet():
+    for word in ("Ömer", "Łukasz", "Élodie"):
+        s = Store(":memory:")
+        for n in range(2):
+            for _ in range(3):
+                s.learn_use(f"I met {word} at the station and we went home")
+            assert [w["word"] for w in s.words()] == [word][n:]
+            for w in s.words():
+                s.delete_word(w["id"])
+            s.db.execute("UPDATE ignored SET word=?", (word,))  # as an earlier LibreWispr wrote it
+        s.add_word(word)
+        assert [w["word"] for w in s.words()] == [word] and not s.db.execute("SELECT * FROM ignored").fetchall()
+
+
+def test_a_word_has_no_control_characters():
+    s = Store(":memory:")
+    s.add_word("Grafana\x03")
+    s.add_word("Maple\r\n Avenue\x1b")
+    assert [w["word"] for w in s.words()] == ["Grafana", "Maple Avenue"] and s.personal().fix("look at grafana")[0] == "look at Grafana"
+
+
+def test_a_deleted_word_is_gone_from_the_files_too(tmp_path):
+    s = Store(tmp_path / "s.db")
+    s.add_word("Xyloclinic")
+    s.db.execute("PRAGMA secure_delete=ON")
+    s.delete_word(s.words()[0]["id"])
+    assert not any(b"Xyloclinic" in f.read_bytes() for f in tmp_path.iterdir())
+
+
 def test_a_dictionary_from_0_1_is_upgraded(tmp_path):
     import sqlite3
     c = sqlite3.connect(tmp_path / "s.db")

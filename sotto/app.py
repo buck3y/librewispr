@@ -438,14 +438,15 @@ class Hub(QObject):
     def correct(self, id_: int, before: str, after: str) -> tuple[list[str], str]:
         """The user put a dictation right, here or on the card above the pill: keep the new text, and learn from the difference. What was
         learned, and what went wrong if anything did. Without a history there's still something to learn."""
+        self.emptyBin()  # the word may be in there
         after, learned, problem = after.strip(), [], ""
         try:
             if id_:
                 learned = self.store.edit_history(id_, after, learn=self.config["learn"])
             elif before and self.config["learn"]:
                 learned = self.store.learn_correction(before, after)
-        except sqlite3.OperationalError:
-            problem = "The disk is full, so LibreWispr can't remember this"
+        except sqlite3.Error as e:
+            problem = "The disk is full, so LibreWispr can't remember this" if "full" in str(e) else "LibreWispr couldn't save this"
         self.engine.corrected(id_, before, after)
         self.corrected.emit(id_)
         self.dataChanged.emit()
@@ -635,7 +636,7 @@ class Hub(QObject):
     def readList(self) -> str:
         path, _ = QFileDialog.getOpenFileName(None, "Choose a list of words", str(Path.home()), "Lists (*.csv *.tsv *.txt *.md *.json);;All files (*)")
         try:
-            return Path(path).read_text(encoding="utf-8-sig", errors="replace")[:3_000_000] if path else ""
+            return bring.decode(Path(path).read_bytes())[:3_000_000] if path else ""
         except OSError as e:
             self.toast.emit(e.strerror or "Couldn't read that file")
             return ""

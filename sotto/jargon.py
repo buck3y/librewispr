@@ -13,6 +13,9 @@ from typing import NamedTuple
 _BEFORE, _AFTER = r"(?<![\w/\\@~$#=.\-])", r"(?![\w/\\@=])(?![.:\-]\w)"  # paths, addresses, flags and packages are exact already
 _COMMAND = re.compile(r"\b(?:install|import|pip3?|npm|pnpm|yarn|npx|uv|uvx|brew|apt|cargo|from|docker|git|sudo|run|exec|add|remove)\s+(?:-\S+\s+)*$", re.I)
 
+# After these only the name of a package can come, and that is small and in one piece: "npm install es lint" -> eslint. "Install Tail scale on the server" isn't one of them.
+_PACKAGE = re.compile(r"(?:\b(?:(?:npm|pnpm|yarn|bun|uv|pip3?|pipx|brew|apt|apt-get|dnf|snap|cargo|gem|docker)\s+(?:(?:install|uninstall|add|remove|run|exec|pull|start|stop|restart|i)\s+)?|npx\s+|bunx\s+|uvx\s+)|(?:^|\n)\s*(?:import|from)\s+)(?:-\S+\s+)*$", re.I)
+
 
 class Rule(NamedTuple):
     word: str
@@ -63,7 +66,11 @@ def fix(said: str, mine=()) -> str:
                 break  # right already, or a command or package: those are written small
             if word.islower() and heard == word.capitalize() and re.search(r"(?:^|[.!?:]\s+|\n)$", said[:m.start()]):
                 break  # "Pytest is slow."
-            if word.lower() == heard.lower() and _COMMAND.search(said[:m.start()]):
+            if _PACKAGE.search(said[:m.start()]):
+                word = re.sub(r" |\.(?=js$)", "", word.lower())
+                if heard == word:
+                    break
+            elif word.lower() == heard.lower() and _COMMAND.search(said[:m.start()]):
                 word = word.lower()
             out += [said[done:m.start()], word]
             done = m.end()

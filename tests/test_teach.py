@@ -208,3 +208,27 @@ def test_the_login_file_is_written(monkeypatch, tmp_path, window):
     assert system.starts_at_login() and w.config["setup_done"]
     w.hub.finishSetUp(False)
     assert not system.starts_at_login()
+
+
+def test_all_that_was_heard_has_to_come_out_right():
+    s = Store(":memory:")
+    assert teach.keep(s, "PostgreSQL", "post gress Q L") == "sure" and s.personal().fix("We store it in post gress Q L now")[0] == "We store it in PostgreSQL now"
+    s = Store(":memory:")
+    s.add_word("Post")
+    assert teach.keep(s, "Gresham", "gress ham Post") != "sure" or s.personal().fix("Ask gress ham Post about it.")[0] == "Ask Gresham about it."
+
+
+def test_two_quick_answers_both_belong_to_the_lesson(step):
+    """The key is pressed again before the first one was worked out."""
+    w = step
+    w.type("Kubernetes")
+    lesson, sessions = w.hub.teach, []
+    for heard in ("Kira.", "Win."):
+        s = type("Session", (), {"reply": None, "editing": False, "as_heard": False, "pcm": [bytes(64000)]})()
+        w.engine.session = s
+        lesson._follow()
+        sessions.append((s, {"raw": heard}))
+    w.engine.session = None
+    assert all(s.as_heard for s, _ in sessions) and [lesson._take(*s) for s in sessions] == [True, True]
+    other = type("Session", (), {"as_heard": False})()
+    assert not lesson._take(other, {"raw": "Hello"}) and not w.store.history()[1:]
