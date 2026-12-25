@@ -335,6 +335,23 @@ def test_the_last_one_again_after_a_restart(desk):  # noqa: F811
     assert desk.wait(lambda: desk.desk.pasted[1:] == ["Ask Kowalski."], 3)
 
 
+def test_a_click_on_the_pill_or_into_a_terminal_glues_nothing_together(desk):  # noqa: F811
+    """On Windows clicks are asked for, and those on the pill are among them. Terminals there and on a Mac are only known as windows for texts in parts."""
+    e, clicks = desk.engine, []
+    desk.desk.clicked = lambda: bool(clicks and clicks.pop())
+    assert desk.say("One.") == "One."
+    e.on_us = lambda: True
+    clicks.append(True)
+    assert desk.say("Two.") == " Two."
+    e.on_us = lambda: False
+    clicks.append(True)
+    assert desk.say("Three.") == "Three.", "elsewhere, it puts the cursor somewhere"
+    desk.desk.front = {**desk.desk.front, "class": "WindowsTerminal", "parts": True}
+    assert desk.say("Four.") == "Four."
+    clicks.append(True)
+    assert desk.say("Five.") == " Five."
+
+
 # --- many made-up days ------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("may", ["windows", "windows keys enter", "still", "still enter windows", "manager", "manager windows enter"])

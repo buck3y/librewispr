@@ -1257,6 +1257,8 @@ class App:
             w.setProperty("base", self._bottom - max(64, round(self.pill.height() - above.y()) + 10 if above.height() > 0 else 0))
 
     def _follow_mouse(self) -> None:
+        if self.engine.desktop.clicked():  # Windows has to be asked, and at once: a moment later the mouse may have left the pill
+            self.engine._moved(True)
         at = QCursor.pos() - self.pill.position()
         inside = any(self.pill.property(r).contains(at.x(), at.y()) for r in ("hot", "hotAbove"))
         if inside != self._clickable:

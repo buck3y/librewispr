@@ -1163,8 +1163,10 @@ class Engine(QObject):
 
     def _moved(self, by_click: bool) -> None:
         """Somebody typed or clicked, so the cursor may be somewhere else now."""
+        if by_click and self.on_us():  # on Windows, clicks on the pill are among those that are asked for
+            return
         self._caret = None
-        if not (by_click and self._ended and self._ended.target.get("terminal")):
+        if not (by_click and self._ended and (self._ended.target.get("terminal") or self._ended.target.get("parts"))):  # Windows Terminal and those on a Mac are only known by the second
             self._ended = None
             if by_click:
                 self.lookedAway.emit()
