@@ -285,38 +285,33 @@ _CLICK = 3     # so many 20 ms of noise are a key or a chair, and not a word
 
 
 def voice(pcm: bytes, own=()) -> bool:
-    """Is there a voice in it, however quiet? A voice has a pitch, which key clicks, typing, breath and the noise of a room don't have. Whispering
-    has just enough of one. Loudness says nothing: a click of the dictation key is louder than many people talk. The hum of a fan or a power supply
-    has a pitch too, but it's always the same, and a voice rises above what is there anyway. `own`: the notes of the sounds that LibreWispr makes itself
-    when the key goes down and up. They come out of the loudspeaker next to the microphone, so what counts has to be more than these.
-    Measured with public recordings: found in 657 of 660 single words and in all of 106 quiet, noisy and whispered dictations, of which one second was enough."""
+    """Is there a voice in it, however quiet? A voice has a pitch, which key clicks, typing and breath don't have, and it has it in all its overtones. Whispering has
+    just enough of that. Loudness says nothing: a click of the dictation key is louder than many people talk.
+    What else has a pitch is left out. The hum of a room, a fan or a power supply is low, so only what is above it counts. `own`: the notes of the sounds that
+    LibreWispr makes itself when the key goes down and up. The microphone of a laptop hears them from the speakers next to it, with a trace of everything around them.
+    Set with a recording from such a laptop, on which nobody speaks, and with public recordings of single words, quiet and whispered dictations."""
     size, step = RATE // 25, RATE // 100  # 40 ms, every 10 ms
-    window = np.hanning(size)
-    alone = np.fft.irfft(np.abs(np.fft.rfft(window, 2048)) ** 2)[:size]
-    hz = np.fft.rfftfreq(2048, 1 / RATE)
-    theirs = ~np.any([(hz >= low) & (hz <= high) for low, high in own], axis=0) if own else None
-    x, found = np.frombuffer(pcm[:len(pcm) // 2 * 2], "<i2").astype(np.float32), 0
+    x = np.frombuffer(pcm[:len(pcm) // 2 * 2], "<i2").astype(np.float32)
     if len(x) < size:
         return False
-    parts = x[:len(x) // step * step].reshape(-1, step)
-    quiet = float(np.percentile(np.sqrt(parts.var(1)), 10))
-    least = max(32768 * 10 ** (-70 / 20), quiet * 10 ** (4 / 20))
-    for at in range(0, max(0, len(x) - size + 1), RATE * 2):  # two seconds at a time: most often that's enough
-        part = x[at:at + RATE * 2 + size]
-        if len(part) < size:
-            break
-        w = np.lib.stride_tricks.sliding_window_view(part, size)[::step]
-        w = w - w.mean(1, keepdims=True)
-        loud = np.sqrt((w * w).mean(1)) > least
-        power = np.abs(np.fft.rfft(w * window, 2048)) ** 2
-        if theirs is not None:
-            loud &= power[:, theirs].sum(1) > 0.3 * power.sum(1)
-        same = np.fft.irfft(power)[:, :size]
-        same = same / np.maximum(same[:, :1], 1e-3) * (alone[0] / np.maximum(alone, 1e-3))  # how alike the sound is to itself a moment later
-        found += int(((same[:, RATE // 400:RATE // 70].max(1) > 0.55) & loud).sum())
-        if found >= 5:
-            return True
-    return False
+    window, hz = np.hanning(size), np.fft.rfftfreq(2048, 1 / RATE)
+    alone = np.fft.irfft(np.abs(np.fft.rfft(window, 2048)) ** 2)[:size]
+    counts = (hz >= 480) & (hz <= 4000)
+    for low, high in own:
+        counts &= (hz < low) | (hz > high)
+    rest, all_, same = [], [], []
+    for at in range(0, len(x) - size + 1, RATE * 2):  # two seconds at a time
+        w = np.lib.stride_tricks.sliding_window_view(x[at:at + RATE * 2 + size - step], size)[::step]
+        power = np.abs(np.fft.rfft((w - w.mean(1, keepdims=True)) * window, 2048)) ** 2
+        all_.append(power[:, hz >= 200].sum(1))
+        power = power * counts
+        rest.append(power.sum(1))
+        again = np.fft.irfft(power)[:, RATE // 400:RATE // 80] / np.maximum(rest[-1][:, None] / 1024, 1e-3)  # how alike it is to itself a moment later
+        same.append((again * (alone[0] / alone[RATE // 400:RATE // 80])).max(1))
+    db = lambda parts: 10 * np.log10(np.concatenate(parts) * 2 / 2048 / (window ** 2).sum() / 32768 ** 2 + 1e-12)  # noqa: E731
+    rest, all_ = db(rest), db(all_)
+    loud = (rest > max(-72.0, float(np.percentile(rest, 10)) + 6)) & (rest > all_ - 20)
+    return int((loud & (np.concatenate(same) > 0.4)).sum()) >= 5
 
 
 class PauseDetector:
