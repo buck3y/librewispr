@@ -481,7 +481,7 @@ class Store:
     # One word in several capitals: "kaspian" was picked up, and "Kaspian" is what they add. All of these compare in Python, because SQLite's lower() only knows A to Z.
     def _forms(self, word: str) -> list[dict]:
         """This word in the dictionary, whatever its capitals. The person's own come first."""
-        return [r for r in self._all("SELECT * FROM dictionary WHERE length(word)=length(?) ORDER BY source='used', id", word) if r["word"].lower() == word.lower()]
+        return [r for r in self._all("SELECT * FROM dictionary WHERE word=? COLLATE NOCASE OR length(word)=length(?) AND word GLOB '*[^ -~]*' ORDER BY source='used', id", word, word) if r["word"].lower() == word.lower()]
 
     def _keep_as(self, word: str, source: str, sounds: str = "") -> None:
         """It's in the dictionary, written like this. What was only picked up in other capitals becomes this one, and what a person has added in other capitals stays ("US", "us")

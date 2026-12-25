@@ -52,9 +52,10 @@ def made_of(*names):
 
 
 def test_names_made_of_little_words_need_more(here):
-    here.names.update({project._letters(n): n for n in ("is_valid", "is_open", "isVisible", "has_changed", "addToCart", "run_in_background", "openInBrowser", "to_text")})
+    here.names.update({project._letters(n): n for n in ("is_valid", "is_open", "isVisible", "has_changed", "addToCart", "run_in_background", "openInBrowser", "to_text", "name_of", "ByTheSystem")})
     for said in ("The class is open to everyone.", "I think the type is valid now.", "The component is visible on small screens.", "The module has changed since yesterday.", "When I press add to cart nothing happens.",
-                 "Please run in background.", "Make the button open in browser.", "Write a test to text me.", "The user has changed type."):
+                 "Please run in background.", "Make the button open in browser.", "Write a test to text me.", "The user has changed type.",
+                 "The component name of the keyboard is wrong.", "It is called by the system at startup."):
         assert here.fix(said) == said
     assert here.fix("the function called is valid returns nothing, and so does the is valid function") == "the function called is_valid returns nothing, and so does the is_valid function"
 

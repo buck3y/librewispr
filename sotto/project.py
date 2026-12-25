@@ -266,14 +266,14 @@ class Project:
     def _after(self, m: re.Match) -> str:
         words = m[3].split(" ")
         for n in range(len(words), 0, -1):  # one word is enough: only names made of several are listed, and models often join them
-            if (name := self.names.get(_letters("".join(words[:n])))) and (m[2] or words[0].lower() not in _LITTLE):
+            if (name := self.names.get(_letters("".join(words[:n])))) and (m[2] or not _LITTLE & set(map(str.lower, words[:n]))):
                 return m[0][:m.start(3) - m.start()] + " ".join([name, *words[n:]])
         return m[0]
 
     def _before(self, m: re.Match) -> str:
         words = m[1].split()
         for i in range(len(words)):
-            if (name := self.names.get(_letters("".join(words[i:])))) and (words[i].lower() not in _LITTLE or i and words[i - 1].lower() in ("the", "a", "an", "my", "our", "your")):
+            if (name := self.names.get(_letters("".join(words[i:])))) and (not _LITTLE & set(map(str.lower, words[i:])) or i and words[i - 1].lower() in ("the", "a", "an", "my", "our", "your")):
                 return " ".join([*words[:i], name, m[2]])
         return m[0]
 

@@ -187,7 +187,7 @@ def _related(a: str, b: str) -> bool:
         return True
     short, long = sorted((a, b), key=len)
     rest = iter(long)
-    if short[0] == long[0] and (dot or len(long) > 3 and 3 * len(short) <= 2 * len(long) and (all(c in rest for c in short) or len(short) < 4 and short[:2] == long[:2])):  # "wk", "thx"
+    if short[0] == long[0] and (dot or len(long) > 3 and 3 * len(short) <= 2 * len(long) and (all(c in rest for c in short) or len(short) < 4 and short[:2] == long[:2] or short[1:] == "x")):  # "wk", "thx", and "hx" for history
         return True
     return not {a, b} <= _DAYS and alike(sound(a), sound(b)) >= 0.85
 

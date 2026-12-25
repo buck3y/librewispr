@@ -30,11 +30,17 @@ _SMALL = set("a an the to of and or is are was in on at it its i my we you he sh
 WORD = re.compile(r"[^\W_]+(?:[’'.\-][^\W_]+)*", re.UNICODE)
 
 
+# Everyday words, too, though the list doesn't have them. Without this, Mr. Bach took the place of "biatch", and what somebody swears often went into the dictionary.
+_SWEARS = """fuckery fuckton fuckup fuckups fuckface fucktard unfuck unfucked motherfuckin mofo clusterfuck shittier shittiest shitted shat shitload shitshow shitstorm shitfaced shithead shitheads shithole bullshitting bullshitter
+bullshits horseshit batshit dipshit apeshit bitched biatch biotch asshat asswipe dumbasses jackasses badasses smartass arses arsehole arseholes arsed goddamned goddammit goddamnit dickheads dickish cocksucker twats wank wanker wankers
+wanking tosser tossers buggered bellend knobhead craps crapped pisser douchebag douchebags stfu omfg turds""".split()
+
+
 @lru_cache(maxsize=1)
 def common() -> dict[str, int]:
     """Everyday English words and their frequency rank."""
     lines = (Path(__file__).parent / "data/common-en.txt").read_text(encoding="utf-8").split()
-    return {w: i for i, w in enumerate(lines)}
+    return dict.fromkeys(_SWEARS, 1500) | {w: i for i, w in enumerate(lines)}
 
 
 @lru_cache(maxsize=1)
