@@ -420,3 +420,54 @@ def test_swearing_is_written_as_it_was_said(said):
 def test_a_model_that_softens_it_is_corrected():
     assert text.own_words("This is fucking broken, and that bitch of a bug is back.", "This is really broken, and that beast of a bug is back.").count("bitch") == 1
     assert text.lost("What the fuck is going on?", "What is going on?") == ["fuck"]
+
+
+@pytest.mark.parametrize("said", ["Er kommt um acht.", "Meeting um neun.", "Start um vier.", "Ist er da?", "Das war er.", "Er ist in Berlin.", "Hat er was in der Hand?", "Will er was?", "Kommt er, dann gut.", "Er kommt.", "Foi um erro.", "Tem um carro.", "Det er bra."])
+def test_er_and_um_are_words_elsewhere(said):
+    assert text.quick_clean(said) == said
+
+
+@pytest.mark.parametrize("said, typed", [
+    ("Um, okay.", "Okay."), ("Uh yes.", "Yes."), ("Um. Yes.", "Yes."), ("Yes, um, sure.", "Yes, sure."), ("um", ""), ("Uhm yes", "Yes"), ("We met um at the café.", "We met at the café."), ("Um, it costs €35, uh, per month.", "It costs €35, per month."),
+    ("I want to to go to to the shop.", "I want to go to the shop."), ("But I I think so.", "But I think so."), ("The plan works um .", "The plan works."), ("I'm going to to do it.", "I'm going to do it."), ("Is it , you know , really ?!", "Is it, you know, really?!")])
+def test_and_in_english_they_go(said, typed):
+    assert text.quick_clean(said) == typed and text.quick_clean(typed) == typed
+
+
+@pytest.mark.parametrize("said", [
+    "Who do I talk to to get a refund?", "Which address should it be sent to to arrive in time?", "Take vitamin A a few times a week.", "Option A a second time.", "I read about World War I I think.", "We trained an HMM on the data.",
+    "HM Revenue wrote to me again.", "Our ERM policy is new.", "He studies at UM and works.", "iPhone 15 is out.", "eBay is down again.", "Run sh ./configure and then make.", "Type cd .. and then ls.", "Check that x != y first.", "Run git add .",
+    "Nike's new line looks great.", "The subway's next line opens in June."])
+def test_right_words_and_signs_stay_without_a_model(said):
+    assert text.quick_clean(said) == said
+
+
+def test_a_sentence_never_begins_with_a_changed_iphone():
+    assert text.drop_opener("Okay, so iPhone sales are up in the US.") == "iPhone sales are up in the US."
+    assert text.drop_fillers("It's fine. Okay, so iPhone sales are up in the US.") == "It's fine. iPhone sales are up in the US."
+    assert text.marked("open it new line iPhone 15 is out") == "open it\niPhone 15 is out"
+
+
+def test_a_dot_that_is_part_of_a_command_or_a_time_stays():
+    for said in ("Run git add .", "docker build -t web .", "We meet at 5 p.m.", "Wait...", "cd .."):
+        assert text.tidy(said, "casual") == said
+    for said in ("Sounds good.", "It's 5%.", 'He said "hi".', "It costs 5€.", "Look in docs/."):
+        assert text.tidy(said, "casual") == said[:-1]
+
+
+def test_a_block_of_nothing_but_hmm_leaves_no_dot():
+    from sotto.engine import stop_left_out
+    assert not stop_left_out("Hmm.", "") and stop_left_out("It works.", "It works")
+
+
+def test_what_a_snippet_put_in_is_not_looked_through_again():
+    s = [{"trigger": "alex", "text": "Alexander Miller"}, {"trigger": "my email", "text": "alex@example.com"}, {"trigger": "my address", "text": "Alex Miller, 12 Main Street"}]
+    assert text.expand_snippets("Send it to my email please, Alex.", s) == "Send it to alex@example.com please, Alexander Miller."
+    assert text.expand_snippets("Ship it to my address today.", s) == "Ship it to Alex Miller, 12 Main Street today." and text.expand_snippets("My email.", s) == "alex@example.com" and text.expand_snippets("Hi", []) == "Hi"
+
+
+def test_a_greeting_without_a_comma_ends_before_the_sentence():
+    for said, typed in (("Hi Tom I hope you're well.", "Hi Tom,\n\nI hope you're well."), ("Hi Anna I'm sorry about the delay.", "Hi Anna,\n\nI'm sorry about the delay."), ("Hi Tom Can we meet on Monday?", "Hi Tom,\n\nCan we meet on Monday?"),
+                        ("Hello Mr. Novak I would like to book a table.", "Hello Mr. Novak,\n\nI would like to book a table."), ("Dear Anna Hope, I have it here with me.", "Dear Anna Hope,\n\nI have it here with me."),
+                        ("It went well. Kind regards, Anna Hope.", "It went well.\n\nKind regards,\nAnna Hope")):
+        assert text.letter(said) == typed and text.letter(typed) == typed

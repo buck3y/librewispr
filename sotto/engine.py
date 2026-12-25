@@ -83,7 +83,7 @@ _NO_SENTENCE = re.compile(r"[/\\@_~=<>{}|]|\w[.:]\w|^[-.]")  # a path, an addres
 def stop_left_out(heard: str, typed: str) -> bool:
     """Casual texts end without a full stop. If more follows, it's missing."""
     last = (typed.split() or [""])[-1]
-    return heard.rstrip()[-1:] == "." and (last[-1:].isalnum() or last[-1:] in ")\"'\u201d\u2019") and not _NO_SENTENCE.search(last)
+    return bool(last) and heard.rstrip()[-1:] == "." and (last[-1:].isalnum() or last[-1:] in ")\"'\u201d\u2019") and not _NO_SENTENCE.search(last)
 
 
 _TICKETS = itertools.count(1)
