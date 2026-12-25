@@ -5,6 +5,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,7 @@ APP = """#!/bin/sh
 case $1 in
   --version) echo 9.9.9 ;;
   --help) echo "usage: librewispr, disconnect" ;;
+  quit) [ -s "$HOME/running" ] || exit 1; echo quit >> "$HOME/ran"; sed -i 1d "$HOME/running" ;;
   *) echo "$*" >> "$HOME/ran" ;;
 esac
 """
@@ -40,7 +42,7 @@ def run(request, tmp_path):
 
     def go(*args, script=None):  # through standard input, as from curl
         return subprocess.run([*shell, "-s", "--", *args], input=script or SCRIPT.read_text(), capture_output=True, text=True, env=env, start_new_session=True)
-    go.home, go.release = home, release
+    go.home, go.release, go.shell = home, release, request.param
     return go
 
 
@@ -57,6 +59,51 @@ def test_installs_once_and_goes_away(run):
     assert "disconnect" in (run.home / "ran").read_text()
     assert "isn't installed" in run("--uninstall").stdout
     assert not list(run.release.parent.glob("librewispr-install.*"))
+
+
+def test_an_update_ends_the_old_version_and_starts_the_new_one(run):
+    """The old one went on running, and starting LibreWispr only showed its window."""
+    app, ran = run.home / ".local/bin/librewispr", run.home / "ran"
+    app.parent.mkdir(parents=True)
+    app.write_text(APP.replace("9.9.9", "0.9.4"))
+    app.chmod(0o755)
+    (run.home / "running").write_text("it takes a moment\nuntil it has gone\n")
+    r = run("--appimage", "--no-connect")
+    assert r.returncode == 0 and "the new version is started" in r.stdout and "recording has ended and is saved" in r.stdout and "Start it from" not in r.stdout, r.stderr
+    end = time.monotonic() + 5
+    while "--hidden" not in ran.read_text() and time.monotonic() < end:
+        time.sleep(0.02)
+    assert ran.read_text() == "install\nquit\nquit\n--hidden\n" and app.read_text() == APP
+    app.write_text(APP.replace("9.9.9", "0.9.4"))
+    (run.home / "running").write_text("it hangs\n" * 50)
+    r = run("--appimage", "--no-connect", script=SCRIPT.read_text().replace("sleep 0.5", "sleep 0.01"))
+    assert "The old version is still running" in r.stdout and "is started" not in r.stdout and "Start it from" in r.stdout
+
+
+def test_an_update_on_a_mac_that_was_cut_off(run):
+    """The next one copied the whole app into the half one, said that it worked, and left one that doesn't start."""
+    if run.shell == "busybox":
+        pytest.skip("it brings a uname and a cp of its own, and no Mac has it")
+    apps, disk, bin_ = run.home / "Applications", run.release.parent / "disk", run.release.parent / "bin"
+    for where, version in ((apps, "0.9.4"), (disk, "9.9.9")):
+        inside = where / "LibreWispr.app/Contents/MacOS"
+        inside.mkdir(parents=True)
+        (inside / "LibreWispr").write_text(APP.replace("9.9.9", version))
+        (inside / "LibreWispr").chmod(0o755)
+        (inside.parent / "library").write_text(version)
+    dmg = run.release / "LibreWispr-9.9.9-apple-silicon.dmg"
+    dmg.write_text("dmg")
+    (run.release / "SHA256SUMS.txt").write_text(f"{hashlib.sha256(b'dmg').hexdigest()}  {dmg.name}\n")
+    for name, does in {"uname": "echo Darwin", "sw_vers": "echo 26.4", "sysctl": "echo 1", "defaults": "exit 1", "hdiutil": f'[ "$1" = attach ] && {shutil.which("cp")} -R {disk}/. "$6" || true',
+                       "cp": f'for to; do :; done; mkdir -p "$to/Contents"; echo half > "$to/Contents/library"; {shutil.which("kill")} -9 $PPID'}.items():
+        (bin_ / name).write_text(f"#!/bin/sh\n{does}\n")
+        (bin_ / name).chmod(0o755)
+    assert run("--yes", "--no-connect").returncode and (apps / "LibreWispr.app/Contents/library").read_text() == "0.9.4", "the old one still works"
+    assert (apps / ".LibreWispr-new.app/Contents/library").read_text() == "half\n"
+    (bin_ / "cp").unlink()
+    r = run("--yes", "--no-connect")
+    assert r.returncode == 0 and (apps / "LibreWispr.app/Contents/library").read_text() == "9.9.9", r.stderr
+    assert len([p for p in apps.rglob("*") if p.is_file()]) == 2, "and nothing else is left there"
 
 
 def test_a_wrong_checksum_is_refused(run):

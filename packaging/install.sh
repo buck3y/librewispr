@@ -93,6 +93,7 @@ linux() {
     chmod 755 "$tmp"; chmod 644 "$file"  # apt reads it as another user
     # shellcheck disable=SC2024
     sudo apt-get install -y "$file" < /dev/tty
+    restart
     return
   fi
   [ -z "$from_apt" ] || stop "LibreWispr is already installed with apt. Take that away first (sudo apt remove $package), or run this with --deb"
@@ -106,6 +107,21 @@ linux() {
   mv -f "$file" "$app"
   old_name
   "$app" install >/dev/null 2>&1 </dev/null || say "It couldn't be added to the applications menu. Start it with: librewispr"
+  restart
+}
+
+restart() {  # the old version goes on running, and starting the new one would only show the window of the old one
+  "$app" quit >/dev/null 2>&1 </dev/null || return 0  # it isn't running
+  n=0
+  while "$app" quit >/dev/null 2>&1 </dev/null; do
+    n=$((n + 1))
+    [ $n -lt 20 ] || { say "The old version is still running. Quit it, and start LibreWispr again."; return 0; }
+    sleep 0.5
+  done
+  again=1
+  say "LibreWispr was running, so the new version is started. If it was recording, that recording has ended and is saved."
+  if have setsid; then setsid "$app" --hidden >/dev/null 2>&1 </dev/null &
+  else nohup "$app" --hidden >/dev/null 2>&1 </dev/null & fi
 }
 
 old_name() {  # whoever had it as "sotto" can go on using that command
@@ -129,13 +145,16 @@ mac() {
   mkdir -p "$apps" "$tmp/disk"
   hdiutil attach -quiet -nobrowse -readonly -mountpoint "$tmp/disk" "$file"
   mounted=1
-  cp -R "$tmp/disk/LibreWispr.app" "$apps/.LibreWispr-new.app"
+  new=$apps/.LibreWispr-new.app half=$apps/.LibreWispr-new.app
+  rm -rf "$new"  # one that was cut off while it was being copied: cp would put this one inside it
+  cp -R "$tmp/disk/LibreWispr.app" "$new"
+  half=
   hdiutil detach -quiet "$tmp/disk" && mounted=
   if [ -e "$apps/LibreWispr.app" ]; then
     "$apps/LibreWispr.app/Contents/MacOS/LibreWispr" quit >/dev/null 2>&1 </dev/null || true
     mv "$apps/LibreWispr.app" "$tmp/LibreWispr-old.app"
   fi
-  mv "$apps/.LibreWispr-new.app" "$apps/LibreWispr.app"
+  mv "$new" "$apps/LibreWispr.app"
   if [ "$(defaults read "$apps/Sotto.app/Contents/Info" CFBundleIdentifier 2>/dev/null)" = io.github.buck3y.sotto ]; then  # the same program under its old name
     "$apps/Sotto.app/Contents/MacOS/Sotto" quit >/dev/null 2>&1 </dev/null || true
     mv "$apps/Sotto.app" "$tmp/Sotto-old.app"
@@ -188,7 +207,7 @@ uninstall() {
 }
 
 main() {
-  yes='' kind='' connect=1 remove='' mounted=''
+  yes='' kind='' connect=1 remove='' mounted='' half='' again=''
   while [ $# -gt 0 ]; do
     case $1 in
       --yes | -y) yes=1 ;;
@@ -205,7 +224,7 @@ main() {
   [ "$(id -u)" != 0 ] || [ -n "${SOTTO_AS_ROOT:-}" ] || stop "run this as yourself, without sudo"
   if [ -n "$remove" ]; then uninstall; return; fi
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/librewispr-install.XXXXXX")
-  trap '[ -z "$mounted" ] || hdiutil detach -quiet "$tmp/disk"; rm -rf "$tmp"' EXIT
+  trap '[ -z "$mounted" ] || hdiutil detach -quiet "$tmp/disk"; rm -rf "$tmp" ${half:+"$half"}' EXIT
   trap 'exit 130' INT TERM HUP
   fetch "$FROM/SHA256SUMS.txt" "$tmp/sums" -sS || stop "couldn't reach GitHub"
   [ -n "$(latest)" ] || stop "the latest release has no list of checksums"
@@ -227,6 +246,7 @@ main() {
   elif [ -n "$connect" ]; then
     say "To plug it into your coding agents: $command connect"
   fi
+  [ -z "$again" ] || return 0
   say ""
   say "Start it from your applications menu, or with: $command"
 }
