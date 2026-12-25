@@ -1,4 +1,5 @@
 import sys
+from contextlib import suppress
 
 COMMANDS = ("toggle", "press", "release", "record", "paste", "type", "fix", "cancel", "show", "quit")
 USAGE = """usage: librewispr [command]
@@ -72,16 +73,25 @@ def quick(cmd: str) -> bool:
     import socket
     import tempfile
     import time
-    try:
-        with socket.socket(socket.AF_UNIX) as s:
-            s.settimeout(1)
-            s.connect(f"{tempfile.gettempdir()}/sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '')}")
+
+    def elsewhere() -> str:  # it may have been started with another name for the same screen, :0.0 and not :0
+        from . import presence
+        return presence.door()
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(1)
+        for door in (lambda: f"{tempfile.gettempdir()}/sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '')}", elsewhere):
+            try:
+                s.connect(door())
+                break
+            except OSError:
+                pass
+        else:
+            return False
+        with suppress(OSError):  # it has it, and does it as soon as it can. Asking again would do it twice
             s.sendall(f"{cmd} {time.monotonic()}".encode() if cmd in ("press", "release") else cmd.encode())
             s.shutdown(socket.SHUT_WR)
             s.recv(1)
-        return True
-    except OSError:
-        return False
+    return True
 
 
 def main() -> int:
@@ -141,16 +151,15 @@ def main() -> int:
         return install()
     from . import app
     if cmd in COMMANDS:
-        if app.send(cmd):
+        if app.send(cmd) is not None:
             return 0
         print("LibreWispr isn't running", file=sys.stderr)
         return 1
     if cmd != "run":
         print(USAGE, file=sys.stderr)
         return 2
-    if app.send("show"):
-        return 0
-    return app.App(sys.argv[:1], hidden="--hidden" in args).run()
+    from . import start
+    return start.run(sys.argv[:1], hidden="--hidden" in args)
 
 
 if __name__ == "__main__":
