@@ -22,7 +22,7 @@ Cohere speaks 14 languages: Arabic, Chinese, Dutch, English, French, German, Gre
 Ukrainian, it picks Ribbon 1 on every computer. For Japanese, Korean, Chinese, Arabic and Vietnamese it is always a Cohere model, because nothing else here knows them.
 
 **Two models for one choice.** The full-size model is the most accurate, but it takes long over long pieces. So it listens while you talk, and when you have talked for more than 8 seconds, Cohere Nano hears what is left once you let go of the key. Shorter dictations
-are heard by the large model, because it mishears less. Only if it isn't done half a second after you let go, Nano takes over. On a computer where it takes more than 0.9 seconds for the sample below, that only goes for the first 3 seconds.
+are heard by the large model, because it mishears less. Only if it wouldn't be done 0.7 seconds after you let go, because the computer is busy, Nano takes over. On a computer where it takes more than 0.9 seconds for the sample below, that only goes for the first 3 seconds.
 Nano is downloaded first, so you can dictate after 0.5 GB while the large one is still on its way. The two use about 3 GB of memory. If you have the large model already, the page offers to add Nano.
 
 **What counts as capable:** any Apple silicon, a graphics card with 3 GB of memory or more, or a built-in graphics chip from about 2020 or later (Radeon 680M and newer, Intel Iris Xe and Arc). The driver is asked, through

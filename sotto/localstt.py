@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tarfile
 import threading
+import time
 from collections.abc import Callable
 from contextlib import suppress
 from importlib.util import find_spec
@@ -163,6 +164,28 @@ def _suits(language: str) -> str:
     if "cohere" in can and ((os.cpu_count() or 0) >= 8 or language in COHERE and language not in RIBBON):  # slowly is better than not at all
         return "cohere"
     return "parakeet-en" if language == "en" else "ribbon"
+
+
+class Pace:
+    """How quick the large model is at this moment. While other programs use the graphics chip, the same computer takes three times as long, and it's better to know that beforehand."""
+
+    def __init__(self):
+        self.sample_ms = 450  # for the six seconds of the sample, while nothing else is going on. best.py has measured it
+        self._slower, self._at = 1.0, 0.0
+
+    def _usual(self, seconds: float) -> float:
+        return self.sample_ms / 1000 * (0.35 + 0.108 * seconds)
+
+    @property
+    def _now(self) -> float:
+        """How many times as long as usual. What was a while ago counts less."""
+        return 1 + (self._slower - 1) * 0.5 ** ((time.monotonic() - self._at) / 30)
+
+    def expects(self, seconds: float) -> float:
+        return self._usual(seconds) * self._now
+
+    def took(self, seconds: float, needed: float) -> None:
+        self._slower, self._at = (self._now + min(6.0, max(0.7, needed / self._usual(seconds)))) / 2, time.monotonic()
 
 
 def short_s(times: dict[str, int]) -> int:

@@ -221,7 +221,7 @@ class Hub(best.QObject):
 
     def __init__(self, config):
         super().__init__()
-        self.config, self.engine, self.client, self.notes = config, Engine(), SimpleNamespace(get_ready=lambda: self.ready.append(1)), SimpleNamespace(active=False)
+        self.config, self.engine, self.client, self.notes = config, Engine(), SimpleNamespace(get_ready=lambda: self.ready.append(1), pace=localstt.Pace()), SimpleNamespace(active=False)
         self.jobs, self.loading, self.spoken, self.used, self.ready = {}, False, "en", [], []
 
     def useModel(self, name):

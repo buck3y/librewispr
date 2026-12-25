@@ -120,7 +120,7 @@ class Ears:
     def __init__(self, tmp_path):
         self.config = Config(tmp_path / "c.json")
         self.config.data["project_names"] = False
-        self.asked, self.hurried, self.wait = [], 0, threading.Event()
+        self.asked, self.hurried, self.wait, self.pace = [], 0, threading.Event(), localstt.Pace()
         self.wait.set()
 
     def check(self, warm=False):
@@ -490,6 +490,7 @@ def test_nobody_waits_for_the_large_one_once_the_key_is_up(pair):
 
 
 def test_the_large_one_may_finish_if_it_is_nearly_done(pair):
+    pair.ears.pace.sample_ms = 290  # that makes half a second for twelve, as it takes here
     pair.feed(sound(12))
     time.sleep(0.45)
     pair.finish(sound(8), time.monotonic())
@@ -517,6 +518,30 @@ def test_nor_is_a_look_that_is_late(pair, monkeypatch):
     begun = time.monotonic()
     pair.finish(sound(2), begun, said_all=True)
     assert pair.there.wait(2) and pair.got["text"] == "quick2" and time.monotonic() - begun < 0.4
+
+
+def test_that_it_will_be_late_is_known_beforehand(pair):
+    """Somebody waited half a second for the large one, and then for the quick one as well."""
+    for _ in range(4):
+        pair.ears.pace.took(3, 2.0)
+    begun = time.monotonic()
+    pair.finish(sound(2), begun)
+    assert pair.there.wait(2) and pair.got["text"] == "quick2" and time.monotonic() - begun < 0.2 and ("large", 2) not in pair.heard
+
+
+def test_how_quick_it_is_right_now(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(localstt.time, "monotonic", lambda: now[0])
+    p = localstt.Pace()
+    p.sample_ms = 400
+    assert 0.35 < p.expects(6) < 0.45 and p.expects(2) < p.expects(5)
+    for _ in range(5):
+        p.took(6, 1.2)
+    assert 1.1 < p.expects(6) < 1.25
+    now[0] += 300
+    assert p.expects(6) < 0.41, "that was five minutes ago"
+    p.took(6, 100)
+    assert p.expects(6) < 1.5, "once doesn't mean much"
 
 
 def test_one_that_is_still_being_loaded_is_no_help(pair, monkeypatch):

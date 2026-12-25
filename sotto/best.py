@@ -161,6 +161,7 @@ class Best(QObject):
         locallm.ON_PROCESSOR.clear()
         locallm.ON_PROCESSOR.update(m for m, t in self._kept.get("models", {}).items() if t["processor"])
         self.client.short_s = localstt.short_s(self.times)
+        self.client.pace.sample_ms = self.times.get(locallm.SPEECH, self.client.pace.sample_ms)
 
     # --- saying so ----------------------------------------------------------------------------------------
     def tip(self) -> tuple[str, str, str]:

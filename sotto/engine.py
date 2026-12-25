@@ -57,7 +57,7 @@ PART_MS = 120         # between two parts of a long text for a terminal. Claude 
 SETTLE_MS = 50        # apps ask what a new clipboard holds. That has to be over before the keys are pressed
 SILENT_END_S = 3     # what is left after the last cut, if nothing was said in it
 TURN_S = 6           # so long a text waits for the one that was said before it
-LARGE_S = 0.5        # so long after the key went up, the quick model takes over from the large one. Usually that's done by then
+LARGE_S = 0.7        # so long after the key went up, the large model has to be done, or the quick one hears it. Usually it is, except when the computer is busy
 GRACE_S = 0.1        # it may be about to finish when the key goes up
 EARLY = 200           # so many characters are worth typing while the last sentence is still being heard
 BLOCK_LETTERS = 240   # the same for languages that don't put spaces between words
@@ -227,7 +227,7 @@ class Session(threading.Thread):
         if self.client.quick and len(look[1]) > self.client.short_s * audio.RATE * 2:
             words = self._quickly(look[1]) if self._finished == piece else None
         else:
-            words = self._large(lambda over: self.client.peek(look[1], f"{self.ticket}-{piece}", lambda: self._finished == piece), LARGE_S)
+            words = self._large(lambda over: self.client.peek(look[1], f"{self.ticket}-{piece}", lambda: self._finished == piece), LARGE_S, look[1])
         self._hearing = None
         if words is not None:
             self._ahead = piece, len(look[1]), words
@@ -249,7 +249,7 @@ class Session(threading.Thread):
             return ""
         known = (f"{self.ticket}-{piece}",) if self._ahead and self._ahead[0] == piece else ()
         long = len(pcm) > self.client.short_s * audio.RATE * 2
-        words = self._large(lambda over: self.client.transcribe(pcm, *known, over=over), GRACE_S if long else LARGE_S)
+        words = self._large(lambda over: self.client.transcribe(pcm, *known, over=over), GRACE_S if long else LARGE_S, pcm)
         return words if words is not None else "" if self.abandoned else self.client.transcribe_quickly(pcm)
 
     def _quickly(self, pcm: bytes) -> str | None:
@@ -257,28 +257,33 @@ class Session(threading.Thread):
             return self.client.transcribe_quickly(pcm)
         return None
 
-    def _large(self, listen, patience: float) -> str | None:
+    def _large(self, listen, patience: float, pcm: bytes) -> str | None:
         """The large model is the most accurate, and has all the time while somebody goes on talking. Once the key is up, nobody should wait long for it, such as when the
-        computer is busy: None, and the quick one hears it, also a piece that the large one hasn't finished."""
+        computer is busy: None, and the quick one hears it. That's decided as soon as it can be foreseen, or somebody would wait for both."""
         if not self.client.quick:
             return listen(lambda: self.abandoned)
 
-        def late(patience: float) -> bool:
-            return self._up.is_set() and time.monotonic() - self.released > patience and self.client.quick_is_ready
-        if late(patience - GRACE_S):  # it can't be done by then
+        begun, seconds = time.monotonic(), len(pcm) / (audio.RATE * 2)
+
+        def late() -> bool:
+            ready = max(time.monotonic(), begun + self.client.pace.expects(seconds))  # at the earliest
+            return self._up.is_set() and ready - self.released > patience and self.client.quick_is_ready
+        if late():
             return None
         got: dict = {}
         done, enough = threading.Event(), threading.Event()
 
         def large() -> None:
             try:
-                got["words"] = listen(lambda: enough.is_set() or self.abandoned)
+                got["words"] = words = listen(lambda: enough.is_set() or self.abandoned)
+                if words:  # else it was told to stop
+                    self.client.pace.took(seconds, time.monotonic() - begun)
             except ServerError as e:
                 got["error"] = e
             done.set()
         threading.Thread(target=large, name="sotto-large", daemon=True).start()
         while not done.wait(0.01):
-            if late(patience):
+            if late():
                 log("the large model is late")
                 enough.set()  # it makes room for the quick one
                 self.client.hurry()
