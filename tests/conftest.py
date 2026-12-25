@@ -132,6 +132,7 @@ class Window:
     def close(self) -> None:
         self.qt.clipboard().clear()  # without a screen, Qt lets go of what is on it only after Python has gone, and crashes
         self.notes.shutdown()
+        self.hub.updates._soon.stop()  # 20 seconds later it would clear up in the folder of another test
         self.win.close()
         self.win = self.qml = None  # before what it is bound to
 

@@ -64,7 +64,7 @@ Page {
         ColumnLayout {
             spacing: 5
             Strong { text: "Should LibreWispr look for a new version once a day?" }
-            Detail { text: "It asks GitHub, where LibreWispr is published, which version is the newest. GitHub sees your internet address, as every website does, and nothing about you or what you say. Nothing is installed by itself." }
+            Detail { text: "It asks GitHub, where LibreWispr is published, which version is the newest. GitHub sees your internet address, as every website does, and nothing about you or what you say. Nothing is installed without your click." }
         }
         RowLayout {
             Layout.topMargin: 4; spacing: 10
@@ -75,14 +75,15 @@ Page {
     Card {
         id: update
         readonly property var news: hub.updates.news
-        visible: news.version !== undefined; Layout.bottomMargin: 24
+        readonly property string step: hub.updates.step
+        visible: news.version !== undefined || step !== ""; Layout.bottomMargin: 24
         ColumnLayout {
             spacing: 5
-            Strong { text: "LibreWispr " + (update.news.version ?? "") + " is out" }
-            Detail { text: "You have " + hub.version + ". " + ((update.news.news ?? []).length ? "This is new:" : "The page says what is new.") }
+            Strong { text: hub.updates.title }
+            Detail { text: hub.updates.detail }
         }
         ColumnLayout {
-            visible: repeats.count > 0; spacing: 7
+            visible: update.step === "" && repeats.count > 0; spacing: 7
             Repeater {
                 id: repeats
                 model: update.news.news ?? []
@@ -94,10 +95,21 @@ Page {
                 }
             }
         }
+        Detail { visible: update.step === "" && text !== ""; font.pixelSize: 13; text: hub.updates.note }
+        Progress { visible: update.step === "loading"; value: hub.updates.share; Layout.fillWidth: true; Layout.topMargin: 2 }
+        Rectangle {
+            visible: update.step === "hand"; Layout.fillWidth: true; implicitHeight: line.implicitHeight + 24; radius: 10; color: Theme.dark ? Theme.well : Theme.base; border.color: Theme.line
+            TextEdit { id: line; anchors { left: parent.left; right: parent.right; margins: 14; verticalCenter: parent.verticalCenter } text: hub.updates.why; textFormat: TextEdit.PlainText; readOnly: true; selectByMouse: true; wrapMode: TextEdit.WrapAnywhere; font.family: "monospace"; font.pixelSize: 13; color: Theme.ink; selectionColor: Theme.accent; selectedTextColor: Theme.accentInk; Accessible.name: "The line for the terminal" }
+        }
         RowLayout {
-            Layout.topMargin: 4; spacing: 10
-            Btn { text: "Open the download page"; primary: true; onClicked: hub.updates.open() }
-            Btn { text: "Not now"; onClicked: hub.updates.putAway() }
+            visible: update.step !== "installing"; Layout.topMargin: 4; spacing: 10
+            Btn { visible: update.step === "" && hub.updates.can; text: "Update now"; primary: true; onClicked: hub.updates.install() }
+            Btn { visible: update.step === "hand"; text: "Copy"; primary: true; onClicked: hub.copy(hub.updates.why) }
+            Btn { visible: update.step === "failed" || update.step === "" && !hub.updates.can; text: "Open the download page"; primary: true; onClicked: hub.updates.open() }
+            Btn { visible: update.step === "failed" && hub.updates.can; text: "Try again"; onClicked: hub.updates.install() }
+            Btn { visible: update.step === "loading" || update.step === "waiting"; text: "Stop"; onClicked: hub.updates.stop() }
+            Btn { visible: ["", "failed", "hand"].includes(update.step); text: "Not now"; onClicked: hub.updates.putAway() }
+            Btn { visible: update.step === "done"; text: "Close"; onClicked: hub.updates.putAway() }
         }
     }
     Rectangle {
