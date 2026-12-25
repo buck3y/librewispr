@@ -1,4 +1,6 @@
 """Does it fix what this person means, and leave everything else alone?"""
+import pytest
+
 from sotto import learn
 from sotto.learn import Personal, Term
 
@@ -95,6 +97,23 @@ def test_it_is_quick_with_a_big_vocabulary():
     assert time.perf_counter() - t < 0.4
 
 
+def test_the_quick_search_finds_all_that_sound_alike():
+    import random
+    words = [w for w in list(learn.common())[:9000:7] if w.isalpha()]
+    sounds = {learn.sound(w) for w in words} - {""}
+    among = learn.Sounds(sounds)
+    for w in random.Random(1).sample(words, 60):
+        a = learn.sound(w)
+        for least, longer in ((0.6, 2 + len(a) // 4), (0.9, 1 + len(a) // 3)):
+            assert {b for b in sounds if learn.alike(a, b) >= least and abs(len(a) - len(b)) <= longer} <= set(among.like(a, least, longer))
+
+
+def test_a_web_address_is_not_the_name_in_it():
+    p = person()
+    for s in ("Go to jellyfin.org and ghostty.org", "Ask on Qwen.ai about it"):
+        assert p.fix(s)[0] == s
+
+
 def test_an_amount_never_becomes_another_one():
     p = Personal([Term("1 GB", uses=5), Term("Q3", uses=5), Term("p95", uses=3)])
     for said in ("It needs 8GB of memory", "It needs 3 GB", "in Q4 and Q1", "the p99 latency"):
@@ -146,6 +165,74 @@ def test_a_change_of_mind_teaches_nothing_from_the_history_either():
         assert s.learn_correction(before, after) == []
     assert s.learn_correction("Can you ask kira about the plan", "Can you ask Kyra and the others about the plan") == ["Kyra"]
     assert s.personal().fix("Tell kira")[0] == "Tell Kyra"
+
+
+# Everything that may be in a dictionary and isn't made of the letters from a to z alone: the word, how it may be heard, and what must stay as it is.
+ODD = [("Noé", "noe", "No, there is no way, I note."), ("Ömer", "omer", "la mer, or more"), ("Łukasz", "lukasz", "Use the usual lucky case."), ("Đức", "duc", "Written in C, and take vitamin C, duck."), ("Léa", "léa", "She moved to LA, là-bas."), ("Çağ", "cag", "I have a dog and a cat."),
+       ("C++", "c++", "The C compiler, vitamin C, and C# too."), ("C#", "c#", "The C compiler, and C++ code."), (".NET", "", "The net result is on the net."), ("Yahoo!", "", "Yahoo, he said, you old yahoo."), ("Acme Inc.", "acme inc", "The acme of an incident, inc."),
+       ("GPT-5", "gpt 5", "GPT 4 and 5 people."), ("Go!", "", "Let's go. Go home, and go on."), ("AT&T", "", "At a T, at tea.")]
+
+
+@pytest.mark.parametrize("word, heard, others", ODD)
+def test_words_with_accents_and_signs_change_nothing_else(tmp_path, word, heard, others):
+    from sotto.client import Client
+    from sotto.config import Config
+    from sotto.store import Store
+    s = Store(":memory:")
+    s.add_word(word)
+    s.db.execute("UPDATE dictionary SET uses=500")
+    s.reread()
+    client = Client(Config(tmp_path / "c.json"))
+    client.config.data["cleanup"] = False
+    for said in (f"I asked {word} about it.", f"Ask {word}", f"We went with {word}, and it was fine.", others):
+        assert s.personal().fix(said)[0] == said and client.clean(said, "other", "formal", s.personal())[0] == said
+    if heard:
+        assert s.personal().fix(f"I asked {heard} about it, and {heard}.")[0] == f"I asked {word} about it, and {word}" + "." * (word[-1] != ".")
+    s.add_fix("zorblatt", word)
+    s.learn_correction("then zorblatt came", f"then {word} came")
+    assert s.personal().fix("then zorblatt came")[0] == f"then {word} came" and [w["word"] for w in s.words()] == [word]
+    s.delete_word(s.words()[0]["id"])
+    for _ in range(4):
+        s.learn_use(f"I asked {word} about it again")
+    assert word not in [w["word"] for w in s.words()] and s.personal().fix("then zorblatt came")[0] == "then zorblatt came", "deleted means deleted"
+
+
+def test_a_name_with_an_accent_in_the_title_of_a_chat():
+    for title in ("Noé Martin | Microsoft Teams", "Léa Dubois - Slack"):
+        said = "No, I have no time today, I am in LA"
+        assert Personal().with_names(learn.names_in(title)).fix(said)[0] == said
+
+
+def test_a_word_that_is_said_every_day_doesnt_swallow_its_neighbours():
+    for mine, other in (("Claude", "Claudia"), ("Claude", "Klaus"), ("Claude", "Clyde"), ("Qwen", "Gwen"), ("Priyanka", "Bianca"), ("Kyra", "Cohere"), ("Tailscale", "tells curl"), ("Thunderbird", "Thunderbolt")):
+        said = f"I spoke with {other} about it"
+        assert Personal([Term(mine, uses=3000)]).fix(said)[0] == said
+    for mine, heard in (("Kyra", "Kira"), ("Mateo", "Matteo"), ("Qwen", "Quen")):  # and these are still put right
+        for uses in (0, 3000):
+            assert Personal([Term(mine, uses=uses)]).fix(f"I spoke with {heard} about it")[0] == f"I spoke with {mine} about it"
+
+
+def test_ordinary_sentences_stay_with_many_words_in_the_dictionary():
+    import re
+    here = learn.Path(__file__).resolve().parents[1]
+    said = [re.sub(r"\{([^|}]*)\|[^}]*\}", r"\1", line.split(" | ", 1)[1]) for f in sorted((here / "evals/people").glob("*.txt")) for line in f.read_text(encoding="utf-8").splitlines() if " | " in line]
+    mine = "Claude Kyra Kaspian Ghostty Tailscale Jellyfin SilverBullet llama-swap Anoushka Siobhan Müller OpenAI iPhone C# .NET Yahoo!".split() + [w for w, _, _ in ODD]
+    p = Personal([Term(w, uses=3000) for w in mine])
+    changed = [(s, out) for s in said if (out := p.fix(s)[0]) != s]
+    assert len(said) > 1000 and not changed
+
+
+def test_in_another_language_only_what_sounds_the_same_is_put_right():
+    p = Personal([Term(w, uses=300) for w in ("Nguyen", "OpenAI", "Qwen", "Claude", "Kyra", "Chloe")])
+    for said in ("Ruf mich an, wenn du da bist", "Das kann keine Quelle sein", "Öppna länken i en ny flik", "Couleur de piste prédéfinie", "Hvor kunne det være"):
+        assert p.fix(said)[0] == said
+    assert p.fix("Kannst du kira und Cloe fragen")[0] == "Kannst du Kyra und Chloe fragen"
+
+
+def test_a_misheard_word_may_be_longer_than_three():
+    p = Personal([Term("kubectl", ["cube c t l"]), Term("PostgreSQL", ["post gress  Q L"])])
+    assert p.fix("run cube c t l on it, we store it in post gress Q L now")[0] == "run kubectl on it, we store it in PostgreSQL now"
+    assert p.fix("a cube, c, t, l")[0] == "a cube, c, t, l"
 
 
 def test_names_that_arent_said_as_they_are_written():

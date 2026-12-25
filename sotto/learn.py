@@ -17,10 +17,12 @@ from __future__ import annotations
 import math
 import re
 import unicodedata
+from bisect import bisect_right
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from functools import lru_cache
+from itertools import accumulate
 from pathlib import Path
 
 SURE, MAYBE = 0.86, 0.30  # confidence to correct outright, and to suggest to the clean-up model
@@ -88,25 +90,49 @@ _SAID = dict(pair.split("=") for pair in (
     "hugh=hew huw=hew isaac=izak louis=lewis rhys=reese stephen=steven rachael=rachel gene=jean jean=jeen xavier=zavier joaquin=wakeen juan=wan jose=hosay jorge=horhay javier=havier ximena=himena jimena=himena "
     "nicholas=nicolas zoe=zoey nguyen=win nietzsche=neecha leicester=lester worcester=wooster gloucester=gloster edinburgh=edinburra").split())
 _VOWELS = set("aeIUEO")
+_ALONE = str.maketrans({"ß": "ss", "ł": "l", "đ": "d", "ø": "o", "æ": "ae", "œ": "oe", "ı": "i", "ð": "d", "þ": "th"})  # letters that aren't another one with an accent
 _NEAR = {frozenset(p) for p in ("bp", "dt", "gk", "vf", "sS", "CS", "CJ", "mn", "0t", "0f", "wv", "lr", "0s", "Jg")}
+
+
+def _without_accents(t: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", t.lower().translate(_ALONE)) if not unicodedata.combining(c))
+
+
+def letters(words: str, accents: bool = False) -> str:
+    """Only the letters and digits, to find a word however it was written: "llama-swap" and "Llama Swap" are "llamaswap", and "Noé" is "noe", not "no"."""
+    return re.sub(r"[\W_]", "", unicodedata.normalize("NFKC", words.lower()) if accents else _without_accents(words))
 
 
 @lru_cache(maxsize=20000)
 def sound(words: str) -> str:
     """A rough spelling of the pronunciation: "Quen" and "Qwen" both become "kwen"."""
-    s = "".join(c for c in unicodedata.normalize("NFKD", words.lower().replace("ß", "ss")) if not unicodedata.combining(c))
+    s = _without_accents(words)
     s = re.sub(r"[a-z]+", lambda m: _SAID.get(m[0], m[0]), s)
     for rx, to in _SOUNDS:
         s = rx.sub(to, s)
     return s
 
 
+@lru_cache(maxsize=2000)
 def _swap(a: str, b: str) -> float:
     if a == b:
         return 0
     if a in _VOWELS and b in _VOWELS:
         return 0.35
     return 0.5 if frozenset((a, b)) in _NEAR else 1 if (a in _VOWELS) == (b in _VOWELS) else 1.2
+
+
+def _drop(c: str) -> float:
+    return 0.4 if c in _VOWELS else 0.6 if c in "hw" else 0.9
+
+
+def _next(row: list[float], c: str, b: str, drop: list[float]) -> list[float]:
+    """One line of the table that tells how far two sounds are apart: after one more letter, c."""
+    cut = _drop(c)
+    new = [row[0] + cut]
+    for j, cb in enumerate(b):
+        new.append(min(row[j] + _swap(c, cb), row[j + 1] + cut, new[j] + drop[j]))
+    return new
 
 
 @lru_cache(maxsize=50000)
@@ -116,17 +142,41 @@ def alike(a: str, b: str) -> float:
         return 1.0
     if not a or not b:
         return 0.0
-    drop = [0.4 if c in _VOWELS else 0.6 if c in "hw" else 0.9 for c in b]
-    row = [0.0]
-    for d in drop:
-        row.append(row[-1] + d)
-    for ca in a:
-        cut = 0.4 if ca in _VOWELS else 0.6 if ca in "hw" else 0.9
-        new = [row[0] + cut]
-        for j, cb in enumerate(b):
-            new.append(min(row[j] + _swap(ca, cb), row[j + 1] + cut, new[j] + drop[j]))
-        row = new
+    drop = [_drop(c) for c in b]
+    row = [0.0, *accumulate(drop)]
+    for c in a:
+        row = _next(row, c, b, drop)
     return max(0.0, 1 - row[-1] / (0.72 * max(len(a), len(b))) * 0.8)
+
+
+class Sounds:
+    """Thousands of sound() strings, to find the few that are alike without comparing each one. In alphabetical order they share their beginnings, and most are out after two or three letters."""
+
+    def __init__(self, sounds):
+        self.all = sorted(set(sounds))
+
+    def like(self, a: str, least: float, longer: int) -> list[str]:
+        """Those for which alike() may be `least`, and that are at most `longer` letters longer or shorter."""
+        def far(n: int) -> float:
+            return (1 - least) * 0.9 * max(len(a), n) + 1e-9
+        drop = [_drop(c) for c in a]
+        rows, before, out, i = [[0.0, *accumulate(drop)]], "", [], 0
+        while i < len(self.all):
+            b, i = self.all[i], i + 1
+            if abs(len(b) - len(a)) > longer:
+                continue
+            n = next((k for k, (x, y) in enumerate(zip(before, b)) if x != y), min(len(before), len(b)))
+            del rows[n + 1:]
+            for k in range(n, len(b)):
+                rows.append(_next(rows[-1], b[k], a, drop))
+                if min(rows[-1]) > far(len(a) + longer):  # nothing that begins like this
+                    i = bisect_right(self.all, b[:k + 1] + "\uffff", i)
+                    break
+            else:
+                if rows[-1][-1] <= far(len(b)):
+                    out.append(b)
+            before = b[:len(rows) - 1]
+        return out
 
 
 # --- one person's words ------------------------------------------------------------------------------------
@@ -142,7 +192,9 @@ class Term:
 
     def __post_init__(self):
         self.sound = sound(self.word)
-        self.plain = re.sub(r"[^a-z0-9]", "", self.word.lower())
+        self.plain = letters(self.word)
+        self.short = len(re.sub(r"[^a-z0-9]", "", self.word.lower())) <= 3
+        self.heard = {" ".join(s.lower().split()) for s in self.sounds}
 
 
 # After these comes a person, or something that is spoken to like one: "ask cloud to fix it", but not "upload it to the cloud".
@@ -160,26 +212,47 @@ class Personal:
     """A snapshot of everything learned, safe to use from any thread."""
 
     def __init__(self, terms: list[Term] = (), confusions: dict[tuple[str, str], int] | None = None, same: list[tuple[str, str]] = ()):
-        self.terms = list(terms)
+        own = {t.word.lower() for t in terms if t.trusted}
+        self.terms = [t for t in terms if t.trusted or t.passing or t.word.lower() not in own]  # "Kaspian" was added, and "kaspian" only picked up
         self.confusions = confusions or {}
         self.same = list(same)  # what this person says, and writes instead: "blood pressure" and "BP". For finding either with the other
-        self._by_start: dict[str, list[Term]] = defaultdict(list)
-        self._plain: dict[str, Term] = {}
+        self._by_sound: dict[str, list[tuple[int, Term]]] = defaultdict(list)
+        self._plain: dict[str, Term] = {}  # what it is without capitals, signs and spaces
+        self._words = {t.word: t for t in reversed(self.terms)}
+        self._signed: list[tuple[re.Pattern, Term]] = []  # "C++" and ".NET" are only found with their signs: C is something else, and so is the net
         self._known: dict[str, list[tuple[Term, int]]] = defaultdict(list)
-        for t in self.terms:
+        for n, t in enumerate(self.terms):
             if t.sound:
-                self._by_start[self._start(t.sound)].append(t)
-            self._plain.setdefault(t.plain, t)
-            for s in t.sounds:
-                self._known[s.lower()].append((t, 1))
-        words = {t.word: t for t in self.terms}
+                self._by_sound[t.sound].append((n, t))
+            if re.fullmatch(r"[^\W_](?:.*[^\W_])?[.!?]*", t.word, re.S):
+                for form in (letters(t.word, True), t.plain):  # "Muller" was heard, and Müller is meant. The other way round it's another word: French "là" isn't LA
+                    self._plain.setdefault(form, t)
+            else:
+                self._signed.append((re.compile(rf"(?<![\w@/\\.\-]){re.escape(t.word)}(?!\w)", re.I), t))
+            for s in t.heard:
+                self._known[s].append((t, 1))
+        starts: dict[str, list[str]] = defaultdict(list)
+        for snd in self._by_sound:
+            starts[self._start(snd)].append(snd)
+        self._starts = {c: Sounds(them) for c, them in starts.items()}
+        self._found: dict[tuple[str, float], list[Term]] = {}  # every text is gone through twice
+        low = {t.word.lower(): t for t in reversed(self.terms)}
         for (heard, typed), n in self.confusions.items():
-            self._known[heard].append((words.get(typed) or Term(typed), n))
+            self._known[heard].append((self._words.get(typed) or low.get(typed.lower()) or Term(typed), n))
+        self._longest = min(8, max([3, *(len(k.split()) for k in self._known)]))
 
     @staticmethod
     def _start(s: str) -> str:
         c = next((c for c in s if c not in _VOWELS), "")
         return {"p": "b", "t": "d", "k": "g", "f": "v", "S": "s", "C": "s", "J": "s", "0": "d", "n": "m", "w": "g" if s[:1] in "kg" else "w"}.get(c, c)
+
+    def _near(self, snd: str, usual: float) -> list[Term]:
+        """The words that sound like this and can come to anything in _score, if what was heard is so usual."""
+        least = round(max(0.6, 0.82 + (usual - 4.74) / 16), 2) - 0.01  # with everything that speaks for a word, x is 3.89 at most, and MAYBE begins at -0.85
+        if (snd, least) not in self._found:
+            there = self._starts.get(self._start(snd)) if snd else None
+            self._found[snd, least] = [t for _, t in sorted((n, t) for s in (there.like(snd, least, 2 + len(snd) // 4) if there else ()) for n, t in self._by_sound[s])]
+        return self._found[snd, least]
 
     def with_names(self, names: list[str]) -> Personal:
         """The same, and these names, which aren't kept."""
@@ -192,7 +265,8 @@ class Personal:
         if n > 1:  # "red is" and "in video" are said all the time, "engine x" isn't
             return n > 2 or not (all(map(everyday, words)) and any(common().get(w.lower(), 999) < 300 for w in words))
         if low in names():
-            return name or word.islower()  # a Jason isn't JSON, but nobody writes his name like this: "the jason file"
+            # A Jason isn't JSON, but nobody writes his name like this: "the jason file". And Kira may be Kyra, but Claudia isn't Claude.
+            return (name or word.islower()) and (misheard > 0 or alike(sound(word), term.sound) >= 0.95)
         if not ordinary(word):
             return misheard > 0 or not word.isupper() or term.word.isupper()  # "CLI" isn't Chloe
         if not word.islower():
@@ -202,22 +276,28 @@ class Personal:
         total = sum(term.near.values())
         return misheard > 2 and bool(total) and 3 * sum(term.near.get(w, 0) for w in around) >= 0.5 * total
 
+    @staticmethod
+    def _usual(heard: list[str]) -> float:
+        return (4.6 if len(heard) == 1 else 3.6) * min(everydayness(w) for w in heard)
+
     def _score(self, heard: list[str], term: Term, around: set[str], misheard: int) -> float:
         """Probability that `heard` was really `term`."""
         joined = " ".join(heard).lower()
-        like = alike(sound(re.sub(r"[’']s$", "", joined)), term.sound)
-        if any(joined == s.lower() for s in term.sounds):
+        bare = re.sub(r"[’']s$", "", joined)
+        if joined in term.heard or bare in term.heard:
             return 1.0
+        like = alike(sound(bare), term.sound)
         if like < 0.6 and not misheard:
             return 0.0
-        x = 16 * (like - 0.82) + 0.55 * math.log1p(term.uses) + (0.7 if term.trusted else -0.8)
+        x = 16 * (like - 0.82) + 0.55 * math.log1p(min(term.uses, 5)) + (0.7 if term.trusted else -0.8)
+        # Without a limit to the uses, a word that is said every day swallows its neighbours: Claudia became Claude.
         x += 4.6 * math.log1p(misheard) if misheard > 0 else 3.0 * misheard
         total = sum(term.near.values())
         if total:
             x += 2.2 * min(1.0, 3 * sum(term.near.get(w, 0) for w in around) / total)
         # What was heard may simply be right. The more ordinary it is, the more evidence it takes.
-        x -= (4.6 if len(heard) == 1 else 3.6) * min(everydayness(w) for w in heard)
-        if len(term.plain) <= 3:
+        x -= self._usual(heard)
+        if term.short:
             x -= 2.0
         return 1 / (1 + math.exp(-x))
 
@@ -233,20 +313,26 @@ class Personal:
         tokens = [m.group() for m in spots]
         around_all = [w.lower() for w in tokens]
         begins = [not re.search(r"[\w,;’')]\s*$", said[:m.start()]) for m in spots]  # a sentence, so a capital means nothing
+        elsewhere = len(tokens) > 2 and not english(said)  # not English: what isn't in the list may be an everyday word all the same. In German, "wenn" sounds like Nguyen
         passing = any(t.passing for t in self.terms) and english(said, 2)  # in other languages, too many words sound like some name
         found: list[tuple[float, int, int, Term]] = []
         for i in range(len(tokens)):
-            for n in (1, 2, 3):
+            for n in range(1, self._longest + 1):
                 if i + n > len(tokens) or n > 1 and re.search(r"[.!?,;:\n]", said[spots[i + n - 2].end():spots[i + n - 1].start()]):
                     break
                 heard = tokens[i:i + n]
                 key = " ".join(heard).lower()
                 bare = re.sub(r"[’']s$", "", key)
-                same = self._plain.get(re.sub(r"[^a-z0-9]", "", key))
-                same = None if same and same.passing and not passing else same
+                if n > 3 and key not in self._known and bare not in self._known:
+                    continue
+                same = self._words.get(" ".join(heard)) or self._plain.get(letters(key, True))
+                if same and not same.trusted and (not passing if same.passing else any(c > 0 for _, c in self._known.get(key, ()))):  # "Keera" was only picked up, and they say that it's Kyra misheard
+                    same = None
                 if same and " ".join(heard) == same.word:
                     found.append((2.0, i, n, same))  # already right: also shields it from other terms
                     continue
+                if same and same.word[-1] in ".!?" and all(map(ordinary, heard)) and (begins[i] or heard[0].islower()):  # "Go!" is a game, and "go" isn't
+                    same = None
                 if same and (n == 1 and not ordinary(key) or n == len(same.word.split()) and not ordinary(same.word)):
                     found.append((1.5, i, n, same))  # only capitals, hyphens or spaces differ
                     continue
@@ -255,18 +341,23 @@ class Personal:
                 around = set(around_all[max(0, i - 8):i] + around_all[i + n:i + n + 8])
                 options: dict[int, tuple[Term, int]] = {id(t): (t, c) for t, c in self._known.get(key) or self._known.get(bare, [])}
                 snd, digits = sound(bare), re.sub(r"\D", "", key)
-                for t in self._by_start.get(self._start(snd), []) if snd else []:
-                    if abs(len(t.sound) - len(snd)) <= 2 + len(snd) // 4 and digits == re.sub(r"\D", "", t.word) and (passing or not t.passing):  # digits have no sound here: "8 GB" isn't "1 GB"
+                for t in self._near(snd, self._usual(heard)):
+                    if digits == re.sub(r"\D", "", t.word) and (passing or not t.passing) and ("." not in key or "." in t.word):  # digits have no sound here: "8 GB" isn't "1 GB". And claude.ai isn't Claude
                         options.setdefault(id(t), (t, 0))
-                best = sorted(((self._score(heard, t, around, c), t, c) for t, c in options.values()), key=lambda b: -b[0])
+                best = sorted(((self._score(heard, t, around, c), t, c) for t, c in options.values()), key=lambda b: (-b[0], b[1].word.islower()))
                 if best:
                     p, t, c = best[0]
+                    best = [b for b in best if b[1] is t or b[1].word.lower() != t.word.lower()]  # "kyra" and "Kyra" are both there: no doubt about which name it is
                     if p < 1:  # otherwise they said themselves how it is misheard
                         p = min(p, SURE - 0.01) if not self._meant(tokens, i, n, begins[i], t, c, around) else max(p, 0.95) if c > 0 else p
-                    if len(best) > 1 and best[1][0] > p - 0.05 and p < 1:
+                    if p < 1 and (len(best) > 1 and best[1][0] > p - 0.05 or elsewhere and c <= 0 and (alike(snd, t.sound) < 0.95 or len(snd) < 4 and SequenceMatcher(None, key, t.word.lower()).ratio() < 0.6)):
                         p = min(p, SURE - 0.01)  # two words fit about equally well: don't guess
                     if p >= MAYBE:
                         found.append((p, i, n, t))
+        for rx, t in self._signed:
+            for m in rx.finditer(said):
+                if inside := [i for i, s in enumerate(spots) if m.start() <= s.start() < m.end()]:
+                    found.append((2.0, inside[0], len(inside), t))
         taken: set[int] = set()
         edits: list[tuple[int, int, str]] = []
         hints: list[Hint] = []
@@ -275,6 +366,9 @@ class Personal:
                 continue
             taken |= set(range(i, i + n))
             start, end = spots[i].start(), spots[i + n - 1].end()
+            before, after = re.match(r"\W*", t.word)[0], re.search(r"\W*$", t.word)[0]  # signs that are there already: "I work at Acme Inc."
+            start -= next((k for k in range(len(before), 0, -1) if said[:start].endswith(before[-k:])), 0)
+            end += next((k for k in range(len(after), 0, -1) if said.startswith(after[:k], end)), 0)
             if said[start:end] == t.word:
                 continue
             if p >= SURE:
