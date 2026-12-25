@@ -92,7 +92,7 @@ def test_the_microphone_closes_when_the_program_that_asked_goes_away():
     def listen(folder, reply, asking=False):
         engine.recorder, engine.session = True, SimpleNamespace(reply=reply)
         return True
-    engine = SimpleNamespace(recorder=None, session=None, listen=listen, cancel=lambda silent: cancelled.append(silent))
+    engine = SimpleNamespace(recorder=None, session=None, listen=listen, write_down=lambda: None, cancel=lambda silent: cancelled.append(silent))
     a = SimpleNamespace(_asking={}, _serial=itertools.count(1), hub=Hub(), engine=engine)
     a.hub.answered.connect(lambda key, answer: app.App._answer(a, key, answer))
 
