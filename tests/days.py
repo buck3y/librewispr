@@ -1,10 +1,12 @@
 """A made-up computer for the real engine: clock, timers, clipboard, programs, and somebody who works at it. Time is made up as well, so a day of ten seconds
 takes a few thousandths of one, and the same number always gives the same day. day(monkeypatch, 7, {"windows"}) says what went wrong in day 7."""
+from contextlib import nullcontext
 import heapq
 import itertools
 import random
 import re
 import time
+from contextlib import nullcontext
 
 from PySide6.QtCore import QMimeData
 from PySide6.QtGui import QClipboard
@@ -145,7 +147,7 @@ class Anything:
         pass
 
     def __getattr__(self, name):
-        return {"history": lambda **k: [], "snippets": lambda: [], "personal": engine.Personal, "add": lambda *a, **k: 1}.get(name, lambda *a, **k: None)
+        return {"history": lambda **k: [], "snippets": lambda: [], "personal": engine.Personal, "add": lambda *a, **k: 1, "in_a_hurry": nullcontext}.get(name, lambda *a, **k: None)
 
 
 def start(patch, seed):
