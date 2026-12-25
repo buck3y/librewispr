@@ -81,7 +81,7 @@ _WHEEL = (4, 5, 6, 7)  # X11 calls each step of it a button. Reading back moves 
 class KeyWatcher(threading.Thread):
     """Calls on_key("down" | "up" | "other" | "escape" | "click", time) from its own thread."""
     REPLY, LAST = "Alt", "Alt + Shift + Z"
-    name, pair = "", ()       # the setting, and the keys of Ctrl + Super if that's it
+    key, pair = "", ()        # the setting, and the keys of Ctrl + Super if that's it
     _xkb = 0                  # the number of the keyboard extension
     _capitals = False         # what Shift + Caps Lock has chosen, while Caps Lock is the dictation key
     _caps_held = _real = False  # Caps Lock is down, and it went down with Shift
@@ -123,11 +123,11 @@ class KeyWatcher(threading.Thread):
         self._down = False
         parts = [min(p, default=0) for p in self.pair] or [self.code]
         self._mask = sum({1 << n for n, codes in enumerate(self.d.get_modifier_mapping()) for part in parts if part and part in codes})  # how other keys see it while it's held
-        if name == "Caps_Lock" and self.name != name:
+        if name == "Caps_Lock" and self.key != name:
             self._capitals = False  # from now on Caps Lock is for talking, so they mustn't be on for no visible reason
             self._xkb = self._xkb or self._greet()
             self._lock()
-        self.name = name
+        self.key = name
 
     def _greet(self) -> int:
         found = self.d.query_extension("XKEYBOARD")
@@ -333,7 +333,7 @@ class KeyWatcher(threading.Thread):
                 (self._mods.add if kind == _RAW_PRESS else self._mods.discard)(code)
             if self.watch_paste and kind == _RAW_PRESS and code in (v, insert) and (by_hand or now >= self._muted_until) and self._mods & (controls if code == v else shifts):
                 self.on_key("pasted", now)
-            if code == self.code and self.name == "Caps_Lock" and self._for_capitals(kind == _RAW_PRESS, shifts):
+            if code == self.code and self.key == "Caps_Lock" and self._for_capitals(kind == _RAW_PRESS, shifts):
                 continue
             down = self._dictates(code, kind == _RAW_PRESS)
             if down is not None:

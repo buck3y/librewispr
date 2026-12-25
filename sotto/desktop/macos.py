@@ -12,6 +12,7 @@ from contextlib import suppress
 
 import AppKit
 import ApplicationServices as AX
+import CoreFoundation as CF
 import objc
 import Quartz as Q
 
@@ -71,6 +72,30 @@ def key_for(letter: str) -> int:
     except (OSError, AttributeError, ValueError, ctypes.ArgumentError):
         pass
     return usual  # layouts without Latin letters: there, shortcuts are where they are on a US keyboard
+
+
+# What "Press the globe key to" in the settings of macOS is set to. Fn is the same key, so whatever it says there would happen with each dictation as well.
+_GLOBE = folder("DATA") / "globe"  # what it was before, once we have changed it
+_DOES = {1: "no longer changes the input source", 2: "no longer opens the emoji window", 3: "no longer starts Apple's dictation"}
+
+
+def globe(to: int | None = None) -> int:
+    """The number that stands for it, or set it to that: 0 does nothing. Only for the main thread. Apple describes neither the setting nor these two functions,
+    which its own settings use. Written straight into the settings, it would only count after logging in again."""
+    domain, key = "com.apple.HIToolbox", "AppleFnUsageType"
+    with suppress(OSError, AttributeError):
+        carbon = ctypes.CDLL("/System/Library/Frameworks/Carbon.framework/Carbon")
+        if to is None:
+            carbon.TISGetFnUsageType.restype = ctypes.c_long
+            return carbon.TISGetFnUsageType() & 0xFFFFFFFF
+        carbon.TISUpdateFnUsageType.argtypes = [ctypes.c_long]
+        carbon.TISUpdateFnUsageType(to)
+    if to is not None:
+        CF.CFPreferencesSetAppValue(key, to, domain)
+        CF.CFPreferencesAppSynchronize(domain)
+        return to
+    was = CF.CFPreferencesCopyAppValue(key, domain)
+    return 2 if was is None else int(was)  # what a Mac does that nobody has changed
 
 
 @functools.cache
@@ -172,6 +197,26 @@ class KeyWatcher(threading.Thread):
         self.name = name if name in _CODES else "Alt_R"
         self.code = _CODES[self.name]
         self._down = False
+
+    def quiet_globe(self) -> tuple | None:
+        """Fn is the dictation key from now on, so nothing else may happen when it's pressed: (what has changed, the way back). Done once. Whoever changes it
+        back in the settings of macOS keeps it that way. When another dictation key is chosen, it is again as it was."""
+        try:
+            before = int(_GLOBE.read_text()) if _GLOBE.exists() else None
+            if self.name != "Fn":
+                if before is not None:
+                    _GLOBE.unlink()
+                    if globe() == 0:
+                        globe(before)
+                return None
+            if before is not None or (now := globe()) == 0:
+                return None
+            _GLOBE.parent.mkdir(parents=True, exist_ok=True)
+            _GLOBE.write_text(str(now))  # first, so that the way back isn't lost whatever happens
+            globe(0)
+        except (OSError, ValueError):
+            return None
+        return f"The globe key {_DOES.get(now, 'does nothing else any more')}", lambda: globe(now)
 
     def set_ask(self, sign: str) -> None:
         self._ask = _ASK.get(sign)

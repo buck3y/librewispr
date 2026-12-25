@@ -49,8 +49,7 @@ paste the text yourself from LibreWispr's history.
    permission could do. What LibreWispr does with it is in [Privacy](privacy.md), and its source is public.
 4. Allow the **microphone** the first time you dictate.
 
-The dictation key is **Right Option**, because MacBooks have no right Ctrl. You can change it in Settings, for example to Fn. LibreWispr
-lives in the menu bar.
+The dictation key is **Right Option**, because MacBooks have no right Ctrl. [Other keys](#the-dictation-key) can be chosen, such as Fn. LibreWispr lives in the menu bar.
 
 **After an update**, macOS may take the permission from step 3 away, because without a paid certificate it takes the new version for another app. LibreWispr says so in its window. Its entry
 is still in the list and may look switched on. Select it, remove it with the minus button, then add it again with **+**. Switching it off and on isn't enough.
@@ -88,6 +87,21 @@ Wayland support is new. It has been tested on GNOME, KDE Plasma 6.8 and Sway. If
   read the keyboard too, so decide whether you're comfortable with that.
 
 The AppImage needs `parecord` (from `pulseaudio-utils`) or `pw-record`, which nearly every desktop already has.
+
+## The dictation key
+
+It's **Right Ctrl** on Windows and Linux, and **Right Option** on a Mac. **Settings > Dictation key** has others: the keys on the right side, F1 to F24, and these:
+
+- **Caps Lock** (Windows, and Linux with X11). While it's the dictation key, it no longer switches to capitals. For capitals, press **Shift + Caps Lock**, and the same again to switch them off.
+  To edit by voice, hold Caps Lock first and then Shift. If your keyboard uses Caps Lock to change the language, it can't be the dictation key.
+  In Windows programs that run as administrator, LibreWispr doesn't get the key, so there Caps Lock does what it always did.
+- **Ctrl + Win**, on Linux **Ctrl + Super** (Windows, and Linux with X11). Hold both, on either side, in any order. The Start menu stays closed. If you press another key within a second, such
+  as D for a new desktop, that shortcut works as usual and nothing is dictated.
+- **Fn** (Mac). It's also the globe key, which opens the emoji window, changes the input source or starts Apple's dictation. When you choose Fn, LibreWispr sets **Keyboard > Press 🌐 key to** to
+  **Do Nothing**, and says so with an **Undo** button. When you choose another dictation key, it goes back to what it was. So do that before you remove LibreWispr. If pressing Fn twice still
+  starts Apple's dictation, change its shortcut under **Keyboard > Dictation**.
+
+A mouse button works too if the program of your mouse can make it press a key from F13 to F24. On Wayland, the keys are chosen in the desktop's own window, as [described above](#wayland).
 
 ## From source
 

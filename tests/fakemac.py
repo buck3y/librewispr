@@ -88,8 +88,15 @@ def load(monkeypatch, tmp_path, listed=True, version="26.4"):
     appkit.NSPasteboard, appkit.NSPasteboardItem = mac.board, Item
     appkit.NSPasteboardTypeString = "public.utf8-plain-text"
     appkit.NSData = types.SimpleNamespace(data=lambda: b"")
-    for name, module in (("ApplicationServices", ax), ("objc", objc), ("AppKit", appkit), ("Quartz", quartz)):
+    cf = types.ModuleType("CoreFoundation")
+    cf.CFPreferencesCopyAppValue = lambda key, domain: mac.prefs.get((domain, key))
+    cf.CFPreferencesSetAppValue = lambda key, value, domain: mac.prefs.update({(domain, key): value})
+    cf.CFPreferencesAppSynchronize = lambda domain: mac.calls.append(domain)
+    for name, module in (("CoreFoundation", cf), ("ApplicationServices", ax), ("objc", objc), ("AppKit", appkit), ("Quartz", quartz)):
         monkeypatch.setitem(sys.modules, name, module)
+
+    def no_library(name, *a, **k):
+        raise OSError(name)
 
     def start():
         """LibreWispr, started anew."""
@@ -98,7 +105,8 @@ def load(monkeypatch, tmp_path, listed=True, version="26.4"):
         monkeypatch.setitem(sys.modules, "sotto.desktop.macos", module)
         spec.loader.exec_module(module)
         monkeypatch.setattr(module.subprocess, "run", lambda *a, **k: types.SimpleNamespace(stdout=mac.version + "\n"))
-        module._ALLOWED = tmp_path / "allowed"
+        module._ALLOWED, module._GLOBE = tmp_path / "allowed", tmp_path / "globe"
+        monkeypatch.setattr(module.ctypes, "CDLL", no_library)
         module._before = False
         return module
     mac.start, mac.quartz = start, quartz

@@ -10,16 +10,20 @@ from Xlib import XK, X
 
 from sotto.desktop import x11
 
-CODES = {"Control_R": 105, "F9": 75, "space": 65, "n": 57}
+CODES = {"Control_R": 105, "F9": 75, "space": 65, "n": 57, "Control_L": 37, "Super_L": 133, "Super_R": 134, "Caps_Lock": 66, "Shift_L": 50}
 
 
 class Server:
     """Writes down what it is asked to keep back, and how much had been asked for each time something was sent."""
     def __init__(self):
         self.kept, self.sent = [], []
+        self.first = {}  # what a key is by itself, where that isn't what it's called above
 
     def keysym_to_keycode(self, sym):
         return next((code for name, code in CODES.items() if XK.string_to_keysym(name) == sym), 0)
+
+    def keycode_to_keysym(self, code, _):
+        return XK.string_to_keysym(self.first.get(code) or next(name for name, c in CODES.items() if c == code))
 
     def get_modifier_mapping(self):
         return [[50, 62], [66], [37, 105], [64], [77], [], [133], []]
@@ -48,3 +52,63 @@ def test_the_keys_as_they_come_with_the_dictation_key_are_asked_for_first(key, h
     assert len(server.kept) == len(set(server.kept)) == 2 * 4 * 10  # and none of the others is forgotten
     w._grab(keys, False)
     assert not server.kept
+
+
+def watcher(key):
+    w = x11.KeyWatcher.__new__(x11.KeyWatcher)
+    w.d = w.root = server = Server()
+    w._mods, w._xkb, w.down = set(), 1, set()
+    w.d.pending_events = lambda: 0
+    w._pressed = lambda codes: bool(w.down & codes)
+    w.locks = []
+    w._lock = lambda: w.locks.append(w._capitals)
+    w.set_hotkey(key)
+    return w, server
+
+
+def test_ctrl_and_super_keep_the_other_keys_too():
+    w, server = watcher("Control_Super")
+    w._grab([XK.XK_space], True)
+    both = X.ControlMask | X.Mod4Mask
+    assert set(server.kept[:server.sent[0]]) == {(65, both | lock) for lock in (0, X.LockMask, X.Mod2Mask, X.LockMask | X.Mod2Mask)}, "first the ones that come with these two"
+    assert (65, both | X.ShiftMask) in server.kept and len(server.kept) == len(set(server.kept))
+    w._grab([XK.XK_space], False)
+    assert not server.kept
+
+
+def test_ctrl_and_super_count_when_both_are_down():
+    w, _ = watcher("Control_Super")
+    control, super_, letter = 37, 133, 57
+    assert w._dictates(letter, True) is None
+    w._mods, w.down = {control}, {control}
+    assert w._dictates(control, True) is False
+    w._mods, w.down = {control, super_}, {control, super_}
+    assert w._dictates(super_, True) is True
+    assert w._dictates(control, False) is False
+    w._mods, w.down = {control, super_}, {super_}  # the release of Ctrl got lost
+    assert w._dictates(super_, True) is False and w._mods == {super_}
+    w._mods, w.down, w.d.pending_events = {control, super_}, set(), lambda: 1  # both were let go of already, and that is still on its way
+    assert w._dictates(super_, True) is True
+
+
+def test_caps_lock_leaves_capitals_as_they_were_chosen():
+    w, _ = watcher("Caps_Lock")
+    shifts = {50}
+    assert w.code == 66 and w.locks == [False], "choosing it switches them off"
+    w.set_hotkey("Caps_Lock")
+    assert w.locks == [False], "once"
+    assert not w._for_capitals(True, shifts) and not w._for_capitals(False, shifts) and w.locks == [False] * 3
+    for on in (True, False):
+        w._mods, w.down = set(shifts), set(shifts)
+        assert w._for_capitals(True, shifts) and w._for_capitals(True, shifts), "holding it changes nothing"
+        w._mods, w.down = set(), set()
+        assert w._for_capitals(False, shifts), "with Shift let go of first"
+        assert w._capitals == on == w.locks[-1]
+        assert not w._for_capitals(True, shifts) and w.locks[-1] == on, "a dictation doesn't change them"
+        w._for_capitals(False, shifts)
+
+
+def test_a_caps_lock_that_changes_the_language_is_left_alone(monkeypatch):
+    first = {66: "ISO_Next_Group"}
+    monkeypatch.setattr(Server, "keycode_to_keysym", lambda self, code, _: XK.string_to_keysym(first.get(code, "a")) or 1)
+    assert watcher("Caps_Lock")[0].code == 0

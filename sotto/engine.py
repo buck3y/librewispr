@@ -388,6 +388,9 @@ class Engine(QObject):
         self.keys.set_letters(self._letters())
         self.keys.set_last(config["paste_key"])
         self.keys.start()
+        self._globe = self._timer(3000, self._quiet_globe)
+        if MAC:
+            self._globe.start()  # for whoever had chosen Fn before there was this
         if hasattr(self.desktop, "prepare"):
             self.desktop.prepare(config["paste_token"], lambda t: config.set("paste_token", t))
 
@@ -1437,8 +1440,17 @@ class Engine(QObject):
         if not self.recorder and (self._state in ("idle", "notice") if on else self._state == "processing" and not self.pending):
             self._set("processing" if on else "idle")
 
+    def _quiet_globe(self) -> None:
+        """On a Mac, Fn is also the globe key, which opens a window with emoji."""
+        if self.recorder:
+            return self._globe.start()  # later, or nobody would be told
+        if hasattr(self.keys, "quiet_globe") and (did := self.keys.quiet_globe()):
+            self.offer(did[0], "Undo", did[1], "It's your dictation key now. Choose another one, and it does again what it did before.")
+        return None
+
     def apply_config(self) -> None:
         self.keys.set_hotkey(self.config["hotkey"])
+        self._quiet_globe()
         self.keys.set_ask(self.config["ask_key"])
         self.keys.set_letters(self._letters())
         self.keys.set_last(self.config["paste_key"])

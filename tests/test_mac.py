@@ -114,3 +114,54 @@ def test_when_marking_fails_the_words_arrive_all_the_same(desk, monkeypatch):
     monkeypatch.setattr(desk.module._Words, "alloc", None)
     desk.engine.paste_text("Some words.")
     assert desk.wait(lambda: desk.pasted == ["Some words."], 2)
+
+
+KEY = ("com.apple.HIToolbox", "AppleFnUsageType")
+
+
+def test_the_globe_key_does_nothing_else_while_it_is_the_dictation_key(mac):
+    mac.prefs[KEY] = 2
+    k = mac.start().KeyWatcher("Alt_R", lambda *a: None)
+    assert k.quiet_globe() is None and mac.prefs[KEY] == 2
+    k.set_hotkey("Fn")
+    said, back = k.quiet_globe()
+    assert said == "The globe key no longer opens the emoji window" and mac.prefs[KEY] == 0
+    assert k.quiet_globe() is None, "with every other change in the settings"
+    k.set_hotkey("Alt_R")
+    assert k.quiet_globe() is None and mac.prefs[KEY] == 2, "it is as it was"
+    k.set_hotkey("Fn")
+    assert k.quiet_globe() and mac.prefs[KEY] == 0
+    back()  # Undo
+    assert mac.prefs[KEY] == 2
+    k = mac.start().KeyWatcher("Fn", lambda *a: None)
+    assert k.quiet_globe() is None and mac.prefs[KEY] == 2, "and it isn't done again behind anybody's back"
+
+
+def test_what_somebody_sets_in_the_settings_of_macos_stays(mac):
+    mac.prefs[KEY] = 3
+    k = mac.start().KeyWatcher("Fn", lambda *a: None)
+    assert k.quiet_globe()[0] == "The globe key no longer starts Apple's dictation"
+    mac.prefs[KEY] = 1
+    k.set_hotkey("Alt_R")
+    k.quiet_globe()
+    assert mac.prefs[KEY] == 1
+    mac.prefs[KEY] = 0  # chosen by hand, long before
+    k.set_hotkey("Fn")
+    assert k.quiet_globe() is None
+    k.set_hotkey("Alt_R")
+    k.quiet_globe()
+    assert mac.prefs[KEY] == 0, "so there's nothing to give back"
+
+
+def test_it_is_said_with_a_way_back(window, monkeypatch):
+    w, undone = window(), []
+    monkeypatch.setattr(w.engine.keys, "quiet_globe", lambda: ("The globe key no longer opens the emoji window", lambda: undone.append(1)), raising=False)
+    w.engine.recorder = object()
+    w.hub.set("hotkey", "Fn")
+    assert not w.engine.notice, "not while somebody is talking"
+    w.engine.recorder = None
+    w.engine._globe.setInterval(20)
+    w.engine._globe.start()
+    assert w.wait(lambda: w.engine.notice, 1) and w.engine.notice.startswith("The globe key") and w.engine.action == "Undo"
+    w.engine.act()
+    assert undone == [1]

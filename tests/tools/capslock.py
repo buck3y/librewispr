@@ -1,7 +1,8 @@
 """Caps Lock and Ctrl + Super as the dictation key on X11, with real key events: hundreds of quick presses, and how often something was wrong afterwards.
 SOTTO_TEST_DISPLAY=64 tests/tools/nested.sh .venv/bin/python tests/tools/capslock.py [how many]
+With all of the app, and dictations of a third of a second: tests/tools/quickly.py
 
-First the watcher alone, as fast as the keys can come. What counts: each press is told once, each release once, in this order, capitals are never on
+The watcher alone, as fast as the keys can come. What counts: each press is told once, each release once, in this order, capitals are never on
 afterwards, and letters that are typed in between come out small. Then with real capitals in between, with Shift."""
 import random
 import sys
