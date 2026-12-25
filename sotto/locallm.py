@@ -16,7 +16,8 @@ import tarfile
 import threading
 import time
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import httpx
@@ -70,6 +71,10 @@ _EARLIER = (12110,)  # still good for the models that came with them, so that no
 ROOMY = memory_gb() >= 15.5  # enough to keep the models of a dictation at hand
 ON_PROCESSOR: set[str] = set()  # models that run better without the graphics chip of this computer. best.py has measured it
 IDLE_S = 12 * 3600 if ROOMY else 1800  # how long they stay without being used. Loading a large one again takes ten seconds, and somebody would be waiting for it
+LOAD_S = 300   # a large model may take this long to load while the computer is busy
+SILENT_S = 60  # as long as the engine says at least this often that it's still at it
+AGAIN_S = 300  # after the graphics chip had no room, or its driver wasn't back yet: when to try it again
+TRIES = 3      # a driver that crashes each time isn't tried more often than this
 
 
 def _runtime() -> tuple[int, str, str, int] | None:
@@ -132,6 +137,25 @@ def remove(name: str) -> None:
         f.unlink(missing_ok=True)
 
 
+_unpacking = threading.Lock()
+
+
+def _fetch_engine(build: int, asset: str, sha: str, step: Callable[[int], None], stopped: Callable[[], bool]) -> None:
+    packed = root() / f"llama-b{build}-bin-{asset}"
+    _fetch(f"https://github.com/ggml-org/llama.cpp/releases/download/b{build}/{packed.name}", packed, sha, step, stopped)
+    tmp = root() / f"llama-b{build}.new"
+    shutil.rmtree(tmp, ignore_errors=True)
+    if asset.endswith(".zip"):
+        with zipfile.ZipFile(packed) as z:
+            z.extractall(tmp)
+    else:
+        with tarfile.open(packed) as t:
+            t.extractall(tmp, filter="data")
+    shutil.rmtree(root() / f"llama-b{build}", ignore_errors=True)
+    tmp.rename(root() / f"llama-b{build}")
+    packed.unlink()
+
+
 def download(name: str, progress: Callable[[float, str], None], stopped: Callable[[], bool] = lambda: False) -> None:
     m, runtime = _ALL[name], _runtime()
     if not runtime or not available(name):
@@ -148,20 +172,16 @@ def download(name: str, progress: Callable[[float, str], None], stopped: Callabl
         progress(min(0.99, done / ((m["mb"] + mb) * 1_000_000)), "Downloading")
 
     try:
-        if not _engine(build):
-            packed = root() / f"llama-b{build}-bin-{asset}"
-            _fetch(f"https://github.com/ggml-org/llama.cpp/releases/download/b{build}/{packed.name}", packed, sha, step, stopped)
-            tmp = root() / f"llama-b{build}.new"
-            shutil.rmtree(tmp, ignore_errors=True)
-            if asset.endswith(".zip"):
-                with zipfile.ZipFile(packed) as z:
-                    z.extractall(tmp)
-            else:
-                with tarfile.open(packed) as t:
-                    t.extractall(tmp, filter="data")
-            shutil.rmtree(root() / f"llama-b{build}", ignore_errors=True)
-            tmp.rename(root() / f"llama-b{build}")
-            packed.unlink()
+        while not _engine(build):
+            if not _unpacking.acquire(timeout=0.2):  # another model is fetching it, for both of them
+                if stopped():
+                    return
+                continue
+            try:
+                if not _engine(build):
+                    _fetch_engine(build, asset, sha, step, stopped)
+            finally:
+                _unpacking.release()
         if not _file(name).exists():
             _fetch(m["url"], _file(name), m["sha256"], step, stopped)
         if _eyes(name) and not _eyes(name).exists():
@@ -210,23 +230,27 @@ class LocalServer:
         self._idle_s, self._processor = idle, processor
         self._lock = threading.Lock()
         self._proc: subprocess.Popen | None = None
+        self._clock = threading.Lock()  # for the next three
         self._idle: threading.Timer | None = None
-        self._cpu_only = False
+        self._asked, self._used = 0, 0.0  # how many wait for an answer right now, and when the last one had it
+        self._failed, self._failures = 0.0, 0  # when it last didn't start with the graphics chip, and how often in a row
+        self.turn = threading.Lock()  # it answers one after the other. Who waits here and not there can still change their mind
         self.on_processor = False  # the one that is running
         self._closed = False
         self._ready = threading.Event()
+        self.first: Callable[[], None] | None = None  # what a model does once it's loaded, before anybody needs it
         self.name = ""
         self.url = ""
         self.key = ""
         self.extra: list[str] = []  # more options for the engine, for experiments
 
-    def _launch(self, name: str) -> bool:
+    def _launch(self, name: str, on_processor: bool = False) -> bool:
         engine = _engine(_ALL[name].get("since", 0))
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
         self.key, self.url, self.name = secrets.token_urlsafe(24), f"http://127.0.0.1:{port}/v1", name
-        cmd = [str(engine), "--model", str(_file(name)), "--host", "127.0.0.1", "--port", str(port), "--parallel", "1", "--sleep-idle-seconds", str(int(self._idle_s)),
+        cmd = [str(engine), "--model", str(_file(name)), "--host", "127.0.0.1", "--port", str(port), "--parallel", "1",
                "--jinja", "--threads", str(max(2, min(8, (os.cpu_count() or 4) // 2))),
                "--cache-ram", "256"]  # MB. By itself the engine keeps earlier prompts, up to 8 GB of them: 5 GB after 150 dictations
         big = name in NOTES_MODELS
@@ -236,7 +260,7 @@ class LocalServer:
             cmd += ["--ctx-size", "16384", "--mmproj", str(_eyes(name))]
         else:
             cmd += ["--ctx-size", "8192", "--spec-type", "ngram-cache", "--spec-draft-n-max", "32"]  # clean-up mostly copies, so guess ahead from the input
-        self.on_processor = self._without_graphics(name)
+        self.on_processor = on_processor or self._without_graphics(name)
         cmd += ["--device", "none"] if self.on_processor else ["--n-gpu-layers", "99"]
         cmd += self.extra
         env = {**os.environ, "LLAMA_API_KEY": self.key}
@@ -247,12 +271,16 @@ class LocalServer:
             cmd = ["nice", "-n", "10", *cmd]  # it may be writing while the lecture is still being transcribed
         self._proc = children.start(cmd, env=env, cwd=engine.parent, **quiet)
         _started(self._proc.pid)
-        end = time.monotonic() + 60
-        while time.monotonic() < end and self._proc.poll() is None and not self._closed:
+        begun = heard = time.monotonic()
+        while time.monotonic() < min(heard + SILENT_S, begun + LOAD_S) and self._proc.poll() is None and not self._closed:
             try:
                 if httpx.get(f"http://127.0.0.1:{port}/health", timeout=1, trust_env=False).is_success:
-                    self._ready.set()
-                    return True
+                    if self.first and not self._asked:
+                        self.first()
+                    if self._proc.poll() is None:
+                        self._ready.set()
+                        return True
+                heard = time.monotonic()  # still loading, it says
             except httpx.HTTPError:
                 pass
             time.sleep(0.05)
@@ -260,13 +288,46 @@ class LocalServer:
         return False
 
     def _without_graphics(self, name: str) -> bool:
-        return self._cpu_only or (name in ON_PROCESSOR if self._processor is None else self._processor)
+        if self._failures and (self._failures >= TRIES or time.monotonic() < self._failed + AGAIN_S):
+            return True
+        return name in ON_PROCESSOR if self._processor is None else self._processor
 
     def _end(self) -> None:
         if self._proc:
             children.end(self._proc)
         self._proc = None
         self._ready.clear()
+
+    @contextmanager
+    def busy(self) -> Iterator[None]:
+        """Around a question: somebody waits for the answer. Until it's there the model stays as it is, however long that takes."""
+        with self._clock:
+            self._asked += 1
+        try:
+            yield
+        finally:
+            with self._clock:
+                self._asked -= 1
+            self._rest()
+
+    def _rest(self) -> None:
+        """The time without use begins now."""
+        with self._clock:
+            if self._idle:
+                self._idle.cancel()
+            self._used, self._idle = time.monotonic(), threading.Timer(self._idle_s, self._leave)
+            self._idle.daemon = True
+            self._idle.start()
+
+    def _leave(self) -> None:
+        with self._lock:
+            if not self._asked and time.monotonic() - self._used > self._idle_s * 0.9:  # else somebody has come in the meantime
+                self._end()
+
+    def _try_again(self) -> None:
+        """With the graphics chip, while nobody waits. Otherwise the next dictation does it, and takes as long as loading does."""
+        if self.running and not self._asked:
+            self.ensure(self.name)
 
     def ready(self, name: str, wait: float) -> bool:
         """Like ensure(), but gives up waiting after a while. The start-up carries on, so the next try finds it ready."""
@@ -278,25 +339,27 @@ class LocalServer:
     def ensure(self, name: str) -> bool:
         """Have `name` running and ready. False if it can't be."""
         with self._lock:
-            if self._idle:
-                self._idle.cancel()
-            self._idle = threading.Timer(self._idle_s, self.stop)
-            self._idle.daemon = True
-            self._idle.start()
-            if self._proc and self._proc.poll() is None and self.name == name and self.on_processor == self._without_graphics(name):
-                return True
-            self._end()
-            if self._closed or not installed(name):
-                return False
             try:
-                if self._launch(name):
+                if self._proc and self._proc.poll() is None and self.name == name and (self._asked or self.on_processor == self._without_graphics(name)):
                     return True
-                if not self._cpu_only and not self._closed:  # some graphics drivers crash it
-                    self._cpu_only = True
-                    return self._launch(name)
+                self._end()
+                if self._closed or not installed(name):
+                    return False
+                if self._launch(name):
+                    self._failures = self._failures if self.on_processor else 0
+                    return True
+                if self.on_processor or self._closed:
+                    return False
+                self._failed, self._failures = time.monotonic(), self._failures + 1  # some graphics drivers crash it
+                if self._failures < TRIES:
+                    later = threading.Timer(AGAIN_S + 1, self._try_again)
+                    later.daemon = True
+                    later.start()
+                return self._launch(name, on_processor=True)
             except OSError:
-                pass
-            return False
+                return False
+            finally:
+                self._rest()
 
     @property
     def running(self) -> bool:

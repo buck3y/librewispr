@@ -17,7 +17,7 @@ c = Client(Config(Path(tempfile.mkdtemp()) / "config.json"))
 c.config.update({"llm_local": NAME})
 begun = time.monotonic()
 c.warm_up()
-print(f"ready after {time.monotonic() - begun:.1f} s, {'processor' if c.local_llm._cpu_only else 'graphics or processor'}", flush=True)
+print(f"ready after {time.monotonic() - begun:.1f} s, {'processor' if c.local_llm.on_processor else 'graphics or processor'}", flush=True)
 bad = 0
 for said, want, never in (("um can you send me the the report by friday no wait thursday end of day", "Thursday", "Friday"),
                           ("so uh why is quen so slow today", "Qwen", "uh ")):
