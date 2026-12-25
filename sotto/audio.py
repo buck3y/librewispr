@@ -517,8 +517,8 @@ class Recorder:
         """How long a pause (ms) ends a segment. Fussy at first, then less so as the segment grows. `soon`: for a dictation with a model that takes long over
         long pieces (16 seconds of sound take 2 seconds on a graphics chip in a laptop, 8 take 0.7), because somebody waits for the last one. With these pauses, 9 of 10
         times no more than 11 seconds are left when the key goes up; with longer ones it was 19. From 5 seconds on, clearly more words are misheard."""
-        if soon == "long":  # a quick model hears the last one, so there may be more left, and longer pieces are heard better
-            return float("inf") if seconds < 8 else 400 if seconds < 10 else 260 if seconds < 13 else 160 if seconds < 16 else 80 if seconds < 22 else 0
+        if soon == "long":  # a quick model hears a long rest. From 6 seconds on, 5 of 2000 words more are misheard than from 8, and a third less is left at the end
+            return float("inf") if seconds < 6 else 320 if seconds < 8 else 220 if seconds < 10 else 140 if seconds < 12 else 80 if seconds < 16 else 0
         if soon:
             return float("inf") if seconds < 8 else 240 if seconds < 10 else 160 if seconds < 13 else 100 if seconds < 17 else 60 if seconds < 24 else 0
         if seconds < cls.MIN_SEGMENT_S:

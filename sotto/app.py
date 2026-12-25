@@ -1205,6 +1205,7 @@ class App:
         self.fix = Fix(self.hub)
         self.retouch = Retouch(self.engine, self.store, self.qt)
         self.engine.wordsLearned.connect(self.hub.dataChanged)
+        self.retouch.teaching.connect(self.hub.emptyBin)  # a word that was just deleted may be the one that is taught again
         self.fix.opened.connect(self._show_fix)
         self.fix.closed.connect(lambda: self.right and self.right.hide())
         self.engine.on_us = self._on_us

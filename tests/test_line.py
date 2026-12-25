@@ -367,3 +367,11 @@ def test_an_agent_that_asks_at_once_hears_of_the_last_dictation(desk):  # noqa: 
     app.App._request(a, SimpleNamespace(disconnected=SimpleNamespace(connect=lambda f: None)), '{"do": "nothing that exists"}')
     assert [h["text"] for h in e.store.history(limit=5)] == ["The newest words."]
     assert desk.wait(lambda: e._ours is None, 3)  # or it would go on in the middle of another test
+
+
+def test_a_long_paragraph_leaves_little_for_the_end():
+    """Somebody waits for the last piece only, so it should be a short one, however long they talked."""
+    from test_ahead import HUSH, TALK
+    r, _, pieces = record(*[part for _ in range(12) for part in ((TALK, 2.4), (HUSH, 0.35))], soon="long")
+    seconds = [n / 2 / RATE for n, _ in pieces]
+    assert len(pieces) >= 3 and all(6 <= s < 9 for s in seconds) and len(r.so_far) / 2 / RATE < 9
