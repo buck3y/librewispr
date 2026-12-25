@@ -179,9 +179,9 @@ class Playing:
                     self._wake.wait(0.5) if not own else over.wait(0.5)
             except OSError as e:
                 self.trouble = f"{'the app' if own else 'everything'}: {e}"
-                if own:
+                if own and not self.alone:
                     break
-                self._wake.wait(3)
+                (over if own else self._wake).wait(3)  # once only the app is heard, nobody else records anything, so this has to work again
             if stream:
                 stream.stop()
         lane.over = True

@@ -303,6 +303,8 @@ class Playing:
                         client = _process_client(self.pid if own else _us, others=not own)
                         self.ways.append("app" if own else "everything but LibreWispr")
                     except (OSError, AttributeError):
+                        if own and self.alone:  # it was heard before, and by now nobody else records anything: try again
+                            raise
                         if own:
                             return
                         client = _speaker_client()
