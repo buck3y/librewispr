@@ -439,6 +439,25 @@ def test_finished_sentences_are_not_cleaned_twice(thinker, monkeypatch):
     assert thinker.got["text"] == f"{first} {last}".upper() and thinker.ears.cleaned.count(first) == 1
 
 
+def test_what_was_begun_without_the_open_project_makes_way(thinker):
+    thinker.look(sound(3))
+    time.sleep(0.1)
+    thinker.project = object()  # found in the meantime
+    thinker.finish(sound(3), time.monotonic(), said_all=True)
+    assert thinker.there.wait(3) and thinker.ears.halted == ["w0 w1 w2."] and thinker.ears.cleaned == ["w0 w1 w2."] * 2
+
+
+def test_words_from_a_server_dont_wait_for_the_project(tmp_path, monkeypatch):
+    monkeypatch.setattr(audio, "voice", lambda pcm, own=(), least=5: True)
+    monkeypatch.setattr(engine.project, "of_terminal", lambda *a, **k: time.sleep(3))
+    ears, there = Ears(tmp_path), threading.Event()
+    ears.config.data.update(stt_source="server", project_names=True)
+    s = engine.Session(ears, {"class": "ghostty", "title": "", "pid": 1}, Personal(), [], lambda *a: there.set())
+    s.start()
+    s.finish(bytes(RATE), time.monotonic())
+    assert there.wait(1.5)
+
+
 def test_a_cancelled_dictation_stops_thinking(thinker):
     thinker.look(sound(3))
     time.sleep(0.1)

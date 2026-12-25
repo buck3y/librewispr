@@ -10,6 +10,7 @@ dependencies = [
   "PySide6-Essentials>=6.8",
   "numpy>=1.26",
   "httpx>=0.27",
+  "h11>=0.14",
   "sherpa-onnx>=2.0",
   "onnxruntime>=1.24; sys_platform != 'darwin' or platform_machine == 'arm64'",
   "sounddevice>=0.5",

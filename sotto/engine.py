@@ -331,10 +331,12 @@ class Session(threading.Thread):
     def _said(self) -> str:
         return " ".join(b[1] for b in self._blocks)
 
-    def _prepare(self) -> None:
-        """What a text needs besides the words. On a busy disk or network this can take a while, and nobody should have to wait for it."""
+    def _check(self) -> None:
         with suppress(Exception):
             self.client.check(warm=True)
+
+    def _prepare(self) -> None:
+        """What a text needs besides the words. On a busy disk this can take a while, and nobody should have to wait for it."""
         with suppress(Exception):
             if self.client.config["project_names"] and not self.project:
                 window, found, guess = self.target.get("class", ""), None, False
@@ -410,7 +412,10 @@ class Session(threading.Thread):
             for about in parts:
                 begun = time.monotonic()
                 early = self._early.pop(about, None)
-                got = early.get(*about) if early and early.project is self.project else None
+                if early and early.project is not self.project:  # begun before it was known which project is open: anew, and not behind it
+                    early.halt.set()
+                    early = None
+                got = early.get(*about) if early else None
                 blocks.append((about[0], *(got or self._clean(*about)), pause))
                 pause = 0.0
                 if self._up.is_set():
@@ -418,10 +423,12 @@ class Session(threading.Thread):
             self._drop()
             self._pending = ""
         try:
+            checking = threading.Thread(target=self._check, name="sotto-check", daemon=True)
+            checking.start()
             self._set_up = threading.Thread(target=self._prepare, name="sotto-prepare", daemon=True)
             self._set_up.start()
             if self.client.config["stt_source"] != "builtin":
-                self._set_up.join()  # whether the speech server can be reached has to be known first
+                checking.join()  # whether the speech server can be reached has to be known first
             piece = 0
             while not last:
                 pcm, last, looked = self._q.get()
@@ -431,6 +438,8 @@ class Session(threading.Thread):
                     self._peek(piece)
                     continue
                 heard = self._hear(piece, pcm, looked)
+                if last:
+                    self._heard = time.monotonic()  # the time for the clean-up begins
                 if len(self.pcm) > 1 and self._made_up(heard, pcm):
                     log("voice: none in this piece, so what the model wrote doesn't count")
                     heard = ""
