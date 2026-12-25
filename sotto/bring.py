@@ -27,6 +27,16 @@ class Found(NamedTuple):
         return " and ".join(said) or "nothing"
 
 
+def decode(data: bytes) -> str:
+    """A file from anywhere: Excel on Windows still writes lists the way it did before there was UTF-8, and Müller must not become M\ufffdller."""
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return data.decode("utf-16", "replace")
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", "replace")
+
+
 def _alike(a: str, b: str) -> bool:
     """Could b be what a was misheard as? Then they belong together as a word and not as a snippet."""
     if len(b.split()) > 1 and a.lower() == "".join(w[0] for w in b.lower().split()):  # "omw" is short for "on my way"
@@ -51,6 +61,8 @@ def _rows(text: str) -> list[list[str]]:
         return rows
     if any(_ARROW.search(_BULLET.sub("", ln).strip()) for ln in lines):
         return [[c.strip().strip('"') for c in _ARROW.split(_BULLET.sub("", ln).strip(), maxsplit=1)] for ln in lines]
+    if len(lines) > 1 and "," not in text and len(counts := {ln.count(";") for ln in lines}) == 1 and counts != {0}:  # a spreadsheet in most of Europe
+        return _table(text, ";")
     quoted = '"' in text
     commas = [ln.strip(", ").count(",") for ln in lines]
     table = quoted or len(lines) > 1 and (min(commas) == max(commas) > 0 or max(commas) == 1)  # Flow has words alone and "misspelling,correction" in one file
@@ -102,7 +114,7 @@ def read(text: str) -> Found:
         a, b = (a, b) if a else (b, "")
         if not ours and b.lower() in ("true", "false", "yes", "no") or not ours and not arrows and re.fullmatch(r"(?:\d{1,4}|\d{4}-\d\d-\d\d[\dT:.Z +-]*|\d{1,2}[/.]\d{1,2}[/.]\d{2,4}[\d: APMapm]*)", b):  # some other column: a star, a count, a date
             b = ""
-        if not re.search(r"\w", a) or len(a) > 200:
+        if not re.search(r"\w", a) or len(a) > 200 or "\ufffd" in a + b:
             continue
         if ours and row[-1] == "snippet":
             snippets[a.lower()] = (a, b)

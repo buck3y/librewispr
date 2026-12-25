@@ -316,3 +316,42 @@ def test_the_space_before_the_next_dictation_survives(life):
     e._on_key("other", time.monotonic())  # what every key does
     life.press(*["back"] * 4, "kyra")
     assert e._spaced("about it", target) == " about it"
+
+
+def test_a_cursor_that_went_another_way_asks_nothing_silly(life):
+    """In terminals Ctrl + Left goes over "problem.", and in others only over the full stop."""
+    e = life.engine
+    e.typed.emit("This is a problem.", False)
+    life.press("word_left", "left", "back", "the")
+    e.stroke.emit("")
+    assert e.state == "idle" and e.notice == ""
+    c = keys("ask kira.", "left", "left", "left", "back", "y")  # in a name that was misheard, letters may be put right one by one
+    assert c.text == "ask kyra." and not c.torn() and c.fixes() == [("kira", "kyra")]
+    assert keys("This is a problem.", *["left"] * 5, "the").torn()
+
+
+def test_a_word_that_was_just_deleted_can_be_taught_again(life):
+    w = life
+    w.retouch.teaching.connect(w.hub.emptyBin)  # as in the app
+    w.hub.addWord("Kyra", "")
+    w.hub.deleteWord(w.store.words()[0]["id"])
+    w.engine.typed.emit("ask kirra", False)
+    w.press(*["back"] * 5, "Kyra")
+    w.engine.stroke.emit("")
+    w.engine.act() if w.engine.state == "notice" else None
+    w.hub.emptyBin()
+    id_ = w.store.add("ask keera", "ask keera", "x", 1, 1, True, True)
+    if w.store.words():
+        w.hub.deleteWord(w.store.words()[0]["id"])
+    w.hub.correct(id_, "", "ask Kyra")
+    w.hub.emptyBin()
+    assert [x["word"] for x in w.store.words()] == ["Kyra"] and w.store.personal().fix("ask keera")[0] == "ask Kyra"
+
+
+def test_a_damaged_database_doesnt_stop_a_correction(life, monkeypatch):
+    import sqlite3
+
+    def broken(*_, **__):
+        raise sqlite3.DatabaseError("database disk image is malformed")
+    monkeypatch.setattr(life.store, "learn_correction", broken)
+    assert life.hub.correct(0, "ask kira", "ask Kyra") == ([], "LibreWispr couldn't save this")

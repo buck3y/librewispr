@@ -15,7 +15,7 @@ from collections import Counter, deque
 from collections.abc import Callable
 from typing import NamedTuple
 
-from PySide6.QtCore import QObject, QTimer, Slot
+from PySide6.QtCore import QObject, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from . import learn
@@ -119,6 +119,15 @@ class Copy:
             out.append(fit)
         return sum(out) / len(out) if out else 0
 
+    def torn(self) -> bool:
+        """Were letters typed into the middle of an everyday word, so that it is none any more? "problthem": with this idea of a word, the cursor was somewhere else."""
+        for a, b, start, end in self._spots():
+            for w in re.finditer(r"\S+", self.text[start:end]) if all(map(learn.everyday, learn.WORD.findall(self.before[a:b]))) else ():
+                was = self._was[start + w.start():start + w.end()]
+                if None in was and any(n is not None and self.before[n].isalnum() for n in was) and not all(map(learn.ordinary, learn.WORD.findall(w[0]))):
+                    return True
+        return False
+
     def changes(self) -> list[tuple[str, str, int, int]]:
         """[(words that stood there, words that stand there now, from, to)]"""
         return [(self.before[a:b], self.text[c:d], c, d) for a, b, c, d in self._spots()]
@@ -193,6 +202,7 @@ class Fix(NamedTuple):
 
 class Retouch(QObject):
     """Between the keys and the dictionary."""
+    teaching = Signal()  # a word is about to go into the dictionary, and it may be among those that were just deleted
 
     def __init__(self, engine, store, parent=None):
         super().__init__(parent)
@@ -321,10 +331,11 @@ class Retouch(QObject):
             return
         found: list[Fix] = []
         if not (still and any(c.halfway() for c in self.copies)):
-            sense = {id(c): c.makes_sense() for c in self.copies}
+            likely = [c for c in self.copies if not c.torn()] or self.copies
+            sense = {id(c): c.makes_sense() for c in likely}
             best = max(sense.values())
             known = {t.word.lower(): t.word for t in self.store.personal().terms}
-            found = next(filter(None, (c.found(known) for c in sorted(self.copies, key=lambda c: -sense[id(c)]) if sense[id(c)] > best - 0.2)), [])
+            found = next(filter(None, (c.found(known) for c in sorted(likely, key=lambda c: -sense[id(c)]) if sense[id(c)] > best - 0.2)), [])
         # After a pause, a letter still belongs to it if it goes into the middle of the text, or where something was changed.
         self.begun = still and any(c.at < len(c.text) or any(start <= c.at <= end for _, _, start, end in c.changes()) for c in self.copies)
         personal = self.store.personal()
@@ -395,6 +406,7 @@ class Retouch(QObject):
         def add() -> None:
             self._waiting = deque(w for w in self._waiting if w != f)
             self._since = self._shown = 0.0
+            self.teaching.emit()
             if f.known and (old := next((w for w in self.store.words() if w["word"] == f.known), None)):
                 self.store.change_word(old["id"], f.typed, old["sounds"])
             else:

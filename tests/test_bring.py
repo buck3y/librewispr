@@ -69,3 +69,32 @@ def test_the_two_files_that_flow_imports():
 
 def test_a_list_with_one_comma_somewhere_is_still_a_list():
     assert bring.read("Priya\nKubernetes\nTom").words == [("Priya", ""), ("Kubernetes", ""), ("Tom", "")]
+
+
+def test_files_from_windows_keep_their_letters(window, monkeypatch, tmp_path):
+    from PySide6.QtWidgets import QFileDialog
+    w, words = window(), "Müller\nJürgen Groß\nAnaïs\nKyra"
+    for how in ("utf-8", "utf-8-sig", "cp1252", "utf-16"):
+        (tmp_path / "list.txt").write_bytes(words.encode(how))
+        monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a: (str(tmp_path / "list.txt"), ""))
+        assert w.hub.readList() == words, how
+    w.store.bring(words)
+    assert w.store.personal().fix("Ask Müller about it")[0] == "Ask Müller about it"
+    assert bring.read("M\ufffdller\nKyra").words == [("Kyra", "")], "what can't be read any more is no word"
+
+
+def test_a_table_with_semicolons():
+    assert bring.read("kira;Kyra\npria;Priya").words == [("Kyra", "kira"), ("Priya", "pria")]
+    assert bring.read("Kyra;\nPriya;").words == [("Kyra", ""), ("Priya", "")]
+
+
+def test_a_long_list_comes_in_quickly():
+    import time
+
+    from sotto.store import Store
+    s = Store(":memory:")
+    for w in ("Kaspian", "Keyboardio"):
+        s._learn_word(w, "used", 3)
+    begun = time.process_time()
+    s.bring("heard,typed\n" + "\n".join(f"{a}{b}x{c},{a.capitalize()}{b}ks{c}" for a in ("alpha", "render", "stock") for b in ("shelf", "cloud", "paper") for c in "abcdefghijklmnopqrstuvwxyz"))
+    assert len(s.words()) == 236 and time.process_time() - begun < 2
