@@ -1,4 +1,6 @@
 """What a paste leaves behind: on the clipboard, and before the next words. The clipboard here is a stand-in. The real one: tests/tools/platform_e2e.py."""
+import time
+
 import pytest
 from PySide6.QtCore import QMimeData, QTimer
 from PySide6.QtGui import QClipboard
@@ -120,6 +122,28 @@ def test_a_space_only_where_the_last_words_stand(desk):
     assert desk.say("Three.") == "Three." and desk.say("Four.") == " Four."
     desk.desk.front = first
     assert desk.say("Five.") == "Five."
+
+
+def test_reading_back_clicking_and_thinking_dont_glue_sentences_together(desk, monkeypatch):
+    """In a terminal, a click moves no cursor. Any key does, or it sends what is there."""
+    e = desk.engine
+    desk.desk.front = {**desk.desk.front, "class": "com.mitchellh.ghostty", "terminal": True}
+    assert desk.say("One.") == "One."
+    e._on_key("click", time.monotonic())
+    assert desk.say("Two.") == " Two."
+    began = time.monotonic
+    monkeypatch.setattr(engine.time, "monotonic", lambda: began() + 900)
+    assert desk.say("Three, after a quarter of an hour.").startswith(" Three")
+    e._on_key("other", time.monotonic())
+    assert desk.say("Four.") == "Four.", "something was typed, perhaps Enter"
+    desk.desk.front = {**desk.desk.front, "class": "Slack", "terminal": False, "window": 3}
+    assert desk.say("Five.") == "Five." and desk.say("Six.") == " Six."
+    e._on_key("click", time.monotonic())
+    assert desk.say("Seven.") == "Seven.", "elsewhere, it puts the cursor somewhere"
+
+
+def test_no_second_space_after_a_line_break(desk):
+    assert desk.say("A list:\n- one\n") and desk.say("Two.") == "Two."
 
 
 def test_no_space_after_press_enter(desk):

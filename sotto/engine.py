@@ -1,6 +1,7 @@
 """The dictation state machine: hotkey -> microphone -> transcript -> clean text -> paste."""
 from __future__ import annotations
 
+import itertools
 import os
 import queue
 import sqlite3
@@ -25,6 +26,7 @@ from .learn import Personal
 from .store import Store
 from .system import LINUX, MAC, WINDOWS
 
+THINKS_S = 1800       # between two dictations, somebody may think for this long. Any key they press meanwhile ends it
 TAP_S = 0.28          # shorter than this is a tap, not a hold
 SHORTCUT_S = 1.0      # another key this soon means a shortcut; later it's a slip, and what was said must not be lost
 QUIET_S = 6           # recording this long without hearing anyone is worth a warning
@@ -58,6 +60,9 @@ class Caret(NamedTuple):
     target: dict
 
 
+_TICKETS = itertools.count(1)
+
+
 class Session(threading.Thread):
     """Transcribes and cleans one dictation, starting while it is still being spoken."""
 
@@ -65,6 +70,7 @@ class Session(threading.Thread):
         super().__init__(name="sotto-session", daemon=True)
         cfg = client.config
         self.client, self.done = client, done
+        self.ticket = next(_TICKETS)  # names its pieces for the speech model. Not id(self): the next session may get the same one, and with it these words
         self.personal, self.snippets, self.habits, self.earlier = personal, snippets, habits or Habits(), earlier
         self.target = target or {}
         self.category = text.categorize(self.target.get("class", ""), self.target.get("title", ""))
@@ -136,7 +142,7 @@ class Session(threading.Thread):
         if not look or look[0] != piece or self._ahead and self._ahead[:2] == (piece, len(look[1])):
             return
         self._hearing = piece, len(look[1])
-        words = self.client.peek(look[1], f"{id(self)}-{piece}", lambda: self._finished == piece)
+        words = self.client.peek(look[1], f"{self.ticket}-{piece}", lambda: self._finished == piece)
         self._hearing = None
         if words is not None:
             self._ahead = piece, len(look[1]), words
@@ -144,7 +150,7 @@ class Session(threading.Thread):
     def _hear(self, piece: int, pcm: bytes, said_all: bool) -> str:
         if said_all and self._ahead and self._newest and self._ahead[:2] == (piece, len(self._newest[1])) and self._newest[0] == piece:
             return self._ahead[2]
-        return self.client.transcribe(pcm, f"{id(self)}-{piece}") if self._ahead and self._ahead[0] == piece else self.client.transcribe(pcm)
+        return self.client.transcribe(pcm, f"{self.ticket}-{piece}") if self._ahead and self._ahead[0] == piece else self.client.transcribe(pcm)
 
     def _clean(self, raw: str, before: str) -> tuple[str, bool, str]:
         """The text, whether a model tidied it, and how it would have been without this person's habits, which is what new ones are learned from."""
@@ -316,6 +322,7 @@ class Engine(QObject):
         self.outbox: list[tuple[Session, dict]] = []
         self._pressed_at = self._started = 0.0
         self._caret: Caret | None = None
+        self._ended: Caret | None = None  # the same, but a click in a terminal doesn't end it: that moves no cursor there
         self._last_id = -1  # of the last dictation in the history, 0 when it isn't kept there, -1 when there is none
         self._last_raw = ""
         self.card = None  # to put the last text right: fix.py
@@ -558,7 +565,7 @@ class Engine(QObject):
             self.togglePill()
         else:
             if not (self.on_us() if what == "click" else self.card and self.card.active):  # on the card, nothing happens to the text
-                self._caret = None
+                self._moved(what == "click")
             # Hotkey plus another key is an ordinary shortcut, not dictation.
             if what == "other" and active and not self._free and at - self._pressed_at < SHORTCUT_S and (self.config["hotkey"].endswith("_R") or self.config["hotkey"] == "Fn"):
                 self.cancel(silent=True)
@@ -769,7 +776,7 @@ class Engine(QObject):
                 or not target or not target.get("terminal") or target.get("window") != session.target.get("window"):
             return
         if self.desktop.clicked():
-            self._caret = None
+            self._moved(True)
         session.sent, session.sent_to, self._begun = done, target.get("window"), session
         self._paste(self._spaced(done, target), target)
 
@@ -785,9 +792,16 @@ class Engine(QObject):
 
     def _spaced(self, out: str, target: dict) -> str:
         """Straight after our own text, a space is needed. Where the app can't be known (Wayland), only trust that for a moment."""
-        if self._caret and (self._caret.app, self._caret.target.get("window")) == (target["class"], target.get("window")) and time.monotonic() - self._caret.at < (120 if target["class"] else 12):
-            return " " + out
+        end = self._ended
+        if end and (end.app, end.target.get("window")) == (target["class"], target.get("window")) and time.monotonic() - end.at < (THINKS_S if target["class"] else 12):
+            return out if end.text[-1:].isspace() or out[:1].isspace() else " " + out
         return out
+
+    def _moved(self, by_click: bool) -> None:
+        """Somebody typed or clicked, so the cursor may be somewhere else now."""
+        self._caret = None
+        if not (by_click and self._ended and self._ended.target.get("terminal")):
+            self._ended = None
 
     def _follow_up(self, session: Session, out: str, target: dict) -> bool:
         """The end of a text whose beginning is there already. False if that can't be."""
@@ -855,7 +869,7 @@ class Engine(QObject):
         if target is None:
             return self._leave(out)
         if self.desktop.clicked():
-            self._caret = None
+            self._moved(True)
         if session.sent:
             if not self._follow_up(session, out, target):
                 return
@@ -1126,7 +1140,7 @@ class Engine(QObject):
             return self._flush()
         log("paste: keys sent")
         now = time.monotonic()
-        self._caret = Caret(target["class"], now, mine.text(), target)
+        self._caret = self._ended = Caret(target["class"], now, mine.text(), target)
         self._restore(mine, now, target)
 
     def _restore(self, mine: ClipboardText, since: float, target: dict) -> None:
@@ -1141,7 +1155,7 @@ class Engine(QObject):
                 self._pasting, self._begun = False, None
                 if self._enter_after:
                     self._enter_after = False
-                    self._caret = None  # most likely sent
+                    self._caret = self._ended = None  # most likely sent
                     QTimer.singleShot(60, lambda: (self.keys.ignore_for(0.25), self.desktop.press_enter()))
                 if self.outbox:
                     return self._flush() if not self.recorder or self._free else QTimer.singleShot(60, step)
@@ -1238,7 +1252,7 @@ class Engine(QObject):
                 self._restore(mine, when, caret.target)
                 return arrived(when)
             log("swap: not possible")
-            self._pasting, self._ours, self._saved, self._caret = False, None, None, None
+            self._pasting, self._ours, self._saved, self._caret, self._ended = False, None, None, None, None
             done(False)
             return self._flush()
 
@@ -1246,7 +1260,7 @@ class Engine(QObject):
             """A box that has been locked meanwhile lets text be highlighted, but may never come to fetch the new one."""
             if mine.served <= when and time.monotonic() - when < 1:
                 return QTimer.singleShot(20, lambda: arrived(when))
-            self._caret = self._caret if mine.served > when else None
+            self._caret = self._ended = self._caret if mine.served > when else None
             return done(mine.served > when)
 
         def ready() -> None:

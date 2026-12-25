@@ -52,6 +52,9 @@ def keycode(d, name: str) -> int:
     return code
 
 
+_WHEEL = (4, 5, 6, 7)  # X11 calls each step of it a button. Reading back moves no cursor
+
+
 class KeyWatcher(threading.Thread):
     """Calls on_key("down" | "up" | "other" | "escape" | "click", time) from its own thread."""
     REPLY, LAST = "Alt", "Alt + Shift + Z"
@@ -205,7 +208,8 @@ class KeyWatcher(threading.Thread):
                 by_hand = bool(self._pretend) and struct.unpack("=HIIH", bytes(ev._data["data"])[:12])[3] not in self._pretend
                 self.touched = time.monotonic() if by_hand else self.touched
             if kind == _RAW_BUTTON:
-                self.on_key("click", time.monotonic())
+                if struct.unpack("=HII", bytes(ev._data["data"])[:10])[2] not in _WHEEL:
+                    self.on_key("click", time.monotonic())
                 continue
             if ev.type == X.KeyRelease and ev.detail == z and not self._pressed({z}):  # raw events don't tell when a key that is kept from other apps comes up. Holding it down says so again and again
                 z_down = False

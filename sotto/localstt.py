@@ -216,8 +216,6 @@ class Recognizer:
         self._proc: subprocess.Popen | None = None
         self._pipe = None
         self._idle: threading.Timer | None = None
-        self._said = "", ""    # the piece that is being spoken, and the words in it so far
-        self._marker = "", ""  # where the engine is, and how it wants a sound marked in a question
         self._big = None  # llama.cpp's server, for the models it runs
         self._closed = False
         self._door = None  # where the helper knocks while it's starting
@@ -288,25 +286,21 @@ class Recognizer:
             raise SpeechError("The speech model couldn't start")
         return self._big
 
-    def _listen(self, name: str, pcm: bytes, language: str, talk: str = "") -> str:
-        """With `talk`, the model goes on from the words it heard in an earlier part of the same piece, all but the last few."""
+    def _listen(self, name: str, pcm: bytes, language: str) -> str:
+        """Always the whole piece, from its first word. Going on from the words that were heard while it was still being spoken saves a tenth of a second,
+        and keeps whatever was misheard then, or says a word twice where it goes on."""
         out = []
-        pieces = audio.short(pcm)
-        for piece in pieces:
-            known = self._said[1] if talk and self._said[0] == talk and len(pieces) == 1 else ""
+        for piece in audio.short(pcm):
             for attempt in (1, 2):
                 s = self._server(name)
                 try:
-                    out.append(self._go_on(s, piece, language, known) if known else self._transcribe(s, name, piece, language))
+                    out.append(self._transcribe(s, name, piece, language))
                     break
                 except (httpx.HTTPError, ValueError, KeyError):
                     s.stop()
                     if attempt == 2 or self._closed:
                         raise SpeechError("The speech model stopped working") from None
-        heard = " ".join(filter(None, out))
-        if talk:
-            self._said = talk, " ".join(heard.split()[:-3])  # the end may still change with what comes after it
-        return heard
+        return " ".join(filter(None, out))
 
     @staticmethod
     def _transcribe(s, name: str, pcm: bytes, language: str) -> str:
@@ -314,19 +308,6 @@ class Recognizer:
                        data={"model": name, "response_format": "json", "temperature": "0", **({"language": language} if language else {})}, timeout=httpx.Timeout(120, connect=5), trust_env=False)
         r.raise_for_status()
         return str(r.json()["text"]).strip()
-
-    def _go_on(self, s, pcm: bytes, language: str, known: str) -> str:
-        """The same question as the engine asks for a transcription, with the beginning of the answer."""
-        root_, headers = s.url.removesuffix("/v1"), {"Authorization": f"Bearer {s.key}"}
-        if self._marker[0] != s.url:  # another one each time the engine starts
-            r = httpx.get(f"{root_}/props", headers=headers, timeout=5, trust_env=False)
-            r.raise_for_status()
-            self._marker = s.url, str(r.json()["media_marker"])
-        prompt = f"{self._marker[1]}<|startofcontext|><|startoftranscript|><|pnc|><|verbatim|><|{language or 'unklang'}|> {known}"
-        r = httpx.post(f"{root_}/completion", headers=headers, timeout=httpx.Timeout(120, connect=5), trust_env=False,
-                       json={"prompt": {"prompt_string": prompt, "multimodal_data": [base64.b64encode(audio.wav_bytes(pcm)).decode()]}, "temperature": 0, "n_predict": 60 + len(pcm) // 2 // audio.RATE * 12})
-        r.raise_for_status()
-        return f"{known}{r.json()['content']}".strip()
 
     def _ask(self, request: dict, pcm: bytes, wanted: Callable[[], bool] = lambda: True):
         with self._lock:
@@ -373,13 +354,13 @@ class Recognizer:
     def transcribe(self, name: str, pcm: bytes, language: str = "", clean: bool = False, talk: str = "") -> str:
         """`talk`: the name of a piece that `peek` has heard the beginning of."""
         if _llama(name):
-            return self._listen(name, pcm, language, talk)
+            return self._listen(name, pcm, language)
         return self._ask({"model": name, "language": language, "clean": clean, "talk": talk}, pcm)
 
     def peek(self, name: str, pcm: bytes, language: str, clean: bool, talk: str, wanted: Callable[[], bool]) -> str | None:
         """What has been said so far, while somebody is still speaking. None if it was stopped by `hurry`, or not `wanted` any more."""
-        if _llama(name):  # can't be stopped halfway, but is done within a second, and what comes next can go on from it
-            return self._listen(name, pcm, language, talk) if wanted() else None
+        if _llama(name):  # can't be stopped halfway, but is done within a second
+            return self._listen(name, pcm, language) if wanted() else None
         return self._ask({"model": name, "language": language, "clean": clean, "talk": talk, "peek": True}, pcm, wanted)
 
     def hurry(self) -> None:

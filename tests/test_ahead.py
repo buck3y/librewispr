@@ -276,15 +276,31 @@ def test_a_stop_that_comes_too_late_does_no_harm(slow):
     assert slow.transcribe("cohere", second, "en") == "yes"
 
 
-def test_the_larger_model_goes_on_from_what_it_has_heard(monkeypatch):
+def test_the_larger_model_always_hears_the_whole_piece(monkeypatch):
+    """Nothing of what was heard before goes into the next question: neither from an earlier look at this piece, nor from another dictation."""
     r, asked = localstt.Recognizer(), []
     monkeypatch.setattr(r, "_server", lambda name: None)
-    monkeypatch.setattr(r, "_transcribe", lambda s, name, pcm, language: asked.append("") or "Send the report to Ana by Friday")
-    monkeypatch.setattr(r, "_go_on", lambda s, pcm, language, known: asked.append(known) or f"{known} Ana by Friday, please.")
-    pcm = b"\0\0" * RATE
-    assert r.peek("cohere-2b", pcm, "en", False, "a", lambda: True).startswith("Send") and r.peek("cohere-2b", pcm, "en", False, "a", lambda: False) is None
-    assert r.transcribe("cohere-2b", pcm, "en", talk="a") == "Send the report to Ana by Friday, please."
-    assert asked == ["", "Send the report to"], "without the last words, which may still change"
-    r.transcribe("cohere-2b", pcm, "en", talk="b")
-    r.transcribe("cohere-2b", pcm, "en")
-    assert asked[2:] == ["", ""], "another piece begins at the beginning"
+    monkeypatch.setattr(r, "_transcribe", lambda s, name, pcm, language: asked.append((name, pcm, language)) or f"words {len(asked)}")
+    a, b = b"\0\0" * RATE, b"\1\0" * RATE
+    assert r.peek("cohere-2b", a, "en", False, "1-0", lambda: True) == "words 1" and r.peek("cohere-2b", a, "en", False, "1-0", lambda: False) is None
+    assert r.transcribe("cohere-2b", a + b, "en", talk="1-0") == "words 2" and r.transcribe("cohere-2b", b, "en", talk="1-0") == "words 3"
+    assert asked == [("cohere-2b", a, "en"), ("cohere-2b", a + b, "en"), ("cohere-2b", b, "en")]
+
+
+def test_words_never_move_from_one_dictation_into_the_next(tmp_path):
+    """The name of a piece was the address of its session in memory. The next session often gets the same one, and began with the words of the one before."""
+    names, ears = [], Ears(tmp_path)
+    ears.peek = lambda pcm, talk, wanted: names.append(talk) or "heard"
+    for _ in range(60):
+        there = threading.Event()
+        s = engine.Session(ears, None, Personal(), [], lambda *a, there=there: there.set())
+        s.look(b"\0\0" * RATE)
+        s.start()
+        end = time.monotonic() + 3
+        while time.monotonic() < end and not s._ahead:
+            time.sleep(0.001)
+        s.finish(b"\0\0" * RATE * 2, 0.0)
+        assert there.wait(5)
+        s.join()
+        del s
+    assert len(names) == len(set(names)) == 60

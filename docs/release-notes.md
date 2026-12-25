@@ -1,4 +1,14 @@
-# 0.9.1
+# 0.9.2
+
+This version corrects errors in 0.9.1. Everybody who uses 0.9.1 should update.
+
+- **Words of one dictation could appear at the beginning of the next.** This happened with the larger speech model, mostly with several short dictations in a row.
+- **A word could be written twice** in a long dictation with that model.
+- **The space between two dictations was missing** after scrolling with the mouse wheel or clicking into a terminal, or after a pause of more than two minutes.
+
+New: hold the dictation key and press H, and the pill drops out of sight until you dictate. One tap on the key gets it back.
+
+# 0.9
 
 The first version of LibreWispr under its new name. It takes notes of calls and lectures, answers questions about your own words, keeps several computers in step, and is faster than before.
 
@@ -6,11 +16,11 @@ The first version of LibreWispr under its new name. It takes notes of calls and 
 
 | Your computer | File |
 | --- | --- |
-| Windows 10 or 11 | `LibreWispr-0.9.1-setup.exe` |
-| Mac with Apple silicon, macOS 14 or later | `LibreWispr-0.9.1-apple-silicon.dmg` |
-| Mac with an Intel processor, macOS 14 or later | `LibreWispr-0.9.1-intel.dmg` |
-| Ubuntu, Debian, Linux Mint, Pop!_OS | `librewispr_0.9.1_amd64.deb` |
-| Other GNU/Linux systems | `LibreWispr-0.9.1-x86_64.AppImage` |
+| Windows 10 or 11 | `LibreWispr-0.9.2-setup.exe` |
+| Mac with Apple silicon, macOS 14 or later | `LibreWispr-0.9.2-apple-silicon.dmg` |
+| Mac with an Intel processor, macOS 14 or later | `LibreWispr-0.9.2-intel.dmg` |
+| Ubuntu, Debian, Linux Mint, Pop!_OS | `librewispr_0.9.2_amd64.deb` |
+| Other GNU/Linux systems | `LibreWispr-0.9.2-x86_64.AppImage` |
 
 Windows and macOS show a warning at first launch, because the installers are not signed with a commercial certificate. The [installation guide](https://github.com/librewispr-org/librewispr-app/blob/main/docs/install.md) explains how to proceed and how to verify your download.
 
