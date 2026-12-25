@@ -260,7 +260,7 @@ def test_a_word_they_have_needs_no_question(life):
     e.typed.emit("Ask kara", False)
     life.press(*["back"] * 4, "Kyra", "")
     assert e.state == "idle" and life.store.db.execute("SELECT heard FROM confusions WHERE typed='Kyra'").fetchone()[0] == "kara"
-    assert life.said == ["Got it. “kara” becomes “Kyra” from now on."], "but it says so, or it looks as if nothing had happened"
+    assert life.said == ["Got it. LibreWispr knows that “kara” can mean “Kyra”."], "but it says so, or it looks as if nothing had happened"
     e.typed.emit("Ask kara", False)
     life.press(*["back"] * 4, "Kyra", "")
     assert len(life.said) == 1, "once"

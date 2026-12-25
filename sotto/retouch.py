@@ -336,10 +336,10 @@ class Retouch(QObject):
             self._had.add(pair)
             mine = known.get(f.typed.lower(), "")
             if mine and f.heard.lower() != mine.lower():  # it's theirs already: only the mishearing is new
-                new, always = (f.heard.lower(), mine) not in personal.confusions, learn.would_change(personal, f.heard, mine)
+                new = (f.heard.lower(), mine) not in personal.confusions
                 self.store.learn_fix(f.heard, mine)
                 if new and mine == f.typed and not self._waiting:
-                    self._learned = f"Got it. “{f.heard}” becomes “{mine}” from now on." if always else f"Got it. LibreWispr listens for {mine} there."
+                    self._learned = f"Got it. LibreWispr knows that “{f.heard}” can mean “{mine}”."
             if mine == f.typed:
                 continue
             f = f._replace(known=mine)
