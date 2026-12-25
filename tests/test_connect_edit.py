@@ -45,6 +45,24 @@ def test_taking_out_after_someone_else_wrote_the_file():
     assert json.loads(edit.remove('{\n  "a": 1, // x, y,\n  "sotto": 2 // ours\n}'.replace(" // ours", ""), ("sotto",)).replace("// x, y,", "")) == {"a": 1}
 
 
+def test_remarks_in_odd_places():
+    """Two on one line, and the entry went into the wrong section. One after the last comma, and the file couldn't be read any more."""
+    text = '{ /* mine */ "tools": { /* none yet */\n    "a": 1\n  }\n}\n'
+    new = edit.put(text, ("mcpServers", "sotto"), ENTRY)
+    assert edit.parse(new).value == {"mcpServers": {"sotto": ENTRY}, "tools": {"a": 1}} and edit.parse(edit.remove(new, ("mcpServers", "sotto"))).value == {"tools": {"a": 1}}
+    for text, left in (('{"a": 1, // note\n "sotto": 2}\n', {"a": 1}), ('{ // note\n "sotto": 2}', {}), ('{"a": 1, // note\r\n "sotto": 2, "b": "// no"}', {"a": 1, "b": "// no"}), ('{"a": "// no",\n "sotto": 2}', {"a": "// no"})):
+        out = edit.remove(text, ("sotto",))
+        assert edit.parse(out).value == left and ("// note" in out) == ("// note" in text)
+
+
+def test_a_result_that_isnt_right_is_never_written(monkeypatch):
+    monkeypatch.setattr(edit, "_insert", lambda text, *_: text)
+    monkeypatch.setattr(edit, "_cut", lambda text, *_: text)
+    for change in (lambda: edit.put("{}", ("sotto",), 1), lambda: edit.add('{"a": [1]}', ("a",), 2), lambda: edit.remove('{"sotto": 1}', ("sotto",))):
+        with pytest.raises(edit.Unreadable):
+            change()
+
+
 @pytest.mark.parametrize("text", ["{", '{"a": }', '{"a": 1} x', '{"a" 1}', "[1]", '{"a": 1 "b": 2}', '{"a": "b\n"}', '{"a": 1, "a": 2}', "nope", '{"a": 01x}'])
 def test_broken_files_are_refused(text):
     with pytest.raises(edit.Unreadable) as e:
