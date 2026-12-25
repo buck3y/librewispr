@@ -17,6 +17,7 @@ linux = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="looks i
 @pytest.mark.parametrize("fronts, kind", [
     ([{5: "claude", 6: "sotto"}], "claude"),   # with a helper of its own
     ([{5: "2.1.356"}], "claude"),              # its file is named after its version
+    ([{5: "claude.exe"}], "claude"),           # from npm, on every system
     ([{5: "bash"}], ""),
     ([{5: "aider"}], ""),                      # takes no pictures this way
     ([{5: "claude"}, {9: "bash"}], ""),        # two tabs, and it isn't sure which one is in front

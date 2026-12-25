@@ -50,7 +50,8 @@ def _run(name: str, *args: str, stdin: str | None = None) -> tuple[bool, str]:
 
 
 def kind_of(program: str) -> str:
-    return "claude" if re.fullmatch(r"\d+\.\d+\.\d+", program) else program  # Claude Code's own file is named after its version
+    program = program.removesuffix(".exe")  # npm's Claude Code is called that on every system
+    return "claude" if re.fullmatch(r"\d+\.\d+\.\d+", program) else program  # and otherwise its file is named after its version
 
 
 def _name(label: str, kind: str, folder: str) -> str:
