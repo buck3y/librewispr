@@ -69,6 +69,7 @@ def test_there_is_never_more_than_one_and_never_none(windows):
 
 
 CAPS, CTRL, WIN, SHIFT, ALT, NOTHING = 0x14, 0xA2, 0x5B, 0xA0, 0xA4, 0xE8
+CTRL_, SHIFT_ = 0x11, 0x10  # either side
 
 
 def test_caps_lock_is_kept_from_windows(windows):
@@ -209,3 +210,65 @@ def test_the_other_keys_work_as_before(windows):
     board.key(0x1B, False)
     board.key(HOT, False)
     assert said == ["down", "space", "escape", "up"] and board.reached == [(HOT, True), (HOT, True), (HOT, False)]
+
+
+@pytest.mark.parametrize("name", ["Menu", "Insert", "Pause", "Scroll_Lock", "F1", "F13", "F24"])
+def test_a_key_that_does_something_by_itself_is_kept_from_the_program_in_front(windows, name):
+    """Menu opened one each time, and F13 wrote ~~~~ into a shell."""
+    module, board, said, watch = windows
+    watch(name)
+    vk, desktop = module._VK[name], module.Desktop()
+    for _ in range(20):
+        for _ in range(5):
+            board.key(vk, True)
+            assert desktop.key_down(name)
+        board.key(vk, False)
+        assert not desktop.key_down(name)
+    assert said == ["down", "up"] * 20 and not board.reached
+    module.Desktop().paste({"mintty": True})  # our own Shift + Insert still gets there
+    board.key(SHIFT, False)
+    assert (0x2D, True) in board.reached
+
+
+def test_right_alt_opens_no_menu(windows):
+    module, board, said, watch = windows
+    watch("Alt_R")
+    board.key(0xA5, True)
+    board.key(0xA5, True)
+    board.key(0xA5, False)
+    assert said == ["down", "up"] and not board.held, "but it reaches the program, because AltGr is needed for signs such as @"
+    assert (NOTHING, True) in board.reached[board.reached.index((0xA5, True)):board.reached.index((0xA5, False))]
+
+
+TERMINAL = {1: (0, "explorer"), 10: (1, "windowsterminal"), 11: (10, "openconsole"), 12: (10, "powershell")}
+
+
+def fill(value):
+    return lambda window, buf, n: setattr(buf, "value", value) or len(value)
+
+
+@pytest.mark.parametrize("processes, target, there", [
+    ({**TERMINAL, 13: (12, "claude")}, {"class": "WindowsTerminal", "pid": 10}, [{12: "powershell", 13: "claude"}]),
+    ({**TERMINAL, 13: (12, "grok")}, {"class": "WindowsTerminal", "pid": 10}, [{12: "powershell", 13: "grok"}]),
+    ({**TERMINAL, 13: (12, "claude"), 20: (1, "cmd"), 21: (20, "conhost")}, {"class": "cmd", "pid": 20}, [{20: "cmd", 21: "conhost"}])])
+def test_what_runs_in_the_console_in_front(windows, monkeypatch, processes, target, there):
+    module, *_ = windows
+    monkeypatch.setattr(module, "_processes", lambda: processes)
+    module.user32.GetClassNameW = fill("ConsoleWindowClass" if target["class"] == "cmd" else "CASCADIA_HOSTING_WINDOW_CLASS")
+    assert module.in_front({"title": "", "window": 1, **target}) == there
+
+
+@pytest.mark.parametrize("program, kind, keys", [("cmd", "ConsoleWindowClass", [CTRL_, SHIFT_, 0x43]), ("ubuntu", "ConsoleWindowClass", [CTRL_, SHIFT_, 0x43]), ("claude", "ConsoleWindowClass", [CTRL_, SHIFT_, 0x43]),
+                                                 ("WindowsTerminal", "CASCADIA_HOSTING_WINDOW_CLASS", [CTRL_, SHIFT_, 0x43]), ("mintty", "mintty", [CTRL_, 0x2D]), ("notepad", "Notepad", [CTRL_, 0x43])])
+def test_reading_what_is_highlighted_interrupts_no_program(windows, monkeypatch, program, kind, keys):
+    """A console window belongs to whatever was started in it, and there Ctrl + C ends that."""
+    module, board, *_ = windows
+    module.user32.GetForegroundWindow, module.user32.GetClassNameW, module.user32.GetWindowTextW = (lambda: 7), fill(kind), fill("title")
+    monkeypatch.setattr(module, "_program", lambda window: (program, 4711))
+    desktop = module.Desktop()
+    front = desktop.focused()
+    desktop.copy(front)
+    assert [vk for vk, down, _ in board.queue if down] == keys
+    board.queue.clear()
+    desktop.paste(front)
+    assert [vk for vk, down, _ in board.queue if down] == ([SHIFT_, 0x2D] if program == "mintty" else [CTRL_, 0x56]), "pasting is what it was"
