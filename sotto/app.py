@@ -1215,8 +1215,8 @@ class App:
         if not hidden or not self.config["setup_done"]:
             self.show()
         # Let Python see Ctrl+C / SIGTERM while Qt's loop is running.
-        signal.signal(signal.SIGINT, lambda *_: self.qt.quit())
-        signal.signal(signal.SIGTERM, lambda *_: self.qt.quit())
+        for end in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(end, lambda *_: QTimer.singleShot(0, self.qt.quit))  # by a timer, because before the loop runs, Qt forgets a quit
         self._beat = QTimer(interval=400)
         tidy(first=True)
         self._beat.timeout.connect(tidy)
@@ -1306,6 +1306,9 @@ class App:
         while cmd.startswith(b"json") and not cmd.endswith(b"\n") and c.waitForReadyRead(300):
             cmd += bytes(c.readAll().data())
         cmd = cmd.decode().strip()
+        if cmd in ("show", "here"):  # another copy was started. It hears that this one goes on, but not if this is the moment in which it quits: then the timer never comes
+            QTimer.singleShot(50, lambda: (c.write(b"here"), c.flush(), c.disconnectFromServer()))
+            return self.show() if cmd == "show" else None
         if cmd.startswith("json\t"):
             return self._request(c, cmd[5:])
         if cmd.startswith(("press", "release")):
@@ -1313,7 +1316,7 @@ class App:
             return self._bound_key(*cmd.split(" "))
         if cmd.startswith("transcribe\t"):
             return self._transcribe(c, cmd.split("\t", 1)[1])
-        fn = {"show": self.show, "toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "type": self.engine.typeLast, "fix": self.fix.open, "words": self._words_changed, "quit": self.qt.quit}.get(cmd)
+        fn = {"toggle": self.engine.toggle, "cancel": self.engine.cancel, "record": self.notes.toggle, "paste": self.engine.pasteLast, "type": self.engine.typeLast, "fix": self.fix.open, "words": self._words_changed, "quit": self.qt.quit}.get(cmd)
         c.disconnectFromServer()
         if fn:
             fn()
@@ -1616,6 +1619,7 @@ class App:
 
     def run(self) -> int:
         code = self.qt.exec()
+        self.sock.close()  # nobody answers any more, so a copy that is started now waits until this one is gone
         self.hub.emptyBin()
         self.capture.shutdown()
         presence.gone()
@@ -1631,12 +1635,16 @@ class App:
         return code
 
 
-def send(cmd: str) -> bool:
+def send(cmd: str, wait: float = 0.5) -> bytes | None:
+    """Pass a command to the running app, and wait for its answer or for it to hang up. None if there's no app."""
     s = QLocalSocket()
-    s.connectToServer(SOCKET)
-    if not s.waitForConnected(300):
-        return False
+    for door in (SOCKET, presence.door()):  # it may have been started with another name for the same screen, :0.0 and not :0
+        s.connectToServer(door)
+        if s.waitForConnected(300):
+            break
+    else:
+        return None
     s.write(cmd.encode())
     s.waitForBytesWritten(300)
-    s.waitForDisconnected(500)
-    return True
+    s.waitForReadyRead(round(wait * 1000))
+    return bytes(s.readAll().data())
