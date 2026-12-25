@@ -174,9 +174,11 @@ class Session(threading.Thread):
             self.personal = self.personal if elsewhere else self.names
 
     def look(self, pcm: bytes) -> None:
-        """The piece so far, while it's still being spoken."""
-        self._newest = self._finished, pcm
+        """The piece so far, while it's still being spoken. What it was busy with until now is out of date."""
+        older, self._newest = self._hearing, (self._finished, pcm)
         self._q.put((None, False, None))
+        if older and older[0] == self._finished and self.client.short_pieces:  # the others go on from what they have heard so far
+            self.client.hurry()
 
     def feed(self, pcm: bytes, said_all: bool = False, pause: float = 0.0) -> None:
         self.pcm.append(pcm)
@@ -1100,7 +1102,10 @@ class Engine(QObject):
                 self._done.emit(session, {"error": "Your microphone is muted" if rec.total else "The microphone wasn't ready yet", "final": True, "mic": rec.total > 0})
             else:
                 session.finish(tail, released, rec.said_all, rec.pause)
-        QTimer.singleShot(0 if rec.said_all else TAIL_MS, lambda: threading.Thread(target=finish, daemon=True).start())
+        over = rec.over
+        if not over:
+            rec.look()
+        QTimer.singleShot(0 if over else TAIL_MS, lambda: threading.Thread(target=finish, daemon=True).start())
 
     @Slot()
     def cancel(self, silent: bool = False) -> None:

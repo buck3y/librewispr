@@ -411,7 +411,8 @@ class _Share:
         pass
 
 
-LOOK_MS = 160  # a pause this long is worth a look: most people let go of the key a little later
+LOOK_MS = 80   # a pause this long is worth a look: most people let go of the key a little later. A look that was too early is broken off by the next one
+OVER_MS = 160  # after this much quiet, the last syllable is over
 LOOK_S = 3     # and without a pause, look this often
 NOTHING_DB = -85  # a microphone that is off or muted. The quietest room is louder
 _CLICK = 3     # so many 20 ms of noise are a key or a chair, and not a word
@@ -507,6 +508,7 @@ class Recorder:
         self.loud = array("f")  # how loud each 20 ms were
         self.on_look = on_look  # gets the piece so far at every short pause, to be listened to in advance
         self._soon = soon
+        self._now = False  # look at once, whether it's quiet or not
         self._since, self._new = 0, 0  # how much had been recorded at the last look, and how many 20 ms have sounded like something since then
         self._ref = 1.0  # loudest band seen recently, for scaling the waveform
 
@@ -568,9 +570,9 @@ class Recorder:
                 self.on_segment(seg)
                 self.pause, self._begun = 0.0, 0
                 self._since, self._new = self.total, 0
-            elif self.on_look and self._new > _CLICK and (self.vad.quiet_ms >= LOOK_MS or not self._soon and self.total - self._since >= LOOK_S * RATE * 2):
-                # With `soon`, only in a pause: that model can't be stopped halfway, and somebody who lets go in the middle of it would wait for something out of date.
-                self._since, self._new = self.total, 0
+            elif self.on_look and self._new > _CLICK and (self._now or self.vad.quiet_ms >= self._pause_ms or not self._soon and self.total - self._since >= LOOK_S * RATE * 2):
+                # With `soon`, only in a pause, or as the key goes up: that model always hears everything from the beginning.
+                self._since, self._new, self._now = self.total, 0, False
                 self.on_look(bytes(self._buf))
         if self._spool:
             self._spool.close()
@@ -598,9 +600,24 @@ class Recorder:
         return bytes(self._buf)
 
     @property
+    def _pause_ms(self) -> int:
+        """In a loud room quiet syllables drown in the noise, and a short pause may be none."""
+        floor = self.vad.floor
+        return OVER_MS if floor is not None and (floor > -50 or self.vad.peak < floor + 25) else LOOK_MS
+
+    def look(self) -> None:
+        """The key has just gone up. Most likely this is all, so begin with it, and don't wait for the end of the last syllable: only if there was one, all of it is heard again."""
+        self._now = True
+
+    @property
+    def over(self) -> bool:
+        """Everything was said a while ago, so there's no last syllable to wait for."""
+        return self.said_all and self.vad.quiet_ms >= OVER_MS
+
+    @property
     def said_all(self) -> bool:
         """Nothing has been said since the last look or the last cut, so there's nothing new to hear. A key that clicks doesn't count."""
-        return self._new <= _CLICK and self.vad.quiet_ms >= LOOK_MS
+        return self._new <= _CLICK and self.vad.quiet_ms >= self._pause_ms
 
     @property
     def seconds(self) -> float:

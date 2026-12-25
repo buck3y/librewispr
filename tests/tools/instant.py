@@ -7,6 +7,7 @@ import random
 import statistics
 import sys
 import tempfile
+import threading
 import time
 import wave
 from pathlib import Path
@@ -89,7 +90,9 @@ def clip(path):
     return x[:(pause + 3) * 320]
 
 
-pump(3)
+a.client.get_ready()
+pump(1)
+pump(60, lambda: not any(t.name == "sotto-practice" for t in threading.enumerate()))  # as it is a little while after a start
 rows = []
 for n, path in enumerate([files[0], *files]):
     x = clip(path) if n else clip(path)[:16000 * 4]

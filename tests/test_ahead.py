@@ -89,17 +89,21 @@ def record(*parts, soon=False):
 
 def test_it_listens_at_every_pause_and_now_and_then():
     r, looks, _ = record((TALK, 1), (HUSH, 0.5), (TALK, 1), (HUSH, 0.4))
-    assert len(looks) == 2 and abs(looks[0] - 1.56) < 0.05 and r.said_all, "once for each pause, a moment after it began"
+    assert len(looks) == 2 and abs(looks[0] - 1.48) < 0.05 and r.said_all, "once for each pause, a moment after it began"
     r, looks, _ = record((TALK, 7), (HUSH, 0.3))
     assert len(looks) == 3 and r.said_all, "and every few seconds when there is none"
-    assert not record((TALK, 1), (HUSH, 0.1))[0].said_all, "too early to say"
+    assert not record((TALK, 1), (HUSH, 0.06))[0].said_all, "too early to say"
+    r = record((TALK, 1), (HUSH, 0.1))[0]
+    assert r.said_all and not r.over, "it's quiet, but the last syllable may not be through"
+    assert record((TALK, 1), (HUSH, 0.2))[0].over
 
 
 def test_no_word_after_a_look_is_missed():
     assert record((TALK, 1), (HUSH, 0.4), (CLICK, 0.03), (HUSH, 0.2))[0].said_all, "a key that clicks is no word"
     assert not record((TALK, 1), (HUSH, 0.4), (TALK, 0.15))[0].said_all, "a short word at the very end"
     r, looks, _ = record((TALK, 1), (HUSH, 0.4), (SOFT, 0.2), (HUSH, 0.1))
-    assert not r.said_all, "a word so quiet that it doesn't count as speech otherwise"
+    assert r.said_all and looks[-1] > 1.98, "a very quiet word is listened to as well"
+    assert not record((TALK, 1), (HUSH, 0.4), (SOFT, 0.2), (HUSH, 0.04))[0].said_all
 
 
 def test_pieces_begin_anew():
@@ -108,6 +112,25 @@ def test_pieces_begin_anew():
     assert r.said_all and looks[-1] < 2, "the next one is looked at by itself"
     r, _, pieces = record((TALK, 13), (HUSH, 0.8))
     assert pieces and r.said_all, "nothing was said after the cut, so nobody has to wait"
+
+
+def test_it_begins_as_the_key_goes_up():
+    """And if nothing more was said in the moment after that, it was everything."""
+    looks = []
+
+    class Until(Tape):
+        def read(self):
+            if self.at >= int(RATE * 1.4) * 2 and not self.pressed:
+                r.look()
+                self.pressed = True
+            return super().read()
+    for rest, all_of_it in (((HUSH, 0.13),), True), (((TALK, 0.1), (HUSH, 0.03)), False):
+        looks.clear()
+        tape = Until((HUSH, 0.4), (TALK, 1), *rest)
+        tape.pressed = False
+        r = audio.Recorder(tape, None, lambda b: None, lambda why: None, on_look=lambda pcm: looks.append(len(pcm) / 2 / RATE), soon=True)
+        r._run()
+        assert 1.4 <= looks[0] < 1.44 and r.said_all is all_of_it
 
 
 # --- a dictation ------------------------------------------------------------------------------------------------
@@ -140,7 +163,7 @@ class Ears:
         self.asked.append(("all", len(pcm), bool(talk)))
         return f"heard {len(pcm)}"
 
-    checked, thinks_ahead, quick, short_s = True, False, "", 8
+    checked, thinks_ahead, quick, short_s, short_pieces = True, False, "", 8, False
 
     def clean(self, raw, *a):
         return raw, False
@@ -518,6 +541,27 @@ def test_nor_is_a_look_that_is_late(pair, monkeypatch):
     begun = time.monotonic()
     pair.finish(sound(2), begun, said_all=True)
     assert pair.there.wait(2) and pair.got["text"] == "quick2" and time.monotonic() - begun < 0.4
+
+
+def test_a_newer_look_breaks_the_older_one_off(thinker):
+    """People pause in the middle of a sentence. What was begun there is out of date at the next pause."""
+    ears, over = thinker.ears, threading.Event()
+    ears.short_pieces, ears.hurry = True, over.set
+
+    def peek(pcm, talk, wanted):
+        ears.asked.append(len(pcm))
+        if over.wait(0.6 if len(ears.asked) == 1 else 0.02):
+            over.clear()
+            return None
+        return f"heard {len(pcm)}"
+    ears.peek = peek
+    begun = time.monotonic()
+    thinker.look(sound(1))
+    time.sleep(0.05)
+    thinker.look(sound(2))
+    time.sleep(0.1)
+    thinker.finish(sound(2) + bytes(3200), time.monotonic(), said_all=True)
+    assert thinker.there.wait(2) and thinker.got["raw"] == f"heard {len(sound(2))}" and time.monotonic() - begun < 0.4 and len(ears.asked) == 2
 
 
 def test_that_it_will_be_late_is_known_beforehand(pair):
