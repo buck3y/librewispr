@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from difflib import SequenceMatcher
+from itertools import zip_longest
 
 from . import numbers
 from .learn import common
@@ -126,8 +127,9 @@ def tuned_messages(raw: str, category: str, style: str, words: list[str], hints=
     names = list(dict.fromkeys([*(h.word for h in hints), *words]))
     if names:
         system.append(TUNED_DICTIONARY + ", ".join(names))
-    if style in TUNED_TONES:  # "formal" here means ordinary written English, which is what it does without a tone
-        system.append(" ".join(filter(None, (TUNED_KINDS.get(category), TUNED_TONES[style]))))
+    kind = TUNED_KINDS.get(category) if style in TUNED_TONES or category == "email" else None
+    if kind or style in TUNED_TONES:  # "formal" here means ordinary written English, which is what it does without a tone. But an email has its lines
+        system.append(" ".join(filter(None, (kind, TUNED_TONES.get(style)))))
     return [{"role": "system", "content": "\n\n".join(system)}, {"role": "user", "content": f"<transcript>\n{raw}\n</transcript>"}]
 
 
@@ -200,7 +202,7 @@ def is_english(raw: str) -> bool:
     return not words or raw.isascii() and sum(w.lower() in common() for w in words) >= 0.7 * len(words) and any(w.lower() in _ENGLISH for w in words) or len(words) < 3 and raw.isascii()
 
 
-_ENGLISH = set("the a an and is are was i you we it that this to of in on for my your with have do can be not at so if but what how".split())
+_ENGLISH = set("the a an and is are was i you we it that this to of in on for my your with have do can be not at so if but what how he she they them there would just".split())
 
 
 def blocks(raw: str, most: int = 260) -> list[str]:
@@ -255,6 +257,37 @@ _MEAN = re.compile(r"\b(and|but|so|because),? i mean,? (?=(?:i|he|she|we|they|th
 _AND_OH = re.compile(r"\b(and|but),? oh,?(?: right,?)? (?=\w)", re.I)
 
 
+# "You know" and "like" between two commas. Both commas go where a sentence can't have one: "it's, you know, complicated".
+_BE = r"(?:is|are|was|were|be|been|am|\w+['’](?:s|re|m))"
+_CAN = r"(?:can|could|will|would|should|might|must|do|does|did|\w+n['’]t|\w+['’](?:ll|d))"
+_LINKS = rf"(?:{_BE}|{_CAN}|has|have|had|\w+['’]ve|a|an|the|my|your|our|their|his|her|its|this|that|to|of|in|on|at|for|with|from|by|about|and|but|or|so|because|just|really|actually|probably|even|very|i|we|he|she|they|who|which|when|if)"
+_YOU_KNOW = re.compile(rf"(?<!\byou )\b(?P<a>[\w'’]+), you know,(?= (?P<b>[\w'’]+))(?! (?:what|how|why|where|who|when|which|that|if|best|nothing|something|you)\b)", re.I)
+_LIKES = re.compile(rf"\b(?P<a>(?P<be>{_BE})|(?P<who>i|we|he|she|they)|(?P<it>us|me|him|them|need|needs|want|wants|got|took|takes|cost|costs|have|has|had|spent|paid)|{_CAN}|and|but|so|because|a|an|the|my|to|just|really)"
+                    rf", like, (?P<b>(?P<many>{_MANY})|(?P<degree>really|very|super|totally|completely|literally|absolutely|extremely|almost|never|always)(?= \w)|(?!i said\b|i mentioned\b|you know\b)[\w'’]+)", re.I)
+
+
+_AGAIN = re.compile(r"(?:i|we|you|he|she|they|it|there|\w+['’](?:s|re|m|ll|ve|d))", re.I)
+
+
+def _restarts(m) -> bool:
+    """"It was, you know, it was great": that takes more than leaving out the words in between."""
+    return m["a"].lower() == m["b"].lower() or bool(_AGAIN.fullmatch(m["b"]) and re.fullmatch(rf"{_BE}|{_CAN}|has|have|had|to|a|an|the", m["a"], re.I))
+
+
+def _aside(m) -> str:
+    """"The train was late and, you know, nobody said why"."""
+    if _restarts(m):
+        return m[0]
+    return m["a"] if re.fullmatch(_LINKS, m["a"], re.I) or re.fullmatch(r"is|are|was|were|can|could|will|would|has|have|had|to|in|on|at|for|with|from|of|by|about|into", m["b"], re.I) else m["a"] + ","
+
+
+def _like(m) -> str:
+    """"He, like, never calls". Not "she was, like, no way", and not "warm things, like, a jacket"."""
+    ends = re.match(r" (?:[\w'’]+ ){0,3}[\w'’]+,", m.string[m.end():])  # "I, like, many others, think"
+    keep = m["be"] and not (m["many"] or m["degree"]) or m["it"] and not m["many"] or m["who"] and not m["degree"] and ends
+    return m[0] if keep or _restarts(m) else f"{m['a']} {m['b']}"
+
+
 def drop_fillers(t: str, start: bool = True) -> str:
     """What people say to get going, or while they think: "Okay, so", "oh and", "for like three months". Only where it can't mean anything."""
     if not is_english(t):
@@ -278,44 +311,164 @@ def drop_fillers(t: str, start: bool = True) -> str:
             out.append(t[done].upper())
             done += 1
     t = "".join(out) + t[done:]
+    t = _LIKES.sub(_like, _YOU_KNOW.sub(_aside, t))
     t = _LIKE.sub(lambda m: f"{m['a']}{m['c']} " if m["a"] else ", ", t)
     t = _MEAN.sub(lambda m: f"{m[1]} ", _AND_OH.sub(lambda m: f"{m[1]} ", t))
     return _YEAH.sub(lambda m: ", so" if m.end() < len(t) and t[m.end()] == "," else "", t).replace(", so, ", ", so ")
 
 
-_NAMED = r"(?:py|js|ts|tsx|jsx|json|csv|md|txt|ya?ml|toml|pdf|html|css|sh|xlsx|docx|png|jpe?g|svg|go|rs|java|rb|php|cpp|log|lock|cfg|ini|sql|xml|com|org|io|dev|ai)"
+_FILE = r"(?:py|js|ts|tsx|jsx|json|csv|md|txt|ya?ml|toml|pdf|html|css|sh|xlsx|docx|png|jpe?g|svg|go|rs|java|rb|php|cpp|log|lock|cfg|ini|sql|xml)"
+_WEB = r"(?:com|org|net|io|dev|ai|edu|gov|app|eu|co(?:(?: dot |\.)[a-z]{2})?|ac(?: dot |\.)uk|de|uk|ca|au|fr|nl|ch|at|ie|nz|se|no|info|me|us)"
+_SMALL = "a|an|the|this|that|these|those|to|of|in|on|at|for|with|and|or|not|no|any|all|every|each|one|two|as|is|are|was|be|by|from|into|via|will|would|should|must|can|could|may|might|my|your|our|their|his|her|its|" \
+         "i|we|they|you|it|which|instead|between|before|after|when|if|me|us|him|them|then|than|so|but|please|just|also|now|here|there|out|up|down|over|off|back|through|slash|dot|dash|underscore|colon"
+_DOES = "has|have|like|use|uses|using|add|put|type|write|replace|remove|rename|edit|open|create|delete|check|commit|upload|download|load|read|save|export|import|convert|find|see|show|send|copy|move|run|learn|love|ignore|include|exclude|" \
+        "update|refactor|fix|debug|format|lint|review|split|merge|revert|restore|build|clean|change|modify|touch|look|go|try|keep|leave|make|let|get|give|take|start|stop|close|call|print|paste|scan|rewrite|undo|stage|push|pull|set|does|do|did"
+_WHICH = "leading|trailing|double|single|character|sign|symbol|prefix|key|word|only|some|many|other|new|old|ready"
 # What can't be the first half of a name: small words, and what people do with a file ("edit dot js files").
-_NOT_A_NAME = r"(?!(?:a|an|the|this|that|these|those|to|of|in|on|at|for|with|and|or|not|no|any|all|every|each|one|two|as|is|are|was|be|by|from|into|via|will|would|should|must|can|could|may|might|my|your|our|their|his|her|its|" \
-              r"i|we|they|you|it|which|leading|trailing|double|single|instead|between|before|after|when|if|character|sign|symbol|prefix|key|word|like|has|have|use|uses|using|add|put|type|write|replace|remove|rename|edit|open|create|" \
-              r"delete|check|commit|upload|download|load|read|save|export|import|convert|find|see|show|send|copy|move|run|learn|love|ignore|include|exclude|only|some|many|other|new|old)\b)"
+_NOT_A_NAME = rf"(?!(?:{_SMALL}|{_DOES}|{_WHICH})\b)"
+# Nor may a name of several words begin with what only says which file is meant: "the broken form dot tsx".
+_BIT = rf"(?!(?:{_SMALL}|{_DOES}|{_WHICH}|main|whole|big|small|large|huge|long|short|simple|wrong|right|same|first|last|next|current|original|broken|existing|entire|actual|own|real|different|ugly|correct|empty|missing|extra|legacy|latest|final|previous|second|third|" \
+       r"plain|vanilla|modern|shared|official|internal|unused|buggy|slow|fast|nice|good|bad|better|best|tiny|little|full|separate|additional|duplicate|frontend|backend|server|client|root|react|vue|angular|svelte|python|typescript|javascript)\b)[a-z][a-z0-9]*"
 _THING = r"(?:file|function|variable|column|folder|field|method|class|called|named|table|script|test|module|branch|key|parameter|argument|constant|package|import|def)"
+_DOT, _LINK = r"(?: dot |\.(?=\w))", r"(?: dot |\.(?=\w)| dash | hyphen |-)"
+_COUNT = "|".join([*numbers._ONES, *numbers._TENS])
+
+
+def _signs(t: str) -> str:
+    for word, sign in ((" dot ", "."), (" underscore ", "_"), (" dash ", "-"), (" hyphen ", "-"), (" slash ", "/")):
+        t = re.sub(word, sign, t, flags=re.I)
+    return t
+
+
+_MAIL = re.compile(rf"(?<![\w.@-])(?P<who>[a-z][a-z0-9]*(?:(?:{_LINK}| underscore |_)[a-z0-9]+)*)(?P<figure>(?: (?:{_COUNT}|\d+))*) ?(?:\bat(?: sign)?\b|@) ?"
+                   rf"(?P<where>(?:(?!(?:{_SMALL})\b)[a-z0-9]+ ){{0,2}}(?!(?:{_SMALL})\b)[a-z0-9]+(?:{_LINK}[a-z0-9]+)*?{_DOT}{_WEB})\b(?! dot\b|\.\w)", re.I)
+# One word before the "at" is only part of an address in "reach me at sam at …" and "my email is sam at …", or if it's one that companies use.
+_REACH = re.compile(r"(?:\b(?:reach|e-?mail|mail|contact|write|message|ping|get) (?:\w+ ){1,3}(?:at|via|under)|\b(?:my|your|his|her|our|their|\w+'s) (?:\w+ )?(?:e-?mail|login|username|address)(?: address)? (?:is|was)) $", re.I)
+_REACH_ROLE = re.compile(r"(?:\b(?:e-?mails?|e-?mailed|mail|write|wrote|send|sent|forward|message)\b[^.!?\n]* to|\b(?:e-?mail|mail|cc|bcc)) $", re.I)
+_ROLES = set("info support sales hello contact help admin office billing jobs careers hr accounts accounting noreply security feedback orders press privacy legal webmaster invoices newsletter".split())
+_NOBODY = re.compile(rf"{_SMALL}|every(?:one|body)|some(?:one|body)|any(?:one|body)|people|home|work|noon|midnight|night|\w+(?:ed|ing)|live|slow|wrong|broken|hidden|full|gone|fine|sent|new|public|private|visible", re.I)
+
+
+def _mail(m) -> str:
+    """"jane dot doe at example dot com" is an address. "I met Sam at example dot com" isn't."""
+    *more, last = re.split(rf"{_LINK}| underscore |_", m["who"])
+    before = m.string[:m.start()]
+    if more and (re.fullmatch(f"{_FILE}|{_WEB}", last, re.I) or not re.search("[a-z]", last, re.I)):  # "main.py at example.com", "v2.1 at …"
+        return m[0]
+    if not re.search(rf"{_DOT}| underscore |_", m["who"], re.I) and not (_REACH.search(before) and not _NOBODY.fullmatch(last) or last.lower() in _ROLES and _REACH_ROLE.search(before)):
+        return m[0]
+    return f"{_signs(m['who'])}{''.join(numbers.said(m['figure']))}@{_signs(m['where']).replace(' ', '')}".lower()
+
+
+_SITE = re.compile(rf"(?:\b(?P<http>https?) ?(?:colon|:) ?(?:slash slash|double slash|//) ?(?P<a>[a-z0-9]+{_LINK}(?:[a-z0-9]+{_LINK})*?{_WEB})|(?<![\w.@-]){_NOT_A_NAME}(?P<b>\w[\w-]*{_DOT}(?:[\w-]+{_DOT})*?{_WEB}))\b(?! dot\b|\.\w)"
+                   rf"(?P<path>(?: slash (?!(?:{_SMALL})\b)[\w-]+(?:(?: dash | hyphen | underscore | dot )(?!(?:{_SMALL})\b)[\w-]+)*)*)", re.I)
+_BUBBLE = re.compile(r" (?:bubble|boom|startups?|era|compan(?:y|ies)|crash|crisis|bust|world|business(?:es)?|millionaires?|days|years)\b", re.I)
+
+
+def _half(m) -> bool:
+    """Does it end something that couldn't be put together? "Jane dot Doe at the office dot com" """
+    return bool(re.search(rf"(?: dot | underscore )(?!(?:{_FILE}|{_WEB})\b)\S+ at (?:\w+ ){{0,2}}$| (?:slash|underscore) (?:\w+ )?$", m.string[:m.start()], re.I))
+
+
+def _site(m) -> str:
+    """"docs dot example dot com slash api" -> docs.example.com/api"""
+    name, rest = _signs(m["a"] or m["b"]), m.string[m.end():]
+    if _half(m) or re.match(rf" (?:slash|us|{_COUNT})\b" if m["path"] else " slash", rest, re.I) or " dot " in m[0] and not m["path"] and _BUBBLE.match(rest):
+        return m[0]
+    if name.count(".") == 1 and not m["path"] and not m["http"] and not re.search(r"\.(?:com|org|net|io|dev|ai)$", name, re.I):  # "the red dot me and Tom saw"
+        return m[0]
+    return (m["http"].lower() + "://" if m["http"] else "") + name + _signs(m["path"])
+
+
+_JOINED = {"tsx": "Aa", "jsx": "Aa", "java": "Aa", "ts": "aA", "js": "aA", "py": "_", "rs": "_", "rb": "_", "go": "_", "sql": "_", "css": "-", "html": "-"}
+_LIBRARIES = set("node next nuxt vue react three express ember angular alpine chart d3 p5 discord moment solid backbone svelte".split())  # "our internal Node.js server"
+_KNOWN = {"docker compose", "package lock", "pnpm lock", "pre commit config"}
+_LONG = re.compile(rf"(?:(?P<dirs>(?<![\w/])(?:(?:tilde|dot dot|dot|{_NOT_A_NAME}(?:dot )?[a-z][\w-]*) )?(?:slash (?:dot )?[a-z][\w-]* )*slash )|\b(?P<cue>{_DOES}|is|was|a|an|the|my|our|your|this|in|to|from|of|for|with|into|called|named|than) )"
+                   rf"(?P<name>{_BIT}(?: {_BIT}){{0,2}})(?P<more>(?:{_DOT}[a-z][\w-]*)*?){_DOT}(?P<end>{_FILE})\b(?! dot\b|\.\w)", re.I)
+
+
+def _long(m) -> str:
+    """"user profile dot tsx" -> UserProfile.tsx, "auth service dot py" -> auth_service.py: how such files are mostly called. An open project knows better, see project.py."""
+    cue, dirs, low, end = (m["cue"] or "").lower(), m["dirs"] or "", m["name"].lower().split(" "), m["end"].lower()
+    if dirs and re.search(r"\bslash \w+ $", m.string[:m.start()], re.I) or end == "js" and low[-1] in _LIBRARIES or not dirs and (
+            len(low) == 1 or cue == "to" and low[0] == "test" or re.search(r"(?:ing|ed)$", low[0]) and cue in ("a", "an", "the", "my", "our", "your", "this")):  # "the failing test dot py"
+        return m[0]
+    case, name = "-" if " ".join(low) in _KNOWN else _JOINED.get(end), m["name"]
+    if len(low) > 1 and case:
+        name = case.join(low) if len(case) == 1 else "".join(w.capitalize() for w in low)
+        name = low[0] + name[len(low[0]):] if case == "aA" else name
+    for word, sign in (("tilde", "~"), (r"\bdot dot\b", ".."), (r"\bdot ", "."), (r" ?\bslash ", "/")):
+        dirs = re.sub(word, sign, dirs, flags=re.I)
+    return (dirs or m["cue"] + " ") + name + _signs(m["more"]) + "." + end
 
 
 def spelled(t: str) -> str:
-    """File names as they are said: "guest underscore list dot csv" -> guest_list.csv. Small models lose the underscore."""
-    if not is_english(t):
+    """Addresses and file names as they are said: "jane dot doe at example dot com", "guest underscore list dot csv". A whole one or nothing: small models leave
+    a half-finished one as it is."""
+    if not is_english("so this is the " + re.sub(rf"\w+ dot {_FILE}\b", "", t)):  # "Refactor main dot py" has none of the words that English is known by
         return t
 
     def join(m) -> str:
         return m[1] + m[2].replace(" underscore ", "_")
     right = r"(?!(?:instead|between|before|after|when|if|is|are|and|or|in|with|has|have|character|sign|symbol|names?)\b)\w+"
     name = rf"(?<![\w-]){_NOT_A_NAME}(\w+)((?: underscore {right})+)\b"
-    t = re.sub(rf"{name}(?= dot {_NAMED}\b| {_THING}s?\b)", join, t, flags=re.I)  # only where a name is meant: "I like underscore names"
+    t = _SITE.sub(_site, _MAIL.sub(_mail, t))
+    t = re.sub(rf"{name}(?= dot {_FILE}\b| {_THING}s?\b)", join, t, flags=re.I)  # only where a name is meant: "I like underscore names"
     t = re.sub(rf"\b({_THING} (?:called |named )?)(?!(?:a|an|the|with|and|or|in|has|is|called|named)\b)(\w+)((?: underscore {right})+)\b", lambda m: m[1] + m[2] + m[3].replace(" underscore ", "_"), t, flags=re.I)
-    t = re.sub(r"\bdot env\b(?! dot\b)", ".env", t, flags=re.I)
-    return re.sub(rf"(?<![\w.]){_NOT_A_NAME}(\w[\w-]*) dot ({_NAMED})\b(?! dot\b)", lambda m: f"{m[1]}.{m[2].lower()}", t, flags=re.I)
+    t = re.sub(r"\bdot env\b(?: dot (local|example|production|development|test)\b)?(?! dot\b)", lambda m: ".env" + (f".{m[1].lower()}" if m[1] else ""), t, flags=re.I)
+    t = _LONG.sub(_long, t)
+    return re.sub(rf"(?<![\w.]){_NOT_A_NAME}(\w[\w-]*(?: dot {_BIT})*?) dot ({_FILE})\b(?! dot\b)", lambda m: m[0] if _half(m) else f"{_signs(m[1])}.{m[2].lower()}", t, flags=re.I)
+
+
+# Signs that are said, for when no model is there to tell "hello comma" from "add a comma".
+_MARK = re.compile(r"([,.;:!?]?)\s+(new paragraph|next paragraph|new ?line|next line|comma|full stop|period|colon|question mark|exclamation (?:mark|point))\b[,.;:!?]?(?=\s|$)", re.I)
+_MARKS = {"new paragraph": "\n\n", "next paragraph": "\n\n", "comma": ",", "full stop": ".", "period": ".", "colon": ":", "question mark": "?", "exclamation mark": "!", "exclamation point": "!"}
+# After these words the sign itself is meant, and so it is before those.
+_THE_SIGN = set("a an the this that these those each every any all no one two another same first second third next last per my your our their his her its of in on at for with by from into to as and or without than via not some many other new old "
+                "add put type write replace remove use uses using insert delete edit ignore include exclude append strip escape trim skip handle parse print paste say says said called need needs want split convert change count start starts begin "
+                "leading trailing double single missing extra word character sign symbol brand entire whole blank empty oxford serial inverted stray decimal big huge large giant small real main only red".split())
+_ITSELF = {"\n": set("of is was about in for that when on at with character characters item items break breaks manager managers extension extensions opening openings".split()), "\n\n": set("of is about in for that when on with".split()),
+           ",": set("separated delimited splice splices key after before between at is was goes should here there or instead".split()), ".": set("at in sign and".split()), ":": set("cancer cleanse polyp polyps surgery exam infection".split())}
+# These two are everyday words, "the trial period", so only after what they can't belong to.
+_ONLY = {"period": set("it me you him us them there here now today tomorrow tonight soon please thanks too done again later".split()),
+         "colon": set("buy following follows subject note notes items things list reasons steps questions agenda reminder example include includes attention warning important".split())}
+_ASKS = re.compile(r"(?:^|[.!?\n] ?|\b(?:comma|stop|mark|line|paragraph) )(?:who|what|when|where|why|how|is|are|was|were|do|does|did|can|could|will|would|should|have|has|am|may)\b[^.!?\n]*$", re.I)
+_HEAD = re.compile(r"(?:^|\n)(?:hi|hello|hey|dear|good|best|kind|warm|regards|sincerely|thanks|thank you|cheers)\b[^\n.!?,]{0,40}$", re.I)
+
+
+def marked(t: str) -> str:
+    """"Hello comma this is new line a test" -> "Hello, this is", and "A test" on the next line."""
+    out, done, begins = "", 0, False
+    for m in [*_MARK.finditer(t), None]:
+        if m:
+            word, sign = m[2].lower(), _MARKS.get(m[2].lower(), "\n")
+            before, after = re.search(r"([\w'’-]+)\W*$", t[:m.start()]), re.match(r"\s*([\w'’-]+)", t[m.end():])
+            last, then = before[1].lower() if before else "", after[1] if after else ""
+            if not last or last in _THE_SIGN or last.endswith("est") or last in ("is", "are", "was") and sign[0] != "\n" or then.lower() in _ITSELF.get(sign, ()) or last not in _ONLY.get(word, {last}):
+                continue
+            if then and then != "new" and not then[0].isupper() and (word == "period" or sign in "!?" and not _ASKS.search(t[:m.start()])):  # "that question mark over it"
+                continue
+        piece = t[done:m.start() if m else len(t)]
+        piece = piece.lstrip() if out.endswith("\n") else piece
+        at = re.search(r"\w", piece)
+        out += piece[:at.start()] + piece[at.start()].upper() + piece[at.end():] if begins and at else piece
+        if m:
+            stays = m[1] if sign[0] == "\n" and (m[1] not in (",", ";") or _HEAD.search(out)) else ""  # the comma of "Dear Ms Novak, new line"
+            out, done, begins = out + stays + sign, m.end(), sign not in ",:"
+    return out
 
 
 def quick_clean(raw: str) -> str:
-    """Fillers and stutters only. Used when the LLM is off, unavailable or too slow."""
-    if not is_english(raw):  # "um" is a word in Portuguese and German, and French says "nous nous"
+    """Fillers, stutters and signs that were said. Used when the LLM is off, unavailable or too slow."""
+    if not is_english(raw) and not (_MARK.search(raw) and is_english("so this is the " + raw)):  # "um" is a word in Portuguese and German, and French says "nous nous"
         return raw.strip()
     t = _FILLER.sub("", raw)
     if not re.search(r"\w", t):  # nothing but "hmm?"
         return ""
     t = _REPEAT.sub(lambda m: m[1], t)
     t = re.sub(r"\s+([,.?!])(?!\w)", r"\1", re.sub(r"[ \t]+", " ", t)).strip(" ,")  # but "the .env file"
-    return t[:1].upper() + t[1:]
+    t = marked(t).strip()
+    return t if re.match(r"\S+(?:@|://)\w", t) else t[:1].upper() + t[1:]
 
 
 def figures(t: str, words=()) -> str:
@@ -327,7 +480,7 @@ def needs_llm(raw: str, style: str) -> bool:
     """Very short, clean utterances ("Sounds good.") are already right; skip the round trip."""
     if style != "formal" or len(raw.split()) > 4:
         return True
-    return bool(_FILLER.search(raw) or re.search(r"\b(wait|actually|scratch|sorry|mean|new|line|paragraph|comma|dot|slash|at)\b|\d", raw, re.I))
+    return bool(_FILLER.search(raw) or re.search(r"\b(wait|actually|scratch|sorry|mean|new|line|paragraph|comma|period|colon|stop|mark|point|dot|slash|at)\b|\d", raw, re.I))
 
 
 def expand_snippets(text: str, snippets: list[dict]) -> str:
@@ -356,13 +509,55 @@ def depends_on_previous(raw: str) -> bool:
     return bool(_CONTINUES.match(raw))
 
 
-def join(parts) -> str:
-    out = ""
-    for p in filter(None, parts):
+PROSE = ("email", "other")  # what gets paragraphs: emails and documents, not chats and terminals
+PAUSE_S = 1.0  # after a pause this long a new one may begin. People who talk without a break make one or two of them a minute, and hardly any of 1.5 seconds
+
+
+def join(parts, pauses=(), kind: str = "") -> str:
+    """The parts of a long dictation as one text. pauses: how long it was quiet before each of them, in seconds."""
+    out, quiet = "", 0.0
+    for p, pause in zip_longest(parts, pauses, fillvalue=0.0):
+        quiet = max(quiet, pause)
+        if not p:
+            continue
         # A list on either side needs its own line; ordinary prose just continues.
         gap = "" if not out else "\n\n" if re.search(r"(^|\n)(\d+\.|-) [^\n]*$", out) or re.match(r"(\d+\.|-) ", p) else " "
-        out += gap + p
-    return out
+        if gap == " " and kind in PROSE and new_paragraph(out, p, quiet):
+            gap = "\n\n"
+        out, quiet = out + gap + p, 0.0
+    return letter(out) if kind == "email" else out
+
+
+def new_paragraph(before: str, after: str, quiet: float) -> bool:
+    """Not after a few words, and not in the middle of a sentence, where people also stop to think."""
+    words = len(before.rpartition("\n\n")[2].split())
+    return words >= 70 and quiet >= (1.5 if words < 140 else PAUSE_S) and before[-1:] in ".!?" and after[:1].isupper() \
+        and not re.match(r"(?:and|but|or|because|which|to|of|for example|that)\b", after, re.I)
+
+
+# --- emails ---
+_WHO = r"(?!I\b)(?:(?:Mr|Mrs|Ms|Miss|Dr|Prof|Professor)\.? )?[A-Z][\w'’-]*(?: [A-Z][\w'’-]*){0,2}"
+_THEM = r"(?i:everyone|everybody|all|both|team|there|folks|guys|sir or madam|sir|madam)"
+_HELLO = r"(?:[Hh]i|[Hh]ello|[Hh]ey|[Dd]ear|[Gg]ood (?:morning|afternoon|evening))"
+_GREETS = re.compile(rf"({_HELLO},? (?:{_WHO}(?:,? and {_WHO})?|{_THEM})|(?:Hi|Hello|Good (?:morning|afternoon|evening))(?=, (?:[a-z]|I\b)))(?:, (?=\S)"
+                     r"| (?=(?:thanks|thank you|the|this|I|I'm|I've|I'd|we|we're|here|just|please|can|could|would|how|your|my|sorry|attached|hope|it's|as)\b))")
+_BYE = r"(?:[Bb]est|[Kk]ind|[Kk]indest|[Ww]arm|[Ww]armest) [Rr]egards|[Rr]egards|[Bb]est wishes|[Yy]ours (?:sincerely|truly|faithfully)|[Ss]incerely(?: yours)?"
+_THANKS = r"[Bb]est|[Aa]ll the best|[Tt]hanks(?: again| so much| a lot)?|[Mm]any thanks|[Tt]hank you(?: so much| very much)?|[Cc]heers|[Tt]ake care|[Tt]alk soon|[Ss]ee you soon|[Ll]ove"
+_SIGNED = re.compile(rf"(?<=[.!?\n])\s+(?:(?P<bye>{_BYE}),?(?:\s+(?P<a>{_WHO}))?|(?P<thanks>{_THANKS}),\s+(?P<b>{_WHO}))\.?$")
+
+
+def letter(t: str) -> str:
+    """An email with its greeting and its sign-off on lines of their own."""
+    m = _GREETS.match(t)
+    greeted = m[1] if m else ""
+    if m and len(t[m.end():].split()) > 2:
+        rest = t[m.end():]
+        t = f"{greeted},\n\n{rest[:1].upper() if re.match(r'[a-z]+\b', rest) else rest[:1]}{rest[1:]}"
+    if (m := _SIGNED.search(t)) and "\n" not in (m["a"] or ""):
+        name = m["a"] or m["b"] or ""
+        if m["bye"] or m["thanks"] == "Best" or greeted and name.split()[0] not in greeted:  # "You did well. Thanks, Anna." thanks Anna
+            t = f"{t[:m.start()]}\n\n{m['bye'] or m['thanks']}" + (f",\n{name}" if name else "")
+    return t
 
 
 def _norm(t: str) -> list[str]:
@@ -441,16 +636,29 @@ def invented(raw: str, clean: str) -> list[str]:
     if not is_english(raw) or _ROUGHLY.search(typed):  # "half past three", "a dozen": there's too much to work out
         return []
     said, days = numbers.said(typed), numbers.days(raw)
-    row = "".join(said)
+    row, typed_row = "".join(said), re.sub(r"\D", "", clean)
     out = []
     to_the_hour = re.search(r"\b(?:five|ten|twenty|twenty five) to (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b", raw, re.I)
-    for n in re.findall(r"\d[\d,.:]*", clean):
+    for n in (n.rstrip(".,:") for n in re.findall(r"\d[\d,.:]*", clean)):
         if to_the_hour and ":" in n:  # "ten to six" is 5:50
             continue
         d = re.sub(r"\D", "", n.removesuffix(":00"))
-        if len(d) > 1 and d not in row and d not in days and not (d.endswith("000") and d[:-3] in said):  # "a budget of 58", after two sums in thousands, may well be 58,000
-            out.append(n.rstrip(".,:"))
-    return out
+        if len(d) < 2 or d in said or d in days or d.endswith("000") and d[:-3] in said:  # "a budget of 58", after two sums in thousands, may well be 58,000
+            continue
+        part_of = next((s for s in said if d in s), "")  # nineteen ninety nine isn't $199. But 555-0142 is one number in two parts, and 15k is 15,000
+        if d not in row or part_of and part_of not in typed_row and not (part_of.rstrip("0") == d.rstrip("0") and re.search(rf"\b{re.escape(n)} ?(?:k|m)\b", clean, re.I)):
+            out.append(n)
+    return out + [n for n in re.findall(r"\b\d\d?:[6-9]\d\b", clean) if n not in raw]  # eleven ninety five is no time
+
+
+def as_said(raw: str, clean: str, wrong: list[str]) -> str:
+    """With the words that were said, where a model wrote a wrong number. Those are never wrong."""
+    for n in wrong:
+        heard = {words for digits, words in numbers.spoken(raw) if re.sub(r"\D", "", n) in digits}
+        if len(heard) == 1:
+            words = heard.pop()
+            clean = re.sub(("" if words[0].isdigit() else "[$€£]?") + rf"(?<![\d.,]){re.escape(n)}(?!\d)", lambda _: words, clean, count=1)
+    return clean
 
 
 _TURN = re.compile(r"\b(?:no wait|wait no|no|scratch that|strike that|delete that|never ?mind|i mean|actually|sorry|or rather|make that)\b")

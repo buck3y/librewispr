@@ -24,9 +24,14 @@ def rows() -> list[tuple[str, str, str]]:
     return out
 
 
+def level(t: str) -> str:
+    """The casual styles may write "the shop's closed", which is neither better nor worse here."""
+    return re.sub(r" is\b", "'s", t)
+
+
 def right(out: str, wanted: str) -> bool:
     """The same words, figures and signs on the same lines. Punctuation around a word is the model's own business."""
-    return [tokens(line) for line in out.split("\n")] == [tokens(line) for line in wanted.split("\n")]
+    return [tokens(line) for line in level(out).split("\n")] == [tokens(line) for line in level(wanted).split("\n")]
 
 
 if __name__ == "__main__":
@@ -38,7 +43,7 @@ if __name__ == "__main__":
     good, wrong, harmed, total = {True: 0, False: 0}, 0, 0, {True: 0, False: 0}
     for kind, heard, wanted in rows():
         out, _ = client.clean(heard, kind, DEFAULTS["styles"][kind], Personal())
-        ok, change, off = right(out, wanted), heard != wanted, edits(out, wanted)
+        ok, change, off = right(out, wanted), heard != wanted, edits(level(out), level(wanted))
         good[change] += ok
         total[change] += 1
         wrong += off
