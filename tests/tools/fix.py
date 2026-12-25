@@ -122,7 +122,10 @@ def copied():
 
 
 def primary():
-    return subprocess.run(["xclip", "-o", "-selection", "primary"], capture_output=True, text=True, timeout=5).stdout
+    p = subprocess.Popen(["xclip", "-o", "-selection", "primary"], stdout=subprocess.PIPE, text=True)
+    pump(8, lambda: p.poll() is not None)  # the program in front may be waiting for LibreWispr's clipboard meanwhile, and LibreWispr runs in this very process
+    p.poll() is None and p.kill()
+    return p.communicate()[0]
 
 
 def everything():
