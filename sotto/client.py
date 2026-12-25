@@ -309,7 +309,16 @@ class Client:
         return self.peeks and localstt._llama(self.config["stt_local"]) and ("long" if self.quick else True)
 
     def hurry(self) -> None:
+        """What is being listened to in advance is out of date."""
         self.local.hurry()
+        self.local_quick.hurry()
+
+    def peek_quickly(self, pcm: bytes, wanted: Callable[[], bool]) -> str | None:
+        """peek(), with the quick model."""
+        with suppress(localstt.SpeechError):
+            heard = self.local_quick.peek(self.quick, pcm, self.config["language"], False, "", wanted)
+            return None if heard is None else self._tidy(heard)
+        return None
 
     def peek(self, pcm: bytes, talk: str, wanted: Callable[[], bool]) -> str | None:
         """The words so far. None if something more important came in between, or if it's no longer `wanted` once it's its turn."""

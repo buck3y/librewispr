@@ -60,6 +60,7 @@ SETTLE_MS = 50        # apps ask what a new clipboard holds. That has to be over
 SILENT_END_S = 3     # what is left after the last cut, if nothing was said in it
 TURN_S = 6           # so long a text waits for the one that was said before it
 LARGE_S = 0.5        # so long after the key went up, the large model has to be done, or the quick one hears it. Usually it is, except when the computer is busy
+SLOW_S = 0.7         # if the large model takes longer than this at the moment, it would only be in the way of the quick one
 GRACE_S = 0.1        # it may be about to finish when the key goes up
 EARLY = 200           # so many characters are worth typing while the last sentence is still being heard
 BLOCK_LETTERS = 240   # the same for languages that don't put spaces between words
@@ -228,8 +229,9 @@ class Session(threading.Thread):
         if not look or look[0] != piece or self._ahead and self._ahead[:2] == (piece, len(look[1])):
             return
         self._hearing = piece, len(look[1])
-        if self.client.quick and len(look[1]) > self.client.short_s * audio.RATE * 2:
-            words = self._quickly(look[1]) if self._finished == piece else None
+        seconds = len(look[1]) / (audio.RATE * 2)
+        if self.client.quick and (seconds > self.client.short_s or self.client.quick_is_ready and self.client.pace.expects(seconds) > SLOW_S):
+            words = self.client.peek_quickly(look[1], lambda: self._finished == piece)
         else:
             words = self._large(lambda over: self.client.peek(look[1], f"{self.ticket}-{piece}", lambda: self._finished == piece), LARGE_S, look[1])
         self._hearing = None
@@ -255,11 +257,6 @@ class Session(threading.Thread):
         long = len(pcm) > self.client.short_s * audio.RATE * 2
         words = self._large(lambda over: self.client.transcribe(pcm, *known, over=over), GRACE_S if long else LARGE_S, pcm)
         return words if words is not None else "" if self.abandoned else self.client.transcribe_quickly(pcm)
-
-    def _quickly(self, pcm: bytes) -> str | None:
-        with suppress(ServerError):
-            return self.client.transcribe_quickly(pcm)
-        return None
 
     def _large(self, listen, patience: float, pcm: bytes) -> str | None:
         """The large model is the most accurate, and has all the time while somebody goes on talking. Once the key is up, nobody should wait long for it, such as when the

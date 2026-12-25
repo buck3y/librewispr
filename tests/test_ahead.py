@@ -525,6 +525,7 @@ def pair(thinker, monkeypatch):
         time.sleep(0.05)
         return f"quick{n(pcm)}"
     ears.transcribe, ears.transcribe_quickly, ears.clean, thinker.heard = large, quickly, lambda raw, *a: (raw, False), heard
+    ears.peek_quickly = lambda pcm, wanted: quickly(pcm) if wanted() else None
     return thinker
 
 
@@ -604,6 +605,19 @@ def test_that_it_will_be_late_is_known_beforehand(pair):
     begun = time.monotonic()
     pair.finish(sound(2), begun)
     assert pair.there.wait(2) and pair.got["text"] == "quick2" and time.monotonic() - begun < 0.2 and ("large", 2) not in pair.heard
+
+
+def test_a_large_one_that_is_slow_right_now_isnt_even_asked(pair):
+    """It can't be interrupted while it takes in the sound, and both share one graphics chip."""
+    pair.ears.peek = lambda pcm, talk, wanted: pair.heard.append(("large", 2)) or "large2"
+    pair.look(sound(2))
+    time.sleep(0.1)
+    for _ in range(4):
+        pair.ears.pace.took(3, 2.0)
+    pair.look(sound(3))
+    time.sleep(0.15)
+    pair.finish(sound(3), time.monotonic(), said_all=True)
+    assert pair.there.wait(2) and pair.got["text"] == "quick3" and pair.heard == [("large", 2), ("quick", 3)]
 
 
 def test_how_quick_it_is_right_now(monkeypatch):
