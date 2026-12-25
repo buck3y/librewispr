@@ -6,6 +6,7 @@ import time
 
 import pytest
 from PySide6.QtCore import QMimeData, QObject, QTimer, Signal
+from PySide6.QtGui import QColor, QImage
 
 from sotto import picture, project, route
 from test_paste import desk  # noqa: F401
@@ -207,6 +208,31 @@ def test_it_is_said_once(agent):
     assert agent.wait(lambda: agent.engine.notice == "Your picture went in first", 3)
     agent.engine.act()
     assert not agent.engine.config["picture_first"]
+
+
+def test_a_picture_in_the_form_of_windows_and_macos(monkeypatch):
+    monkeypatch.setattr(picture, "LINUX", False)
+
+    class Live(QMimeData):
+        """Makes a new picture each time it's asked, as the clipboard there does."""
+        def __init__(self, colour):
+            super().__init__()
+            self.colour = colour
+
+        def formats(self):
+            return [picture.IMAGE]
+
+        def hasFormat(self, kind):
+            return kind == picture.IMAGE
+
+        def retrieveData(self, kind, type_):
+            image = QImage(1600, 1000, QImage.Format.Format_ARGB32)
+            image.fill(QColor(self.colour))
+            return image
+    mark = picture.Picture._mark
+    marks = {c: {mark(Live(c), picture.kind_of(Live(c))) for _ in range(20)} for c in ("#c89a3c", "#1c3d6e")}
+    assert all(len(m) == 1 for m in marks.values()) and marks["#c89a3c"] != marks["#1c3d6e"]
+    assert mark(QMimeData(), picture.IMAGE) == b""  # another program has the clipboard
 
 
 def test_a_picture_of_a_drawing_program_is_not_the_same_as_text():

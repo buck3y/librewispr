@@ -114,9 +114,14 @@ class Picture:
         """By hand, so it's where it was meant to go. Clipboard managers may offer the same picture again later, so remember which one it was."""
         if self._at and LINUX:
             self._by_hand = self.engine.look_at_clipboard()
-        elif self._at and (kind := kind_of(data := QGuiApplication.clipboard().mimeData())):
-            self._gone = self._mark(data, kind)
+        elif self._at:
+            QTimer.singleShot(1500, self._remember)  # not now: whoever pastes needs the clipboard for itself
         self._forget()
+
+    def _remember(self) -> None:
+        """Which picture was pasted by hand, unless something else has been copied since."""
+        if not self._at and (kind := kind_of(data := QGuiApplication.clipboard().mimeData())):
+            self._gone = self._mark(data, kind)
 
     def _forget(self) -> None:
         self._at = 0.0
@@ -133,12 +138,17 @@ class Picture:
             self._by_hand = None
             if kind := kind_of(data := by_hand.data()):
                 self._gone = self._mark(data, kind)
-        return mark == self._gone
+        return bool(mark) and mark == self._gone
 
     @staticmethod
     def _mark(data: QMimeData, kind: str) -> bytes:
-        what = QImage(data.imageData()).convertToFormat(QImage.Format.Format_RGB32).constBits() if kind == IMAGE else data.data(kind)
-        return hashlib.blake2b(bytes(what), digest_size=16).digest()
+        if kind != IMAGE:
+            return hashlib.blake2b(bytes(data.data(kind)), digest_size=16).digest()
+        found = data.imageData()
+        if not isinstance(found, QImage) or found.isNull():  # another program has the clipboard just now
+            return b""
+        image = found.convertToFormat(QImage.Format.Format_RGB32)  # it has to stay in a variable: its bits are only there for as long as it is
+        return hashlib.blake2b(bytes(image.constBits()), digest_size=16).digest()
 
     def first(self, saved: QMimeData | None, target: dict, words: str, then) -> None:
         """Paste the picture, if there is one and the agent in front takes it. Either way, then(whether it did, the words as they have to follow)."""
