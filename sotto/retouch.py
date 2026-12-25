@@ -151,8 +151,10 @@ class Copy:
         for old, new, start, end in self.changes():
             if start <= self.at <= end:
                 typed, old, new = self._was[start:end].count(None), old.strip(".,!?"), new.strip(".,!?")
+                if self.at == end and len(new) > 2 and learn.ordinary(new):  # "Sara", out of "Sarah", is a word
+                    return False
                 sounds = learn.sound(old), learn.sound(self.text[start:self.at])
-                return (self._last in EDITS - MOVES or len(new) < max(3, 0.6 * len(old))  # a letter is gone, or there's not much yet
+                return (self._last in ("back", "word_back") or not typed or len(new) < max(3, 0.6 * len(old))  # a letter is gone, or there's not much yet
                         or self.at < end and len(new) - typed == len(old)         # the old word is still there, behind the new one
                         or self.at == end and sounds[0] != sounds[1] and sounds[0].startswith(sounds[1]))
         return False
@@ -168,6 +170,9 @@ class Copy:
                 if heard.islower() and learn.everyday(typed) and " " not in typed and typed.istitle() and typed.lower() not in learn.names() and (first := re.search(r"([\w-]+) $", led)) \
                         and first[1].istitle() and (re.search(r"[\w,;:]\s+$", led[:first.start()]) or not learn.everyday(first[1])):
                     heard, typed = f"{first[1]} {heard}", f"{first[1]} {typed}"  # "Mail" alone is nothing, but "Proton Mail" is
+                first = old.split()[:1]
+                if first and " " in heard and typed.startswith(first[0]) and typed[len(first[0]):][:1].isupper():  # "onKubernetes": they took a space too many
+                    continue
                 if learn.worth_asking(heard, typed, self.before, inside):
                     out.append(Fix(heard, typed))
         return out

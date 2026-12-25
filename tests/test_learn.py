@@ -108,3 +108,112 @@ def test_amounts_are_not_learned_as_words():
     assert s.learn_correction("It eats 1GB at 1430", "It eats 1 GB at 14:30") == []
     assert s.learn_correction("the p 95 latency", "the p95 latency") in ([], ["p95"])
     assert s.personal().fix("It eats 8GB at 1630")[0] == "It eats 8GB at 1630"
+
+
+def test_nothing_is_learned_by_itself_in_other_languages():
+    """Every word of theirs is missing in the list of everyday English ones, and in German most of them have a capital."""
+    from sotto.store import Store
+    s = Store(":memory:")
+    for _ in range(4):
+        for said in ("Bitte schick mir die Datei", "Kannst du das bitte machen", "Bitte ruf Anna an", "Also die Bitte war in der Mail", "Bitte sofort", "Komm bitte in die Halle",
+                     "Merci pour le message de Mathilde", "Une question de service", "Gracias por la foto", "Es un hotel en Madrid", "Dat is een goed idee"):
+            s.learn_use(said)
+    assert not s.words() and not s.personal().terms
+    for _ in range(3):
+        s.learn_use("Can you ask Anoushka about it")
+    assert [w["word"] for w in s.words()] == ["Anoushka"]
+
+
+def test_which_sentences_are_certainly_english():
+    for said in ("Can you ask Anoushka about it", "Restart llama-swap and open Ghostty please", "Priyanka says Quen is slow today", "He is on metoprolol"):
+        assert learn.english(said)
+    for said in ("Ich war in der Stadt", "Das Meeting ist um elf", "Man hat mir das nicht gesagt", "Il est dans le train", "Tu as une minute", "El control social es importante",
+                 "Ben je in het hotel", "Il film era in italiano", "Ghostty"):
+        assert not learn.english(said)
+
+
+def test_a_folder_in_another_language_gives_only_what_is_written_like_no_other_word(tmp_path):
+    for i in range(3):
+        (tmp_path / f"n{i}.md").write_text("Heute habe ich wieder mit SilverBullet gearbeitet. Die Besprechung war sehr lang, und Besprechung ist ein langes Wort.\n" * 2)
+    assert [w for w, _ in learn.study(tmp_path)] == ["SilverBullet"]
+
+
+def test_a_change_of_mind_teaches_nothing_from_the_history_either():
+    from sotto.store import Store
+    s = Store(":memory:")
+    for before, after in (("Wir sehen uns am Montag", "Wir sehen uns am Dienstag"), ("Ich gehe jetzt nach Hause", "Ich gehen jetzt nach Hause"), ("We should refactor this", "We should refactored this"),
+                          ("Did you receive it", "Did you recieve it"), ("On se voit lundi", "On se voit mardi")):
+        assert s.learn_correction(before, after) == []
+    assert s.learn_correction("Can you ask kira about the plan", "Can you ask Kyra and the others about the plan") == ["Kyra"]
+    assert s.personal().fix("Tell kira")[0] == "Tell Kyra"
+
+
+def test_names_that_arent_said_as_they_are_written():
+    p = Personal([Term("Siobhan"), Term("Müller"), Term("Saoirse"), Term("Chloe")])
+    assert p.fix("I met Shivon and Sersha")[0] == "I met Siobhan and Saoirse"
+    assert p.fix("Is Mr. Muller here with Cloe?")[0] == "Is Mr. Müller here with Chloe?"
+
+
+# --- the names in the title of the window -----------------------------------------------------------------------------------
+
+def test_names_in_titles():
+    for title, want in {
+        "Priya Raghunathan (DM) - Acme Corp - 3 new items - Slack": ["Priya", "Raghunathan", "Acme"],
+        "Chat | Priya Raghunathan | Microsoft Teams": ["Priya", "Raghunathan"],
+        "RE: Budget for spring - Anoushka Kowalski - Outlook": ["Anoushka", "Kowalski"],
+        "Lunch with Priya's team - sam.raghu@example.com - Gmail - Google Chrome": ["Priya"],
+        "Austin Miller | Slack": [],                       # everyday words, and "Austin" could be the city
+        "Inbox (3) - Gmail": [],
+        "Priya Raghunathan - Slack - Mozilla Firefox Private Browsing": [],
+        "Priya Raghunathan - [InPrivate] - Microsoft Edge": [], "Priya - Slack (Incognito)": [], "Priya - Slack (Privater Modus)": [],
+        "Sign in to Acmetron | Slack": [], "Enter your password - Outlook": [], "Unlock Bitwarden": [], "": [],
+    }.items():
+        assert learn.names_in(title) == want, title
+    assert len(learn.names_in("Priya, Anoushka, Oluwaseyi, Siobhan, Raghunathan, Zyanya | Slack")) == 5
+    assert learn.names_in("general - Slack", "Anoushka") == ["Anoushka"], "the user's own"
+
+
+def test_names_from_the_title_are_put_right_and_everyday_words_arent():
+    p = person().with_names(["Priya", "Raghunathan", "Siobhan"])
+    for heard, want in {
+        "Hi pria, can you send it to me": "Hi Priya, can you send it to me", "Ask Raghu Nathan about it": "Ask Raghunathan about it", "I think Shivon has the keys": "I think Siobhan has the keys",
+        "Tell prya that Quen is slow": "Tell Priya that Qwen is slow", "The price is right, and I have a prior engagement": "The price is right, and I have a prior engagement",
+        "I'd pray for that": "I'd pray for that", "Is that a prayer or a priority for you": "Is that a prayer or a priority for you",
+        "Kannst du prya fragen": "Kannst du prya fragen",      # in other languages, too many words sound like some name
+    }.items():
+        assert p.fix(heard)[0] == want
+    mine = person()
+    mine.with_names(["Priya"])
+    assert mine.fix("Hi pria, can you send it to me")[0] == "Hi pria, can you send it to me", "nothing stays"
+    assert person().with_names(["Quen"]).fix("Qwen is slow for you")[0] == "Qwen is slow for you", "their own word is right as it is"
+
+
+def session(window, title, app="Slack", **settings):
+    w = window(**settings)
+    return w, w.engine._new_session({"class": app, "title": title, "window": 1})
+
+
+def test_names_are_only_for_this_dictation_and_never_kept(window):
+    title = "Priya Raghunathan (DM) - Slack"
+    w, s = session(window, title)
+    assert s._clean("Hi pria, how are you", "")[0] == "Hi Priya, how are you"
+    assert not w.store.words() and not w.store.db.execute("SELECT * FROM seen").fetchall() and "Priya" not in {t.word for t in w.store.personal().terms}
+    assert w.engine._new_session({"class": "Slack", "title": "general - Slack", "window": 1})._clean("Hi pria, how are you", "")[0] == "Hi pria, how are you"
+    for app, title in (("Ghostty", title), ("Editor", title), ("Slack", title + " (Private)")):
+        assert w.engine._new_session({"class": app, "title": title, "window": 1}).names is None
+    assert w.engine._new_session(None).names is None
+
+
+def test_a_server_elsewhere_never_gets_a_name_from_the_title(window):
+    """It cleans up what was heard, and the name is put right in what comes back."""
+    title, sent = "Priya Raghunathan (DM) - Slack", []
+
+    def clean(raw, category, style, personal, *_):
+        sent.append((personal.fix(raw)[0], personal.relevant(raw), [h.word for h in personal.fix("pry a is there with you")[1]]))
+        return raw, True
+    for url, told in (("https://api.example.com/v1", False), ("http://localhost:8080/v1", True), ("http://192.168.0.7:8080/v1", True)):
+        w, s = session(window, title, cleanup=True, llm_source="server", llm_url=url, llm_model="x")
+        w.client.clean = clean
+        sent.clear()
+        assert s._clean("Hi pria, how are you", "")[0] == "Hi Priya, how are you"
+        assert ("Priya" in str(sent)) == told, url
