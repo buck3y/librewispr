@@ -21,7 +21,7 @@ WAIT_S = 60  # for another copy to say that it's there, or to be gone
 def lock(path: Path):
     """The file, locked until it's closed. None if another copy has it."""
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)  # what was said is nobody else's business
         f = path.open("ab")
     except OSError:  # a full disk, for example. That's no sign of another copy
         return io.BytesIO()

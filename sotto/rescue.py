@@ -16,6 +16,7 @@ OTHERS = ("", "-wal", "-shm")  # the files of one database
 def opened(at: Path | None = None) -> tuple[Store, str]:
     """The database, and what to tell the user if it was damaged. A full disk or another program that holds it is no damage: that raises OperationalError, and nothing is touched."""
     at = at or DATA_DIR / "sotto.db"
+    at.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     try:
         store = Store(at)
         # 50 ms for 12,000 dictations and 60 recordings. If only the index of what was said isn't as SQLite wants it, nothing is lost and nobody has to hear of it.

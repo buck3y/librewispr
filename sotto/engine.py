@@ -318,9 +318,11 @@ class Session(threading.Thread):
 
     def _parts(self, raw: str) -> list[tuple[str, str]]:
         """What is cleaned up by itself, and what comes before each."""
-        head, tail = text.head_and_tail(raw)
-        said = self._said()
-        return [(head, said), (tail, f"{said} {head}".strip())] if head else [(raw, said)]
+        parts, said = [], self._said()
+        for group in text.in_groups(raw):
+            parts.append((group, said))
+            said = f"{said} {group}".strip()
+        return parts
 
     def _drop(self) -> None:
         """What was begun for a text that has changed since."""
@@ -403,8 +405,8 @@ class Session(threading.Thread):
             if last and self._set_up:
                 self._set_up.join(0.3)  # the names of the open project are worth that much, but no more
             parts = self._parts(raw)
-            if parts[0] not in self._early:  # nothing was begun, and one question is answered sooner than two
-                parts = [(raw, before)]
+            if not any(p in self._early for p in parts) and all(text.needs_llm(p[0], self.style, self.category) for p in parts):
+                parts = [(raw, before)]  # nothing was begun, and one question is answered sooner than two
             for about, job in self._early.items():
                 if about not in parts:
                     job.halt.set()  # at once: the model answers one after the other

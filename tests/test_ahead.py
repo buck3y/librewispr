@@ -439,6 +439,20 @@ def test_finished_sentences_are_not_cleaned_twice(thinker, monkeypatch):
     assert thinker.got["text"] == f"{first} {last}".upper() and thinker.ears.cleaned.count(first) == 1
 
 
+def test_a_long_dictation_is_cleaned_up_while_it_goes_on(thinker):
+    """With each new sentence, all of the ones before it were done anew, and the last time after the key had gone up."""
+    a, b, c = "We should show the new page to everybody on the team today.", "Then we have to look at the old one again as well before Monday comes.", "And it has to be green on the phone, too."
+    said = iter([f"{a} {b[:20]}", f"{a} {b} {c[:22]}", f"{a} {b} {c}"])
+    thinker.client.peek = lambda pcm, talk, wanted: next(said)
+    for n in (5, 9, 12):
+        thinker.look(sound(n))
+        time.sleep(0.9)
+    begun = time.monotonic()
+    thinker.finish(sound(12), begun, said_all=True)
+    assert thinker.there.wait(2) and time.monotonic() - begun < 0.3 and thinker.got["text"] == f"{a} {b} {c}".upper()
+    assert [thinker.ears.cleaned.count(x) for x in (a, b, c)] == [1, 1, 1]
+
+
 def test_what_was_begun_without_the_open_project_makes_way(thinker):
     thinker.look(sound(3))
     time.sleep(0.1)

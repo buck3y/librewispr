@@ -553,17 +553,22 @@ def needs_llm(raw: str, style: str, category: str = "") -> bool:
     return bool(_WORK.search(raw) or re.search(r"[.!?]\s", raw))
 
 
-def head_and_tail(raw: str, least: int = 12) -> tuple[str, str]:
-    """Where a text that is still being spoken can be divided, so that its beginning is cleaned up already: before the last sentence. A sentence only counts as
-    finished if more follows in the same breath: a full stop at a pause is often a mistake ("We need like a full. Page for that"). ("", raw) if it can't be."""
-    ends = [m.end() for m in re.finditer(r"(?<=\w\w[.!?])\s+(?=[A-Z])", raw)]
-    for at in reversed(ends):
-        head, tail = raw[:at].rstrip(), raw[at:]
-        if re.search(r"\b(?:Mr|Mrs|Ms|Dr|Prof|St|No|vs|etc|approx)\.$", head):  # no end of a sentence
-            continue
-        if len(tail.split()) >= 4 and len(head.split()) >= least and not depends_on_previous(tail) and not re.search(r"(?i)\b(?:first|firstly|one|number one|dear|hi|hello)\b", head):
-            return head, tail
-    return "", raw
+_TOGETHER = re.compile(r"\b(?:first(?:ly)?|number one|dear|hi|hello)\b|(?:^|[.!?]\s+)one\b|\bone[,:]", re.I)  # a list or a letter begins here: that's cleaned up as a whole
+_ABBREVIATION = re.compile(r"\b(?:Mr|Mrs|Ms|Dr|Prof|St|No|vs|etc|approx)\.$")
+
+
+def in_groups(raw: str, least: int = 12) -> list[str]:
+    """A text that is still being spoken, in groups of finished sentences that are cleaned up already while it goes on. As it grows, the groups before the last one stay the
+    same. A sentence only counts as finished if more follows in the same breath: a full stop at a pause is often a mistake ("We need like a full. Page for that")."""
+    out, start = [], 0
+    for m in re.finditer(r"(?<=\w\w[.!?])\s+(?=[A-Z])", raw):
+        group, rest = raw[start:m.start()], raw[m.end():]
+        if len(rest.split()) < 4:
+            break
+        if len(group.split()) >= least and not (_ABBREVIATION.search(group) or _TOGETHER.search(group) or depends_on_previous(rest)):
+            out.append(group)
+            start = m.end()
+    return [*out, raw[start:]]
 
 
 def expand_snippets(text: str, snippets: list[dict]) -> str:

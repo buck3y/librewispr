@@ -398,13 +398,28 @@ def test_what_needs_work_gets_it(said):
 
 
 def test_a_text_is_divided_only_after_a_finished_sentence():
-    head, tail = text.head_and_tail("I want the page to load right away on every phone we have. Then we look at the menu again. It feels crowded to me.")
-    assert head.endswith("menu again.") and tail == "It feels crowded to me."
+    one, two, three = "I want the page to load right away on every phone we have.", "Then we look at the menu again.", "It feels crowded to me."
+    assert text.in_groups(f"{one} {two} {three}") == [one, f"{two} {three}"]
     for whole in ("We create like a full. Movie night kind of page.",  # too short to be worth it
                   "Move it to the left side of the page and make it bigger please. No wait, to the right side.",  # the second belongs to the first
                   "First fix the login bug because it blocks everybody else today. Second update the read me.",  # a list
+                  "Hi Anna, thank you for the pictures that you sent me last week. They are wonderful, and everybody here likes them. See you soon.",  # a letter
                   "I think that before we go on with all of this we should really go and ask Dr. Miller about the results of the test"):
-        assert text.head_and_tail(whole) == ("", whole)
+        assert text.in_groups(whole) == [whole]
+
+
+def test_the_groups_of_a_growing_text_stay_the_same():
+    """What was cleaned up while somebody talked must not be out of date with the next sentence. After ten seconds, all of it was done once more at the end."""
+    said = ("The login page is much too slow on my phone, and nobody knows why. I looked at it with Anna yesterday. She thinks that it loads all of the pictures twice before it shows any. "
+            "That would explain the long wait. Can you find out whether that's true and tell me what it would take to change it? I'd like to have it done by Friday. Then we can show it to everybody.").split()
+    seen = []
+    for n in range(8, len(said) + 1):
+        groups = text.in_groups(" ".join(said[:n]))
+        assert " ".join(groups) == " ".join(said[:n])
+        done = groups[:-1]
+        assert done[:len(seen)] == seen or len(done) == len(seen) - 1, "one more at most is open again, for as long as hardly anything follows"
+        seen = done if len(done) > len(seen) else seen
+    assert len(seen) == 3 and all(len(g.split()) >= 12 for g in seen)
 
 
 @pytest.mark.parametrize("said, typed, wanted", [

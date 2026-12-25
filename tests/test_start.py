@@ -10,6 +10,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
 from sotto import app, start
+from sotto.system import WINDOWS
 
 HOLD = "import sys, time; from pathlib import Path; from sotto.start import lock; f = lock(Path(sys.argv[1])); print(bool(f), flush=True); time.sleep(60)"
 
@@ -152,6 +153,7 @@ import sys, time
 from types import SimpleNamespace as Some
 from PySide6.QtWidgets import QApplication
 from sotto import app, start
+from sotto.system import WINDOWS
 app.SOCKET, slow = sys.argv[1], float(sys.argv[2])
 
 
@@ -207,3 +209,12 @@ def test_several_starts_at_once_leave_one_copy_and_a_restart_leaves_one_too(tmp_
     finally:
         for p in runs():
             p.kill()
+
+
+@pytest.mark.skipif(WINDOWS, reason="there, the user's own folder is closed to others")
+def test_on_a_new_computer_nobody_else_can_look_into_the_folder(tmp_path):
+    from sotto import rescue
+    start.lock(tmp_path / "a/sotto/running").close()
+    store, trouble = rescue.opened(tmp_path / "b/sotto/sotto.db")
+    store.db.close()
+    assert not trouble and [(tmp_path / f"{x}/sotto").stat().st_mode & 0o077 for x in "ab"] == [0, 0]
