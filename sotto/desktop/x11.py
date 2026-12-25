@@ -104,6 +104,8 @@ class KeyWatcher(threading.Thread):
     REPLY, LAST = "Alt", "Alt + Shift + Z"
     key, pair = "", ()        # the setting, and the keys of Ctrl + Super if that's it
     _xkb = 0                  # the number of the keyboard extension
+    _kept: list[int] = []     # the other keys that are ours for as long as the dictation key is down
+    _extra: list[int] = []    # and with which keys of Ctrl + Super they were asked for: the setting may change before they are given back
     _capitals = False         # what Shift + Caps Lock has chosen, while Caps Lock is the dictation key
     _caps_held = _real = False  # Caps Lock is down, and it went down with Shift
 
@@ -143,7 +145,6 @@ class KeyWatcher(threading.Thread):
     def set_hotkey(self, name: str) -> None:
         self.pair = pair(self.d) if name == "Control_Super" else ()
         self.code = 0 if self.pair else keycode(self.d, name)
-        self._down = False
         parts = [min(p, default=0) for p in self.pair] or [self.code]
         self._mask = sum({1 << n for n, codes in enumerate(self.d.get_modifier_mapping()) for part in parts if part and part in codes})  # how other keys see it while it's held
         if name == "Caps_Lock" and self.key != name:
@@ -263,7 +264,9 @@ class KeyWatcher(threading.Thread):
         # combination is taken. The held hotkey itself is usually a modifier, and that one comes first:
         # someone may press both keys at almost the same moment.
         states = [0, X.ControlMask, X.ShiftMask, X.Mod1Mask, X.Mod4Mask, X.Mod5Mask, *(m | X.ShiftMask for m in (X.ControlMask, X.Mod1Mask, X.Mod4Mask, X.Mod5Mask))]
-        states += [self._mask, self._mask | X.ShiftMask] if self.pair else []
+        if on:
+            self._extra = [self._mask, self._mask | X.ShiftMask] if self.pair else []
+        states += self._extra
         for held in sorted(states, key=lambda s: s != self._mask):
             for code in codes:
                 for lock in (0, X.LockMask, X.Mod2Mask, X.LockMask | X.Mod2Mask):
@@ -301,6 +304,17 @@ class KeyWatcher(threading.Thread):
         keys = self.d.query_keymap()
         return any(keys[c // 8] & (1 << (c % 8)) for c in codes)
 
+    def _keep(self, keysyms: list[int]) -> None:
+        self._kept = [*self._kept, *keysyms]
+        self._grab(keysyms, True)
+
+    def _let_go(self, now: float) -> None:
+        """The dictation key is up. First the other keys go back to the apps, and only then does it count as up: Space or a letter must never stay ours."""
+        self._hold(False)
+        self._grab(self._kept, False)
+        self._kept, self._down = [], False
+        self.on_key("up", now)
+
     def _held(self, codes: set[int]) -> bool:
         """Was one of these down when the key was pressed that this is about? Should its release ever have got lost, it doesn't count: then it's up, and nothing more about it is on its way."""
         if not self._mods & codes:
@@ -311,7 +325,7 @@ class KeyWatcher(threading.Thread):
         return True
 
     def run(self) -> None:
-        esc, letters, ask, with_it, shifted = self.d.keysym_to_keycode(XK.XK_Escape), {}, 0, {}, False
+        esc, ask, with_it, shifted = self.d.keysym_to_keycode(XK.XK_Escape), 0, {}, False
         enters = {self.d.keysym_to_keycode(k) for k in (XK.XK_Return, XK.XK_KP_Enter)}
         digits = {self.d.keysym_to_keycode(key + n): str(n) for key in (XK.XK_0, XK.XK_KP_0) for n in range(1, 10)}
         alts = {keycode(self.d, "Alt_R"), self.d.keysym_to_keycode(XK.XK_Alt_L)} - {0}
@@ -324,12 +338,17 @@ class KeyWatcher(threading.Thread):
             if not self.d.pending_events():
                 if due and time.monotonic() >= due:
                     due = None
-                    self._grab([ask], True)
+                    self._keep([ask])
                     with_it[self.d.keysym_to_keycode(ask)] = "ask"
                     continue
-                ready, _, _ = select.select([self.d.fileno(), self._wake_r], [], [], max(0, due - time.monotonic()) if due else 0.3 if self._holding else None)
-                if not ready and not all(self._pressed(part) for part in self.pair or ({self.code},)):
-                    self._hold(False)  # should its release ever get lost, the keyboard must not stay ours
+                lost = self._down and not all(self._pressed(part) for part in self.pair or ({self.code},))  # its release was never told, or another key was chosen meanwhile
+                if self.d.pending_events():  # these came while that was asked, and select() doesn't know of them
+                    continue
+                if lost:
+                    self._let_go(time.monotonic())
+                    due = None
+                    continue
+                ready, _, _ = select.select([self.d.fileno(), self._wake_r], [], [], max(0, due - time.monotonic()) if due else 0.3 if self._down else None)
                 if self._wake_r in ready:
                     os.read(self._wake_r, 64)
                     self._sync_escape()
@@ -347,11 +366,12 @@ class KeyWatcher(threading.Thread):
                 if struct.unpack("=HII", bytes(ev._data["data"])[:10])[2] not in _WHEEL:
                     self.on_key("click", time.monotonic())
                 continue
-            if ev.type == X.KeyRelease and ev.detail == z and not self._pressed({z}):  # raw events don't tell when a key that is kept from other apps comes up. Holding it down says so again and again
-                z_down = False
-            if kind not in (_RAW_PRESS, _RAW_RELEASE):
+            if ev.type == X.KeyRelease and not self._pressed({ev.detail}):  # while a key that is kept from other apps is down, there are no raw events, not even for the dictation key: this is all that tells when one comes up. Holding it down says so again and again
+                kind, code = _RAW_RELEASE, ev.detail
+            elif kind not in (_RAW_PRESS, _RAW_RELEASE):
                 continue
-            code = struct.unpack("=HII", bytes(ev._data["data"])[:10])[2]
+            else:
+                code = struct.unpack("=HII", bytes(ev._data["data"])[:10])[2]
             now = time.monotonic()
             ours = not by_hand and _pressed_by_us(X.KeyPress if kind == _RAW_PRESS else X.KeyRelease, code)
             if code in shifts:
@@ -370,22 +390,24 @@ class KeyWatcher(threading.Thread):
                 continue
             down = None if ours else self._dictates(code, kind == _RAW_PRESS)
             if down is not None:
-                if down != self._down:  # raw events can repeat while held
-                    self._down = down
-                    due = None
-                    if down and self._pressed(alts - {self.code}):
-                        if self._hold(True):
-                            self.on_key("reply", now)
-                        continue
-                    self._hold(False)
-                    if down:
-                        letters = {k: what for letter, what in self.letters.items() if letter and self.d.keysym_to_keycode(k := XK.string_to_keysym(letter))}
-                        ask = XK.string_to_keysym(self._ask) if self._ask else 0  # wherever ? is on this keyboard
-                        ask = ask if ask and self.d.keysym_to_keycode(ask) and ask not in letters else 0
-                        with_it = {self.d.keysym_to_keycode(k): what for k, what in {XK.XK_space: "space", **letters}.items()}
-                        due = now + ASK_S if ask else None
-                    self._grab([XK.XK_space, *letters, *([ask] if ask and not down else [])], down)  # only while the hotkey is held
-                    self.on_key("down" if down else "up", now)
+                if down == self._down:  # raw events can repeat while held
+                    continue
+                due = None
+                if not down:
+                    self._let_go(now)
+                    continue
+                self._down = True
+                if self._pressed(alts - {self.code}):
+                    if self._hold(True):
+                        self.on_key("reply", now)
+                    continue
+                letters = {k: what for letter, what in self.letters.items() if letter and self.d.keysym_to_keycode(k := XK.string_to_keysym(letter))}
+                ask = XK.string_to_keysym(self._ask) if self._ask else 0  # wherever ? is on this keyboard
+                ask = ask if ask and self.d.keysym_to_keycode(ask) and ask not in letters else 0
+                with_it = {self.d.keysym_to_keycode(k): what for k, what in {XK.XK_space: "space", **letters}.items()}
+                due = now + ASK_S if ask else None
+                self._keep([XK.XK_space, *letters])  # only while the hotkey is held
+                self.on_key("down", now)
             elif kind == _RAW_PRESS and self._down and code in alts:
                 self.on_key("reply" if self._hold(True) else "other", now)
             elif kind == _RAW_PRESS and self._holding and (code in enters or code in digits):
