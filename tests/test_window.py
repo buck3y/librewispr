@@ -527,3 +527,18 @@ def test_a_press_that_comes_twice_is_still_a_click():
     for kind, held in ((QEvent.Type.MouseButtonPress, left), (QEvent.Type.MouseButtonPress, left), (QEvent.Type.MouseButtonRelease, none), (QEvent.Type.MouseButtonRelease, none)):
         QCoreApplication.sendEvent(v, QMouseEvent(kind, at, QPointF(v.mapToGlobal(QPoint(int(at.x()), int(at.y())))), left, held, Qt.KeyboardModifier.NoModifier))
     assert acted == [1]
+
+
+def test_nothing_sticks_out_in_the_smallest_window(window):
+    w = window()
+    w.store.add("x", "The plywood is here.", "", 3, 500, True, True, "/home/sam/code/importer")
+    w.store.add_word("Cloudflare", "cloud flare")
+    w.store.add_snippet("my calendar link", "https://cal.example.com")
+    w.hub.dataChanged.emit()
+    w.win.setWidth(820)
+    for n in range(w.win.property("pageCount")):
+        w.page(n)
+        for c in w.items():
+            if c.metaObject().className().split("_")[0] in ("Btn", "Field", "Dropdown", "Segments", "Toggle"):
+                right = c.mapToScene(QPointF(c.width(), 0)).x()
+                assert right <= 820 - 12 - 40 + 1, f"page {n}: {c.property('text') or c.property('label')!r} ends at {right:.0f}"

@@ -105,6 +105,7 @@ class Session(threading.Thread):
         self.reply = None  # called with the text instead of pasting it, for `librewispr listen` and agents
         self.about = ""  # the question of an agent that this answers
         self.asking = False  # it's a question about what was said earlier: not something to keep
+        self.as_heard = False  # without any clean-up, to see what the speech model makes of it: teach.py
         self.folder = ""  # the project the text is about, when that isn't the one in the focused terminal
         self.spool: Path | None = None  # the sound so far, on disk while recording
         self.remark = ""  # shown after the text arrives
@@ -191,6 +192,8 @@ class Session(threading.Thread):
 
     def _clean(self, raw: str, before: str) -> tuple[str, bool, str]:
         """The text, whether a model tidied it, and how it would have been without this person's habits, which is what new ones are learned from."""
+        if self.as_heard:
+            return raw, False, raw
         out, polished = self.client.clean(raw, self.category, self.style, self.personal, before, self.project, self.earlier)
         out = self.names.fix(out)[0] if self.names else out
         return text.expand_snippets(self.habits.apply(out, self.category), self.snippets), polished, text.expand_snippets(out, self.snippets)
@@ -421,6 +424,7 @@ class Engine(QObject):
         self._parts: list[str] = []  # what is left of a long text being pasted in pieces
         self.cards = None  # what agents are waiting for: cards.py
         self.asked = None  # called with what is said after the key for asking: asking.py
+        self.lesson = None  # gets each dictation first, and says whether it was for the window: teach.py
         self._offer = None  # what the notice's button does, when it isn't Undo or Try again
         self._recover()
 
@@ -951,6 +955,8 @@ class Engine(QObject):
                 self._remember(session, result)
             show("notice", session.remark) if session.remark else show("idle")  # first, because the answer may have something to show
             return session.reply({"error": result["error"]} if "error" in result else {"text": result["text"].strip()})
+        if self.lesson and self.lesson(session, result):
+            return show("idle")
         if result.get("mic"):
             return self._ask_for_mic(result["error"])
         if "error" in result:

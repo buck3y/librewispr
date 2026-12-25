@@ -8,11 +8,12 @@ Page {
     id: page
     readonly property int words: hub.wordsSaid
     property Item edited: null  // the row being corrected
+    component Strong: Text { textFormat: Text.PlainText; Layout.fillWidth: true; wrapMode: Text.Wrap; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
     function back() {
         if (edited) edited.leave(); else if (search.text) { search.clear(); hub.search(""); asking.ask("") } else if (hub.shownDay) hub.showAll(); else return false
         return true
     }
-    function find() { contentY = 0; search.forceActiveFocus(); search.selectAll() }
+    function find() { contentY = 0; search.forceActiveFocus(); search.selectAll(); return true }
     onContentYChanged: if (contentY + height > contentHeight - 400) hub.moreHistory()
     GridLayout {
         Layout.fillWidth: true; Layout.bottomMargin: 22; columnSpacing: 16; rowSpacing: 4
@@ -56,6 +57,47 @@ Page {
             anchors { right: parent.right; rightMargin: 32; verticalCenter: parent.verticalCenter }
             scale: Math.min(banner.known ? 1.6 : 2.1, banner.width / 330); transformOrigin: Item.Right; count: 11; maxHeight: 40; color: "#FFDB80"
             bands: engine.state === "recording" ? engine.bands : [0.92, 0.6, 0.78, 0.36, 0.5, 0.16]
+        }
+    }
+    Card {
+        visible: hub.updates.question && hub.permission === ""; Layout.bottomMargin: 24
+        ColumnLayout {
+            spacing: 5
+            Strong { text: "Should LibreWispr look for a new version once a day?" }
+            Detail { text: "It asks GitHub, where LibreWispr is published, which version is the newest. GitHub sees your internet address, as every website does, and nothing about you or what you say. Nothing is installed by itself." }
+        }
+        RowLayout {
+            Layout.topMargin: 4; spacing: 10
+            Btn { text: "Yes, once a day"; primary: true; onClicked: hub.set("updates", "yes") }
+            Btn { text: "No"; onClicked: { hub.set("updates", "no"); hub.toast("You can turn this on in Settings") } }
+        }
+    }
+    Card {
+        id: update
+        readonly property var news: hub.updates.news
+        visible: news.version !== undefined; Layout.bottomMargin: 24
+        ColumnLayout {
+            spacing: 5
+            Strong { text: "LibreWispr " + (update.news.version ?? "") + " is out" }
+            Detail { text: "You have " + hub.version + ". " + ((update.news.news ?? []).length ? "This is new:" : "The page says what is new.") }
+        }
+        ColumnLayout {
+            visible: repeats.count > 0; spacing: 7
+            Repeater {
+                id: repeats
+                model: update.news.news ?? []
+                RowLayout {
+                    required property string modelData
+                    Layout.fillWidth: true; spacing: 11
+                    Rectangle { Layout.alignment: Qt.AlignTop; Layout.topMargin: 7; implicitWidth: 6; implicitHeight: 6; radius: 3; color: Qt.darker(Theme.accent, Theme.dark ? 1 : 1.25) }
+                    Text { text: parent.modelData; textFormat: Text.PlainText; Layout.fillWidth: true; wrapMode: Text.Wrap; font.family: Theme.sans; font.pixelSize: 15; color: Theme.ink }
+                }
+            }
+        }
+        RowLayout {
+            Layout.topMargin: 4; spacing: 10
+            Btn { text: "Open the download page"; primary: true; onClicked: hub.updates.open() }
+            Btn { text: "Not now"; onClicked: hub.updates.putAway() }
         }
     }
     Rectangle {
@@ -178,6 +220,10 @@ Page {
                     id: heard
                     active: entry.showRaw; x: 90; anchors { top: words.bottom; topMargin: 6 } width: words.width
                     sourceComponent: Heard { heard: entry.modelData.raw; wrote: entry.modelData.text }
+                }
+                IconBtn {
+                    visible: entry.showRaw && !entry.editing; anchors { right: parent.right; rightMargin: 38; top: heard.top; topMargin: -5 } opacity: over.hovered || visualFocus ? 1 : 0
+                    glyph: "copy"; text: "Copy what was heard"; onClicked: hub.copy(entry.modelData.raw)
                 }
                 RowLayout {
                     id: failed

@@ -32,7 +32,9 @@ Window {
     Shortcut { sequence: "Ctrl+W"; onActivated: win.close() }
     // One step back at a time: a page undoes, clears or leaves something first, and only then does the window close.
     Shortcut { sequence: "Escape"; onActivated: if (!content.item.back()) win.close() }
-    Shortcut { sequence: "Ctrl+F"; onActivated: { win.page = 0; content.item.find() } }
+    Shortcut { sequence: "Ctrl+F"; onActivated: if (!content.item.find()) { win.page = 0; content.item.find() } }
+    Shortcut { sequences: [StandardKey.Undo]; enabled: undo.on; onActivated: hub.undoDelete() }
+    onVisibleChanged: if (!visible) hub.emptyBin()
     Repeater { model: win.pageCount; Item { required property int index; Shortcut { sequence: "Ctrl+" + (index + 1); onActivated: win.page = index } } }
 
     Rectangle {
@@ -125,8 +127,9 @@ Window {
             Rectangle {
                 id: toast
                 property string message
-                anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 22 }
-                width: toastText.implicitWidth + 32; height: 36; radius: 18; color: "#161614"; opacity: 0; visible: opacity > 0; transform: Translate { id: rise }
+                anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom }
+                anchors.bottomMargin: undo.on ? 70 : 22  // both can be there
+                width: toastText.implicitWidth + 32; height: 36; radius: 18; color: "#161614"; border.color: Theme.dark ? Theme.line : "#161614"; opacity: 0; visible: opacity > 0; transform: Translate { id: rise }
                 Text { textFormat: Text.PlainText; id: toastText; anchors.centerIn: parent; text: toast.message; color: "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 14 }
                 SequentialAnimation {
                     id: toastAnim
@@ -138,6 +141,30 @@ Window {
                     NumberAnimation { target: toast; property: "opacity"; to: 0; duration: Theme.ms(220) }
                 }
                 Connections { target: hub; function onToast(m) { toast.message = m; toastAnim.restart() } }
+            }
+            Rectangle {  // something was deleted. As long as this stands here, it can be got back
+                id: undo
+                property bool on: false
+                property string message
+                anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 22 }
+                width: undoRow.implicitWidth + 26; height: 40; radius: 20; color: "#161614"; border.color: Theme.dark ? Theme.line : "#161614"
+                opacity: on ? 1 : 0; visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: Theme.ms(140) } }
+                Accessible.role: Accessible.AlertMessage; Accessible.name: message
+                Row {
+                    id: undoRow
+                    x: 18; anchors.verticalCenter: parent.verticalCenter; spacing: 6
+                    Text { textFormat: Text.PlainText; text: undo.message; anchors.verticalCenter: parent.verticalCenter; color: "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 14 }
+                    AbstractButton {
+                        id: back
+                        text: "Undo"; enabled: undo.on; padding: 0; leftPadding: 10; rightPadding: 10; height: 30; anchors.verticalCenter: parent.verticalCenter
+                        focusPolicy: Qt.TabFocus; Accessible.name: "Undo"; Keys.onReturnPressed: click(); onClicked: hub.undoDelete()
+                        background: Rectangle { radius: 15; color: back.hovered ? "#33332C" : "transparent"; border.width: back.visualFocus ? 2 : 0; border.color: "#FFDB80" }
+                        contentItem: Text { text: back.text; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; color: "#FFDB80"; verticalAlignment: Text.AlignVCenter }
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    }
+                }
+                Connections { target: hub; function onUndoable(m) { if (m) undo.message = m; undo.on = m !== "" } }
             }
         }
     }

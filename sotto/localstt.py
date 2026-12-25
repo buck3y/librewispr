@@ -64,6 +64,12 @@ MODELS = {
         "archive": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8.tar.bz2",
         "sha256": "f628312e9fdf8686374cb01a69425c41732529d540860311f16f37cbc32cfe9b"},
 }
+# Which languages they know. Cohere's are listed once more in cohere.py, which can't be read everywhere.
+COHERE = ("ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh")
+RIBBON = ("bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu", "it", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk")
+LANGUAGES = {"ar": "Arabic", "bg": "Bulgarian", "zh": "Chinese", "hr": "Croatian", "cs": "Czech", "da": "Danish", "nl": "Dutch", "en": "English", "et": "Estonian", "fi": "Finnish", "fr": "French",
+             "de": "German", "el": "Greek", "hu": "Hungarian", "it": "Italian", "ja": "Japanese", "ko": "Korean", "lv": "Latvian", "lt": "Lithuanian", "mt": "Maltese", "pl": "Polish", "pt": "Portuguese",
+             "ro": "Romanian", "ru": "Russian", "sk": "Slovak", "sl": "Slovenian", "es": "Spanish", "sv": "Swedish", "uk": "Ukrainian", "vi": "Vietnamese"}
 # Not for speech: tells voices apart in long recordings. What runs it is in speakers.py.
 SPEAKERS = {"speakers": {
     "label": "Tell speakers apart", "detail": "Shows who said what in long recordings, on this computer. For up to eight people.", "mb": 83,
@@ -113,14 +119,23 @@ def remove(name: str) -> None:
     shutil.rmtree(folder(name), ignore_errors=True)
 
 
-def recommended() -> str:
-    """The best fit for this computer and the language it is set to."""
+def system_language() -> str:
+    """The one this computer is set to, as "en" or "de"."""
     from PySide6.QtCore import QLocale
-    if MAC and platform.machine() == "arm64" and memory_gb() >= 15 and "cohere-2b" in available():
+    name = QLocale.system().name().partition("_")[0].lower()
+    return "en" if name in ("c", "posix", "") else name
+
+
+def recommended(language: str = "") -> str:
+    """The best fit for this computer and the language somebody speaks, or else the one it is set to."""
+    language, can = language or system_language(), available()
+    if language in RIBBON and language not in COHERE:
+        return "ribbon"
+    if MAC and platform.machine() == "arm64" and memory_gb() >= 15 and "cohere-2b" in can:
         return "cohere-2b"
-    if "cohere" in available() and (os.cpu_count() or 0) >= 8:
+    if "cohere" in can and ((os.cpu_count() or 0) >= 8 or language in COHERE and language not in RIBBON):  # slowly is better than not at all
         return "cohere"
-    return "parakeet-en" if QLocale.system().language() in (QLocale.Language.English, QLocale.Language.C) else "ribbon"
+    return "parakeet-en" if language == "en" else "ribbon"
 
 
 class _Stopped(Exception):

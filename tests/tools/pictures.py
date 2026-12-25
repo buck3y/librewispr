@@ -138,7 +138,7 @@ def pages() -> None:
     s._personal = None
     s.db.commit()
     a.hub.poll.stop()
-    a.config.data.update(name="Sam", setup_done=True, stt_source="builtin")
+    a.config.data.update(name="Sam", setup_done=True, updates="no", stt_source="builtin")
     a.hub.configChanged.emit()
     a.hub.dataChanged.emit()
     QCursor.setPos(0, 0)

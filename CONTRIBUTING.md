@@ -15,14 +15,16 @@ uv run sotto             # SOTTO_DEBUG=1 prints state changes and timings, never
 | `sotto/client.py`, `localstt.py`, `cohere.py` | Speech and clean-up, local or remote |
 | `sotto/text.py` | The clean-up prompt, and the checks on what comes back |
 | `sotto/learn.py` | Learning and correcting personal words |
+| `sotto/teach.py` | Your own words, typed once and said once: what was heard for each of them |
 | `sotto/notes.py` | Long recordings |
 | `sotto/capture.py`, `outline.py`, `pick.py` | Taking notes of a window: which one, the outline around it, and pointing at it |
 | `sotto/playing/` | One file per operating system: the sound of one app, or of the computer |
 | `sotto/shared.py`, `slides.py` | Finding the slide in a window, and telling slides apart |
-| `sotto/sheet.py` | The finished notes as a page |
+| `sotto/sheet.py`, `rich.py` | The finished notes as a page, and as HTML for the clipboard |
 | `sotto/memory.py`, `recall.py`, `asking.py`, `ask.py` | Asking what was said: finding, answering, in the window, in the terminal |
 | `sotto/hooks.py`, `cards.py`, `consent.py`, `route.py` | Coding agents: what they ask, the cards, what a spoken yes may allow, and which terminal they're in |
 | `sotto/sealed.py`, `items.py`, `kept.py`, `sync.py`, `devices.py` | Sync: the cryptography, what syncs and how changes merge, where it's kept, the network, and the Devices section. See [the protocol](docs/sync-protocol.md) |
+| `sotto/updates.py` | Asking GitHub for a newer version, once a day and only after a yes |
 | `sotto/app.py`, `sotto/ui/` | Windows, tray and QML |
 | `sotto/connect/` | `librewispr connect`: one small file for each coding agent, see [docs/connect.md](docs/connect.md) |
 | `server/` | The sync server. Its licence is the AGPL, not the GPL |

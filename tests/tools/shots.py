@@ -2,6 +2,7 @@
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 tmp = tempfile.mkdtemp(prefix="sotto-shots-")
@@ -82,10 +83,38 @@ s.set_note(m, seconds=212)
 s.db.execute("UPDATE notes SET started=started-90000 WHERE id=?", (n,))
 s.db.commit()
 a.hub.poll.stop()
-a.config.data.update(name="Sam", setup_done=True, stt_source="builtin", llm_url="", llm_model="")
+a.config.data.update(name="Sam", setup_done=True, stt_source="builtin", llm_url="", llm_model="", updates="no")
 a.hub.configChanged.emit()
 a.hub.dataChanged.emit()
 
+
+
+def items(at=None):
+    for c in (at or a.window.contentItem()).childItems():
+        if c.isVisible():
+            yield c
+            yield from items(c)
+
+
+def own_words():
+    """The second step of the first run, with an answer of each kind."""
+    a.hub._server = {"ok": True, "llm": True, "message": "", "clean": ""}
+    a.hub.statusChanged.emit()
+    next(c for c in items() if c.property("words") is False).setProperty("words", True)
+
+
+def own_words_said():
+    for field, words in zip([c for c in items() if c.metaObject().className().startswith("Field")], ("Kyra Nguyen", "Kubernetes, Priya, Tailscale")):
+        field.setProperty("text", words)
+    a.hub.teach._rows = [{"word": w, "heard": h, "how": how} for w, h, how in (("Kyra", "Kira", "sure"), ("Nguyen", "Win", "left"), ("Kubernetes", "Kubernetes", "right"), ("Priya", "Pria", "sure"), ("Tailscale", "", "missed"))]
+    a.hub.teach.changed.emit()
+
+
+def news(on):
+    def go():
+        a.config.data.update(updates="yes" if on else "no", updates_seen={"at": time.time(), "version": "v99.0", "news": ["Undo after deleting", "Your name comes out right from the first day"]} if on else {})
+        a.hub.updates.changed.emit()
+    return go
 
 
 def welcome(on):
@@ -104,9 +133,11 @@ for theme in ("light", "dark"):
     for width in widths:
         steps.append(lambda w=width: a.window.setWidth(w))
         for i, name in enumerate(("home", "recordings", "dictionary", "snippets", "style", "models", "settings")):
-            steps.append(lambda i=i: a.window.setProperty("page", i))
+            steps += [lambda i=i: a.window.setProperty("page", i), lambda: None, lambda: None]  # a moment to appear, also on a busy computer
             steps.append(lambda n=f"{theme}-{name}" + f"-{width}" * (len(widths) > 1): a.window.grabWindow().save(str(out / f"{n}.png")))
-        steps += [welcome(True), lambda: None, lambda n=f"{theme}-welcome" + f"-{width}" * (len(widths) > 1): a.window.grabWindow().save(str(out / f"{n}.png")), welcome(False)]
+        steps += [welcome(True), lambda: None, lambda n=f"{theme}-welcome" + f"-{width}" * (len(widths) > 1): a.window.grabWindow().save(str(out / f"{n}.png")), own_words, lambda: None, own_words_said, lambda: None,
+                  lambda n=f"{theme}-own-words" + f"-{width}" * (len(widths) > 1): a.window.grabWindow().save(str(out / f"{n}.png")), welcome(False)]
+        steps += [news(True), lambda: None, lambda n=f"{theme}-new-version" + f"-{width}" * (len(widths) > 1): a.window.grabWindow().save(str(out / f"{n}.png")), news(False)]
 
 
 a.hub.set("theme", "light")
@@ -189,7 +220,7 @@ def show(*waiting, then=lambda c: None, key="Alt"):
 def talk(c):
     reply, _ = c.begin()
     c._found(c._mine, [api, docs])
-    a.engine.session = SimpleNamespace(reply=reply)
+    a.engine.session = SimpleNamespace(reply=reply, asking=False)
     a.engine._set("recording")
     a.engine._on_level([0.95, 0.7, 0.85, 0.5, 0.6, 0.3, 0.2])
 

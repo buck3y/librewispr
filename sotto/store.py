@@ -410,6 +410,19 @@ class Store:
                 self.db.execute("DELETE FROM ignored WHERE word=?", (word.strip().lower(),))
             self._personal = None
 
+    def change_word(self, id_: int, word: str, sounds: str) -> None:
+        """Another spelling, or other things it's misheard as. What was learned for it stays with it."""
+        word, sounds = word.strip(), sounds.strip()
+        old = next(iter(self._all("SELECT word FROM dictionary WHERE id=?", id_)), None)
+        if not old or not word:
+            return self.add_word(word, sounds)
+        with self.db:
+            self.db.execute("DELETE FROM dictionary WHERE word=? AND id<>?", (word, id_))
+            self.db.execute("UPDATE dictionary SET word=?, sounds=?, source='you' WHERE id=?", (word, sounds, id_))
+            self.db.execute("UPDATE OR REPLACE confusions SET typed=? WHERE typed=?", (word, old["word"]))
+            self.db.execute("DELETE FROM ignored WHERE word=?", (word.lower(),))
+        self._personal = None
+
     def delete_word(self, id_: int) -> None:
         with self.db:
             self.db.execute("INSERT OR IGNORE INTO ignored SELECT lower(word) FROM dictionary WHERE id=?", (id_,))
@@ -550,6 +563,16 @@ class Store:
             with self.db:
                 self.db.execute("INSERT INTO snippets(trigger,text) VALUES(?,?) ON CONFLICT(trigger) DO UPDATE SET text=excluded.text",
                                 (trigger.strip(), text))
+
+    def change_snippet(self, id_: int, trigger: str, text: str) -> None:
+        trigger = trigger.strip()
+        if not trigger or not text.strip():
+            return
+        with self.db:
+            self.db.execute("DELETE FROM snippets WHERE trigger=? AND id<>?", (trigger, id_))
+            there = self.db.execute("UPDATE snippets SET trigger=?, text=? WHERE id=?", (trigger, text, id_)).rowcount
+        if not there:  # deleted meanwhile, on another device
+            self.add_snippet(trigger, text)
 
     def reread(self) -> None:
         self._personal = self._habits = self._earlier = None

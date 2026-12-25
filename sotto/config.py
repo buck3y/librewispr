@@ -79,6 +79,8 @@ DEFAULTS: dict = {
     "theme": "system",  # system | light | dark
     "name": "",
     "setup_done": False,
+    "updates": "",         # look for a new version once a day: yes | no, or empty while nobody has been asked
+    "updates_seen": {},    # when GitHub was last asked, what it said, and which version was put away
     "night_seen": 0,       # when the news about what was learned was last put away
     "style_notes": {},     # the user's own instructions for each kind of app
     "styles": {"chat": "casual", "work": "casual", "email": "formal", "prompts": "casual", "other": "formal"},

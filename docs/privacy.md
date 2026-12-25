@@ -1,6 +1,6 @@
 # Privacy
 
-LibreWispr has no account, no analytics and no server of its own. What leaves your computer depends only on the models you choose, and on whether you use [sync](#sync).
+LibreWispr has no account, no analytics and no server of its own. What leaves your computer depends only on the models you choose, on whether you use [sync](#sync), and on whether you let it [look for new versions](#new-versions).
 
 | You choose | What is sent, and where |
 | --- | --- |
@@ -30,7 +30,7 @@ for the mark in your terminal. See [terminals and agents](agents.md).
 
 **Asking what you've said.** For this, LibreWispr keeps an index of the words in your history and recordings, in the same database. Searching it happens on your computer. To write an answer, your question and up to ten passages at a time go to the general model you
 use: the one on this computer, your own server, or the service whose API key you entered. LibreWispr says which, next to every answer and in Settings, and there's a switch to do without. Three more switches keep dictations, recordings or work with agents out of the index.
-What you delete is gone from the index at once, and overwritten in the file. Questions aren't stored. An agent that asks gets an answer and the passages behind it. See [Ask what you've said](memory.md).
+What you delete can be got back for six seconds, in case it was a slip. After that, or when you close the window, it's gone from the index and overwritten in the file. Questions aren't stored. An agent that asks gets an answer and the passages behind it. See [Ask what you've said](memory.md).
 
 **The keyboard.** To notice your dictation key, LibreWispr gets told about every key press, as any app with a global shortcut does. It checks whether
 the key is the dictation key, Space, Escape, or the key for asking or for taking notes, and otherwise notes only that *something* was pressed. Which key it was is never
@@ -41,6 +41,9 @@ dictionary. It begins only with a key that moves in that text or deletes, and en
 
 **Sound.** While you talk, a copy of the sound is kept next to the database, and deleted the moment it has become text. If a dictation fails, or the computer
 stops halfway, that copy stays so you can try again from the history, until you do or delete it. With history off, dictations are never written to disk. Long recordings are saved piece by piece and each piece is deleted once it's text, unless you choose to keep them.
+
+**Your own words, said once.** In the first run, or on the Dictionary page, you can say your name and a few words. LibreWispr compares what the speech model wrote with what you typed, and keeps only that: the word, and what was heard for it. The sound is deleted
+as soon as it has become text, and doesn't go into your history. The name is suggested from the account on your computer, and isn't kept unless you go on with it.
 
 **The text it typed.** When you [put the last one right](editing.md#put-the-last-one-right), LibreWispr highlights its own words again, compares them with what it typed, and replaces them. It reads nothing else there: if the last character isn't its own, it stops.
 
@@ -55,6 +58,13 @@ It never stores a voice print and never recognises anyone from one recording to 
 managers skip it.
 
 If you turn on **Paste a new screenshot before my words**, a picture that you have just copied is pasted before your words when you dictate to a coding agent in a terminal. It goes nowhere else, nothing is sent until you press Enter, and it happens only once for each picture. For as long as a new picture is on the clipboard, LibreWispr notices when you press Ctrl+V, so that it doesn't paste the picture a second time. This is off unless you turn it on.
+
+## New versions
+
+LibreWispr asks you once whether it should look for new versions. Until you say yes, it doesn't. After a yes, it asks GitHub once a day which version is the newest, at
+[this address](https://api.github.com/repos/librewispr-org/librewispr-app/releases/latest). The question contains the name "LibreWispr", and neither your version nor anything about you or your computer. GitHub sees your internet address, as every website does.
+If there is a new version, Home shows what is new and a button that opens the download page in your browser. LibreWispr doesn't download or install it. Without internet, nothing happens. You can change your answer under **Settings > Look for a new version once a day**. The code is in
+[`sotto/updates.py`](../sotto/updates.py).
 
 ## Sync
 

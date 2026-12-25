@@ -48,7 +48,7 @@ Page {
                 id: doing
                 spacing: 8
                 Btn { visible: page.open !== null && page.open.file !== ""; text: "Open file"; onClicked: hub.openFile(page.openId) }
-                Btn { text: page.reading ? "Copy notes" : "Copy text"; onClicked: page.reading ? hub.copy(page.open.written) : hub.copyRecording(page.openId) }
+                Btn { text: page.reading ? "Copy notes" : "Copy text"; onClicked: page.reading ? hub.copyNotes(page.open.written) : hub.copyRecording(page.openId) }
                 Btn { text: "Export"; onClicked: hub.exportRecording(page.openId) }
                 Btn { property bool sure: false; danger: true; text: sure ? "Really delete" : "Delete"; onClicked: { if (sure) { const id = page.openId; page.show(0); notes.delete(id) } sure = !sure } }
             }
@@ -147,22 +147,29 @@ Page {
     // --- the list
     Rectangle {
         visible: page.open === null; Layout.fillWidth: true; Layout.bottomMargin: 24; implicitHeight: Math.max(112, panel.implicitHeight + 40); radius: 20; color: Theme.green
-        RowLayout {
+        GridLayout {
             id: panel
-            anchors { left: parent.left; right: parent.right; margins: 32; verticalCenter: parent.verticalCenter } spacing: 18
-            Bars { visible: notes.active; count: 9; maxHeight: 40; bands: notes.bands; live: !notes.paused; color: "#FFDB80" }
-            ColumnLayout {
-                spacing: 4
-                Text { text: notes.active ? (notes.paused ? "Paused at " : "") + notes.elapsed : "Start a long recording"; font.family: Theme.serif; font.pixelSize: 34; color: "#FDFCF0" }
-                Text {
-                    Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.35; font.family: Theme.sans; font.pixelSize: 15; color: "#C9DDD6"
-                    text: notes.trouble ? notes.trouble + ". Your audio is safe, and becomes text when it's back." : notes.active ? "You can close this window and keep working." : "Or press " + engine.hotkeyLabel + " + Space. Press it again to stop."
+            anchors { left: parent.left; right: parent.right; margins: 32; verticalCenter: parent.verticalCenter } columnSpacing: 18; rowSpacing: 16
+            columns: page.width < 760 ? 1 : 2  // in a narrow window, the buttons go below
+            RowLayout {
+                spacing: 18
+                Bars { visible: notes.active; count: 9; maxHeight: 40; bands: notes.bands; live: !notes.paused; color: "#FFDB80" }
+                ColumnLayout {
+                    spacing: 4
+                    Text { text: notes.active ? (notes.paused ? "Paused at " : "") + notes.elapsed : "Start a long recording"; font.family: Theme.serif; font.pixelSize: 34; color: "#FDFCF0" }
+                    Text {
+                        Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.35; font.family: Theme.sans; font.pixelSize: 15; color: "#C9DDD6"
+                        text: notes.trouble ? notes.trouble + ". Your audio is safe, and becomes text when it's back." : notes.active ? "You can close this window and keep working." : "Or press " + engine.hotkeyLabel + " + Space. Press it again to stop."
+                    }
                 }
             }
-            Btn { visible: notes.active; text: notes.paused ? "Resume" : "Pause"; onClicked: notes.pause() }
-            Btn { visible: !notes.active; text: "Take notes of a window"; enabled: hub.server.ok; onClicked: capture.choose() }
-            Btn { visible: capture.running; text: "Change"; onClicked: capture.change() }
-            Btn { primary: true; text: notes.active ? "Stop" : "Record"; enabled: notes.active || hub.server.ok; onClicked: notes.toggle() }
+            Row {
+                spacing: 10; layoutDirection: panel.columns === 1 ? Qt.RightToLeft : Qt.LeftToRight; Layout.alignment: Qt.AlignLeft
+                Btn { visible: notes.active; text: notes.paused ? "Resume" : "Pause"; onClicked: notes.pause() }
+                Btn { visible: !notes.active; text: "Take notes of a window"; enabled: hub.server.ok; onClicked: capture.choose() }
+                Btn { visible: capture.running; text: "Change"; onClicked: capture.change() }
+                Btn { primary: true; text: notes.active ? "Stop" : "Record"; enabled: notes.active || hub.server.ok; onClicked: notes.toggle() }
+            }
         }
     }
     GridLayout {

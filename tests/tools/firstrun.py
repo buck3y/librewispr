@@ -1,4 +1,4 @@
-"""The first run, for real on a hidden Linux display: an empty computer, one click, one sentence.
+"""The first run, for real on a hidden Linux display: an empty computer, one click, one sentence, and the user's own words.
 nested.sh python firstrun.py FOLDER   FOLDER has the archive of Parakeet small, the file of Text Edit 0.8B and llama.cpp's archive,
 under any name that contains "110m", "0.8b" and "llama". They are served from this computer at 25 MB a second."""
 import os
@@ -41,17 +41,18 @@ threading.Thread(target=shop.serve_forever, daemon=True).start()
 from Xlib import XK, X, display  # noqa: E402
 from Xlib.ext import xtest  # noqa: E402
 
-from sotto import app, locallm, localstt, sounds  # noqa: E402
+from sotto import app, locallm, localstt, sounds, system, teach  # noqa: E402
 
 fetch = localstt._fetch
 localstt._fetch = locallm._fetch = lambda url, *a: fetch(f"http://127.0.0.1:{shop.server_port}/{url.rsplit('/', 1)[1]}", *a)
-localstt.recommended = lambda: "parakeet-small"
+localstt.recommended = lambda *_: "parakeet-small"
 locallm.recommended = lambda: "text-edit-0.8b"
 app.microphones = lambda: [{"value": "", "label": "System default"}, {"value": "usb", "label": "USB headset"}]
 sounds.play = lambda *a: None
+teach.account_name = lambda: "Kyra Nguyen"
 opened = time.monotonic()
 a = app.App(sys.argv[:1])
-a.config.data.update(name="Sam", mic_command=f"{sys.executable} {here / 'fake_mic.py'} {tmp / 'speech.pcm'}")
+a.config.data.update(mic_command=f"{sys.executable} {here / 'fake_mic.py'} {tmp / 'speech.pcm'}")
 d, failures = display.Display(), []
 
 
@@ -119,15 +120,33 @@ key("Control_R", True)
 pump(5.4)
 key("Control_R", False)
 let_go = time.monotonic()
-expect(pump(20, lambda: find("Start using LibreWispr")), f"the first dictation lands in the box {time.monotonic() - let_go:.1f} s after letting go")
+expect(pump(20, lambda: find("Next")), f"the first dictation lands in the box {time.monotonic() - let_go:.1f} s after letting go")
 pump(0.5)
 said = a.store.history()[0]["text"]
 box = next(c for c in [a.window.activeFocusItem()] if c)
 expect(box.property("text") == said and "Thursday" in said and "Friday" not in said, f"cleaned up: {box.property('text')!r}")
 shot("6-landed")
+click("Next")
+expect(pump(3, lambda: find("Now your own words") and find("Skip this")), "then it asks for the user's own words, and one click skips that")
+shot("7-words")
+(tmp / "speech.pcm").write_bytes((here.parent / "data/names.wav").read_bytes()[44:])
+a.window.activeFocusItem().setProperty("text", "Kubernetes, Priya, Tailscale, Anoushka")
+pump(0.3)
+key("Control_R", True)
+pump(2)
+shot("8-saying")
+pump(3.2)
+key("Control_R", False)
+expect(pump(20, lambda: a.hub.teach.rows), "they are said once")
+pump(0.3)
+rows = {r["word"]: (r["heard"], r["how"]) for r in a.hub.teach.rows}
+expect(rows["Kyra"][1] == "sure" and sum(how in ("sure", "right") for _, how in rows.values()) >= 4 and find(f'Heard "{rows["Kyra"][0]}". From now on it writes Kyra.'), f"it says what it heard: {rows}")
+expect(len(a.store.history()) == 1 and {w["word"] for w in a.store.words()} == set(rows), "that's in the dictionary, and not in the history")
+shot("9-said")
 click("Start using LibreWispr")
-expect(pump(2, lambda: a.config["setup_done"] and find(said)), "and from then on it opens on Home")
-shot("7-home")
+expect(pump(2, lambda: a.config["setup_done"] and find(said) and find(a.hub.greeting)) and a.hub.greeting.endswith(", Kyra"), "and from then on it opens on Home, and knows the name")
+expect(system.starts_at_login() and tmp in system._login_file().parents, "it starts at login")
+shot("10-home")
 print(f"{len(failures)} failures" if failures else "all good", flush=True)
 a.engine.shutdown()
 a.client.local.stop()
