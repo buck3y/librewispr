@@ -1,11 +1,9 @@
 """Speech-to-text on this computer's processor: Cohere Transcribe or NVIDIA Parakeet."""
 from __future__ import annotations
 
-import base64
 import hashlib
 import json
 import os
-import platform
 import shutil
 import subprocess
 import sys
@@ -21,9 +19,9 @@ from pathlib import Path
 import httpx
 import numpy as np
 
-from . import audio
+from . import audio, computer
 from .config import DATA_DIR
-from .system import FROZEN, MAC, WINDOWS, memory_gb
+from .system import FROZEN, WINDOWS, memory_gb
 
 # Pinned to exact versions: "files" are fetched one by one from a fixed Hugging Face commit, "archive" is one .tar.bz2.
 MODELS = {
@@ -40,7 +38,7 @@ MODELS = {
                   "cohere-decoder.int8.onnx": "2cf352c3c11f894d5bee528a5adbaa66751dd541655996085e3fb0d7a52ed706",
                   "tokens.txt": "21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899"}},
     "parakeet-en": {
-        "label": "Parakeet Unified", "detail": "Fastest, and nearly as accurate. English only.", "mb": 663,
+        "label": "Parakeet Unified", "detail": "Good for computers without a graphics chip, and nearly as accurate. English only.", "mb": 663,
         "folder": "sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming",
         "base": "https://huggingface.co/csukuangfj2/sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming/resolve/8c3a10fb13408c7a7054f6898958bf1c64a8d6c7/",
         "files": {"encoder.int8.onnx": "6716910b7a0833997fec7a410494c995d70124001a0e9b66d6370d6aced577e0",
@@ -79,6 +77,7 @@ SPEAKERS = {"speakers": {
     "base": "https://huggingface.co/onnx-community/Nemotron-3-Diarization-ONNX/resolve/353b6f8ad2cac3580e982d7fbdf0a010786b0406/onnx/",
     "files": {"model_q4.onnx_data": "4513ed877d7cb83944bcb27c747221a7180e03f790d1c703e50af01792b7b8f4",
               "model_q4.onnx": "3e5e93dfd8289770343c402079d36034faa4a2eac260f66115f85ba9a2de41b2"}}}
+KEEPS_UP_MS = 3000  # for the six seconds of the sample. A large model that takes longer still has a lot to hear when somebody stops talking
 IDLE_S = 12 * 3600 if memory_gb() >= 15.5 else 1800  # as in locallm.py: only where memory is short is it given back after half an hour of quiet
 
 
@@ -128,16 +127,71 @@ def system_language() -> str:
     return "en" if name in ("c", "posix", "") else name
 
 
-def recommended(language: str = "") -> str:
-    """The best fit for this computer and the language somebody speaks, or else the one it is set to."""
-    language, can = language or system_language(), available()
+def knows(name: str, language: str) -> bool:
+    return language in (COHERE if name.startswith("cohere") else RIBBON if name in ("ribbon", "parakeet-v3") else ("en",))
+
+
+def together(name: str) -> tuple[str, ...]:
+    """The models behind one choice, in the order in which they are fetched. Next to the large one, a quick one hears the last words, and dictation works as soon as that is there."""
+    from . import locallm
+    return (locallm.QUICK, name) if name == locallm.SPEECH and locallm.ROOMY else (name,)
+
+
+def missing(name: str) -> list[str]:
+    return [m for m in together(name) if not installed(m)]
+
+
+def label(name: str) -> str:
+    return ", with ".join(MODELS[m]["label"] for m in reversed(together(name)))
+
+
+def recommended(language: str = "", times: dict[str, int] | None = None) -> str:
+    """The best fit for this computer and the language somebody speaks, or else the one it is set to. times: how long the models took here, once that has been measured."""
+    language = language or system_language()
+    name = _suits(language)
+    return times and faster(name, language, times, whole=True) or name
+
+
+def _suits(language: str) -> str:
+    """Going by what the computer has. docs/models.md has the table behind this."""
+    can, chip = available(), computer.graphics()
     if language in RIBBON and language not in COHERE:
         return "ribbon"
-    if MAC and platform.machine() == "arm64" and memory_gb() >= 15 and "cohere-2b" in can:
-        return "cohere-2b"
+    if chip and chip.good and "cohere-2b" in can:
+        return "cohere-2b" if len(together("cohere-2b")) > 1 and chip.gb >= 5.5 else "cohere-nano"  # 3 GB for the two, 2 for the clean-up
     if "cohere" in can and ((os.cpu_count() or 0) >= 8 or language in COHERE and language not in RIBBON):  # slowly is better than not at all
         return "cohere"
     return "parakeet-en" if language == "en" else "ribbon"
+
+
+def _last(name: str, times: dict[str, int], whole: bool) -> str:
+    """Whom somebody waits for with this choice. Of two, it's the quick one, as long as the large one keeps up."""
+    quick = together(name)[0]
+    return quick if (whole or installed(quick)) and times.get(name, 0) < KEEPS_UP_MS else name
+
+
+def wait(name: str, times: dict[str, int], whole: bool = False) -> int:
+    """How many ms somebody waits for a sentence, or 0 if that hasn't been measured. whole: with everything that belongs to this choice, also if some of it isn't here yet."""
+    last = _last(name, times, whole)
+    return times.get(last) or whole and round(times.get(name, 0) * computer.usual(last) / computer.usual(name)) or 0
+
+
+def faster(name: str, language: str, times: dict[str, int], whole: bool = False) -> str:
+    """If somebody waits long with this one: the most accurate model that would be clearly faster here, or "". One that isn't here yet is judged by how it compares on another computer."""
+    from . import locallm
+    now, last, chip = wait(name, times, whole), _last(name, times, whole), computer.graphics()
+    if now <= computer.SLOW_MS:
+        return ""
+
+    def takes(m: str) -> float:
+        return times.get(m) or computer.usual(m) * now / computer.usual(last)
+    return next((m for m in available() if m not in (name, locallm.SPEECH) and not MODELS[m].get("retired") and knows(m, language)
+                 and (times.get(m) or not _llama(m) or chip and chip.good and m not in locallm.ON_PROCESSOR) and takes(m) < min(now * computer.CLEARLY, max(now / 2, computer.SLOW_MS))), "")
+
+
+def most_accurate(language: str) -> str:
+    """The first in the list that knows the language: it's in that order."""
+    return next((m for m in available() if knows(m, language or system_language())), "")
 
 
 class _Stopped(Exception):
@@ -227,7 +281,9 @@ class Recognizer:
     A process of its own gives back every byte when it ends, can't take the app down with it, and keeps the
     keyboard hook responsive while the processor is busy."""
 
-    def __init__(self):
+    def __init__(self, processor: bool | None = None):
+        """processor: as for locallm.LocalServer."""
+        self._processor, self._has = processor, ""
         self._lock = threading.Lock()
         self._sending, self._peeking = threading.Lock(), False
         self._proc: subprocess.Popen | None = None
@@ -292,10 +348,19 @@ class Recognizer:
             self._big.close()
         self.stop()
 
+    def has(self, name: str) -> bool:
+        """Is this model in memory?"""
+        return bool(self._big and self._big.running and self._big.name == name) if _llama(name) else self._has == name and self._proc is not None and self._proc.poll() is None
+
+    @property
+    def on_processor(self) -> bool:
+        """What it used last, if that was one of llama.cpp's models."""
+        return bool(self._big and self._big.on_processor)
+
     def _server(self, name: str):
         from . import locallm
         if not self._big:
-            self._big = locallm.LocalServer(IDLE_S)
+            self._big = locallm.LocalServer(IDLE_S, self._processor)
         if self._proc:  # the smaller model isn't needed next to it
             with self._lock:
                 self._end()
@@ -327,6 +392,8 @@ class Recognizer:
         return str(r.json()["text"]).strip()
 
     def _ask(self, request: dict, pcm: bytes, wanted: Callable[[], bool] = lambda: True):
+        if self._big and self._big.running:  # nor the other way round
+            self._big.stop()
         with self._lock:
             if self._idle:
                 self._idle.cancel()
@@ -336,6 +403,7 @@ class Recognizer:
                         if not self._proc or self._proc.poll() is not None:
                             self._end()
                             self._start()
+                        self._has = request["model"]
                         with self._sending:  # so that `hurry` comes either before this question or after it
                             if not wanted():
                                 return None

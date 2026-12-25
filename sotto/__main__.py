@@ -128,6 +128,9 @@ def main() -> int:
             return 0
         print("LibreWispr isn't running", file=sys.stderr)
         return 1
+    if cmd == "graphics" and len(args) == 2:
+        from .computer import answer
+        return answer(args[1])
     if cmd == "worker":
         from .localstt import worker
         return worker()

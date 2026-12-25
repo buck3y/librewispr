@@ -21,6 +21,7 @@ from pathlib import Path
 
 import httpx
 
+from . import computer
 from .localstt import DownloadError, _fetch, _Stopped, root
 from .system import LINUX, MAC, WINDOWS, memory_gb
 
@@ -67,6 +68,7 @@ _RUNTIMES = {  # build, file, checksum, MB. Each can use the graphics chip and f
 }
 _EARLIER = (12110,)  # still good for the models that came with them, so that nobody has to download again
 ROOMY = memory_gb() >= 15.5  # enough to keep the models of a dictation at hand
+ON_PROCESSOR: set[str] = set()  # models that run better without the graphics chip of this computer. best.py has measured it
 IDLE_S = 12 * 3600 if ROOMY else 1800  # how long they stay without being used. Loading a large one again takes ten seconds, and somebody would be waiting for it
 
 
@@ -101,8 +103,19 @@ def installed(name: str) -> bool:
     return name in _ALL and _file(name).exists() and (not _eyes(name) or _eyes(name).exists()) and _engine(_ALL[name].get("since", 0)) is not None
 
 
-def recommended() -> str:
-    return "text-edit-2b" if memory_gb() > 9 else "text-edit-0.8b"
+def recommended(times: dict[str, int] | None = None) -> str:
+    """By memory, and by what does the work. Once it has been measured here, by the time it takes: on hard dictations the small one does as well."""
+    large, small = MODELS
+    chip, took = computer.graphics(), (times or {}).get(large, 0)
+    if memory_gb() <= 9 or not (chip and chip.good) and (os.cpu_count() or 0) < 8:
+        return small
+    return small if took > computer.SLOW_MS and guess(small, times) < took * computer.CLEARLY else large
+
+
+def guess(name: str, times: dict[str, int]) -> float:
+    """How long a clean-up model would take here, going by the other one."""
+    other = next(m for m in MODELS if m != name)
+    return times.get(name) or computer.usual(name) * times.get(other, 0) / computer.usual(other)
 
 
 def for_notes(chosen: str = "") -> str:
@@ -192,12 +205,14 @@ def _started(pid: int = 0) -> None:
 class LocalServer:
     """llama-server, started when it's needed. Safe to call from several threads."""
 
-    def __init__(self, idle: float = IDLE_S):
-        self._idle_s = idle
+    def __init__(self, idle: float = IDLE_S, processor: bool | None = None):
+        """processor: without the graphics chip, or with it whatever was found out. Otherwise as is best for the model."""
+        self._idle_s, self._processor = idle, processor
         self._lock = threading.Lock()
         self._proc: subprocess.Popen | None = None
         self._idle: threading.Timer | None = None
         self._cpu_only = False
+        self.on_processor = False  # the one that is running
         self._closed = False
         self._ready = threading.Event()
         self.name = ""
@@ -221,7 +236,8 @@ class LocalServer:
             cmd += ["--ctx-size", "16384", "--mmproj", str(_eyes(name))]
         else:
             cmd += ["--ctx-size", "8192", "--spec-type", "ngram-cache", "--spec-draft-n-max", "32"]  # clean-up mostly copies, so guess ahead from the input
-        cmd += ["--device", "none"] if self._cpu_only else ["--n-gpu-layers", "99"]
+        self.on_processor = self._without_graphics(name)
+        cmd += ["--device", "none"] if self.on_processor else ["--n-gpu-layers", "99"]
         cmd += self.extra
         env = {**os.environ, "LLAMA_API_KEY": self.key}
         if LINUX:
@@ -242,6 +258,9 @@ class LocalServer:
             time.sleep(0.05)
         self._end()
         return False
+
+    def _without_graphics(self, name: str) -> bool:
+        return self._cpu_only or (name in ON_PROCESSOR if self._processor is None else self._processor)
 
     def _end(self) -> None:
         if self._proc:
@@ -265,7 +284,7 @@ class LocalServer:
             self._idle = threading.Timer(self._idle_s, self.stop)
             self._idle.daemon = True
             self._idle.start()
-            if self._proc and self._proc.poll() is None and self.name == name:
+            if self._proc and self._proc.poll() is None and self.name == name and self.on_processor == self._without_graphics(name):
                 return True
             self._end()
             if self._closed or not installed(name):
