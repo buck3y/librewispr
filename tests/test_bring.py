@@ -54,3 +54,18 @@ def test_our_own_file_after_a_spreadsheet_had_it():
 def test_an_abbreviation_is_a_snippet_even_if_it_sounds_like_it():
     got = bring.read("omw -> on my way\nCI -> continuous integration\ncooper netties -> Kubernetes")
     assert got.snippets == [("omw", "on my way"), ("CI", "continuous integration")] and [w[0] for w in got.words] == ["Kubernetes"]
+
+
+def test_the_two_files_that_flow_imports():
+    got = bring.read("btw,by the way\nKubernetes\nkoolify,Coolify\n,Priya\nMaple Avenue,\nghosty,Ghostty,\n")  # words alone and corrections, mixed
+    assert got.words == [("Kubernetes", ""), ("Coolify", "koolify"), ("Priya", ""), ("Maple Avenue", ""), ("Ghostty", "ghosty")] and got.snippets == [("btw", "by the way")]
+    got = bring.read('[{"name":"signature","text":"Best,\\nAlex"},{"name":" my address ","text":"1 Main St -> Springfield"},{"name":"Signature","text":"twice"},{"name":"","text":"x"},{"name":"no text"},{"name":"number","text":5},7]')
+    assert got == ([], [("signature", "Best,\nAlex"), ("my address", "1 Main St -> Springfield")])
+    assert bring.read('["Priya", "Kubernetes"]').words == [("Priya", ""), ("Kubernetes", "")]
+    assert bring.read('{"version": 1}') == ([], []) and bring.read("[]") == ([], [])
+    assert bring.read("[draft] notes\nPriya").words[-1] == ("Priya", "")  # only looks like it
+    assert bring.read("[" * 100_000) == ([], [])
+
+
+def test_a_list_with_one_comma_somewhere_is_still_a_list():
+    assert bring.read("Priya\nKubernetes\nTom").words == [("Priya", ""), ("Kubernetes", ""), ("Tom", "")]

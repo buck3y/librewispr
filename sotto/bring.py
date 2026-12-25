@@ -1,11 +1,12 @@
 """Words and snippets from somewhere else: a list out of another dictation app, a spreadsheet, or typed by hand. And back out again, because they are yours.
 
-People have these in every shape: a CSV with or without headings, "btw -> by the way", or one name per line. What each line means is worked out here."""
+People have these in every shape: a CSV with or without headings, "btw -> by the way", one name per line, or the two files that Wispr Flow imports. What each line means is worked out here."""
 from __future__ import annotations
 
 import csv
 import difflib
 import io
+import json
 import re
 from typing import NamedTuple
 
@@ -51,8 +52,8 @@ def _rows(text: str) -> list[list[str]]:
     if any(_ARROW.search(_BULLET.sub("", ln).strip()) for ln in lines):
         return [[c.strip().strip('"') for c in _ARROW.split(_BULLET.sub("", ln).strip(), maxsplit=1)] for ln in lines]
     quoted = '"' in text
-    commas = [ln.count(",") for ln in lines]
-    table = quoted or len(lines) > 1 and commas and min(commas) == max(commas) > 0
+    commas = [ln.strip(", ").count(",") for ln in lines]
+    table = quoted or len(lines) > 1 and (min(commas) == max(commas) > 0 or max(commas) == 1)  # Flow has words alone and "misspelling,correction" in one file
     if not table:
         if len(lines) == 1 and "," in text:  # "Priya, Kubernetes, Framework"
             return [[w.strip()] for w in text.split(",") if w.strip()]
@@ -60,9 +61,33 @@ def _rows(text: str) -> list[list[str]]:
     return _table(text)
 
 
+def _json(text: str) -> Found | None:
+    """The file that Flow takes for snippets: [{"name": "signature", "text": "Alex"}]. None if it isn't JSON."""
+    try:
+        rows = json.loads(text) if text.lstrip()[:1] in ("[", "{") else None
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(rows, list):
+        return None if rows is None else Found([], [])
+    words: dict[str, tuple[str, str]] = {}
+    snippets: dict[str, tuple[str, str]] = {}
+    for row in rows[:MOST]:
+        name, value = (row.get("name"), row.get("text")) if isinstance(row, dict) else (row, "")
+        if not isinstance(name, str) or not isinstance(value, str) or not re.search(r"\w", name) or len(name) > 200:
+            continue
+        name = name.strip()
+        if value.strip():
+            snippets.setdefault(name.lower(), (name, value.strip()))
+        elif not isinstance(row, dict):
+            words.setdefault(name.lower(), (name, ""))
+    return Found(list(words.values()), list(snippets.values()))
+
+
 def read(text: str) -> Found:
     """Everything usable in a pasted list or a file."""
     text = text.lstrip("\ufeff").replace("\0", "")
+    if (found := _json(text)) is not None:
+        return found
     rows, arrows = _rows(text)[:MOST], bool(_ARROW.search(text))
     words: dict[str, tuple[str, str]] = {}
     snippets: dict[str, tuple[str, str]] = {}
