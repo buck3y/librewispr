@@ -87,7 +87,7 @@ def running(tmp_path, monkeypatch):
     qt, shown = QApplication.instance() or QApplication([]), []
     a = SimpleNamespace(qt=qt, shown=shown, show=lambda: shown.append(True), engine=SimpleNamespace(**dict.fromkeys(("toggle", "cancel", "pasteLast", "typeLast"))), notes=SimpleNamespace(toggle=None),
                         fix=SimpleNamespace(open=None), _words_changed=None)
-    a._command = lambda: app.App._command(a)
+    a._command, a._obey = lambda: app.App._command(a), lambda *q: app.App._obey(a, *q)
     app.App._listen(a)
     yield a
     if hasattr(a, "sock"):

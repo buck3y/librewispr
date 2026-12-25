@@ -1323,14 +1323,24 @@ class App:
         self.sock.newConnection.connect(self._command)
 
     def _command(self) -> None:
+        """Somebody is at the door. What they want is read as it comes in, because the dictation key is waited for in the same thread."""
         c = self.sock.nextPendingConnection()
-        c.waitForReadyRead(300)
-        cmd = bytes(c.readAll().data())
-        while cmd.startswith(b"json") and not cmd.endswith(b"\n") and c.waitForReadyRead(300):
-            cmd += bytes(c.readAll().data())
-        cmd = cmd.decode().strip()
+        got, patience = bytearray(), QTimer(c, interval=5000, singleShot=True)
+        patience.timeout.connect(lambda: c.abort())  # one that says nothing
+
+        def read() -> None:
+            got.extend(bytes(c.readAll().data()))
+            patience.start()
+            if got and (not got.startswith(b"json") or got.endswith(b"\n")):  # the plain commands have no line end
+                c.readyRead.disconnect(read)
+                patience.stop()
+                self._obey(c, got.decode(errors="replace").strip())
+        c.readyRead.connect(read)
+        read()  # it may all be here already, and then there's no signal
+
+    def _obey(self, c: QLocalSocket, cmd: str) -> None:
         if cmd in ("show", "here"):  # another copy was started. It hears that this one goes on, but not if this is the moment in which it quits: then the timer never comes
-            QTimer.singleShot(50, lambda: (c.write(b"here"), c.flush(), c.disconnectFromServer()))
+            QTimer.singleShot(50, lambda: c.isOpen() and (c.write(b"here"), c.flush(), c.disconnectFromServer()))
             return self.show() if cmd == "show" else None
         if cmd.startswith("json\t"):
             return self._request(c, cmd[5:])
@@ -1495,7 +1505,11 @@ class App:
         """What `librewispr listen` and agents ask for. Only programs run by the same user can reach this socket."""
         key = next(self._serial)  # never used again, so a late answer can't reach somebody else
         self._asking[key] = c
-        c.disconnected.connect(lambda: self._asking.pop(key, None))
+
+        def gone() -> None:
+            if self._asking.pop(key, None) and self.engine.recorder and self.engine.session.reply is reply:  # it hung up without an answer, so nobody waits for what is said now
+                self.engine.cancel(silent=True)
+        c.disconnected.connect(gone)
 
         def reply(answer: dict) -> None:
             self.hub.answered.emit(key, json.dumps(answer, ensure_ascii=False) + "\n")

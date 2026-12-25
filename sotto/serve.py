@@ -11,6 +11,7 @@ import json
 import os
 import re
 import secrets
+import select
 import socket
 import sys
 import threading
@@ -56,9 +57,11 @@ class Models:
     def writing() -> list[str]:
         return [m for m in (*locallm.MODELS, *locallm.NOTES_MODELS) if locallm.installed(m)]
 
-    def hear(self, model: str, sound: bytes, language: str) -> list[dict]:
+    def hear(self, model: str, sound: bytes, language: str, gone=lambda: False) -> list[dict]:
         out = []
         for start, pcm in audio.pieces(audio.FileSource(io.BytesIO(sound))):
+            if gone():
+                raise ConnectionAbortedError
             if words := " ".join(self.speech.transcribe(model, pcm, language).split()):
                 out.append({"start": round(start, 2), "end": round(start + len(pcm) / (audio.RATE * 2), 2), "text": words})
         return out
@@ -163,7 +166,7 @@ class Handler(BaseHTTPRequestHandler):
         if language and not re.fullmatch(r"[a-z]{2,3}", language):
             return self._no(400, "language is two letters, like en")
         try:
-            parts = self.models.hear(model, fields["file"], language)
+            parts = self.models.hear(model, fields["file"], language, self._gone)
         except RuntimeError as e:
             return self._no(400, str(e))
         except localstt.SpeechError as e:
@@ -173,6 +176,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, (words + "\n").encode(), "text/plain; charset=utf-8")
         more = {"task": "transcribe", "language": language, "duration": parts[-1]["end"] if parts else 0, "segments": [{"id": i, **p} for i, p in enumerate(parts)]} if kind == "verbose_json" else {}
         return self._json(200, {"text": words, **more})
+
+    def _gone(self) -> bool:
+        """Has the other side hung up? An hour of sound shouldn't be worked through for nobody."""
+        try:
+            return bool(select.select([self.connection], [], [], 0)[0]) and not self.connection.recv(1, socket.MSG_PEEK)
+        except OSError:
+            return True
 
     def _write(self, body: bytes) -> None:
         try:

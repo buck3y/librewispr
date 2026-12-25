@@ -64,6 +64,8 @@ def ask(request: dict | str, timeout: float | None = 60, connected=lambda c: Non
             c.write(data)
             while not got.endswith(b"\n") and (chunk := c.read(65536)):
                 got += chunk
+    except TimeoutError:  # it is running, only too busy, or nobody has answered
+        return {"error": "There was no answer in time"}
     except OSError as e:
         raise NotRunning from e
     finally:
@@ -299,8 +301,6 @@ def _call(name: str, a: dict, id_=None) -> tuple[str, bool]:
             from .ask import for_agent
             return for_agent(str(a["question"])[:500]), False
         return "LibreWispr isn't running. Ask the user to open it.", True
-    except TimeoutError:
-        return "There was no answer in time.", True
     finally:
         _waiting.pop(id_, None)
     if "error" in got:

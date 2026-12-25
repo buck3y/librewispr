@@ -77,7 +77,7 @@ class Terminal:
             got = agent.ask({"do": "recall", "question": question, "write": write, "program": self.program, "who": f"terminal {os.getppid()}"}, 300)
             if "error" not in got or got["error"] != "LibreWispr doesn't know that request":  # an older one is running
                 return got
-        except (agent.NotRunning, TimeoutError):
+        except agent.NotRunning:
             pass
         self._note("Reading…" if write and self.recall.client.writer and self.config["memory_write"] else "")
         a = self.recall.ask(question, self.personal, write=write)
