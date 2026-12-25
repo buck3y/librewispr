@@ -12,6 +12,10 @@
 
 - **The first word is complete.** On GNU/Linux the microphone stays open for two minutes after a dictation. The next one then has the sound from the moment the key goes down, and a little from before it. Until now, up to a seventh of a second was missing. It can be turned off in Settings.
 - **The text is there sooner.** LibreWispr cleans up finished sentences while you are still talking. Sentences that are right already are typed as they are.
+- **Several dictations in a row come out evenly.** Each is typed as soon as the key is up, in the order in which they were said. Until now, the first of several quick ones could wait for ten seconds, and a short one could overtake a long one.
+- **A busy disk holds nothing up.** The history is written after the text has been typed, and nothing is written before the microphone is open.
+- **Nothing is lost if something fails while you talk.** The error is shown when you have finished, and what you said waits in the history.
+- **No made-up words at the end or in the middle.** A silent part of a dictation is no longer given to the speech model.
 - **The clean-up can't exchange words.** If it puts a word in the place of another one that sounds different, LibreWispr keeps what was heard.
 - **Models never outlive LibreWispr.** If the program is ended by force, its models are removed from memory too.
 - **Text needs less fixing.** Spoken addresses, file names and prices are written as such. "You know" and "like" between commas are left out. Emails get their greeting and closing on lines of their own, and long texts get paragraphs.
