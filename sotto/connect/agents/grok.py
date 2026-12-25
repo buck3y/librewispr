@@ -9,7 +9,7 @@ import shlex
 from pathlib import Path
 
 from .. import edit
-from . import Agent, Change, Me, js, pretty, skill
+from . import Agent, Change, Me, js, pretty, renamed, skill
 
 HEAD = "[ui.status_line]  # librewispr connect"
 
@@ -37,7 +37,7 @@ class Grok(Agent):
 
     @staticmethod
     def _take(text: str) -> str:
-        text = edit.drop(text, lambda name, part: name[:2] == ("mcp_servers", "sotto") or name == ("ui", "status_line") and part.split("\n")[0].strip() == HEAD)
+        text = edit.drop(renamed(text), lambda name, part: name[:2] == ("mcp_servers", "sotto") or name == ("ui", "status_line") and part.split("\n")[0].strip() == HEAD)
         words = _command(text)
         if len(words) > 2 and words[1].endswith("sotto-icon"):
             text = text.replace(js(shlex.join(words)), js(words[2]), 1)

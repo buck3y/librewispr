@@ -91,6 +91,11 @@ def template(name: str, **more: str) -> str:
     return text
 
 
+def renamed(text: str) -> str:
+    """Entries from when this was called Sotto carry its old remark. They are ours all the same."""
+    return text.replace("  # sotto connect", "  # librewispr connect")
+
+
 def js(value: object) -> str:
     return json.dumps(value, ensure_ascii=False)
 

@@ -99,6 +99,23 @@ def test_there_and_back(home, key, filled, capsys):
     assert SECRET not in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("filled", [False, True], ids=["fresh", "with settings"])
+@pytest.mark.parametrize("key", ["grok", "codex"])
+def test_entries_from_its_old_name(home, key, filled):
+    """What Sotto wrote is recognised after the update, not written a second time around it, and it goes when it should."""
+    if filled:
+        fill(home, key)
+    before = look(home)
+    connect.connect([key, "--yes"])
+    path = home / {"grok": ".grok/config.toml", "codex": ".codex/config.toml"}[key]
+    new = path.read_text(encoding="utf-8")
+    path.write_text(new.replace("# librewispr connect", "# sotto connect"), encoding="utf-8")
+    assert "# sotto connect" in path.read_text(encoding="utf-8")
+    connect.connect([key, "--yes"])
+    assert data(path) == tomllib.loads(new)
+    assert connect.disconnect([key]) == 0 and look(home) == before
+
+
 @pytest.mark.parametrize("key", KEYS)
 def test_what_is_written_can_be_read(home, key):
     fill(home, key)

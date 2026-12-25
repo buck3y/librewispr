@@ -152,6 +152,27 @@ jobs:
           grep -q 'registerMcpServer("sotto"' "$HOME/.pi/agent/extensions/sotto/index.ts"
           sh packaging/install.sh --uninstall --yes
           test ! -e "$HOME/.pi" && test ! -e "$HOME/.local/bin/librewispr" && test ! -e "$HOME/.local/bin/sotto"
+      - name: Update from Sotto, as it was called until 0.9
+        if: runner.os != 'Windows'
+        env: { APPIMAGE_EXTRACT_AND_RUN: "1", CI_HOME: "${{ runner.temp }}/home2", GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p "$CI_HOME/.local/bin" old
+          if [ "$RUNNER_OS" = Linux ]; then
+            gh release download v0.6.0 -R librewispr-org/librewispr-app -p '*.deb' -p '*.AppImage' -D old
+            sudo apt-get install -y ./old/*.deb && test "$(sotto --version)" = 0.6.0
+            sudo apt-get install -y ./release/*.deb
+            test "$(librewispr --version)" = "$(sotto --version)" && test "$(sotto --version)" != 0.6.0
+            if dpkg -l sotto 2>/dev/null | grep -q '^ii'; then echo 'Sotto is still there'; exit 1; fi
+            sudo apt-get remove -y librewispr
+            cp old/*.AppImage "$CI_HOME/.local/bin/sotto"; chmod +x "$CI_HOME/.local/bin/sotto"
+          else
+            gh release download v0.6.0 -R librewispr-org/librewispr-app -p "*-$([ "$(uname -m)" = arm64 ] && echo apple-silicon || echo intel).dmg" -D old
+            hdiutil attach old/*.dmg -mountpoint /tmp/old-dmg -nobrowse; cp -R /tmp/old-dmg/Sotto.app /Applications/; hdiutil detach /tmp/old-dmg
+          fi
+          export HOME="$CI_HOME" SOTTO_FROM="file://$RUNNER_TEMP/files" PATH="$CI_HOME/.local/bin:$PATH"
+          sh packaging/install.sh --yes --no-connect
+          ls -l "$HOME/.local/bin"; test "$(librewispr --version)" != 0.6.0
+          if [ "$RUNNER_OS" = Linux ]; then test "$(sotto --version)" = "$(librewispr --version)"; else test ! -e /Applications/Sotto.app && test -e /Applications/LibreWispr.app; fi
 
       - name: Installer
         if: runner.os == 'Windows'
@@ -181,6 +202,24 @@ jobs:
           if ($LASTEXITCODE -or -not (Test-Path "$env:USERPROFILE\.pi\agent\extensions\sotto\index.ts")) { exit 1 }
           & "$env:LOCALAPPDATA\Programs\LibreWispr\sotto-cli.exe" disconnect
           if (Test-Path "$env:USERPROFILE\.pi") { exit 1 }
+      - name: Update from Sotto, as it was called until 0.9
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          $quiet = '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER'
+          Start-Process "$env:LOCALAPPDATA\Programs\LibreWispr\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          gh release download v0.6.0 -R librewispr-org/librewispr-app -p '*-setup.exe' -D old
+          Start-Process (Get-Item old/*.exe) -ArgumentList $quiet -Wait
+          $links = [Environment]::GetFolderPath('Programs')
+          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\Sotto\Sotto.exe") -or -not (Test-Path "$links\Sotto.lnk")) { Write-Output 'Sotto 0.6.0 is not where it is expected'; exit 1 }
+          Start-Process (Get-Item release/*.exe) -ArgumentList $quiet -Wait
+          $app = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 1 -Include LibreWispr.exe, Sotto.exe
+          Write-Output $app.FullName (Get-ChildItem $links -Filter *.lnk).Name
+          if ($app.Count -ne 1 -or $app[0].Name -ne 'LibreWispr.exe') { exit 1 }
+          if ((Test-Path "$links\Sotto.lnk") -or -not (Test-Path "$links\LibreWispr.lnk")) { exit 1 }
+          $p = Start-Process $app[0].FullName -ArgumentList 'selftest','tests/data/speech.wav' -Wait -PassThru
+          exit $p.ExitCode
       - uses: actions/upload-artifact@v4
         with: { name: "librewispr-${{ matrix.name }}", path: release/*, if-no-files-found: error }
 

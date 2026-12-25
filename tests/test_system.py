@@ -1,5 +1,7 @@
 """Things that depend on the system, or on how Python and Qt share one program."""
 import gc
+import plistlib
+import shlex
 import threading
 import weakref
 
@@ -34,16 +36,49 @@ def test_how_much_memory_there_is():
 
 def test_starting_at_login_survives_the_new_name(tmp_path, monkeypatch):
     """What starts the app at login names a program. After an update that moved it, the entry has to follow, and otherwise it stays as it is."""
-    if system.WINDOWS or system.MAC:
+    if system.WINDOWS:
+        import winreg
+        monkeypatch.setattr(system, "_RUN_KEY", r"Software\LibreWisprTest")
+        try:
+            system.refresh_login()
+            assert not system.starts_at_login(), "nobody asked for it"
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, system._RUN_KEY) as k:
+                winreg.SetValueEx(k, "Sotto", 0, winreg.REG_SZ, r"C:\gone\Sotto.exe run --hidden")
+            system.refresh_login()
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, system._RUN_KEY) as k:
+                assert winreg.QueryInfoKey(k)[1] == 1, "the old entry is gone"
+                assert "gone" not in winreg.QueryValueEx(k, "LibreWispr")[0]
+            system.start_at_login(False)
+            assert not system.starts_at_login()
+        finally:
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, system._RUN_KEY)
         return
-    entry = tmp_path / "autostart/sotto.desktop"
+    entry = tmp_path / "login/entry"
     monkeypatch.setattr(system, "_login_file", lambda: entry)
+
+    def write(program):
+        entry.write_bytes(plistlib.dumps({"Label": "x", "RunAtLoad": True, "ProgramArguments": [str(program), "run", "--hidden"]}) if system.MAC
+                          else f'[Desktop Entry]\nExec="{program}" run --hidden\n'.encode())
+        return entry.read_bytes()
+
+    def starts():
+        return plistlib.loads(entry.read_bytes())["ProgramArguments"][0] if system.MAC else shlex.split(entry.read_text().split("Exec=")[1])[0]
     system.refresh_login()
     assert not entry.exists(), "nobody asked for it"
     there, gone = tmp_path / "there", tmp_path / "Sotto 0.6.AppImage"
     there.touch()
     entry.parent.mkdir()
-    for program, stays in ((there, True), (gone, False)):
-        entry.write_text(was := f'[Desktop Entry]\nExec="{program}" run --hidden\n')
+    was = write(there)
+    system.refresh_login()
+    assert entry.read_bytes() == was
+    write(gone)
+    system.refresh_login()
+    assert starts() == system.command()[0]
+    if system.MAC:  # the old app may still lie beside the new one
+        monkeypatch.setattr(system, "FROZEN", True)
+        old = tmp_path / "Sotto.app/Contents/MacOS/Sotto"
+        old.parent.mkdir(parents=True)
+        old.touch()
+        write(old)
         system.refresh_login()
-        assert (entry.read_text() == was) == stays and (stays or f"Exec={system.command()[0]} run --hidden" in entry.read_text())
+        assert starts() == system.command()[0]

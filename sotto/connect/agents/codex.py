@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .. import edit
 from ..footer import cant_draw
-from . import Agent, Change, Me, js, ours, skill
+from . import Agent, Change, Me, js, ours, renamed, skill
 
 FOOTER = (0, 178)  # from here on, an MCP server may draw it without switching on an experiment
 EVENTS = {"SessionStart": 0, "UserPromptSubmit": 0, "PermissionRequest": 120, "Stop": 0}  # seconds that Codex waits for the answer; 0: it doesn't
@@ -53,7 +53,7 @@ class Codex(Agent):
     def _take(text: str) -> str:
         def mine(name: tuple[str, ...], part: str) -> bool:
             return name[:2] == ("mcp_servers", "sotto") or name[0] == "hooks" and ("# librewispr connect" in part.split("\n")[0] or ours(part))
-        text = edit.drop(text, mine)
+        text = edit.drop(renamed(text), mine)
         if PROVIDER in text:
             text = "".join(line for line in text.splitlines(keepends=True) if line.strip() != PROVIDER)
             text = edit.drop(text, lambda name, part: name == ("tui",) and part.strip() == "[tui]  # librewispr connect")
