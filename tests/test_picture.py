@@ -29,7 +29,8 @@ def test_which_agent_is_in_front(monkeypatch, fronts, kind):
     assert picture.agent(desktop, {"title": ""}) == kind
 
 
-@pytest.mark.parametrize("title, kind", [("\u2733 Claude Code", "claude"), ("\u2802 Fix the upload", "claude"), ("bash", ""), ("claude notes.txt", "")])
+@pytest.mark.parametrize("title, kind", [("\u2733 Claude Code", "claude"), ("\u2802 Fix the upload", "claude"), ("runner \u2014 \u2733 Claude Code \u2014 claude \u2014 80\u00d724", "claude"),
+                                         ("bash", ""), ("runner \u2014 -zsh \u2014 80\u00d724", ""), ("claude notes.txt", "")])
 def test_with_several_tabs_the_title_says_it(title, kind):
     desktop = type("Desktop", (), {"in_front": staticmethod(lambda target: [{5: "claude"}, {9: "bash"}])})
     assert picture.agent(desktop, {"title": title}) == kind

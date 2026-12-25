@@ -5,6 +5,7 @@ import json
 import os
 import shlex
 import shutil
+import socketserver
 import subprocess
 import sys
 import tempfile
@@ -63,7 +64,13 @@ class Model(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
-server = ThreadingHTTPServer(("127.0.0.1", 0), Model)
+class Server(ThreadingHTTPServer):
+    def server_bind(self):  # the usual one asks for this computer's name, and macOS then asks for permission in the middle of the test
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
+
+
+server = Server(("127.0.0.1", 0), Model)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 key_ = "sk-ant-not-a-real-key-only-for-the-stand-in-model"
 (tmp / ".claude/settings.json").write_text(json.dumps({"permissions": {"defaultMode": "default"}}))
@@ -229,6 +236,9 @@ def with_claude(way):
             if "claude" in w["title"].lower():
                 e.desktop.to_front(w["id"])
         pump(1)
+    if MAC:
+        subprocess.run(["open", "-a", "Terminal"], check=True)
+        pump(2)
     if way == "herdr":
         chord("Return")  # its welcome
         pump(1)
