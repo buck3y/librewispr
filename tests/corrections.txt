@@ -1,0 +1,320 @@
+# Invented corrections, one per line: what was dictated | what is taken out > what is typed instead | should LibreWispr ask?
+# test_corrections.py plays them with keys. The first part was used while the rules were written. The second was written at the same time,
+# and only looked at once they were finished.
+
+# --- names and terms
+Can you ask kira about the budget | kira > Kyra | ask
+Kira is here. | Kira > Kyra | ask
+I spoke with Anushka yesterday. | Anushka > Anoushka | ask
+Lunch with Prea at noon | Prea > Priya | ask
+Send it to Jon. | Jon > John | ask
+Please call Sarah about the invoice. | Sarah > Sara | ask
+Mark will send the slides. | Mark > Marc | ask
+I had coffee with Mark this morning. | Mark > Marc | ask
+Tell Stephen that it works. | Stephen > Steven | ask
+Is Katherine coming tonight? | Katherine > Catherine | ask
+The report is from Mr. Kowalsky. | Kowalsky > Kowalski | ask
+We met Shivon at the station. | Shivon > Siobhan | ask
+Neve has the keys. | Neve > Niamh | ask
+Give the parcel to Sean. | Sean > Shaun | ask
+Sursha wrote the introduction. | Sursha > Saoirse | ask
+ask walking if he can come | walking > Joaquin | ask
+Professor Win will review it. | Win > Nguyen | ask
+Her name is She Vani. | She Vani > Shivani | ask
+The meeting with Raghu Nathan is at ten. | Raghu Nathan > Raghunathan | ask
+Ask a new shka for the file | a new shka > Anoushka | ask
+Zoe is bringing the cake. | Zoe > Zoey | ask
+It was Eric who found it. | Eric > Erik | ask
+Brian booked the room. | Brian > Bryan | ask
+Phillip can drive. | Phillip > Philip | ask
+We should invite Geoff. | Geoff > Jeff | ask
+I gave it to Cloey. | Cloey > Chloe | ask
+The email went to Mrs. Meyer. | Meyer > Maier | ask
+Doctor Schmidt called. | Schmidt > Schmitt | ask
+Talk to Haley about it | Haley > Hayley | ask
+Thanks, Issac. | Issac > Isaac | ask
+Michaela and I will be late | Michaela > Mikayla | ask
+This is for Catelyn. | Catelyn > Caitlin | ask
+Dear Mr. Thomson, here is the plan. | Thomson > Thompson | ask
+We moved to Worchester last year | Worchester > Worcester | ask
+The train stops in Edinborough. | Edinborough > Edinburgh | ask
+My neighbour is called Zavier. | Zavier > Xavier | ask
+Ask Elliot for the key | Elliot > Eliot | ask
+Rachael is on holiday. | Rachael > Rachel | ask
+We hired Oluwa Shay in spring. | Oluwa Shay > Oluwaseyi | ask
+Wan Carlos is early. | Wan > Juan | ask
+The painting is by Goia. | Goia > Goya | ask
+Tell gym that we're leaving | gym > Jim | ask
+I told rain about the party | rain > Wren | ask
+ask carry if she has time | carry > Kerry | ask
+Is grey ham in the office? | grey ham > Graham | ask
+open ghosty and start it | ghosty > Ghostty | ask
+The Cooper Netties cluster is down | Cooper Netties > Kubernetes | ask
+I run it with lama swap | lama swap > llama-swap | ask
+put it in silver bullet later | silver bullet > SilverBullet | ask
+We store it in post gress | post gress > Postgres | ask
+Ask cloud to fix the tests | cloud > Claude | ask
+start cloud code in the project | cloud code > Claude Code | ask
+the gooey needs work | gooey > GUI | ask
+push it to get hub | get hub > GitHub | ask
+check the jason file | jason > JSON | ask
+Restart engine x on the server | engine x > nginx | ask
+use cube control to see the pods | cube control > kubectl | ask
+It runs on a raspberry pie. | raspberry pie > Raspberry Pi | ask
+We use sequel light for that. | sequel light > SQLite | ask
+The tale scale network is fine | tale scale > Tailscale | ask
+open it in fig ma | fig ma > Figma | ask
+watch it on jelly fin | jelly fin > Jellyfin | ask
+the model is called quen | quen > Qwen | ask
+Run pie test before you push | pie test > pytest | ask
+she takes a pixel ban twice a day | a pixel ban > apixaban | ask
+He is on metro pro lol. | metro pro lol > metoprolol | ask
+prescribed lysinopril ten milligrams | lysinopril > lisinopril | ask
+The patient has a trial fibrillation. | a trial > atrial | ask
+We deploy with terror form | terror form > Terraform | ask
+the red is cache is full | red is > Redis | ask
+I wrote it in type script | type script > TypeScript | ask
+Use the new view component | view > Vue | ask
+It's a swelt app | swelt > Svelte | ask
+We ship with doc her | doc her > Docker | ask
+the elastic search index | elastic search > Elasticsearch | ask
+play it on spot if I | spot if I > Spotify | ask
+write the paper in lay tech | lay tech > LaTeX | ask
+send it to hugging phase | hugging phase > Hugging Face | ask
+My dog is called Moshi. | Moshi > Mochi | ask
+The company is called Vercell. | Vercell > Vercel | ask
+I grew up in Keel. | Keel > Kiel | ask
+We flew to Reykjavic. | Reykjavic > Reykjavík | ask
+Say hello to Jose. | Jose > José | ask
+Meeting with Mrs. Muller | Muller > Müller | ask
+Frag mal Kira ob sie kommt. | Kira > Kyra | ask
+Ich treffe Herrn Meier morgen. | Meier > Mayer | ask
+Dile a Jimena que ya voy. | Jimena > Ximena | ask
+Let's watch it with Ashling. | Ashling > Aisling | ask
+The author is Nietzche. | Nietzche > Nietzsche | ask
+Tell Dana she was right | Dana > Dayna | ask
+the function is in numb pie | numb pie > NumPy | ask
+we use air table for this | air table > Airtable | ask
+Write to Deirdra tonight | Deirdra > Deirdre | ask
+It's by Dvorjak | Dvorjak > Dvořák | ask
+He works at In video. | In video > Nvidia | ask
+We switched to Proton male | Proton male > Proton Mail | ask
+The plant is a monsterra | monsterra > monstera | ask
+Joanna's dog ate it | Joanna > Johanna | ask
+Let Reese know | Reese > Rhys | ask
+Lewis is driving | Lewis > Louis | ask
+
+# --- a change of mind, an everyday word, a slip
+See you on Monday. | Monday > Tuesday | no
+Let's meet on Tuesday | Tuesday > Thursday | no
+It's due in June. | June > July | no
+The trip is in March | March > May | no
+Call me Friday | Friday > Sunday | no
+See you on Sat | Sat > Sun | no
+Since Jan it has been quiet | Jan > Jun | no
+We start in August. | August > October | no
+Ask Mark about it. | Mark > Mike | no
+Is Anna coming? | Anna > Hannah | no
+Send it to Tim. | Tim > Tom | no
+I met Dan there. | Dan > Don | no
+Lunch with Jen | Jen > Jan | no
+Give it to Eric | Eric > Erica | no
+Bill can pay for it | Bill > Will | no
+It was Ellen's idea | Ellen > Helen | no
+Maria has the file | Maria > Marie | no
+Tell Paul that I said hi | Paul > Paula | no
+Invite Chris and Ben | Chris > Christine | no
+Is Peter in? | Peter > Pete | no
+It was Daniel. | Daniel > Danielle | no
+John sent it | John > Joan | no
+Julia will be there | Julia > Julie | no
+Carl has a car | Carl > Carol | no
+Harry is late | Harry > Larry | no
+We fly to Austria in winter | Austria > Australia | no
+The office in Paris is closed | Paris > Berlin | no
+He moved to Boston | Boston > Austin | no
+the news from Iran | Iran > Iraq | no
+Let's meet at five | five > six | no
+It costs fifteen dollars | fifteen > fifty | no
+We need 14 chairs | 14 > 40 | no
+That was in version 2 | 2 > 3 | no
+The numbers for Q3 are in | Q3 > Q4 | no
+It needs 8 GB of memory | 8 > 16 | no
+We came in first | first > third | no
+The call is at 10:30 | 10:30 > 11:30 | no
+the p95 latency | p95 > p99 | no
+It is over there | there > their | no
+its a nice day | its > it's | no
+This will affect the result | affect > effect | no
+read the report | report > reports | no
+I walk to work | walk > walked | no
+That's a big problem | big > huge | no
+See you tomorrow | tomorrow > today | no
+Good morning everyone | morning > evening | no
+I send it yesterday | send > sent | no
+Can you help me | Can > Could | no
+We will by a house | by > buy | no
+It's bigger then mine | then > than | no
+Don't loose it | loose > lose | no
+Is this your bag | your > you're | no
+I can here you | here > hear | no
+It takes a week | week > month | no
+I'm happy to help | happy > glad | no
+That is a nice complement | complement > compliment | no
+It's a matter of principal | principal > principle | no
+I don't know weather he comes | weather > whether | no
+turn left at the lights | left > right | no
+We start at noon | start > begin | no
+Reports are ready | Reports > Reporters | no
+We should refactor this | refactor > refactored | no
+Please deploy it | deploy > redeploy | no
+This is Kyra desk | Kyra > Kyra's | no
+Did you receive it | receive > recieve | no
+That is definitely right | definitely > definately | no
+Keep them separate | separate > seperate | no
+That looks weird | weird > wierd | no
+This is important | important > IMPORTANT | no
+that is ok with me | ok > OK | no
+We told the board | board > Board | no
+Have a nice summer | summer > Summer | no
+Wir sehen uns am Montag | Montag > Dienstag | no
+Das war im Juni | Juni > Juli | no
+Kannst du das bitte machen | bitte > Bitte | no
+Das ist mein Haus | Haus > Häuser | no
+Ich gehe jetzt nach Hause | gehe > gehen | no
+Ich komme morgen vorbei | morgen > heute | no
+Ich habe ihm geschrieben | ihm > ihn | no
+Das ist ein Freund von mir | Freund > Freundin | no
+On se voit lundi | lundi > mardi | no
+Nos vemos el lunes | lunes > martes | no
+Ask Priya to join us | Priya > Pooja | no
+Mr. Kowalski will call | Kowalski > Kaminski | no
+We draw it in Figma | Figma > Framer | no
+It runs on Kubernetes | Kubernetes > Docker | no
+We store it in Postgres | Postgres > MySQL | no
+ask her about it | her > Harry | no
+ask him about it | him > Tim | no
+send it to the team | the team > Tina | no
+my brother is here | brother > mother | no
+That is really good | really >  | no
+We could go to the beach | beach > lake | no
+The file is on the desk | desk > disk | no
+I like the blue one | blue > new | no
+Put it in the kitchen | kitchen > garage | no
+The food was great | great > good | no
+Write a short summary | short > brief | no
+She was very quite | quite > quiet | no
+We won the game | won > lost | no
+
+# ===== second part =====
+Tell Lacey the door is open. | Lacey > Laci | ask
+I'll be at Kiaras until eight | Kiaras > Ciara's | ask
+Allister is on the phone | Allister > Alistair | ask
+We asked Doctor Oh Connor. | Oh Connor > O'Connor | ask
+Alan has a new car | Alan > Allan | ask
+Anne isn't coming. | Anne > Ann | ask
+Kristina paid already. | Kristina > Christina | ask
+The house belongs to the Smiths | Smiths > Smyths | ask
+Can Allison bring chairs? | Allison > Alison | ask
+Lindsey sent a photo | Lindsey > Lindsay | ask
+I work with Matthias in Hamburg | Matthias > Mathias | ask
+Ask Marcel to call back | Marcel > Marcell | ask
+Nicolas forgot his bag. | Nicolas > Nicholas | ask
+the talk by Leesa Romano | Leesa > Lisa | ask
+Theresa made soup | Theresa > Teresa | ask
+We met Owen at the lake | Owen > Eoin | ask
+send the draft to zandra | zandra > Xandra | ask
+I bought it from Mr. Petterson | Petterson > Pettersson | ask
+Our landlord is Mr. Chowdery. | Chowdery > Chowdhury | ask
+Is that Tiger from work? | Tiger > Tadhg | ask
+We gave it to Jillian | Jillian > Gillian | ask
+write it to my skew L | my skew L > MySQL | ask
+the web hook uses oh auth | oh auth > OAuth | ask
+We trained it with pie torch | pie torch > PyTorch | ask
+install home brew first | home brew > Homebrew | ask
+the app is built with flooter | flooter > Flutter | ask
+put it on the trailer board | trailer > Trello | ask
+the bucket is on see three | see three > S3 | ask
+use r sink for the backup | r sink > rsync | ask
+check the graph anna dashboard | graph anna > Grafana | ask
+the cluster runs on proxmocks | proxmocks > Proxmox | ask
+We make it with blend her | blend her > Blender | ask
+He got a dose of amoxicilin | amoxicilin > amoxicillin | ask
+It is a case of sorry asis | sorry asis > psoriasis | ask
+She plays the ukelele at Saint Olive's | Olive's > Olave's | ask
+We stayed in Lestershire | Lestershire > Leicestershire | ask
+The exam is at the ETH Zurik | Zurik > Zürich | ask
+the cheese is from Greyers | Greyers > Gruyères | ask
+It was made by Porsha | Porsha > Porsche | ask
+We ate at Wagamamma | Wagamamma > Wagamama | ask
+My favourite band is Seager Ross | Seager Ross > Sigur Rós | ask
+The bug is in lib see | lib see > libc | ask
+open the file in vim or neo vim | neo vim > Neovim | ask
+it uses the wire guard tunnel | wire guard > WireGuard | ask
+Die Rechnung geht an Frau Weis | Weis > Weiß | ask
+Je travaille avec Mathilde | Mathilde > Matilde | ask
+Vamos con Yésica al cine | Yésica > Jessica | ask
+I met Hugh at the fair | Hugh > Huw | ask
+Shawn is my cousin | Shawn > Sean | ask
+We called her Isabelle | Isabelle > Isobel | ask
+Joan of the finance team wrote it | Joan > Joanne | no
+Let's do it on Wednesday | Wednesday > Friday | no
+We open in September | September > November | no
+the meeting is next Thu | Thu > Tue | no
+I'll see you in April | April > August | no
+Ask Kevin for help | Kevin > Karen | no
+Lisa has the tickets | Lisa > Linda | no
+Give Robert a call | Robert > Rob | no
+Sam and Alex are coming | Sam > Pam | no
+Is Alex there? | Alex > Alexa | no
+Did Jack say so? | Jack > Jake | no
+Steve is on it | Steve > Stella | no
+Thank Laura for me | Laura > Lauren | no
+Christian can do it | Christian > Christina | no
+Ask Adam to come | Adam > Aidan | no
+The flight to London is late | London > Lisbon | no
+We love Sweden | Sweden > Switzerland | no
+There were thirty people | thirty > thirteen | no
+Chapter seven is long | seven > eleven | no
+Take the second road | second > seventh | no
+It's 20 percent | 20 > 30 | no
+The v2 release is out | v2 > v3 | no
+Leave at 7 | 7 > 8 | no
+I have too cats | too > two | no
+We past the station | past > passed | no
+the hole team was there | hole > whole | no
+Let me no when | no > know | no
+Wear are you | Wear > Where | no
+It's a peace of cake | peace > piece | no
+He said he would sea to it | sea > see | no
+The dog lost it's toy | it's > its | no
+I wood like some tea | wood > would | no
+He runs fast | runs > ran | no
+We are building it | building > testing | no
+I really love it | love > like | no
+That's a terrible idea | terrible > horrible | no
+Move it to the top | top > bottom | no
+It was an amazing concert | amazing > awesome | no
+The shop is closed | closed > open | no
+Can you print the slides | print > prints | no
+We need to reconfigure it | reconfigure > reconfigured | no
+It is a necessary step | necessary > neccessary | no
+Their calender is full | calender > calendar | no
+I'll do it tonight | tonight > tonite | no
+please do not touch it | not > NOT | no
+Vielen Dank für die Mail | Mail > Nachricht | no
+Ich brauche die Schlüssel | Schlüssel > Schüssel | no
+Wir treffen uns um drei | drei > zwei | no
+Er kommt am Mittwoch | Mittwoch > Donnerstag | no
+Die Kinder spielen draußen | spielen > spielten | no
+Je viens demain matin | matin > soir | no
+C'est une bonne idée | bonne > mauvaise | no
+Está en la mesa | mesa > misa | no
+Ask Anoushka about it | Anoushka > Anastasia | no
+Dr. Raghunathan is in | Raghunathan > Ramanathan | no
+The game is on Netflix | Netflix > Hulu | no
+Use Terraform for that | Terraform > Ansible | no
+We shop at Lidl | Lidl > Aldi | no
+drive me to the airport | me > Mia | no
+tell them to wait | them > Tim | no
+give it to us | us > Asa | no

@@ -2,72 +2,180 @@
 moment to offer it for the dictionary.
 
 No app is asked what stands in it: terminals and many others couldn't say. Instead this follows the keys on a copy of the text that was just dictated.
-It only begins with a key that goes back or takes something away, right after a dictation, and it ends with the first key that means anything else, with
-a click, with Enter, or after a moment without a key. What was typed is compared with what was dictated, and then forgotten. Nothing is kept unless the user
-says yes. `config["notice_fixes"]` switches it off."""
+It only begins with a key that moves in that text or takes something away, right after a dictation, and it ends when somebody goes on writing, with the first key that means anything
+else, with a click, with Enter, or after a while. What was typed is compared with what was dictated, and then forgotten. Nothing is kept unless the user
+says yes, and a no is remembered. `config["notice_fixes"]` switches it off.
+
+On Linux with X11, a word of that text can also be marked with the mouse: there, what is marked can be read by everybody."""
 from __future__ import annotations
 
 import re
 import time
-from collections import Counter
+from collections import Counter, deque
 from collections.abc import Callable
+from typing import NamedTuple
 
 from PySide6.QtCore import QObject, QTimer, Slot
+from PySide6.QtGui import QGuiApplication
 
 from . import learn
 
-EDITS = {"back", "word_back", "delete", "left", "right", "word_left", "word_right", "end"}
+MOVES = {"left", "right", "word_left", "word_right", "home", "end"}
+EDITS = {"back", "word_back", "delete", "word_delete", *MOVES, *("mark_" + m for m in MOVES)}  # "mark_": with Shift
 SETTLED_MS = 1600   # without a key: the word is finished
+THINKS_MS = 5000    # and what looked like half of it wasn't
 FOLLOWS_S = 600     # after a dictation, for this long
 READ_S = 3.5        # an offer that was there for this long has been seen
+OFTEN = 3           # whoever doesn't answer the same question that often doesn't want to hear it again before the next start
 MOST = 2000         # letters of earlier dictations in the same place that can still be reached
+WRITING = 4         # words typed one after the other: that isn't a correction any more
+# How far Ctrl + Left goes, and Ctrl + Backspace takes away, to the left and to the right. Every program has its own idea of a word: all there is between two spaces, as with Ctrl + W in
+# terminals; only letters, as in GTK and on macOS; or the punctuation as a word of its own, as in Qt and on Windows, and to the right on to the next word. So all three are tried.
+KINDS = ((r"\S+\s*$", r"\s*\S*"), (r"\w+\W*$", r"\W*\w*"), (r"(?:\w+|[^\w\s]+)\s*$", r"(?:\w+|[^\w\s]+)?\s*"))
 
 
 class Copy:
     """The text that was dictated, and the cursor in it."""
 
-    def __init__(self, text: str):
+    def __init__(self, text: str, kind: int = 0):
         self.before = self.text = text
         self.at = len(text)
+        self.mark: int | None = None  # where the highlighted part begins or ends, at the other end from the cursor
+        self._was: list[int | None] = list(range(len(text)))  # for each letter, where it stood in what was dictated. None: typed since
+        self._last = ""
+        self._back, self._on = map(re.compile, KINDS[kind])
+
+    def add(self, text: str) -> None:
+        """More was dictated, right after this."""
+        self._was += range(len(self.before), len(self.before) + len(text))
+        self.before, self.text = self.before + text, self.text + text
+        self.at, self.mark = len(self.text), None
+
+    def select(self, words: str) -> bool:
+        """These words of it were marked with the mouse."""
+        found = re.search(rf"(?<!\w){re.escape(words)}(?!\w)", self.text) if words else None
+        if found:
+            self.mark, self.at = found.span()
+        return bool(found)
 
     def press(self, key: str) -> bool:
         """False once it can't be followed any more: before our own words stands something that isn't known."""
-        t, at = self.text, self.at
-        if key == "back" or key == "word_back":
-            to = at - 1 if key == "back" else self._word(-1)
+        name, at, self._last = key.removeprefix("mark_"), self.at, key
+        if name in MOVES:
+            marked, self.mark = self.mark, (at if self.mark is None else self.mark) if name != key else None
+            if marked is not None and name == key and name in ("left", "right"):  # it only takes the highlighting away
+                self.at = (min if name == "left" else max)(marked, at)
+                return True
+            if at == 0 and name in ("left", "word_left"):
+                return False
+            self.at = self._to(name)
+        elif self.mark is not None:
+            self._put(*sorted((self.mark, at)), "" if key in EDITS else key)
+        elif key in ("back", "word_back"):
             if at == 0:
                 return False
-            self.text, self.at = t[:to] + t[at:], to
-        elif key == "delete":
-            self.text = t[:at] + t[at + 1:]
-        elif key in ("left", "word_left"):
-            if at == 0:
-                return False
-            self.at = at - 1 if key == "left" else self._word(-1)
-        elif key in ("right", "word_right"):
-            self.at = min(len(t), at + 1) if key == "right" else self._word(1)
-        elif key == "end":
-            self.at = len(t)
+            self._put(self._to("left" if key == "back" else "word_left"), at)
+        elif key in ("delete", "word_delete"):
+            self._put(at, self._to("right" if key == "delete" else "word_right"))
         else:
-            self.text, self.at = t[:at] + key + t[at:], at + len(key)
+            self._put(at, at, key)
         return True
 
-    def _word(self, way: int) -> int:
-        if way < 0:
-            return len(re.sub(r"\S+\s*$", "", self.text[:self.at]))
-        return self.at + len(re.match(r"\s*\S*", self.text[self.at:])[0])
+    def _to(self, move: str) -> int:
+        t, at = self.text, self.at
+        if move == "word_left":
+            return len(self._back.sub("", t[:at], count=1))
+        if move == "word_right":
+            return at + len(self._on.match(t[at:])[0])
+        return {"left": max(0, at - 1), "right": min(len(t), at + 1), "home": t.rfind("\n", 0, at) + 1, "end": n if (n := t.find("\n", at)) >= 0 else len(t)}[move]
+
+    def _put(self, a: int, b: int, letters: str = "") -> None:
+        self.text = self.text[:a] + letters + self.text[b:]
+        self._was[a:b] = [None] * len(letters)
+        self.at, self.mark = a + len(letters), None
+
+    @property
+    def written(self) -> int:
+        """How many words were typed one after the other at most."""
+        runs = "".join(c if was is None else "\0" for c, was in zip(self.text, self._was)).split("\0")
+        return max(len(r.split()) for r in runs)
+
+    def makes_sense(self) -> float:
+        """How well what was typed fits what it stands for. With the wrong idea of a word, it lands in the middle of another one."""
+        out = []
+        for a, b, start, end in self._spots():
+            old, new, was = self.before[a:b], self.text[start:end], self._was[start:end]
+            now = new.split()
+            fit = max((learn.like_words(old, " ".join(now[i:i + n])) for i in range(min(9, len(now))) for n in (1, 2, 3)), default=0)
+            known = [all(map(what, learn.WORD.findall(t))) for what, t in ((learn.everyday, old), (learn.ordinary, new))]
+            fit += 0.1 * known[1] - 0.1 * (known[0] and not known[1])
+            lost = {old.count(" ", 0, n - a) for n in range(a, b) if n not in was and not self.before[n].isspace()}
+            for w in re.finditer(r"\S+", new):
+                mine = {None if n is None else old.count(" ", 0, n - a) for n, c in zip(was[w.start():w.end()], w[0]) if c.isalnum()}
+                if None in mine and len(mine) > 1:  # partly typed, partly from before
+                    fit -= 0.4 if len(lost | mine) > 2 else 0.4 if known[0] and not known[1] else 0.15
+            out.append(fit)
+        return sum(out) / len(out) if out else 0
+
+    def changes(self) -> list[tuple[str, str, int, int]]:
+        """[(words that stood there, words that stand there now, from, to)]"""
+        return [(self.before[a:b], self.text[c:d], c, d) for a, b, c, d in self._spots()]
+
+    def _spots(self) -> list[list[int]]:
+        """[[from, to, in what was dictated, from, to, now]]. As it's known where each letter came from, there's nothing to guess about what became of what."""
+        out: list[list[int]] = []
+        old = new = 0  # where the stretch between two untouched spaces begins
+        at, touched = 0, False  # the next letter that should come if nothing was changed
+        for n in range(len(self.text) + 1):
+            was = self._was[n] if n < len(self.text) else len(self.before)
+            if was is None:
+                touched = True
+                continue
+            touched |= was > at
+            at = was + 1
+            if n < len(self.text) and not self.text[n].isspace():
+                continue
+            if touched and out and new <= out[-1][3] + 1:  # side by side: "cloud code" became "Claude Code"
+                out[-1][1::2] = was, n
+            elif touched:
+                out.append([old, was, new, n])
+            old, new, touched = was + 1, n + 1, False
+        return out
 
     def fixes(self) -> list[tuple[str, str]]:
-        """[(what was heard, what it should be)]: only words that sound alike, and only if the new one is something to remember."""
+        """[(what was heard, what it should be)]: only words that were misheard, and only if the new one is something to remember."""
+        return [(f.heard.lower(), f.typed) for f in self.found()]
+
+    def halfway(self) -> bool:
+        """The hands are still, but does it look as if they were only thinking?"""
+        for old, new, start, end in self.changes():
+            if start <= self.at <= end:
+                typed, old, new = self._was[start:end].count(None), old.strip(".,!?"), new.strip(".,!?")
+                sounds = learn.sound(old), learn.sound(self.text[start:self.at])
+                return (self._last in EDITS - MOVES or len(new) < max(3, 0.6 * len(old))  # a letter is gone, or there's not much yet
+                        or self.at < end and len(new) - typed == len(old)         # the old word is still there, behind the new one
+                        or self.at == end and sounds[0] != sounds[1] and sounds[0].startswith(sounds[1]))
+        return False
+
+    def found(self) -> list[Fix]:
         out = []
-        for heard, typed in learn.corrections(self.before, self.text):
-            if len(re.findall(r"[^\W\d_]", typed)) < 2 or heard == typed:
-                continue
-            name = typed[:1].isupper() and bool(re.search(rf"[\w,;:]\s+{re.escape(typed)}\b", self.text))  # in the middle of a sentence: John, not Jon
-            if not name and all(learn.everydayness(w.lower()) > 0.3 and w in (w.lower(), w.capitalize()) for w in typed.split()):
-                continue  # "their" for "there", or "reports" for "report"
-            out.append((heard, typed))
+        for old, new, start, end in self.changes():
+            for heard, typed in learn.changes(old, new):
+                heard, typed = (re.sub(r"[’']s$", "", w) for w in (heard, typed))
+                at = re.search(rf"(?<!\w){re.escape(typed)}(?!\w)", self.text[start:])
+                led = self.text[:start + at.start()] if at else ""
+                inside = bool(re.search(r"[\w,;:’')]\s+$", led))
+                if heard.islower() and learn.everyday(typed) and " " not in typed and typed.istitle() and typed.lower() not in learn.names() and (first := re.search(r"([\w-]+) $", led)) \
+                        and first[1].istitle() and (re.search(r"[\w,;:]\s+$", led[:first.start()]) or not learn.everyday(first[1])):
+                    heard, typed = f"{first[1]} {heard}", f"{first[1]} {typed}"  # "Mail" alone is nothing, but "Proton Mail" is
+                if learn.worth_asking(heard, typed, self.before, inside):
+                    out.append(Fix(heard, typed))
         return out
+
+
+class Fix(NamedTuple):
+    heard: str
+    typed: str
 
 
 class Retouch(QObject):
@@ -76,42 +184,110 @@ class Retouch(QObject):
     def __init__(self, engine, store, parent=None):
         super().__init__(parent)
         self.engine, self.store = engine, store
-        self.copy: Copy | None = None
-        self.begun = False           # something was taken away already
-        self._asked: Counter = Counter()  # how often a word was offered. Whoever says nothing twice doesn't want it
-        self._waiting: tuple[str, str] | None = None  # to be offered as soon as nobody is talking
-        self._since = 0.0            # when that offer came up. 0: it isn't there
+        self.copies: list[Copy] = []       # the same text, for each idea of what a word is. Empty: nothing is followed
+        self._aside: list[Copy] = []       # while it isn't known where the cursor is
+        self.begun = False                 # something was changed already
+        self._had: set[tuple[str, str]] = set()  # what was looked at already in this text
+        self._asked: Counter = Counter()   # how often something was offered
+        self._waiting: deque[Fix] = deque()  # to be offered as soon as nobody is talking
+        self._since = 0.0            # when the first of these came up. 0: it isn't there
         self._shown = 0.0            # and for how long it could be read so far
+        self._question = ""
+        self._clicked = 0.0
+        self._window = None
         engine.changed.connect(self._show)
-        self._soon = QTimer(self, singleShot=True, interval=SETTLED_MS)
-        self._soon.timeout.connect(self.look)
+        engine.closed.connect(self._refused)
+        self._soon = QTimer(self, singleShot=True)
+        self._soon.timeout.connect(self._settled)
+        self._thinking = False       # they rested in the middle of something
         self._enough = QTimer(self, singleShot=True, interval=FOLLOWS_S * 1000)
         self._enough.timeout.connect(self.stop)
+        self._marks = QTimer(self, singleShot=True, interval=60)  # by then the click is known as well
+        self._marks.timeout.connect(self._marked)
+        board = QGuiApplication.clipboard()
+        if board.supportsSelection() and not hasattr(engine.desktop, "prepare"):  # X11. On Wayland no key can be followed anyway
+            board.selectionChanged.connect(self._marks.start)
         engine.typed.connect(self.dictated)
         engine.stroke.connect(self.stroke)
-        engine.lookedAway.connect(self.done)
+        engine.lookedAway.connect(self._away)
 
     @Slot(str, bool)
     def dictated(self, text: str, goes_on: bool) -> None:
         """Our own words have just been typed. `goes_on`: right after the ones before."""
         if not self.engine.config["notice_fixes"] or not self.engine.config["learn"]:
             return self.stop()
-        earlier = self.copy.text if self.copy and goes_on and self.copy.at == len(self.copy.text) else ""
-        self.copy, self.begun = Copy((earlier + text)[-MOST:]), False
+        copies = self.copies or self._aside
+        if goes_on and copies and len(copies[0].text) + len(text) <= MOST and all(c.at == len(c.text) for c in copies):
+            for c in copies:
+                c.add(text)
+        else:
+            copies = [Copy(text[-MOST:], n) for n in range(len(KINDS))]
+            self._had.clear()
+        self._window = (self.engine._pasted_to or {}).get("window")
+        self._follow(copies)
+
+    def _follow(self, copies: list[Copy]) -> None:
+        self.copies, self._aside, self.begun = copies, [], False
         self._soon.stop()
         self._enough.start()
         self.engine.keys.follow(True)
 
     @Slot(str)
     def stroke(self, key: str) -> None:
-        if not self.copy:
+        if self.copies and self.engine.desktop.clicked():  # on Windows a click is only noticed by asking for it
+            self.engine._moved(True)
+        if not self.copies:
             return
-        if not key or not self.begun and key not in EDITS or not self.copy.press(key):
+        if not key or not self.begun and key not in EDITS:
             return self.done()  # somebody goes on writing, or does something else
-        self.begun = True
-        self._soon.start()
-        if self.copy.text and self.copy.at == len(self.copy.text):
-            self.engine.still_there(self.copy.text)  # so the next dictation begins with a space
+        self.copies = [c for c in self.copies if c.press(key)] or self._gone()
+        if not self.copies:
+            return
+        self.begun, self._thinking = True, False
+        self._soon.start(SETTLED_MS)
+        if any(c.written > WRITING for c in self.copies):
+            return self.done()
+        if all(c.text and c.at == len(c.text) and c.mark is None for c in self.copies):  # so the next dictation begins with a space, and with none if there is one
+            self.engine.still_there(min((c.text for c in self.copies), key=lambda t: t[-1].isspace()))
+
+    def _gone(self) -> list:
+        self.done()
+        return []
+
+    @Slot()
+    def _away(self) -> None:
+        """A click, or the next dictation: that one may go on where this one ends."""
+        copies, talking = self.copies or self._aside, self.engine.state == "recording" and not self.engine.recorder
+        self.done()
+        self._aside = copies
+        if copies:
+            self._enough.start()
+        self._clicked = 0.0 if talking else self.engine.last_input
+
+    @Slot()
+    def _marked(self) -> None:
+        """Something else is highlighted now. If that was done with the mouse, and it is a word of ours, then what is typed next takes its place."""
+        e = self.engine
+        if not self._aside or self.copies or not self._clicked or e.last_input != self._clicked or time.monotonic() - self._clicked > 5 \
+                or (e.desktop.focused() or {}).get("window") != self._window:
+            return
+        words = self._highlighted().strip()
+        if len(words) < 80 and all(c.select(words) for c in self._aside):
+            self._follow(self._aside)
+            self.begun = True
+
+    @staticmethod
+    def _highlighted() -> str:
+        board = QGuiApplication.clipboard()
+        return board.text(board.Mode.Selection)
+
+    @Slot()
+    def _settled(self) -> None:
+        """The hands are still. In the middle of a word that may only be a pause, so then it looks once more."""
+        self.look(still=not self._thinking)
+        if self.begun and not self._thinking:
+            self._thinking = True
+            self._soon.start(THINKS_MS)
 
     @Slot()
     def done(self) -> None:
@@ -119,49 +295,79 @@ class Retouch(QObject):
         self.stop()
 
     def stop(self) -> None:
-        self.copy, self.begun = None, False
+        self.copies, self._aside, self.begun = [], [], False
         self._soon.stop()
         self._enough.stop()
         self.engine.keys.follow(False)
 
-    @Slot()
-    def look(self) -> None:
-        """The hands are still. Is there a word that was put right?"""
+    def look(self, still: bool = False) -> None:
+        """Is there a word that was put right? `still`: only because the hands are still, and they may go on."""
         self._soon.stop()
-        if not self.copy or not self.begun or self.copy.text == self.copy.before:
+        if not self.copies or not self.begun:
             return
-        copy = self.copy
-        known = {t.word for t in self.store.personal().terms}
-        fixes = copy.fixes()
-        copy.before, self.begun = copy.text, False  # what follows is compared with this
-        for heard, typed in fixes:
-            if typed in known:
-                self.store.learn_correction(heard, typed)  # it's theirs already: only the mishearing is new
-            elif self._asked[typed.lower()] < 2:
-                self._asked[typed.lower()] += 1
-                self._waiting, self._since, self._shown = (heard, typed), 0.0, 0.0
-                return self._show()
+        found: list[Fix] = []
+        if not (still and any(c.halfway() for c in self.copies)):
+            sense = {id(c): c.makes_sense() for c in self.copies}
+            best = max(sense.values())
+            found = next(filter(None, (c.found() for c in sorted(self.copies, key=lambda c: -sense[id(c)]) if sense[id(c)] > best - 0.2)), [])
+        # After a pause, a letter still belongs to it if it goes into the middle of the text, or where something was changed.
+        self.begun = still and any(c.at < len(c.text) or any(start <= c.at <= end for _, _, start, end in c.changes()) for c in self.copies)
+        personal = self.store.personal()
+        known = {t.word.lower(): t.word for t in personal.terms}
+        for f in found:
+            pair = (f.heard.lower(), f.typed)
+            if pair in self._had:
+                continue
+            self._had.add(pair)
+            if f.typed.lower() in known:
+                self.store.learn_fix(f.heard, known[f.typed.lower()])  # it's theirs already: only the mishearing is new
+            elif (f.typed.lower(), known.get(pair[0])) in personal.confusions:
+                self.store.unlearn(f.typed, known[pair[0]])  # what they once said yes to was wrong this time
+            elif self._asked[pair] < OFTEN and not self.store.refused(f.heard, f.typed):
+                self._asked[pair] += 1
+                if self._waiting and self._waiting[0].heard == f.heard:  # they went on: that one was only half of the word
+                    self._waiting.popleft()
+                    self._since = self._shown = 0.0
+                    if self._there():
+                        self.engine._dismiss()
+                self._waiting.append(f)
+        self._show()
 
     @Slot()
     def _show(self) -> None:
         """The offer waits until nobody talks. If the next dictation covers it before it could be read, it comes back afterwards."""
         e = self.engine
-        if not self._waiting:
-            return
-        if self._since and e.state != "notice":
+        if self._waiting and self._since and not self._there():
             self._shown, self._since = self._shown + time.monotonic() - self._since, 0.0
-            if e.state == "idle" or self._shown > READ_S:  # closed, or there for long enough
-                self._waiting = None
-                return
-        if not self._since and e.state == "idle" and not e.recorder and not e.working:
-            heard, typed = self._waiting
+            if e.state == "idle" or self._shown > READ_S:  # it went by itself, or was there for long enough
+                self._next()
+        if self._waiting and not self._since and e.state == "idle" and not e.recorder and not e.working:
+            f = self._waiting[0]
             self._since = time.monotonic()
-            e.offer(f"Add “{typed}” to your dictionary?", "Add", self._add(heard, typed), f"You changed it from “{heard}”.")
+            all_of_them = learn.would_change(self.store.personal(), f.heard, f.typed)
+            self._question = f"Add “{f.typed}” to your dictionary?"
+            e.offer(self._question, "Add", self._add(f), f"From then on, every “{f.heard}” becomes “{f.typed}”." if all_of_them else f"You changed it from “{f.heard}”.")
 
-    def _add(self, heard: str, typed: str) -> Callable[[], None]:
+    def _there(self) -> bool:
+        return self.engine.state == "notice" and self.engine.notice == self._question
+
+    def _next(self) -> None:
+        if self._waiting:
+            self._waiting.popleft()
+        self._since = self._shown = 0.0
+
+    @Slot()
+    def _refused(self) -> None:
+        """The question was closed by hand: that is a no."""
+        if self._waiting and self._since and self._there():
+            self.store.refuse(self._waiting[0].heard, self._waiting[0].typed)
+            self._next()
+
+    def _add(self, f: Fix) -> Callable[[], None]:
         def add() -> None:
-            self._waiting = None
-            self.store.add_fix(heard, typed)
+            self._waiting = deque(w for w in self._waiting if w != f)
+            self._since = self._shown = 0.0
+            self.store.add_fix(f.heard, f.typed)
             self.engine.wordsLearned.emit()
-            self.engine.tell(f"Got it. LibreWispr listens for {typed} now.")
+            self.engine.tell(f"Got it. LibreWispr listens for {f.typed} now.")
         return add

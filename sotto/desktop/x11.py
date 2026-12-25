@@ -16,11 +16,11 @@ from collections.abc import Callable
 from contextlib import suppress
 
 from Xlib import XK, X, display, error
-from Xlib.ext import shape, xinput, xtest
-from Xlib.protocol import event
+from Xlib.ext import record, shape, xinput, xtest
+from Xlib.protocol import event, rq
 
 from .. import project
-from . import ASK_S
+from . import ASK_S, stroke
 
 HOTKEYS = {  # keysym name -> label
     "Control_R": "Right Ctrl", "Alt_R": "Right Alt", "Shift_R": "Right Shift", "Super_R": "Right Super",
@@ -54,7 +54,7 @@ def keycode(d, name: str) -> int:
     return code
 
 
-_EDITS = {XK.XK_BackSpace: "back", XK.XK_Delete: "delete", XK.XK_Left: "left", XK.XK_Right: "right", XK.XK_End: "end"}
+_EDITS = {XK.XK_BackSpace: "back", XK.XK_Delete: "delete", XK.XK_Left: "left", XK.XK_Right: "right", XK.XK_Home: "home", XK.XK_End: "end"}
 _WHEEL = (4, 5, 6, 7)  # X11 calls each step of it a button. Reading back moves no cursor
 
 
@@ -86,6 +86,8 @@ class KeyWatcher(threading.Thread):
         self._running = True
         self.letters: dict[str, str] = {}
         self._follow = False
+        self._repeats: Repeats | None = None
+        self._pressed_last = 0, ""  # the key, and what it does to a text
         self.on_edit: Callable[[str], None] = lambda key: None
         self.watch_paste = False  # say when somebody pastes by hand: only while a new picture is on the clipboard
         self.touched = 0.0  # when a key or button was last pressed by hand, rather than by a program such as this one
@@ -114,6 +116,15 @@ class KeyWatcher(threading.Thread):
     def follow(self, on: bool) -> None:
         """Say what is pressed, for as long as somebody may be putting our own last words right: see retouch.py."""
         self._follow = on
+        if on and not self._repeats:
+            self._repeats = Repeats(self._again)
+        if self._repeats:
+            self._repeats.listen(on)
+
+    def _again(self, code: int) -> None:
+        """A key that is held down does the same once more."""
+        if self._follow and not self._down and code == self._pressed_last[0]:
+            self.on_edit(self._pressed_last[1])
 
     def _stroke(self, code: int) -> str | None:
         """What a key does to a text: one of retouch.EDITS, a letter, or "" for everything else. None for a key like Shift, which does nothing by itself."""
@@ -125,9 +136,8 @@ class KeyWatcher(threading.Thread):
         by_word = bool(state & (X.ControlMask | X.Mod1Mask))
         if state & X.Mod4Mask:
             return ""
-        if plain in _EDITS and not shift:
-            what = _EDITS[plain]
-            return {"back": "word_back", "left": "word_left", "right": "word_right"}.get(what, "") if by_word else what
+        if plain in _EDITS:
+            return stroke(_EDITS[plain], shift, by_word)
         if by_word:
             return "word_back" if state & X.ControlMask and plain == XK.XK_w else ""
         sym = self.d.keycode_to_keysym(code, (4 if third else 0) + shift) or plain
@@ -289,8 +299,51 @@ class KeyWatcher(threading.Thread):
                 due = due if code in shifts else None
                 self.on_key("choose" if what == "notes" and shifted else what if what
                             else "shift" if code in shifts else "other", now)
-                if self._follow and not what and not self._down and (stroke := self._stroke(code)) is not None:
-                    self.on_edit(stroke)
+                if self._follow and not what and not self._down and (done := self._stroke(code)) is not None:
+                    self._pressed_last = code, done
+                    self.on_edit(done)
+
+
+class Repeats(threading.Thread):
+    """Somebody holds Backspace down, and raw events only tell that it was pressed. How often it counted is known to the RECORD extension, which is asked only while keys are followed."""
+
+    def __init__(self, again: Callable[[int], None]):
+        super().__init__(name="sotto-repeats", daemon=True)
+        self.again, self.down, self.wanted = again, set(), threading.Event()
+        self.d = self.context = None
+        with suppress(error.DisplayError, error.XError, error.ConnectionClosedError, AttributeError, OSError):  # a server without it: then only the first press counts
+            self.d, self.stopper = display.Display(), display.Display()
+            nothing = {k: (0, 0) for k in ("core_requests", "core_replies", "delivered_events", "errors")}
+            self.context = self.d.record_create_context(0, [record.AllClients], [{**nothing, "ext_requests": (0, 0, 0, 0), "ext_replies": (0, 0, 0, 0),
+                                                                                   "device_events": (X.KeyPress, X.KeyRelease), "client_started": False, "client_died": False}])
+            self.start()
+
+    def listen(self, on: bool) -> None:
+        if on == self.wanted.is_set() or self.context is None:
+            return
+        if on:
+            return self.wanted.set()
+        self.wanted.clear()
+        with suppress(error.XError, error.ConnectionClosedError, OSError):
+            self.stopper.record_disable_context(self.context)
+            self.stopper.flush()
+
+    def run(self) -> None:
+        with suppress(error.XError, error.ConnectionClosedError, OSError):
+            while self.wanted.wait():
+                self.down.clear()
+                self.d.record_enable_context(self.context, self._heard)  # comes back when it's disabled
+
+    def _heard(self, reply) -> None:
+        data = b"" if reply.category != record.FromServer or reply.client_swapped else reply.data
+        while len(data):
+            ev, data = rq.EventField(None).parse_binary_value(data, self.d.display, None, None)
+            if ev.type == X.KeyRelease:
+                self.down.discard(ev.detail)
+            elif ev.detail in self.down:
+                self.again(ev.detail)
+            else:
+                self.down.add(ev.detail)
 
 
 class Moves:

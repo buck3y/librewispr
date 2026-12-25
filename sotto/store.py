@@ -12,7 +12,7 @@ from pathlib import Path
 from . import bring, memory
 from .config import DATA_DIR
 from .habits import Earlier, Example, Habit, Habits
-from .learn import WORD, Personal, Term, alike, common, corrections, ordinary, sound, unusual
+from .learn import WORD, Personal, Term, alike, changes, common, english, ordinary, sound, unusual, worth_asking
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS history(
@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS dictionary(id INTEGER PRIMARY KEY, word TEXT NOT NULL
 -- What was heard, what it should have been, and how often. Negative: the user undid our correction.
 CREATE TABLE IF NOT EXISTS confusions(heard TEXT NOT NULL, typed TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(heard, typed));
 CREATE TABLE IF NOT EXISTS seen(word TEXT PRIMARY KEY, n INTEGER NOT NULL);  -- unusual words, on their way to being learned
+CREATE TABLE IF NOT EXISTS refused(heard TEXT NOT NULL, typed TEXT NOT NULL, PRIMARY KEY(heard, typed));  -- a word that was put right, and a no to keeping it
 CREATE TABLE IF NOT EXISTS ignored(word TEXT PRIMARY KEY);                   -- deleted by the user: don't learn these again
 CREATE TABLE IF NOT EXISTS snippets(id INTEGER PRIMARY KEY, trigger TEXT NOT NULL UNIQUE, text TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, started REAL NOT NULL, title TEXT NOT NULL DEFAULT '', seconds REAL NOT NULL DEFAULT 0);
@@ -450,7 +451,7 @@ class Store:
                     near.update({w for w in low[max(0, i - 8):i] + low[i + n:i + n + 8] if 100 < common().get(w, 0)})
                 self.db.execute("UPDATE dictionary SET uses=uses+?, near=? WHERE word=?", (len(at), json.dumps(dict(near.most_common(30))), t.word))
             known = [t.sound for t in self.personal().terms]
-            for w in set(unusual(text)):
+            for w in set(unusual(text)) if english(text) else ():  # elsewhere, "Bitte" would be one
                 self.db.execute("INSERT INTO seen VALUES(?,1) ON CONFLICT(word) DO UPDATE SET n=n+1", (w,))
                 n = self.db.execute("SELECT n FROM seen WHERE word=?", (w,)).fetchone()[0]
                 # Something that sounds like a word we know is more likely that word, misheard again.
@@ -463,9 +464,12 @@ class Store:
         learned = []
         mine = {t.word.lower(): t.word for t in self.personal().terms}
         with self.db:
-            for heard, typed in corrections(before, after):
+            for written, typed in changes(before, after):
+                heard = written.lower()
                 if heard in mine and all(ordinary(w) for w in typed.split()):  # they undid a correction of ours
-                    self.db.execute("INSERT INTO confusions VALUES(?,?,-1) ON CONFLICT(heard,typed) DO UPDATE SET n=n-1", (typed.lower(), mine[heard]))
+                    self._unlearn(typed, mine[heard])
+                    continue
+                if not worth_asking(written, typed, after):
                     continue
                 if re.search(r"\d", typed) and (not re.search(r"[^\W\d_]", typed) or re.sub(r"[\W_]", "", typed.lower()) == re.sub(r"[\W_]", "", heard)):
                     continue  # "14 30", or "1GB" written "1 GB": an amount, not a word of theirs
@@ -482,8 +486,30 @@ class Store:
 
     def add_fix(self, heard: str, typed: str) -> None:
         """They put a word right and said yes to keeping it, so it counts even if it's an ordinary one, such as John for Jon."""
+        with self.db:
+            self.db.execute("DELETE FROM refused WHERE heard=? AND typed=?", (heard.lower(), typed))
+        self.learn_fix(heard, typed)
+
+    def learn_fix(self, heard: str, typed: str) -> None:
         self._learn_fix(heard.lower(), typed)
         self._personal = None
+
+    def unlearn(self, heard: str, typed: str) -> None:
+        """What was put right was right before."""
+        with self.db:
+            self._unlearn(heard, typed)
+        self._personal = None
+
+    def _unlearn(self, heard: str, typed: str) -> None:
+        self.db.execute("INSERT INTO confusions VALUES(?,?,-1) ON CONFLICT(heard,typed) DO UPDATE SET n=min(n,0)-1", (heard.lower(), typed))
+
+    def refuse(self, heard: str, typed: str) -> None:
+        """They don't want this word for what was heard, so don't ask again."""
+        with self.db:
+            self.db.execute("INSERT OR IGNORE INTO refused VALUES(?,?)", (heard.lower(), typed))
+
+    def refused(self, heard: str, typed: str) -> bool:
+        return bool(self.db.execute("SELECT 1 FROM refused WHERE heard=? AND typed=?", (heard.lower(), typed)).fetchone())
 
     def _learn_fix(self, heard: str, typed: str) -> None:
         with self.db:
@@ -503,7 +529,7 @@ class Store:
     def forget_learned(self) -> None:
         with self.db:
             self.db.execute("DELETE FROM dictionary WHERE source<>'you'")
-            for t in ("confusions", "seen", "ignored", "habits", "unwanted", "nights"):
+            for t in ("confusions", "seen", "ignored", "refused", "habits", "unwanted", "nights"):
                 self.db.execute(f"DELETE FROM {t}")
         self._personal = self._habits = self._earlier = None
 

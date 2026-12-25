@@ -29,6 +29,16 @@ import sys
 
 ASK_S = 0.25  # above the imports, which need it
 
+
+def stroke(key: str, shift: bool, by_word: bool) -> str:
+    """What Backspace, Delete, an arrow, Home or End does to a text: one of retouch.EDITS, or "" if that isn't known. `by_word`: with Ctrl, or Option on a Mac."""
+    if by_word:
+        key = {"back": "word_back", "delete": "word_delete", "left": "word_left", "right": "word_right"}.get(key, "")
+    if not shift or not key or key == "back":  # Shift may still be down from the last capital
+        return key
+    return "" if key in ("delete", "word_delete", "word_back") else "mark_" + key
+
+
 if sys.platform == "darwin":
     from .macos import HOTKEYS, Desktop, KeyWatcher, ask_permission, permission
 elif sys.platform == "win32":
