@@ -30,7 +30,12 @@ librewispr = "sotto.__main__:main"
 sotto = "sotto.__main__:main"  # its name until 0.9
 
 [dependency-groups]
-dev = ["pytest>=8", "pytest-xdist>=3.6", "waitress>=3"]
+dev = [
+    "pyflakes>=4.1.0",
+    "pytest>=8",
+    "pytest-xdist>=3.6",
+    "waitress>=3",
+]
 build = ["pyinstaller>=6.10", "pillow>=10"]
 
 [build-system]

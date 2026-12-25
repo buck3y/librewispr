@@ -397,7 +397,7 @@ class KeyWatcher(threading.Thread):
                 due = due if code in shifts else None
                 self.on_key("choose" if what == "notes" and shifted else what if what
                             else "shift" if code in shifts else "other", now)
-                if self._follow and not what and not self._down and (done := self._stroke(code, bool(held & shifts), bool(held & controls))) is not None:
+                if self._follow and not what and not self._down and (done := self._stroke(code, bool(self._mods & shifts), bool(self._mods & controls))) is not None:
                     self._pressed_last = code, done
                     self.on_edit(done)
 

@@ -34,6 +34,7 @@ _LETTERS = dict(zip("asdfhgzxcvbqweryt", (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 
 _WITH_REPLY = {36: "enter", 76: "enter", **{code: str(n) for row in ((18, 19, 20, 21, 23, 22, 26, 28, 25), (83, 84, 85, 86, 87, 88, 89, 91, 92)) for n, code in enumerate(row, 1)}}
 _ASK = {"?": 44, "m": 46, "a": 0}  # where they are on a US keyboard
 _COMMANDS = {55: 0x8, 54: 0x10}  # the left and the right one, and their bits
+_TERMINALS = ("terminal", "iterm", "ghostty", "kitty", "alacritty", "wezterm", "warp", "tabby", "hyper")
 _OURS = 0x50770
 _US = {ch: (code, False) for ch, code in zip("asdfghjkl;'zxcvbnm,./qwertyuiop[]1234567890-=`\\ \n\t", (0, 1, 2, 3, 5, 4, 38, 40, 37, 41, 39, 6, 7, 8, 9, 11, 45, 46, 43, 47, 44, 12, 13, 14, 15, 17, 16, 32, 34, 31, 35, 33, 30,
                                                                                                        18, 19, 20, 21, 23, 22, 26, 28, 25, 29, 27, 24, 50, 42, 49, 36, 48))}
