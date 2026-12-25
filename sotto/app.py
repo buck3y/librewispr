@@ -1576,6 +1576,8 @@ class App:
         try:
             q = json.loads(body)
             what, engine = q.get("do"), self.engine
+            if what != "hook":  # an agent that asks right after a dictation is asking about that one, too
+                engine.write_down()
             if what == "listen":
                 if not engine.listen(str(q.get("folder", "")), reply, asking=bool(q.get("asking"))):
                     reply({"error": "The microphone is already in use"})

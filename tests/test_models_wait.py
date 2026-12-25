@@ -116,6 +116,7 @@ def test_the_time_is_counted_from_the_key_or_from_the_last_words(monkeypatch, tm
     s.finish(b"", time.monotonic())
     s._clean("two", "")
     assert limits[1] > time.monotonic() + engine.TIDY_S - 0.1
+    time.sleep(0.03)  # the clock on Windows is coarse
     s._q.get()  # now the last words have been heard
     s._clean("three", "")
     time.sleep(0.05)

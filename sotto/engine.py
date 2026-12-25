@@ -1284,7 +1284,7 @@ class Engine(QObject):
         while not self._pasting and not self._typing and (ready := self._next()):  # one paste at a time: they share the clipboard
             self._deliver(*ready)
         if not self._pasting and not self._typing:
-            self._write_down()
+            self.write_down()
 
     def _next(self) -> tuple[Session, dict] | None:
         """Whose turn it is: texts are typed in the order in which they were said, also if a later one is ready first. But not for ever, because the one before it may hang."""
@@ -1366,7 +1366,7 @@ class Engine(QObject):
         elif self._ours:  # otherwise it's still to come
             show("idle")
 
-    def _write_down(self) -> None:
+    def write_down(self) -> None:
         """What was said, into the history."""
         while self._books:
             entry = self._books.pop(0)
@@ -1983,7 +1983,7 @@ class Engine(QObject):
 
     def last_text(self) -> tuple[int, str, str] | None:
         """The last dictation, wherever it went: its number in the history or 0, the text as it is now, and what was heard."""
-        self._write_down()
+        self.write_down()
         if self._last_id == 0 and self._last_text.strip():
             return 0, self._last_text.strip(), self._last_raw
         rows = [self.store.entry(self._last_id)] if self._last_id > 0 else []
@@ -2101,5 +2101,5 @@ class Engine(QObject):
         if self.recorder:
             self.recorder.stop()
         self._awake.close()
-        self._write_down()
+        self.write_down()
         self.keys.stop()

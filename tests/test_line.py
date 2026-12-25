@@ -352,3 +352,17 @@ def test_an_offset_is_not_loud():
 def test_somebody_who_holds_the_key_in_silence_waits_for_nothing():
     r, looks, pieces = record((0, 2))
     assert r.said_all and not looks and not pieces
+
+
+def test_an_agent_that_asks_at_once_hears_of_the_last_dictation(desk):  # noqa: F811
+    """What was said goes into the history once it has been typed. Somebody who asks before that must not get the one before."""
+    e = desk.engine
+    one, = said(e, 1)
+    ready(e, one, "The newest words.")
+    assert not e.store.history(limit=5)
+    answers = []
+    hub = SimpleNamespace(answered=SimpleNamespace(emit=lambda key, line: answers.append(line)))
+    a = SimpleNamespace(_serial=iter([1]), _asking={}, engine=e, hub=hub, store=e.store)
+    from sotto import app
+    app.App._request(a, SimpleNamespace(disconnected=SimpleNamespace(connect=lambda f: None)), '{"do": "nothing that exists"}')
+    assert [h["text"] for h in e.store.history(limit=5)] == ["The newest words."]
