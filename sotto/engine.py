@@ -116,8 +116,9 @@ class Session(threading.Thread):
         self._q: queue.Queue = queue.Queue()
         # A piece is what lies between two longer pauses. While one is being spoken, it's listened to in advance at every short pause.
         self._finished = 0                    # how many pieces are complete
+        self._pauses: list[float] = []        # how long it was quiet before each of them, in seconds
         self._newest: tuple[int, bytes] | None = None     # the latest look: the number of its piece, and that piece so far
-        self._blocks: list[tuple[str, str, bool, str]] = []  # what is finished: raw, clean, polished, clean without habits
+        self._blocks: list[tuple[str, str, bool, str, float]] = []  # what is finished: raw, clean, polished, clean without habits, the pause before it
         self.may_begin = False  # with what is finished when the key is let go
         self.sent = ""     # that text, once it has been typed
         self.sent_to = 0   # and the window
@@ -129,13 +130,15 @@ class Session(threading.Thread):
         self._newest = self._finished, pcm
         self._q.put((None, False, False))
 
-    def feed(self, pcm: bytes, said_all: bool = False) -> None:
+    def feed(self, pcm: bytes, said_all: bool = False, pause: float = 0.0) -> None:
         self.pcm.append(pcm)
+        self._pauses.append(pause)
         self._next(pcm, False, said_all)
 
-    def finish(self, pcm: bytes, released: float, said_all: bool = False) -> None:
-        """`said_all`: nobody has spoken since the latest look."""
+    def finish(self, pcm: bytes, released: float, said_all: bool = False, pause: float = 0.0) -> None:
+        """`said_all`: nobody has spoken since the latest look. `pause`: how long it was quiet before this piece."""
         self.pcm.append(pcm)
+        self._pauses.append(pause)
         self.seconds = sum(map(len, self.pcm)) / (audio.RATE * 2)
         self.released = released
         self._next(pcm, True, said_all)
@@ -148,8 +151,8 @@ class Session(threading.Thread):
     def _joined(self, which: int, first: int | None = None) -> str:
         """The finished blocks as one text: 1 for the clean ones, 3 for those without habits. Each was cleaned as if it were a message of its own, which in a
         casual style has no full stop at the end. In the middle it needs one."""
-        n = len(self._blocks)
-        return text.join(b[which] + "." * (i < n - 1 and stop_left_out(b[0], b[which])) for i, b in enumerate(self._blocks[:first]))
+        n, some = len(self._blocks), self._blocks[:first]
+        return text.join([b[which] + "." * (i < n - 1 and stop_left_out(b[0], b[which])) for i, b in enumerate(some)], [b[4] for b in some], self.category)
 
     def _next(self, pcm: bytes, last: bool, said_all: bool) -> None:
         number, newest = self._finished, self._newest
@@ -206,8 +209,12 @@ class Session(threading.Thread):
 
     def run(self) -> None:
         blocks = self._blocks
-        pending = ""
+        pending, pause = "", 0.0  # and how long it was quiet before that
         enter = False
+
+        def tidied() -> str:
+            blocks.append((pending, *self._clean(pending, " ".join(b[1] for b in blocks)), pause))
+            return ""
         try:
             if self.client.config["project_names"] and not self.project:
                 window = self.target.get("class", "")
@@ -229,6 +236,7 @@ class Session(threading.Thread):
                     self._peek(piece)
                     continue
                 heard = self._hear(piece, pcm, said_all)
+                before = self._pauses[piece]
                 piece += 1
                 if self.editing:
                     pending = f"{pending} {heard}".strip()
@@ -238,11 +246,13 @@ class Session(threading.Thread):
                 if last and self.press_enter:
                     heard, enter = text.split_enter(heard)
                 if heard and not pending and blocks and text.depends_on_previous(heard):
-                    pending = blocks.pop()[0]  # "scratch that..." or "third, ...": redo them together
+                    pending, *_, pause = blocks.pop()  # "scratch that..." or "third, ...": redo them together
+                elif heard and pending and before >= text.PAUSE_S and self.category in text.PROSE and not text.depends_on_previous(heard):
+                    pending = tidied()  # a paragraph may begin here
+                pause = pause if pending else before
                 pending = f"{pending} {heard}".strip()
                 if pending and (last or len(pending.split()) >= BLOCK_WORDS):
-                    blocks.append((pending, *self._clean(pending, " ".join(b[1] for b in blocks))))
-                    pending = ""
+                    pending = tidied()
             if self._made_up(" ".join(b[0] for b in blocks)):
                 blocks.clear()
                 log("voice: none, so what the model wrote doesn't count")
@@ -714,7 +724,7 @@ class Engine(QObject):
         (self._to_agent if answering else prepare)(session)
         if self.config["history"] and not self._editing:
             session.spool = self._untranscribed() / f"live-{time.time_ns()}.pcm"
-        rec = audio.Recorder(audio.Later(lambda: audio.open_source(self.config["mic"], self.config["mic_command"])), lambda pcm: session.feed(pcm, rec.said_all),
+        rec = audio.Recorder(audio.Later(lambda: audio.open_source(self.config["mic"], self.config["mic_command"])), lambda pcm: session.feed(pcm, rec.said_all, rec.pause),
                              lambda bands: self._level.emit(session, bands), lambda why: self._micError.emit(session, why), spool=session.spool, on_look=session.look if self.client.peeks else None, soon=self.client.short_pieces)
         self.recorder, self.session, self.last = rec, session, None
         rec.start()
@@ -775,7 +785,7 @@ class Engine(QObject):
                 session.abandon()
                 self._done.emit(session, {"error": "Your microphone is muted" if rec.total else "The microphone wasn't ready yet", "final": True, "mic": rec.total > 0})
             else:
-                session.finish(tail, released, rec.said_all)
+                session.finish(tail, released, rec.said_all, rec.pause)
         QTimer.singleShot(0 if rec.said_all else TAIL_MS, lambda: threading.Thread(target=finish, daemon=True).start())
 
     @Slot()

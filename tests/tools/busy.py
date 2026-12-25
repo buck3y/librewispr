@@ -99,7 +99,7 @@ for n in range(24):
     if len(words) > 400 and dice.random() < 0.7:
         s = e._new_session(e.desktop.focused())
         s.may_begin, cut = True, words.index(" ", len(words) * 2 // 3)
-        s._blocks = [(words[:cut],) * 2 + (False, words[:cut]), ("", "", False, "")]
+        s._blocks = [(words[:cut],) * 2 + (False, words[:cut], 0.0), ("", "", False, "", 0.0)]
         pump(12, lambda: freeze() or not e.working)
         e.pending.append(s)
         s.released = time.monotonic()

@@ -353,6 +353,8 @@ class Recorder:
         self.source, self.on_segment, self.on_level, self.on_error, self.paused = source, on_segment, on_level, on_error, muted
         self.vad = PauseDetector()
         self.total = 0  # bytes captured
+        self.pause = 0.0  # how long it was quiet before the piece that is being recorded, in seconds
+        self._begun = 0   # so many 20 ms of it were speech
         self._buf = bytearray()
         self._thread: threading.Thread | None = None
         self._stopping = False
@@ -401,6 +403,9 @@ class Recorder:
             if self.total > RATE * 2 * 0.1:  # ignore the microphone's switch-on pop
                 self.vad.feed(db)
                 self._new += db > self.vad.floor + 6 and db > -70  # quieter than what counts as speech: no last word may be missed
+                if self._begun < 10:  # a click or a breath isn't the next word
+                    self.pause = max(self.pause, self.vad.quiet_ms / 1000)
+                    self._begun += self.vad.quiet_ms == 0
             recent = np.concatenate([recent[320:], x])
             n += 1
             if n % 2 == 0:
@@ -410,6 +415,7 @@ class Recorder:
                 keep = max(CHUNK, min(self.vad.quiet_ms, 600) // 40 * CHUNK)
                 seg, self._buf = bytes(self._buf[:-keep]), self._buf[-keep:]
                 self.on_segment(seg)
+                self.pause, self._begun = 0.0, 0
                 self._looked, self._since, self._new = False, self.total, 0
             elif self.on_look and self._new > _CLICK and (self.vad.quiet_ms >= LOOK_MS or self.total - self._since >= LOOK_S * RATE * 2):
                 self._looked, self._since, self._new = True, self.total, 0

@@ -30,6 +30,10 @@ _LITTLE = set("of at and or to through for is was will would we i he she they it
 _AFTER_DAY = frozenset(("weekend morning afternoon evening night deadline due this these those just like about what there their its his her my your our how why where also now into here while since between during without against near via per except "
                         "does did do don't doesn't didn't can't won't isn't wasn't i'm i'll i've i'd we're we'll we've it's it'll that's there's he's she's they're they'll you're you'll let let's make makes need needs work works sounds looks seems means gives "
                         "falls came comes went goes going starting beginning ending sharp latest actually maybe probably hopefully ideally unless whether although though either already even still only too everyone everybody someone somebody nobody all").split())
+# "Nineteen ninety nine a month" is $19.99 for an app, and 1,999 for a flat or a salary. So only after words that name a price, and never near these.
+_COSTS = set("is are was were be it's that's they're at for only just to from than costs cost pay pays paid charge charges want wants about around now currently still".split()) | {""}
+_LARGE = set("rent rents rental renting apartment apartments flat house home condo room rooms office lease leases leased leasing mortgage loan salary salaries wage wages earn earns earned earning income revenue retainer agency enterprise "
+             "tuition school college nursery daycare childcare car truck van landlord tenant tenants hire hired visits visitors users customers orders sales downloads calories steps euro euros pound pounds quid francs".split())
 _DOLLAR_THINGS = set("store stores tree general menu bill bills sign signs amount value figure figures".split())
 _TOKEN = re.compile(r"[A-Za-z]+(?:['’][a-z]+)?|\d[\d,]*(?:\.\d+)?|[^\sA-Za-z\d]+|\s+")
 
@@ -266,12 +270,23 @@ def _single(w: _Words, i: int, j: int, n: int, prev: str) -> tuple[str, int] | N
     return _with_unit(w, figure, j) or ((figure, j) if n >= 10 else None)
 
 
+def _price(w: _Words, i: int, j: int, values: list[int], prev: str) -> bool:
+    """"Twenty nine ninety nine per user", "eleven ninety five each". Not "in nineteen ninety nine a month of rain"."""
+    if len(values) != 2 or not 10 <= values[0] < 100 or values[1] not in (95, 99) or prev not in _COSTS or w.around(i, 40, 40) & _LARGE or set("€£") & set(w.text):
+        return False
+    unit = w.get(j + 1)
+    return w.get(j) == "each" and w.get(j + 1) in ("", "and", "but", "so", "for", "or", "plus", "now", "which", "if") or w.get(j) == "per" and unit in ("user", "seat", "person", "member", "month", "week") \
+        or w.get(j) == "a" and unit in ("month", "week") and w.get(j + 2) not in ("before", "after", "later", "earlier", "ago", "of", "or", "into", "that", "when")
+
+
 def _several(w: _Words, i: int, j: int, pieces: list, prev: str) -> tuple[str, int]:
     """Numbers one after the other are a code, a year or a phone number, or they have nothing to do with each other: "six ninety year old patients"."""
     values, digits, singles = [p[0] for p in pieces], _join(pieces), all(p[1] for p in pieces)
     first, after = values[0], w.get(j)
     if values in ([24, 7], [50, 50]) and w.free(j):
         return f"{first}/{values[1]}", j
+    if _price(w, i, j, values, prev):
+        return f"${first}.{values[1]}", j
     if prev == "python" and len(values) == 2 and first in (2, 3):
         return f"{first}.{values[1]}", j
     if singles and not (digits[0] == "1" and digits in "1234567890"):  # not somebody counting
@@ -317,14 +332,20 @@ def _with_unit(w: _Words, figure: str, j: int) -> tuple[str, int] | None:
     return (figure, j) if big else None
 
 
-def said(text: str) -> list[str]:
-    """Every number in a text as bare digits, however it was said: "four twenty nine" -> 429."""
-    w, out, i = _Words(re.sub(r"['\u2019]s\b", "", text)), [], 0
+def spoken(text: str) -> list[tuple[str, str]]:
+    """Every number in a text as bare digits, and as it stands there: "four twenty nine" is 429."""
+    text = re.sub(r"['\u2019]s\b", "", text)
+    w, out, i = _Words(text), [], 0
     while i < len(w):
         pieces, j = _pieces(w, i)
-        out.append(_join(pieces) if pieces else re.sub(r"\D", "", w.low[i]))
-        i = max(j, i + 1)
-    return [d for d in out if d]
+        j = max(j, i + 1)
+        out.append((_join(pieces) if pieces else re.sub(r"\D", "", w.low[i]), text[w.at[i][1]:w.at[j - 1][2]]))
+        i = j
+    return [(d, words) for d, words in out if d]
+
+
+def said(text: str) -> list[str]:
+    return [d for d, _ in spoken(text)]
 
 
 def days(text: str) -> set[str]:

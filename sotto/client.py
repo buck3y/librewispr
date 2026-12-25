@@ -310,9 +310,12 @@ class Client:
             return self.polish(raw, category, style, [], before, hints)
         if not text.plausible(raw, clean, known):
             return None
-        if wrong := text.invented(raw, clean):
-            if text.is_tuned(model):
+        wrong = text.invented(raw, clean)
+        if wrong and text.is_tuned(model):  # it can't be asked again
+            clean, wrong = text.as_said(raw, clean, wrong), []
+            if text.invented(raw, clean):
                 return None
+        if wrong:
             again = [*msgs, {"role": "assistant", "content": clean}, {"role": "user", "content":
                      f"{', '.join(wrong)}: that isn't what was said. Return the whole text again with every number exactly as it was spoken."}]
             _, out = self._stream(self._body(again, limit, plain, url, model), limit, builtin=builtin)
@@ -460,7 +463,7 @@ class Client:
             done = []
             for b in blocks:
                 done.append(self.clean(b, category, style, personal, " ".join(d[0] for d in done)[-300:], project, earlier))
-            return text.join(d[0] for d in done), all(d[1] for d in done)
+            return text.join((d[0] for d in done), kind=category), all(d[1] for d in done)
         fixed, hints = personal.fix(project.fix(raw) if project else raw)
         done, named = None, personal.relevant(fixed)
         tools = category == "prompts" and self.config["tool_names"] and text.is_english(raw)
@@ -485,4 +488,5 @@ class Client:
             out = jargon.fix(out, named) if tools else out
         elif not before:
             out = text.drop_opener(out)
-        return personal.fix(out)[0], done is not None
+        out = personal.fix(out)[0]
+        return text.letter(out) if category == "email" else out, done is not None

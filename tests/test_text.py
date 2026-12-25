@@ -1,6 +1,22 @@
+import importlib.util
+import sys
+import threading
+from pathlib import Path
+
 import pytest
 
 from sotto import text
+from sotto.client import Client
+from sotto.config import DEFAULTS, Config
+from sotto.learn import Personal
+
+EVALS = Path(__file__).resolve().parents[1] / "evals"
+sys.path.append(str(EVALS))  # sentences.py takes something from people.py
+spec = importlib.util.spec_from_file_location("sentences", EVALS / "sentences.py")
+sentences = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(sentences)
+# "I want to test order totals dot py" says something else, so this one is left to the model.
+TOO_HARD = ("Add a case to test order totals dot py.",)
 
 
 def test_quick_clean_drops_fillers_and_stutters():
@@ -225,6 +241,129 @@ def test_talking_about_signs_is_not_a_file_name(said):
 def test_file_names_with_a_dot_in_front():
     for said, typed in (("Never commit dot env to git.", "Never commit .env to git."), ("Check your dot env file.", "Check your .env file."), ("add a verified underscore at column", "add a verified_at column"), ("call the function read underscore selection", "call the function read_selection")):
         assert text.spelled(said) == typed
+
+
+@pytest.fixture(scope="module")
+def alone(tmp_path_factory):
+    """Without a model."""
+    client = Client(Config(tmp_path_factory.mktemp("alone") / "c.json"))
+    client.config.data["cleanup"] = False
+    return client
+
+
+@pytest.mark.parametrize("kind, heard, typed", [r for r in sentences.rows() if r[1] not in TOO_HARD])
+def test_the_sentences_come_out_right_without_a_model(alone, kind, heard, typed):
+    assert alone.clean(heard, kind, DEFAULTS["styles"][kind], Personal()) == (typed, False)
+    assert alone.clean(typed, kind, DEFAULTS["styles"][kind], Personal())[0] == typed, "nothing changes the second time"
+
+
+def test_an_address_is_written_whole_or_left_whole():
+    for said, typed in (("Write me at a dot b dot smith at mail dot example dot co dot uk please.", "Write me at a.b.smith@mail.example.co.uk please."), ("Email support at example dot com if it breaks.", "Email support@example.com if it breaks."),
+                        ("cc jane dot doe at example dot com and tom underscore b at example dot com.", "cc jane.doe@example.com and tom_b@example.com."), ("My email is sam at example dot com.", "My email is sam@example.com."),
+                        ("It's on www.example.com slash docs.", "It's on www.example.com/docs."), ("Copy tilde slash notes dot txt to slash etc slash hosts dot txt.", "Copy ~/notes.txt to /etc/hosts.txt."),
+                        ("Put it in dot env dot local.", "Put it in .env.local."), ("Why does user card dot tsx crash?", "Why does UserCard.tsx crash?"), ("What does auth middleware dot ts do?", "What does authMiddleware.ts do?"), ("Call it from api client dot ts.", "Call it from apiClient.ts.")):
+        assert text.spelled(said) == typed and text.spelled(typed) == typed
+    for said in ("Send it to jane dot doe at the office dot com.", "Go to example dot com slash about us.", "Go to example dot com slash blog slash twenty twenty six.", "Import it from src slash ui kit slash button dot tsx."):
+        assert text.spelled(said) == said, "half of it would be worse than none"
+
+
+@pytest.mark.parametrize("said", [
+    "I met Sam at booking.com and he was nice.", "Contact support at example.com if it breaks.", "Send the invite to everyone at example.com.", "The email is from Sam at example.com.", "It went from version 2.1 at example.com to 3.0.",
+    "The login is slow at example.com.", "My email is broken at example.com.", "The email was sent at example.com.", "Look at main.py at example.com.", "I read about the co dash founder at example.com.", "The red dot me and Tom saw was a laser.",
+    "I want to test order totals.py.", "Look for the missing user list.tsx.", "The failing login test.py needs work.", "Add error handling to form.tsx.", "Either and slash or.", "Save it as march report.pdf.", "Our payment Node.js server is down.", "Look at the latest header.tsx.", "He said dot dot dot and left.",
+])
+def test_what_only_looks_like_an_address_or_a_name_stays(said):
+    assert text.spelled(said) == said
+
+
+def test_you_know_and_like_between_commas():
+    for said, typed in (("The garden, you know, is wild.", "The garden is wild."), ("The man, you know, the one with the hat, called.", "The man, the one with the hat, called."), ("We went, you know, to the beach.", "We went to the beach."),
+                        ("Well, you know, it's fine.", "Well, it's fine."), ("We could, like, go home.", "We could go home."), ("He's, like, five foot two.", "He's five foot two."), ("They told me, like, five times.", "They told me five times."),
+                        ("And, like, nobody came.", "And nobody came.")):
+        assert text.drop_fillers(said) == typed and text.drop_fillers(typed) == typed
+    for kept in ("The people you like, you know, and the rest you meet.", "It was, you know, it was great.", "If you have kids, you know, what I mean.", "Everything you want, like, a boat and a car.", "Fruits, like, apples and pears.",
+                 "Pick a number, like, five, and write it down.", "And, like, I said, it's fine.", "They, like, everyone else, want more.", "I told them, like, you said.", "She was, like, stop it."):
+        assert text.drop_fillers(kept) == kept
+
+
+def test_signs_that_are_said():
+    assert text.quick_clean("jane.doe@example.com is the one") == "jane.doe@example.com is the one"
+    for said, typed in (("dear ms Novak comma new paragraph the parts have arrived full stop we will send them full stop new paragraph best regards comma new line Ruth", "Dear ms Novak,\n\nThe parts have arrived. We will send them.\n\nBest regards,\nRuth"),
+                        ("is it raining question mark new line I hope not", "Is it raining?\nI hope not"), ("are you coming question mark let me know", "Are you coming? Let me know"), ("Send it to Sam comma please.", "Send it to Sam, please."),
+                        ("Hello, comma, this is, new line, a test.", "Hello, this is\nA test.")):
+        assert text.quick_clean(said) == typed and text.quick_clean(typed) == typed
+    for kept in ("Add a new line after each comma and a period at the end.", "Next line please.", "New line.", "During this period we rest.", "He has colon cancer.", "Use new line characters.", "What's the question mark for?", "She said comma and left.",
+                 "We launched it in e.g. Spain and it works.", "There's a big question mark over it.", "Every new line starts with a dash."):
+        assert text.quick_clean(kept) == kept
+
+
+def test_a_greeting_and_a_sign_off_get_their_own_lines():
+    for said, typed in (("Hi Tom, Sarah and I went to the shop.", "Hi Tom,\n\nSarah and I went to the shop."), ("Dear Sir or Madam, I am writing about the flat. Yours sincerely, Ruth Keller", "Dear Sir or Madam,\n\nI am writing about the flat.\n\nYours sincerely,\nRuth Keller"),
+                        ("Good evening, I would like to book a table.", "Good evening,\n\nI would like to book a table."), ("Dear parents, the school tour is on Friday.", "Dear parents,\n\nThe school tour is on Friday."), ("It went well. Best regards.", "It went well.\n\nBest regards"), ("Hi Tom,\nThe paint is here.", "Hi Tom,\nThe paint is here.")):
+        assert text.letter(said) == typed and text.letter(typed) == typed
+    for kept in ("Hi Tom, sounds good.", "Hey, that's great, thanks for sending it.", "Give her my best regards.", "We stayed at a hotel by the sea. Best Western", "Dear Santa Claus is a film.", "Thanks, Monday works for me.", "Dear me, what a day that was.", "Dear customers are hard to find."):
+        assert text.letter(kept) == kept
+
+
+TALK = " ".join(["The kitchen is nearly done and the tiles arrive this week."] * 7)  # 77 words
+
+
+def test_a_long_pause_begins_a_paragraph_in_emails_and_documents():
+    assert text.join([TALK, "The garden comes next."], [0, 2.4], "other") == TALK + "\n\nThe garden comes next."
+    assert text.join([TALK, "", "The garden comes next."], [0, 2.4, 0.3], "email") == TALK + "\n\nThe garden comes next.", "a noise in between"
+    assert text.join([TALK, "The garden comes next.", TALK], [0, 2.4, 2.4], "other").count("\n\n") == 1, "not after a few words"
+    assert text.join([TALK, TALK, "The garden comes next."], [0, 0.5, 1.2], "other") == f"{TALK} {TALK}\n\nThe garden comes next.", "the longer it gets, the shorter the pause"
+    for parts, pauses, kind in (([TALK, "The garden comes next."], [0, 1.2], "other"), ([TALK, "The garden comes next."], [0, 2.4], "chat"), ([TALK, "The garden comes next."], [0, 2.4], "prompts"), ([TALK, "The garden comes next."], (), "other"),
+                                ([TALK, "And the garden comes next."], [0, 2.4], "other"), ([TALK.rstrip("."), "The garden comes next."], [0, 2.4], "other"), ([TALK, "the garden comes next."], [0, 2.4], "other")):
+        assert "\n" not in text.join(parts, pauses, kind), (pauses, kind)
+
+
+def test_the_recorder_knows_how_long_it_was_quiet():
+    import numpy as np
+
+    from sotto import audio
+    rng, pauses = np.random.default_rng(1), []
+
+    class Tape:
+        pcm = b"".join(rng.normal(0, loud, int(audio.RATE * s)).astype("<i2").tobytes() for loud, s in ((8, 0.4), (2000, 13), (8, 1), (900, 0.04), (8, 2.2), (2000, 14), (8, 0.7), (2000, 1)))
+        at = 0
+
+        def read(self):
+            self.at += audio.CHUNK
+            return self.pcm[self.at - audio.CHUNK:self.at]
+
+        def stop(self):
+            pass
+        close = stop
+    r = audio.Recorder(Tape(), lambda pcm: pauses.append(r.pause), lambda b: None, lambda why: None)
+    r._run()
+    assert len(pauses) == 2 and abs(pauses[1] - 2.2) < 0.1 and abs(r.pause - 0.7) < 0.1, "a click in between isn't the next word"
+
+
+@pytest.mark.parametrize("window, breaks", [("libreoffice-writer", 1), ("thunderbird", 1), ("discord", 0), ("com.mitchellh.ghostty", 0)])
+def test_a_dictation_arrives_in_paragraphs(tmp_path, window, breaks):
+    from sotto import engine
+    client = Client(Config(tmp_path / "c.json"))
+    client.config.data.update(cleanup=False, project_names=False)
+    heard = [TALK, "It smells of paint.", "The garden comes next, once it stops raining."]
+    client.check, client.transcribe, client.hurry = lambda warm=False: {}, lambda pcm, talk="": heard[pcm[0]], lambda: None
+    got, ready = [], threading.Event()
+    s = engine.Session(client, {"class": window, "title": ""}, Personal(), [], lambda session, result: (got.append(result), ready.set()))
+    s.start()
+    s.feed(b"\0\0", pause=0.2)
+    s.feed(b"\1\0", pause=0.4)
+    s.finish(b"\2\0", 0.0, pause=3.0)
+    assert ready.wait(5) and got[0]["text"].count("\n\n") == breaks and got[0]["plain"] == got[0]["text"]
+    assert " ".join(got[0]["text"].split()) == " ".join(heard), "and not a word is lost"
+
+
+def test_a_part_of_a_number_is_not_the_number():
+    said = "the plan is nineteen ninety nine a month"
+    assert text.invented(said, "The plan is $199 a month.") == ["199"] and text.as_said(said, "The plan is $199 a month.", ["199"]) == "The plan is nineteen ninety nine a month."
+    assert text.invented("they're eleven ninety five each", "They're 11:95 each.") == ["11:95"], "no time either"
+    assert text.as_said("we have $15,000 left", "We have $1,500 left.", ["1,500"]) == "We have $15,000 left."
+    for heard, typed in (("call five five five oh one four two", "Call 555-0142"), ("we have 15,000 rows", "We have 15k rows"), ("it's 1,999 a month", "It's $1,999 a month."), ("the code is 4567890", "The code is 456 7890")):
+        assert text.invented(heard, typed) == [], typed
 
 
 def test_ums_take_their_dots_with_them():

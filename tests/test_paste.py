@@ -254,11 +254,11 @@ def test_two_quick_dictations_are_two_sentences(desk, first, then, put):
 def test_the_parts_of_one_dictation_are_sentences_too(desk):
     """Each part is cleaned like a message of its own, and in a chat that has no full stop."""
     s = desk.engine._new_session(desk.desk.front)
-    s._blocks = [("One question is still open.", "One question is still open", True, "One question is still open"), ("Is it done?", "Is it done?", True, "Is it done?"),
-                 ("Look in ~/notes.", "Look in ~/notes", True, "Look in ~/notes"), ("Do that.", "Do that", True, "Do that")]
+    s._blocks = [("One question is still open.", "One question is still open", True, "One question is still open", 0.0), ("Is it done?", "Is it done?", True, "Is it done?", 0.0),
+                 ("Look in ~/notes.", "Look in ~/notes", True, "Look in ~/notes", 0.0), ("Do that.", "Do that", True, "Do that", 0.0)]
     assert s._joined(1) == "One question is still open. Is it done? Look in ~/notes Do that" == s._joined(3)
     s.may_begin = True
-    s._blocks[0] = ("One long question is still open.",) + ("One long question is still open" * 9,) * 3
+    s._blocks[0] = ("One long question is still open.",) + ("One long question is still open" * 9,) * 3 + (0.0,)
     assert s.so_far() and s._joined(1).startswith(s.so_far())  # what is typed early stays the beginning of all of it
 
 
@@ -323,7 +323,7 @@ def terminal(desk):
     def talk(*blocks):
         s = desk.engine._new_session(desk.desk.front)
         desk.engine.pending.append(s)
-        s._blocks += [(b, b, False, b) for b in blocks]
+        s._blocks += [(b, b, False, b, 0.0) for b in blocks]
         s.client = type("Client", (), {"hurry": lambda self: None})()
         desk.engine._begin(s)
         s.finish(b"", 0.0)
