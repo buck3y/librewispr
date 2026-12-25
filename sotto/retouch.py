@@ -105,6 +105,8 @@ class Copy:
         out = []
         for a, b, start, end in self._spots():
             old, new, was = self.before[a:b], self.text[start:end], self._was[start:end]
+            if len(old) > 200:  # that much was written anew
+                continue
             now = new.split()
             fit = max((learn.like_words(old, " ".join(now[i:i + n])) for i in range(min(9, len(now))) for n in (1, 2, 3)), default=0)
             known = [all(map(what, learn.WORD.findall(t))) for what, t in ((learn.everyday, old), (learn.ordinary, new))]

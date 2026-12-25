@@ -161,7 +161,7 @@ def test_names_in_titles():
         "Priya Raghunathan (DM) - Acme Corp - 3 new items - Slack": ["Priya", "Raghunathan", "Acme"],
         "Chat | Priya Raghunathan | Microsoft Teams": ["Priya", "Raghunathan"],
         "RE: Budget for spring - Anoushka Kowalski - Outlook": ["Anoushka", "Kowalski"],
-        "Lunch with Priya's team - sam.raghu@example.com - Gmail - Google Chrome": ["Priya"],
+        "Lunch with Priya's team - sam.raghu@example.com - Gmail — Mozilla Firefox": ["Priya"],
         "Austin Miller | Slack": [],                       # everyday words, and "Austin" could be the city
         "Inbox (3) - Gmail": [],
         "Priya Raghunathan - Slack - Mozilla Firefox Private Browsing": [],
@@ -171,6 +171,8 @@ def test_names_in_titles():
         assert learn.names_in(title) == want, title
     assert len(learn.names_in("Priya, Anoushka, Oluwaseyi, Siobhan, Raghunathan, Zyanya | Slack")) == 5
     assert learn.names_in("general - Slack", "Anoushka") == ["Anoushka"], "the user's own"
+    for program, want in (("Google-chrome", ["Zyanya"]), ("Safari", ["Zyanya"]), ("Brave-browser", ["Zyanya"]), ("firefox", ["Zyanya", "Priya"]), ("msedge", ["Zyanya", "Priya"]), ("Slack", ["Zyanya", "Priya"])):
+        assert learn.names_in("Priya | Slack", "Zyanya", program) == want, "an incognito window of Chrome has the same title as any other"
 
 
 def test_names_from_the_title_are_put_right_and_everyday_words_arent():

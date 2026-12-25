@@ -437,11 +437,16 @@ _APPS = set("""slack microsoft teams outlook gmail google chrome chromium mozill
 brave vivaldi edge opera safari librewolf jira github gitlab element beeper vesktop evolution geary mailspring betterbird superhuman hotmail yahoo icloud webmail exchange inbox confluence notion trello asana
 posteingang gesendet entwürfe betreff antwort kanal besprechung""".split())
 # Windows whose title is nobody's business: private ones, and wherever a password is typed.
-_CLOSED = re.compile(r"priva|in[ck]ogn|inc[oó]gn|anonym|anonim|navegação an|passw|passcode|passphrase|kennwort|contraseñ|mot de passe|\bsenha\b|sign(?:ing)?[ -]?in\b|log[ -]?in\b|logon|anmeld|connexion|unlock|bitwarden|keepass|pinentry|keychain", re.I)
+_CLOSED = re.compile(r"priv[aeé]|prywat|приват|プライベート|隐私|無痕|in[ck]ogn|inc[oó]gn|anonym|anonim|navegação an|passw|passcode|passphrase|kennwort|contraseñ|mot de passe|\bsenha\b|sign(?:ing)?[ -]?in\b|log[ -]?in\b|logon|anmeld|connexion|unlock|bitwarden|keepass|pinentry|keychain", re.I)
 
 
-def names_in(title: str, own: str = "") -> list[str]:
+# Browsers in which nothing tells whether a window is a private one. Firefox and Edge write it into the title.
+_SILENT = re.compile(r"chrom|brave|vivaldi|opera|safari|\barc\b", re.I)
+
+
+def names_in(title: str, own: str = "", program: str = "") -> list[str]:
     """Up to five names from the title of a chat or an email, "Priya Raghunathan | Microsoft Teams", and the user's `own`. For one dictation, and never kept."""
+    title = "" if _SILENT.search(program) else title
     if _CLOSED.search(title):
         return []
     words = [re.sub(r"[’']s?$", "", w) for w in WORD.findall(re.sub(r"\S+@\S+|\S+://\S+|\b[\w-]+(?:\.[\w-]+)*\.[a-z]{2,4}\b", " ", f"{own} | {title}"))]

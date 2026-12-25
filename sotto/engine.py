@@ -647,7 +647,7 @@ class Engine(QObject):
         session = Session(self.client, target, self.store.personal(), self.store.snippets(), self._done.emit, editing, *learned)
         if session.category in ("chat", "work", "email"):
             elsewhere = self.config["llm_source"] == "server" and not providers.is_local(self.config["llm_url"])
-            session.know(learn.names_in(session.target.get("title", ""), self.config["name"]), elsewhere)
+            session.know(learn.names_in(session.target.get("title", ""), self.config["name"], session.target["class"]), elsewhere)
         session.may_begin = bool((target or {}).get("terminal")) and not editing
         return session
 

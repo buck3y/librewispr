@@ -126,20 +126,21 @@ class KeyWatcher(threading.Thread):
         if self._follow and not self._down and code == self._pressed_last[0]:
             self.on_edit(self._pressed_last[1])
 
-    def _stroke(self, code: int) -> str | None:
-        """What a key does to a text: one of retouch.EDITS, a letter, or "" for everything else. None for a key like Shift, which does nothing by itself."""
+    def _stroke(self, code: int, shift: bool, control: bool) -> str | None:
+        """What a key does to a text: one of retouch.EDITS, a letter, or "" for everything else. None for a key like Shift, which does nothing by itself.
+        `shift` and `control`: as they were when it was pressed."""
         state = self.root.query_pointer().mask
-        shift, caps, third = bool(state & X.ShiftMask), bool(state & X.LockMask), bool(state & X.Mod5Mask)
+        caps, third = bool(state & X.LockMask), bool(state & X.Mod5Mask)
         plain = self.d.keycode_to_keysym(code, 0)
         if 0xFFE1 <= plain <= 0xFFEE or plain in (0xFE03, 0xFF7E, 0xFF7F):  # Shift and its kind
             return None
-        by_word = bool(state & (X.ControlMask | X.Mod1Mask))
+        by_word = control or bool(state & X.Mod1Mask)
         if state & X.Mod4Mask:
             return ""
         if plain in _EDITS:
             return stroke(_EDITS[plain], shift, by_word)
         if by_word:
-            return "word_back" if state & X.ControlMask and plain == XK.XK_w else ""
+            return "word_back" if control and plain == XK.XK_w else ""
         sym = self.d.keycode_to_keysym(code, (4 if third else 0) + shift) or plain
         letter = chr(sym) if 0x20 <= sym <= 0xFF else chr(sym - 0x01000000) if 0x01000100 <= sym <= 0x0110FFFF else ""
         return letter.upper() if caps and not shift and letter.isalpha() else letter
@@ -299,7 +300,7 @@ class KeyWatcher(threading.Thread):
                 due = due if code in shifts else None
                 self.on_key("choose" if what == "notes" and shifted else what if what
                             else "shift" if code in shifts else "other", now)
-                if self._follow and not what and not self._down and (done := self._stroke(code)) is not None:
+                if self._follow and not what and not self._down and (done := self._stroke(code, bool(held & shifts), bool(held & controls))) is not None:
                     self._pressed_last = code, done
                     self.on_edit(done)
 
@@ -338,12 +339,15 @@ class Repeats(threading.Thread):
         data = b"" if reply.category != record.FromServer or reply.client_swapped else reply.data
         while len(data):
             ev, data = rq.EventField(None).parse_binary_value(data, self.d.display, None, None)
-            if ev.type == X.KeyRelease:
-                self.down.discard(ev.detail)
-            elif ev.detail in self.down:
-                self.again(ev.detail)
-            else:
-                self.down.add(ev.detail)
+            self.told(ev.type, ev.detail)
+
+    def told(self, kind: int, code: int) -> None:
+        if kind == X.KeyRelease:
+            self.down.discard(code)
+        elif code in self.down:
+            self.again(code)
+        else:
+            self.down.add(code)
 
 
 class Moves:

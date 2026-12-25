@@ -36,7 +36,7 @@ What you delete is gone from the index at once, and overwritten in the file. Que
 the key is the dictation key, Space, Escape, or the key for asking or for taking notes, and otherwise notes only that *something* was pressed. Which key it was is never
 stored, logged or sent. The code is in [`sotto/desktop`](../sotto/desktop).
 There is one case in which it follows what you type: when you delete and retype something right after a dictation, it does the same on a copy of the text it has just typed, in memory, to see which word you put right and offer it for your
-dictionary. It begins only with a key that goes back or deletes, and ends with the first key that means anything else, with Enter, with a click, or after a moment. The code is in [`sotto/retouch.py`](../sotto/retouch.py), and
+dictionary. It begins only with a key that moves in that text or deletes, and ends with the first key that means anything else, with Enter, with a click, or once you've typed five words in a row. On Linux with X11 it also sees which word of that text you highlight with the mouse. The code is in [`sotto/retouch.py`](../sotto/retouch.py), and
 **Settings > Notice words I put right** switches it off.
 
 **Sound.** While you talk, a copy of the sound is kept next to the database, and deleted the moment it has become text. If a dictation fails, or the computer
@@ -46,6 +46,7 @@ stops halfway, that copy stays so you can try again from the history, until you 
 
 **Other windows.** LibreWispr looks at another window only while you take notes of it or keep its slides, and only at that one. A gold outline is around it for that time, on every system, and the pill shows that notes are being taken, also while you're on another workspace. Pictures of slides are kept with the recording and
 go only to the model that writes your notes. Nothing starts by itself. If you turn on the offer for calls, LibreWispr checks the titles of your windows every few seconds for a call; it doesn't keep them or look inside.
+When you dictate into a chat or an email, unusual names in the title of that window are used to spell them right in this one dictation. They are neither kept nor sent, see [names in the title of a chat](learning.md#names-in-the-title-of-a-chat).
 
 **Voices.** To [tell speakers apart](recordings.md#who-said-what) in a recording, LibreWispr compares the voices in it with each other, on this computer. What it needs for that stays in memory while the recording runs, and is gone afterwards.
 It never stores a voice print and never recognises anyone from one recording to the next: that would be biometric data about people who didn't ask for it. What is kept is only the text, "Speaker 1", and the names you type in. They belong to that recording and are deleted with it. If you sync recordings, they go along to your other devices, encrypted like everything else.

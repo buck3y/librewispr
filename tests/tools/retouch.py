@@ -94,8 +94,8 @@ def press(*names, hold=0.012):
         for m in mods:
             key(m, True)
         key(last, True)
+        key(last, False)  # at once: on a busy computer it would begin to repeat
         pump(hold)
-        key(last, False)
         for m in reversed(mods):
             key(m, False)
         pump(0.03)
@@ -117,6 +117,7 @@ def question(seconds=2.6):
 
 def shot(name):
     if out := os.environ.get("SOTTO_SHOTS"):
+        pump(0.6)
         subprocess.run(["import", "-window", "root", f"{out}/{name}.png"])
 
 
@@ -150,8 +151,8 @@ def everything():
     return highlighted()
 
 
-def program(name, cmd, wait, read=everything, clear=lambda: press("Control_L+a", "BackSpace"), box=True, steps=2, top=42):
-    """`top`: how far down the first line may begin. `steps`: how often Ctrl + Backspace has to be pressed for "kira, please." `box`: a text box, and not a terminal, where the mouse marks a word but doesn't move the cursor."""
+def program(name, cmd, wait, read=everything, clear=lambda: press("Control_L+a", "BackSpace"), box=True, top=42):
+    """`top`: how far down the first line may begin. `box`: a text box, and not a terminal, where the mouse marks a word but doesn't move the cursor."""
     if only and name not in only or not shutil.which(str(cmd[0])):
         return print(f"     {name}: left out")
     slow[0], home = 1.0 if name == "chrome" else 0.0, tempfile.mkdtemp(prefix="home-", dir=tmp)  # without a graphics card, it takes its time to show anything
@@ -193,15 +194,15 @@ def program(name, cmd, wait, read=everything, clear=lambda: press("Control_L+a",
         press("BackSpace", "BackSpace", ".", "Return") if not box else press("BackSpace", "BackSpace", ".", "Up")
         expect(again_ and not question(), f"{name}: after a no, nobody asks again")
 
-        again("We run it on cooper netties and it works fine.")
+        again("We gave it to anushka and it works fine.")
         key("BackSpace", True)  # held down, until the words are gone
-        pump(8, lambda: a.retouch.copies and len(a.retouch.copies[0].text) <= len("We run it on ") + 4)
+        pump(8, lambda: a.retouch.copies and len(a.retouch.copies[0].text) <= len("We gave it to ") + 4)
         key("BackSpace", False)
         pump(0.3)
         left = a.retouch.copies[0].text if a.retouch.copies else ""
-        press(*["BackSpace"] * (len(left) - len("We run it on ")), *"Kubernetes and it does")
+        press(*["BackSpace"] * (len(left) - len("We gave it to ")), *"Anoushka and it does")
         got, now = question(), read()
-        expect("We run it on Kubernetes and it does" in now and got == "Add “Kubernetes” to your dictionary?", f"{name}: Backspace was held down, and every letter of it counted: {now!r} {got}")
+        expect("We gave it to Anoushka and it does" in now and got == "Add “Anoushka” to your dictionary?", f"{name}: Backspace was held down, and every letter of it counted: {now!r} {got}")
 
         again("Ask kira.")
         say("It is about the budget.", then=0.15)
@@ -219,7 +220,7 @@ def program(name, cmd, wait, read=everything, clear=lambda: press("Control_L+a",
             press("Control_L+Shift_L+Left", *"Kyra", "Return")
             expect(question() == "Add “Kyra” to your dictionary?", f"{name}: the same word by word, and Enter: {read()!r}")
             again("Send it to kira, please.")
-            press(*["Control_L+BackSpace"] * steps, *"Kyra, please.")
+            press(*["Control_L+BackSpace"] * 4, *"Kyra, please.")
             expect(question() == "Add “Kyra” to your dictionary?", f"{name}: taken away word by word, whatever a word is here: {read()!r}")
             again("Kira")
             press("Home", *"Kyra", *["Delete"] * 4)
@@ -277,15 +278,15 @@ box, tty = tmp / "box.txt", tmp / "tty"
 pump(2)
 
 
-program("qt", [sys.executable, here / "textbox.py", box], 2, box.read_text, steps=4)
-program("gtk", ["xed"], 3, steps=3, top=120)
-program("chrome", [chrome(), "--no-first-run", "--no-default-browser-check", "--no-sandbox", "--disable-gpu", f"--user-data-dir={tmp / 'chrome'}", f"--app={(tmp / 'area.html').as_uri()}"], 6)
+program("qt", [sys.executable, here / "textbox.py", box], 2, box.read_text)
+program("gtk", ["xed"], 3, top=120)
+program("chrome", [chrome(), "--no-first-run", "--no-default-browser-check", "--no-sandbox", "--disable-gpu", f"--user-data-dir={tmp / 'chrome'}", f"--app={(tmp / 'area.html').as_uri()}"], 6, top=155)
 # Bash reads its line by itself, so all keys work as in a text box. Its prompt is empty, and Enter shows what it got.
-(tmp / "bashrc").write_text("PS1=''\nbind 'set enable-bracketed-paste on'\nbind -x '\"\\C-x\": printf %s \"$READLINE_LINE\" > " + str(tty) + "'\nbind '\"\\C-g\": kill-whole-line'\n")
+(tmp / "bashrc").write_text("PS1=''\nbind 'set enable-bracketed-paste on'\nbind -x '\"\\C-o\": printf %s \"$READLINE_LINE\" > " + str(tty) + "'\nbind '\"\\C-g\": kill-whole-line'\n")
 
 
 def line():
-    press("Control_L+x")
+    press("Control_L+o")
     pump(0.3)
     return tty.read_text()
 
