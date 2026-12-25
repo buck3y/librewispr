@@ -201,7 +201,7 @@ def test_xterm_pastes_what_is_highlighted_so_that_has_to_be_the_words(desk):
     desk.board.setMimeData(engine.plain("something else that is highlighted"), QClipboard.Mode.Selection)
     desk.say("Some words.")
     assert desk.board.text(QClipboard.Mode.Selection) == "something else that is highlighted"  # nobody else needs it
-    desk.desk.front = {**desk.desk.front, "class": "XTerm", "xterm": True}
+    desk.desk.front = {**desk.desk.front, "class": "XTerm", "insert": True}
     desk.say("Some words.")
     assert desk.board.text(QClipboard.Mode.Selection) == "Some words."
 
@@ -230,6 +230,75 @@ def test_reading_back_clicking_and_thinking_dont_glue_sentences_together(desk, m
     assert desk.say("Five.") == "Five." and desk.say("Six.") == " Six."
     e._on_key("click", time.monotonic())
     assert desk.say("Seven.") == "Seven.", "elsewhere, it puts the cursor somewhere"
+
+
+def chat(desk, words, **more):
+    """As in a chat: heard with a full stop, written without."""
+    return desk.say(words.removesuffix("."), raw=words, **more)
+
+
+@pytest.mark.parametrize(("first", "then", "put"), [
+    ("Fix the import.", "Run the tests.", ". Run the tests"),
+    ("Fix the import.", "run the tests.", ". run the tests"),
+    ('He said "yes".', "And I agreed.", ". And I agreed"),
+    ("Look in ~/notes.", "Then stop.", " Then stop"),        # it would become part of the path
+    ("Ask jane@example.com.", "Then stop.", " Then stop"),
+    ("Open app.py.", "Then stop.", " Then stop"),
+    ("Run it with --all.", "Then stop.", " Then stop"),
+    ("Fix the import.", "-la.", " -la"),
+])
+def test_two_quick_dictations_are_two_sentences(desk, first, then, put):
+    assert chat(desk, first) == first.removesuffix(".") and chat(desk, then) == put
+
+
+def test_the_parts_of_one_dictation_are_sentences_too(desk):
+    """Each part is cleaned like a message of its own, and in a chat that has no full stop."""
+    s = desk.engine._new_session(desk.desk.front)
+    s._blocks = [("One question is still open.", "One question is still open", True, "One question is still open"), ("Is it done?", "Is it done?", True, "Is it done?"),
+                 ("Look in ~/notes.", "Look in ~/notes", True, "Look in ~/notes"), ("Do that.", "Do that", True, "Do that")]
+    assert s._joined(1) == "One question is still open. Is it done? Look in ~/notes Do that" == s._joined(3)
+    s.may_begin = True
+    s._blocks[0] = ("One long question is still open.",) + ("One long question is still open" * 9,) * 3
+    assert s.so_far() and s._joined(1).startswith(s.so_far())  # what is typed early stays the beginning of all of it
+
+
+def test_a_full_stop_only_where_one_was_left_out(desk):
+    assert desk.say("Is it done?") and desk.say("Good.") == " Good."  # said and written with its own sign
+    assert chat(desk, "Fix it.") == " Fix it" and desk.say("and then", raw="and then") == ". and then"
+    assert chat(desk, "Go on.") == " Go on"  # nobody heard a full stop before this
+    desk.engine._moved(False)  # somebody typed
+    assert chat(desk, "New one.") == "New one"
+    chat(desk, "Send it.", enter=True)
+    desk.wait(seconds=0.3)
+    assert chat(desk, "The next message.") == "The next message"
+
+
+def test_the_last_one_is_still_known_without_the_full_stop_before_it(desk):
+    chat(desk, "Fix the import.")
+    chat(desk, "Run the tests.")
+    assert desk.engine._last_text == "Run the tests" and desk.engine.where("Run the tests")
+
+
+def nowhere(desk, monkeypatch):
+    """No program fetches the words."""
+    monkeypatch.setattr(desk.desk, "paste", lambda target: desk.desk.pasted.append("") or None)
+    monkeypatch.setattr(engine, "NOBODY_S", 0.3)
+
+
+def test_words_that_no_text_box_took_stay_copied(desk, monkeypatch):
+    nowhere(desk, monkeypatch)
+    desk.say("Some words.")
+    assert desk.wait(lambda: desk.engine.notice.startswith("Copied. Click a text box"), 2) and desk.engine.detail == "Some words."
+    assert desk.wait(lambda: desk.engine._ours is None, 9)
+    assert desk.board.text() == "Some words."  # and not what had been copied before
+
+
+def test_a_program_that_takes_its_time_ends_the_message(desk, monkeypatch):
+    nowhere(desk, monkeypatch)
+    desk.say("Some words.")
+    assert desk.wait(lambda: desk.engine.notice.startswith("Copied. Click a text box"), 2)
+    assert desk.board.text() == "Some words."  # now it comes
+    assert desk.wait(lambda: desk.engine._state == "idle", 1) and desk.wait(lambda: desk.board.text() == "OLD", 3)
 
 
 def test_no_second_space_after_a_line_break(desk):

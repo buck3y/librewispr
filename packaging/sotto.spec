@@ -33,9 +33,24 @@ if sys.platform == "linux":
                         r"|gcrypt|gpg-error|lz4|lzma|zstd|ncursesw|mvec)[-.0-9a-z]*\.so[.0-9]*)$")
     a.binaries = [b for b in a.binaries if not system.search(b[0]) or re.search(r"-[0-9a-f]{8}\.so", b[0])]  # wheels' private copies have a hash
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, exclude_binaries=True, name="LibreWispr" if sys.platform != "linux" else "sotto", console=False, icon=icon, upx=False)
+
+
+def about(name):
+    """What Windows shows under Properties > Details. Whoever signs the files also goes by the name and the version in there."""
+    if sys.platform != "win32":
+        return {}
+    from PyInstaller.utils.win32.versioninfo import FixedFileInfo, StringFileInfo, StringStruct, StringTable, VarFileInfo, VarStruct, VSVersionInfo
+    four = tuple(([int(n) for n in re.findall(r"\d+", version)] + [0] * 4)[:4])
+    texts = {"CompanyName": "LibreWispr contributors", "FileDescription": "LibreWispr", "FileVersion": version, "InternalName": name, "LegalCopyright": "GPL-3.0-or-later",
+             "OriginalFilename": f"{name}.exe", "ProductName": "LibreWispr", "ProductVersion": version}
+    return {"version": VSVersionInfo(ffi=FixedFileInfo(filevers=four, prodvers=four), kids=[
+        StringFileInfo([StringTable("040904B0", [StringStruct(k, v) for k, v in texts.items()])]), VarFileInfo([VarStruct("Translation", [0x0409, 1200])])])}
+
+
+main = "LibreWispr" if sys.platform != "linux" else "sotto"
+exe = EXE(pyz, a.scripts, exclude_binaries=True, name=main, console=False, icon=icon, upx=False, **about(main))
 # A windowed program on Windows has no input or output, which `librewispr listen` and coding agents need. Same program, with a console.
-extra = [EXE(pyz, a.scripts, exclude_binaries=True, name="sotto-cli", console=True, icon=icon, upx=False)] if sys.platform == "win32" else []
+extra = [EXE(pyz, a.scripts, exclude_binaries=True, name="sotto-cli", console=True, icon=icon, upx=False, **about("sotto-cli"))] if sys.platform == "win32" else []
 files = COLLECT(exe, *extra, a.binaries, a.datas, name="sotto", upx=False)
 if sys.platform == "darwin":
     app = BUNDLE(files, name="LibreWispr.app", icon=icon, bundle_identifier="io.github.buck3y.sotto", version=version, info_plist={

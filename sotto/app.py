@@ -279,6 +279,8 @@ class Hub(QObject):
             return
         self._retrying.add(id_)
         self.dataChanged.emit()
+        kind, snippets = text.categorize(row["app"], ""), self.store.snippets()  # as it would have come out then
+        style = self.config["styles"].get(kind, "formal")
 
         def work():
             try:
@@ -286,7 +288,8 @@ class Hub(QObject):
                     pcm = f.readframes(f.getnframes())
                 self.client.check(warm=True)
                 raw = self.client.transcribe(pcm)
-                self._retried.emit(id_, raw, self.client.clean(raw, "other", "formal", personal)[0] if raw else "", "")
+                out = self.client.clean(raw, kind, style, personal)[0] if raw else ""
+                self._retried.emit(id_, raw, text.expand_snippets(out, snippets), "")
             except ServerError as e:
                 self._retried.emit(id_, "", "", str(e))
             except (OSError, EOFError, wave.Error):

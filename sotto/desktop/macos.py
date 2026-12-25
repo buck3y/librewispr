@@ -231,7 +231,7 @@ class Desktop:
         if not err and window is not None:
             err, value = AX.AXUIElementCopyAttributeValue(window, "AXTitle", None)
             title = str(value or "") if not err else ""
-        return {"class": name, "title": title, "terminal": False, "window": int(app.processIdentifier()), "pid": int(app.processIdentifier())}
+        return {"class": name, "title": title, "terminal": False, "parts": any(n in name.lower() for n in _TERMINALS), "window": int(app.processIdentifier()), "pid": int(app.processIdentifier())}
 
     def windows(self) -> list[dict]:
         """[{"id", "app", "title", "pid"}] of the windows someone could be showing slides in, the one in front first. Titles need the Screen Recording permission."""
@@ -309,7 +309,7 @@ class Desktop:
     @staticmethod
     def in_front(target: dict) -> list[dict[int, str]]:
         """What runs in the foreground of a terminal's window: see project.in_front."""
-        if not any(n in target["class"].lower() for n in ("terminal", "iterm", "ghostty", "kitty", "alacritty", "wezterm", "warp", "tabby", "hyper")):
+        if not any(n in target["class"].lower() for n in _TERMINALS):
             return []
         return project.in_front(target["pid"], "iTermServer" if "iterm" in target["class"].lower() else "")
 

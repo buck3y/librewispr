@@ -15,6 +15,7 @@
 | Change text by voice | [Editing by voice](editing.md) |
 | Use it with Claude Code, Codex and other agents | [Terminals and coding agents](agents.md) |
 | Know what is stored, and where | [Privacy](privacy.md) |
+| Know where the files come from | [Code signing policy](code-signing.md) |
 | See what changed | [Release notes](release-notes.md) |
 | Check how sync protects your text | [The sync protocol](sync-protocol.md) |
 | Work on the code | [Contributing](../CONTRIBUTING.md) |

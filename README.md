@@ -48,7 +48,7 @@ The installers are on the **[latest release](https://github.com/librewispr-org/l
 | Other GNU/Linux systems | `LibreWispr-…-x86_64.AppImage` |
 
 Windows and macOS show a warning at first launch, because the installers are not signed with a commercial certificate. The
-[installation guide](docs/install.md) explains how to proceed and how to verify your download.
+[installation guide](docs/install.md) explains how to proceed and how to verify your download. [Code signing policy](docs/code-signing.md)
 
 On GNU/Linux and macOS, the terminal can be used instead. [The script](packaging/install.sh) downloads the right file, verifies it and installs it in your home folder:
 

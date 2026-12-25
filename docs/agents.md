@@ -10,7 +10,7 @@ Hold the dictation key and talk, as anywhere else. Two things are different in a
   ordinary sentences are left alone. You can turn this off in Settings. On Linux with X11 it works in any terminal. On Wayland, Windows and macOS, and over SSH, a [connected agent](connect.md) tells LibreWispr the folder.
 - **Tools are spelled right from the first day.** "Cube control" becomes `kubectl`, "engine x" becomes nginx, and "git hub" becomes GitHub. LibreWispr knows about 200 names, and only changes what can't mean anything else: "cores headers" becomes CORS headers,
   but a computer with eight cores keeps them. It works in terminals, editors and AI chats, in English, and can be turned off in Settings. In our test with sentences it hadn't seen, 55% of the names came out exactly right instead of 30%.
-- **Long dictations are pasted in short parts**, so that agents such as Claude Code show your words instead of "[Pasted text]".
+- **Long dictations are pasted in short parts**, so that agents such as Claude Code show your words instead of "[Pasted text]". In the terminal of an editor such as VS Code, a long text may still be shortened.
 - **A copied screenshot is still there after you dictate.** LibreWispr uses the clipboard to paste your words, and puts the picture back afterwards. Paste it before or after your words, wherever you want it.
   If you prefer, LibreWispr pastes a new screenshot before your words by itself: turn on **Paste a new screenshot before my words** in Settings. This works in Claude Code, OpenCode, Pi and other agents that take pictures from the clipboard, also inside herdr and tmux, once for each picture and only within three minutes. It does not work on Wayland, where programs cannot see which window is in front.
 
