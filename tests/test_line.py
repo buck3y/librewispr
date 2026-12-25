@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from test_ahead import Ears, RATE, record, sound
+from test_ahead import RATE, Ears, record, sound
 from test_paste import desk  # noqa: F401
 
 from sotto import audio, engine, presence
