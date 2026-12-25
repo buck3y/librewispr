@@ -40,6 +40,7 @@ MAX_MINUTES = 20
 NOBODY_S = 1.5       # when no program has come for the words by then, there was no text box. Slow ones may still come
 LONG_S = 5           # somebody who talked for this long said something, even if nothing was recognised
 PASTE = "Cmd+V" if MAC else "Ctrl+V"
+LEFT = f"Copied. Click a text box, then press {PASTE}"
 CLIPBOARD_S = 2       # how long an app may take to hand over what was copied in it
 PART_MS = 120         # between two parts of a long text for a terminal. Claude Code takes what comes within 100 ms for one paste, and hides it
 SETTLE_MS = 50        # apps ask what a new clipboard holds. That has to be over before the keys are pressed
@@ -1207,6 +1208,7 @@ class Engine(QObject):
             QTimer.singleShot(10, lambda: self._send_keys(mine, target, since))
             return
         self.keys.ignore_for(0.25)
+        now = time.monotonic()  # before the keys: on Windows, apps come for the words within the same tick of the clock
         if self.desktop.paste({**target, "text": mine.words}) is False:  # not allowed to press keys: leave it ready to paste by hand
             self._pasting, self._ours, self._saved, self._parts = False, None, None, []
             self._not_begun()
@@ -1217,7 +1219,6 @@ class Engine(QObject):
                 self.tell(f"Copied. Press {PASTE} to paste it")
             return self._flush()
         log("paste: keys sent")
-        now = time.monotonic()
         before, self._caret = self._ended, Caret(target["class"], now, mine.words, target, self._stop)
         self._ended = self._caret
         self._pasted_to = target
@@ -1225,10 +1226,9 @@ class Engine(QObject):
         self._restore(mine, now, target)
 
     def _nobody(self, mine: ClipboardText, since: float) -> bool:
-        """Has no program come for the words? On X11 every one that does is seen. Elsewhere the system keeps them after somebody has looked, such as a clipboard
-        manager, so there it's only sure if nobody ever has. On Wayland the compositor is always first."""
+        """Has no program come for the words since the keys were pressed? On Wayland the compositor is always first, so there it can't be known."""
         reads = [*mine.reads, *(self._also.reads if self._also else [])]
-        return not hasattr(self.desktop, "prepare") and not (any(t > since for t in reads) if LINUX else reads)
+        return not hasattr(self.desktop, "prepare") and not any(t >= since for t in reads)
 
     def _restore(self, mine: ClipboardText, since: float, target: dict) -> None:
         told = False
@@ -1239,7 +1239,7 @@ class Engine(QObject):
                 return  # a newer paste took over
             board = QGuiApplication.clipboard()
             now = time.monotonic()
-            if self._pasting and (mine.served > since or now - since > 0.4):
+            if self._pasting and (mine.served >= since or now - since > 0.4):
                 if self._parts:  # the rest of a long text
                     return QTimer.singleShot(self._gap(), lambda: self._paste(self._parts.pop(0), target))
                 self._pasting, self._begun = False, None
@@ -1261,10 +1261,10 @@ class Engine(QObject):
             nobody, words = self._nobody(mine, since), self._last_text.strip() or mine.words.strip()
             if nobody and not told and now - since > NOBODY_S and self._state == "idle":
                 told = True
-                self.tell(f"No text box took this. It's copied: click one, then press {PASTE}", words)
+                self.tell(LEFT, words)
             elif told and not nobody and self._detail == words:
                 self._dismiss()  # it only took its time
-            read = next((t for t in mine.reads if t > since), 0)
+            read = next((t for t in mine.reads if t >= since), 0)
             if nobody and now - since > 7:  # what had been copied before would be of less use now
                 self._ours = self._saved = None
                 board.setMimeData(plain(words))
@@ -1279,7 +1279,7 @@ class Engine(QObject):
                 QTimer.singleShot(60, step)
         QTimer.singleShot(60, step)
 
-    def _leave(self, words: str, why: str = f"Copied. Click a text box, then press {PASTE}") -> None:
+    def _leave(self, words: str, why: str = LEFT) -> None:
         """The words can't be typed now: leave them on the clipboard, and show that they aren't lost."""
         QGuiApplication.clipboard().setMimeData(plain(words))
         self.tell(why, words.strip())

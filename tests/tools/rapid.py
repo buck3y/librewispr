@@ -32,7 +32,7 @@ for i in range(len(said)):
 (tmp / "mic.py").write_text(f"import sys, runpy\nsys.argv = ['fake_mic.py', open({str(tmp / 'turn')!r}).read()]\nrunpy.run_path({str(here / 'fake_mic.py')!r})\n")
 for f in ("sotto", "librewispr"):
     (tmp / f).mkdir()
-    (tmp / f / "config.json").write_text(json.dumps({"setup_done": True, "sound": "off", "cleanup": bool(os.environ.get("CLEAN")), "learn": False, "stt_source": "builtin", "stt_local": model, "language": "en", "hotkey": "Control_R",
+    (tmp / f / "config.json").write_text(json.dumps({"setup_done": True, "sound": "off", "cleanup": os.environ.get("CLEAN", "1") != "0", "learn": False, "stt_source": "builtin", "stt_local": model, "language": "en", "hotkey": "Control_R",
                                                      "mic_command": f"{sys.executable} {tmp / 'mic.py'}"}))
 env = {**os.environ, **{f"XDG_{v}_HOME": str(tmp) for v in ("CONFIG", "DATA", "CACHE")}, "SOTTO_MODELS": os.path.abspath(models), "SOTTO_DEBUG": "1", "LIBGL_ALWAYS_SOFTWARE": "1"}
 box = tmp / "box"
@@ -84,17 +84,20 @@ try:
     changes = [(op, " ".join(a[i:j]), " ".join(b[k:m])) for op, i, j, k, m in difflib.SequenceMatcher(None, a, b, False).get_opcodes() if op != "equal"]
     extra = sum(len(y.split()) for _, x, y in changes) - sum(len(x.split()) for _, x, y in changes)
     glued = re.findall(r"\S*[a-z0-9][.?!][A-Z]\S*", got)
+    first = "|".join(sorted({re.escape(t.split()[0]) for t in said}))  # a new dictation begins, and the one before has no end
+    joined = re.findall(rf"\S*[a-z0-9] (?:{first})\b[^.?!]*", got)
     print(f"{len(order)} dictations, {len(a)} words said, {len(b)} written; {sum(max(len(x.split()), len(y.split())) for _, x, y in changes)} differ; glued together: {len(glued)}")
     for op, x, y in changes[:30]:
         print(f"   {op}: said {x!r}, wrote {y!r}")
     if glued:
         print("   glued:", glued[:12])
+    print(f"   without a full stop in between: {len(joined)}", joined[:6])
     with sqlite3.connect(tmp / ("librewispr/sotto.db" if (tmp / "librewispr/sotto.db").exists() else "sotto/sotto.db")) as c:
         ms = [r[0] for r in c.execute("SELECT latency_ms FROM history ORDER BY id")][1:]
     print("   ready after", sorted(ms)[len(ms) // 2], "ms in the middle,", max(ms), "ms at most")
     if os.environ.get("KEEP"):
         shutil.copy(tmp / "log", os.environ["KEEP"])
-    sys.exitcode = bool(glued or extra > len(order) // 8 + 2)
+    sys.exitcode = bool(glued or joined or extra > len(order) // 8 + 2)
 finally:
     if terminal:
         terminal.terminate()

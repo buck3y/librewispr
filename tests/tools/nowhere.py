@@ -1,4 +1,5 @@
-"""Words that no text box took: a real browser with a page in which no box is active, then one that is. Nothing may get lost, and nobody may be told so for nothing.
+"""Words that no text box took: a window with nothing to type into, then a real browser with a box. Nothing may get lost, and nobody may be told so for nothing.
+Chrome comes for the words even when no box is active, so there it can't be known.
 nested.sh python nowhere.py [BROWSER]..., the path of Chrome, Chromium or Firefox"""
 import json
 import os
@@ -77,7 +78,7 @@ def copy(what):
 
 
 def copied():
-    return subprocess.run(["xclip", "-o", "-selection", "clipboard"], capture_output=True, timeout=5).stdout.decode()
+    return (lambda p: (pump(1, lambda: p.poll() is not None), p.communicate(timeout=1)[0].decode())[1])(subprocess.Popen(["xclip", "-o", "-selection", "clipboard"], stdout=subprocess.PIPE))
 
 
 def shoot(name):
@@ -85,9 +86,22 @@ def shoot(name):
         subprocess.run(["import", "-window", "root", f"{out}/nowhere-{name}.png"])
 
 
-told = lambda: e.notice.startswith("No text box took this")  # noqa: E731
+told = lambda: e.notice.startswith("Copied. Click a text box")  # noqa: E731
 CHROME = [f"--user-data-dir={tmp / 'chrome'}", "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--disable-sync", "--window-size=1100,700", "--window-position=20,20", page.as_uri()]
 FIREFOX = ["--profile", str(tmp / "firefox"), "--no-remote", "--width", "1100", "--height", "700", page.as_uri()]
+p = subprocess.Popen(["zenity", "--info", "--title=start", "--text=Nothing to type into here"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+pump(8, lambda: "start" in title())
+pump(0.5)
+copy("what was there before")
+say("These words have nowhere to go.")
+pump(4, told)
+pump(0.5)
+shoot("told")
+expect(told() and e.detail == "These words have nowhere to go.", "it says that no text box took them")
+pump(8, lambda: e._ours is None)
+pump(0.3)
+expect(copied() == "These words have nowhere to go.", "and they are copied")
+p.terminate()
 for program in sys.argv[1:] or [n for n in ("google-chrome", "chromium", "firefox") if shutil.which(n)]:
     name = Path(program).name
     (tmp / "firefox").mkdir(exist_ok=True)
@@ -97,21 +111,7 @@ for program in sys.argv[1:] or [n for n in ("google-chrome", "chromium", "firefo
     pump(1.5)
     print("     in front:", {k: v for k, v in (e.desktop.focused() or {}).items() if k in ("class", "title", "terminal", "insert")}, flush=True)
     copy("what was there before")
-    click(400, 250)  # on the page, beside the box
-    say("These words have nowhere to go.")
-    pump(4, told)
-    pump(0.5)
-    shoot("told")
-    expect(told(), f"{name}: it says that no text box took them")
-    click(300, 480)
-    keys("Control_L", "v")
-    pump(1)
-    shoot("pasted")
-    expect(pump(3, lambda: "got:These words have nowhere to go." in title()), f"{name}: click a box, press Ctrl+V, and there they are: {title()!r}")
-    pump(9, lambda: e._ours is None)
-    keys("Control_L", "a")
-    keys("BackSpace")
-    copy("what was there before")
+    click(300, 580)
     seen = []
     for n in range(4):
         say(f"Number {n}.")
