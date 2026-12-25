@@ -30,9 +30,8 @@ _BITS = {"Alt_R": 0x40, "Super_R": 0x10, "Fn": 0x800000, "Control_R": 0x2000, "S
 _MASKS = {"Alt_R": Q.kCGEventFlagMaskAlternate, "Super_R": Q.kCGEventFlagMaskCommand, "Fn": Q.kCGEventFlagMaskSecondaryFn,
           "Control_R": Q.kCGEventFlagMaskControl, "Shift_R": Q.kCGEventFlagMaskShift}
 _ESC, _SPACE, _V = 53, 49, 9
-_LETTERS = dict(zip("asdfhgzxcvbqweryt", (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17))) | dict(zip("ouipljknm", (31, 32, 34, 35, 37, 38, 40, 45, 46)))  # where they are on a US keyboard
+_WITH = {"?": 44} | dict(zip("asdfhgzxcvbqweryt", (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17))) | dict(zip("ouipljknm", (31, 32, 34, 35, 37, 38, 40, 45, 46)))  # where they are on a US keyboard
 _WITH_REPLY = {36: "enter", 76: "enter", **{code: str(n) for row in ((18, 19, 20, 21, 23, 22, 26, 28, 25), (83, 84, 85, 86, 87, 88, 89, 91, 92)) for n, code in enumerate(row, 1)}}
-_ASK = {"?": 44, "m": 46, "a": 0}  # where they are on a US keyboard
 _COMMANDS = {55: 0x8, 54: 0x10}  # the left and the right one, and their bits
 _TERMINALS = ("terminal", "iterm", "ghostty", "kitty", "alacritty", "wezterm", "warp", "tabby", "hyper")
 _OURS = 0x50770
@@ -52,27 +51,35 @@ def _load():
     return c, p.in_dll(c, "kTISPropertyUnicodeKeyLayoutData")
 
 
-def key_for(letter: str) -> int:
-    """Which key gives this letter together with Command, on the keyboard layout in use. It's another one on Dvorak. Only for the main thread.
-
-    Writing the letter into the event instead looks simpler, but then the menus of Apple's own programs don't take it for a shortcut."""
-    usual = _US[letter][0]
+def _signs(*states: int) -> list[tuple[str, int]]:
+    """What is on the keys of the keyboard layout in use, as (sign, key), or nothing if macOS doesn't say. `states`: 0 for the key alone, 1 with Command, 2 with Shift.
+    Only for the main thread."""
+    found = []
     try:
         carbon, layout_data = _load()
         source = carbon.TISCopyCurrentKeyboardLayoutInputSource()
         try:
             data = carbon.TISGetInputSourceProperty(source, layout_data)
             layout = carbon.CFDataGetBytePtr(data) if data else None
-            for code in (usual, *range(50)) if layout else ():
-                dead, n, out = ctypes.c_uint32(), ctypes.c_ulong(), (ctypes.c_uint16 * 4)()
-                failed = carbon.UCKeyTranslate(layout, code, 3, 1, carbon.LMGetKbdType(), 1, ctypes.byref(dead), 4, ctypes.byref(n), out)  # 3: as it's shown, the first 1: with Command
-                if not failed and n.value == 1 and chr(out[0]).lower() == letter:
-                    return code
+            for state in states if layout else ():
+                for code in range(50):
+                    dead, n, out = ctypes.c_uint32(), ctypes.c_ulong(), (ctypes.c_uint16 * 4)()
+                    failed = carbon.UCKeyTranslate(layout, code, 3, state, carbon.LMGetKbdType(), 1, ctypes.byref(dead), 4, ctypes.byref(n), out)  # 3: as it's shown
+                    if not failed and n.value == 1:
+                        found.append((chr(out[0]).lower(), code))
         finally:
             carbon.CFRelease(source)
     except (OSError, AttributeError, ValueError, ctypes.ArgumentError):
         pass
-    return usual  # layouts without Latin letters: there, shortcuts are where they are on a US keyboard
+    return found
+
+
+def key_for(letter: str) -> int:
+    """Which key gives this letter together with Command, on the keyboard layout in use. It's another one on Dvorak. Only for the main thread.
+
+    Writing the letter into the event instead looks simpler, but then the menus of Apple's own programs don't take it for a shortcut."""
+    usual, there = _US[letter][0], _signs(1)
+    return usual if (letter, usual) in there else dict(reversed(there)).get(letter, usual)  # layouts without Latin letters: there, shortcuts are where they are on a US keyboard
 
 
 # What "Press the globe key to" in the settings of macOS is set to. Fn is the same key, so whatever it says there would happen with each dictation as well.
@@ -186,6 +193,7 @@ class KeyWatcher(threading.Thread):
         self._running = True
         self._loop = self._tap = None
         self._ask: int | None = None
+        self._sign, self._does = "", {}  # what set_ask() and set_letters() were told
         self._since = math.inf  # when the dictation key went down, if no other key was pressed after it
         self._letters: dict[int, str] = {}
         self._follow = False
@@ -220,11 +228,18 @@ class KeyWatcher(threading.Thread):
         return f"The globe key {_DOES.get(now, 'does nothing else any more')}", lambda: globe(now)
 
     def set_ask(self, sign: str) -> None:
-        self._ask = _ASK.get(sign)
+        self._sign = sign
+        self._look()
 
     def set_letters(self, letters: dict[str, str]) -> None:
         """{letter: what it does together with the dictation key}, "notes" or "fix"."""
-        self._letters = {_LETTERS[k]: what for k, what in letters.items() if k in _LETTERS}
+        self._does = letters
+        self._look()
+
+    def _look(self) -> None:
+        """Where these are on the keyboard layout in use: ? is another key in nearly every country. Looked up with each dictation, because somebody may have switched to another layout."""
+        there = _WITH | dict(reversed(_signs(0, 2)))  # the key alone counts before the one with Shift
+        self._ask, self._letters = there.get(self._sign), {there[k]: what for k, what in self._does.items() if k in there}
 
     def follow(self, on: bool) -> None:
         """Say what is pressed, for as long as somebody may be putting our own last words right: see retouch.py."""
@@ -250,6 +265,8 @@ class KeyWatcher(threading.Thread):
 
     def capture_escape(self, on: bool) -> None:
         self._escape = on
+        if on:  # a dictation has begun, and this comes from the main thread
+            self._look()
 
     def set_last(self, on: bool) -> None:
         self._last = on
