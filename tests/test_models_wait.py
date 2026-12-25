@@ -195,7 +195,7 @@ LONG = ("So I looked at the login page yesterday and the button is broken on sma
     ("الاجتماع غدا في الساعة الثالثة، يرجى إعداد المستندات.", ""), ("الاجتماع غدا في الساعة الثالثة، يرجى إعداد المستندات.", "الاجتماع"),
 ])
 def test_half_a_text_or_an_answer_is_never_typed(client, monkeypatch, said, typed):  # noqa: F811
-    monkeypatch.setattr("sotto.text.needs_llm", lambda *about: True)  # some of them are right already
+    monkeypatch.setattr("sotto.text.needs_llm", lambda *about, **more: True)  # some of them are right already
     client.check()
     Fake.reply = typed
     text, polished = client.clean(said, "other", "formal", Personal())

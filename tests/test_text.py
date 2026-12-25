@@ -391,7 +391,7 @@ def test_what_is_right_already_needs_no_model(said):
     assert not text.needs_llm(said, "casual")
 
 
-@pytest.mark.parametrize("said", ["Um, let's do that.", "Make it green, no wait, blue.", "I I think so.", "Send it to anna at example dot com.", "We have three of them left.", "Make it blue. then make it green.",
+@pytest.mark.parametrize("said", ["The page, um, loads too slowly on it.", "Make it green, no wait, blue.", "I I think so.", "Send it to anna at example dot com.", "Make it blue. then make it green.",
                                   "Scratch that and start again."])
 def test_what_needs_work_gets_it(said):
     assert text.needs_llm(said, "casual")
@@ -449,16 +449,24 @@ def test_a_model_that_softens_it_is_corrected():
 
 
 @pytest.mark.parametrize("said", ["I moved the index to its own migration so the deploy doesn't lock the table.", "Can you look at the login page? The button is too small, and nobody finds it.",
-                                  "Tell her that the package arrives on Monday, and that she doesn't have to be there for it.", "It took 300 ms before, and now it's instant.", "What the fuck is going on with this build, and who broke it?"])
+                                  "Tell her that the package arrives on Monday, and that she doesn't have to be there for it.", "It took 300 ms before, and now it's instant.", "What the fuck is going on with this build, and who broke it?",
+                                  "We have three of them left, and nobody has asked for a new one in two weeks.", "In the first year, nobody knew what they were doing."])
 def test_whole_sentences_that_are_right_need_no_model(said):
     for style in ("casual", "formal"):
         assert not text.needs_llm(said, style)
         assert text.tidy(text.quick_clean(said), style).rstrip(".") == said.rstrip(".")
     assert text.needs_llm(said, "formal", "email"), "a greeting and a closing need lines of their own"
+    assert text.needs_llm(said, "formal", small=False), "a large model also puts words right that were misheard"
     assert text.needs_llm(said, "very_casual")
 
 
-@pytest.mark.parametrize("said", ["Let's meet on Tuesday, no, Wednesday would be better for all of us.", "I went to the, um, shop because we had no milk left.", "The un- unimportant ones will not write to you again.",
+@pytest.mark.parametrize("said, typed", [("Um, I looked at the page yesterday, and it's too slow.", "I looked at the page yesterday, and it's too slow."), ("So the page is, uh, much too slow on my phone.", "So the page is much too slow on my phone."),
+                                         ("I went to the, um, the shop, and it was closed.", "I went to the shop, and it was closed."), ("I went home, um, because the, uh, shop was closed.", "I went home, because the shop was closed."), ("Can you, um, have a look at the menu? It's, uh, not where it was.", "Can you have a look at the menu? It's not where it was.")])
+def test_ums_go_without_a_model(said, typed):
+    assert not text.needs_llm(said, "casual") and text.quick_clean(said) == typed
+
+
+@pytest.mark.parametrize("said", ["Let's meet on Tuesday, no, Wednesday would be better for all of us.", "I was, um, I was there when it happened to her.", "And I've, uh, I've never seen that before in my life.", "It has fifteen thirty six rows, and that's too many.", "The un- unimportant ones will not write to you again.",
                                   "Give him the G T N spray and call me when it's done.", "We need three things for this. First, a new door for the shop.", "That's, like, the best thing that I've seen all year.",
                                   "Send it to her at the the office before you go home.", "This is a long sentence that nobody has finished yet because", "Write the title, new line, and then the name of the author.",
                                   "We signed it on the fourteenth of February in the old town hall.", "I'd say wait until the build is through before you merge it."])

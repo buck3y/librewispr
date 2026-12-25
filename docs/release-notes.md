@@ -11,7 +11,7 @@
 ## Improved
 
 - **The first word is complete.** On GNU/Linux the microphone stays open for two minutes after a dictation. The next one then has the sound from the moment the key goes down, and a little from before it. Until now, up to a seventh of a second was missing. It can be turned off in Settings.
-- **The text is there sooner.** The speech model starts at the shortest pause, and as soon as the key goes up. LibreWispr cleans up finished sentences while you are still talking. Sentences that are right already are typed as they are, without a model: in our recordings that was two of three pieces, and fewer words were wrong than before.
+- **The text is there sooner.** The speech model starts at the shortest pause, and as soon as the key goes up. LibreWispr cleans up finished sentences while you are still talking. Sentences that are right already are typed as they are, without a model, and so are those that only had an um in them: in our recordings that was three of four pieces, and fewer words were wrong than before.
 - **Nothing is typed twice because two copies are running.** Starting LibreWispr again, however quickly, only opens its window.
 - **Space and the letters never stop working.** On GNU/Linux with X11 they could, if the dictation key was let go of a moment before the key pressed with it.
 - **Long dictations end as quickly as short ones.** What you say is heard and cleaned up in shorter pieces while you go on talking, so only the last few words are left when you let go.

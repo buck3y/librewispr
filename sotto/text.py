@@ -502,11 +502,19 @@ def marked(t: str) -> str:
     return out
 
 
+# "The, um, button": the comma belongs to the um if nothing can end with the word before it. "Shop, um, because" keeps it, and what is in between only a model can tell.
+_HESITATES = re.compile(r"([\w']+), (?:u[hm]+|uhm|erm)[,.]* ([\w']+)", re.I)
+_LEADS = set("the a an my your his her our their its this these those some any every each no i you we he she they it's that's there's he's she's we're you're they're i'm i've we've is are was were be been am to of in on at for with "
+             "from by into about than as and or but so because if when while where who what how why which can could will would should may might must do does did have has had need needs want wants get got make like just "
+             "very really quite too also not don't doesn't didn't can't won't isn't aren't wasn't let's think said mean".split())
+_GO_ON = set("and but because so then or which who when while if although though before after until where".split())
+
+
 def quick_clean(raw: str) -> str:
     """Fillers, stutters and signs that were said. Used when the LLM is off, unavailable or too slow."""
     if not is_english(raw) and not (_MARK.search(raw) and is_english("so this is the " + raw)):  # "um" is a word in Portuguese and German, and French says "nous nous"
         return raw.strip()
-    t = _drop_hums(raw)
+    t = _drop_hums(_HESITATES.sub(lambda m: f"{m[1]} {m[2]}" if m[1].lower() in _LEADS else m[0], raw))
     if not re.search(r"\w", t):  # nothing but "hmm?"
         return ""
     t = _REPEAT.sub(_once, t)
@@ -528,26 +536,32 @@ _WORK = re.compile(r"\b(wait|actually|scratch|sorry|mean|new|line|paragraph|comm
 
 # What only a model can put right in whole sentences: a change of mind, signs and lists that were said, a word that was broken off, letters one by one, fillers that are words as well.
 _UNCLEAR = re.compile(r"\b(?:wait|actually|scratch|sorry|i mean|rather|instead|never ?mind|let me|correction|paragraph|bullet|comma|period|colon|full stop|mark|quote|unquote|dash|hyphen|slash|backslash|"
-                      r"underscore|dot|point|at sign|hashtag|percent|dollars?|euros?|hundred|thousand|million|first(?:ly)?|second(?:ly)?|third(?:ly)?|fourth|fifth|sixth|seventh|eighth|ninth|tenth|"
-                      r"\w+(?:teenth|tieth)|number one|new line)\b|[,.] no\b|\bno,|\b(\w+)\W+\1\b|\w- |[;:\u2026]|\b(?:like|you know|kind of|sort of|basically|i guess|right),|, (?:like|you know|right)\b", re.I)
+                      r"underscore|dot|point|at sign|hashtag|percent|dollars?|euros?|hundred|thousand|million|firstly|secondly|thirdly|(?:first|second|third),|fourth|fifth|sixth|seventh|eighth|ninth|tenth|"
+                      r"\w+(?:teenth|tieth)|number one|new line)\b|[,.] no\b|\bno,|\b(\w+(?:'\w+)?)\W+\1\b|(?:^|[.!?]\s+)(?:first|second|third)\b|\w- |[;:\u2026]|\b(?:like|you know|kind of|sort of|basically|i guess|right),|, (?:like|you know|right)\b", re.I)
 _LETTERS = re.compile(r"\b(?![AI]\b)[A-Z]\b(?!')|(?<!')\b(?!a\b)[b-z]\b(?!')|\d [a-z]\b")
 _BROKEN = re.compile(r"[.!?]\s+[a-z]|[^.!?]$")  # a sentence that begins small, or doesn't end
+
+
+_BEGUN_AGAIN = re.compile(r"\b([\w']+(?:\W+[\w']+){1,3})\W+\1\b", re.I)  # "I was, I was there"
+_COUNTED = re.compile(r"\b(?:{0})\W+(?:{0}|hundred|thousand)\b".format("|".join((*numbers._ONES, *numbers._TENS))), re.I)  # two number words in a row that couldn't be written as a figure
 
 
 def _right_already(t: str) -> bool:
     """Whole sentences with nothing in them for a model to do. Of 137 pieces of real recordings, that was more than half, and with the model, more of the words in them were wrong
     than without it: it writes "won't" for "will not"."""
-    return length(t) <= 45 and is_english(t) and not (_UNCLEAR.search(t) or _LETTERS.search(t) or _BROKEN.search(t))
+    return length(t) <= 45 and is_english(t) and not (_UNCLEAR.search(t) or _LETTERS.search(t) or _BROKEN.search(t) or _BEGUN_AGAIN.search(t))
 
 
-def needs_llm(raw: str, style: str, category: str = "") -> bool:
-    """Clean utterances ("Sounds good.", "Let's go ahead and do that.") are right already: skip the round trip. Nobody should have to wait for those."""
+def needs_llm(raw: str, style: str, category: str = "", small: bool = True) -> bool:
+    """Clean utterances ("Sounds good.", "Let's go ahead and do that.") are right already: skip the round trip. Nobody should have to wait for those.
+    small: it's one that only tidies up. A large one also hears the JSON in "the Jason file", so it gets every whole sentence."""
     if style not in ("formal", "casual"):
         return True
+    unsure = _UNCLEAR.search(raw) or _COUNTED.search(raw) or any(a.lower() not in _LEADS and b.lower() not in _GO_ON for a, b in _HESITATES.findall(raw))
+    if small and category != "email" and not unsure and _right_already(quick_clean(raw)):  # ums go without a model, too
+        return False
     if _FILLER.search(raw) or any(n in raw.lower().split() for n in (*numbers._ONES, *numbers._TENS)):
         return True
-    if category != "email" and _right_already(raw):
-        return False
     if length(raw) > (4 if style == "formal" else 9):
         return True
     return bool(_WORK.search(raw) or re.search(r"[.!?]\s", raw))
