@@ -220,6 +220,16 @@ class Store:
     def kept_audio(self) -> set[str]:
         return {r["audio"] for r in self._all("SELECT audio FROM history WHERE audio<>''")}
 
+    def come_home(self, folder: Path) -> None:
+        """The data folder was moved, to another computer for example. Sound that waits for another try and slides are known by their whole path, so write down where they are now."""
+        with self.db:
+            for table, column, inside in (("history", "audio", "untranscribed"), ("slides", "picture", "recordings")):
+                for r in self._all(f"SELECT DISTINCT {column} AS path FROM {table} WHERE {column}<>''"):
+                    old = re.split(r"[\\/]", r["path"])
+                    here = folder.joinpath(*old[max(i for i, p in enumerate(old) if p == inside):]) if inside in old else None
+                    if here and str(here) != r["path"] and here.is_file():
+                        self.db.execute(f"UPDATE {table} SET {column}=? WHERE {column}=?", (str(here), r["path"]))
+
     def history(self, query: str = "", limit: int = 300, around: int = 0) -> list[dict]:
         """The latest entries with these words in them, or everything from the day on which entry `around` was said."""
         like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
@@ -248,6 +258,7 @@ class Store:
             self._everywhere("history", "history", "1" if id_ is None else "id=?", *([] if id_ is None else [id_]))
             if id_ is None:
                 memory.delete(self.db, "DELETE FROM history")
+                self.db.execute("DELETE FROM seen")  # names from it, on their way to being learned
             else:
                 memory.delete(self.db, "DELETE FROM history WHERE id=?", id_)
         memory.wipe(self.db)
@@ -549,6 +560,7 @@ class Store:
             self.db.execute("DELETE FROM dictionary WHERE source<>'you'")
             for t in ("confusions", "seen", "ignored", "refused", "habits", "unwanted", "nights"):
                 self.db.execute(f"DELETE FROM {t}")
+        memory.wipe(self.db)
         self._personal = self._habits = self._earlier = None
 
     def edit_history(self, id_: int, text: str, learn: bool = True) -> list[str]:
@@ -601,6 +613,7 @@ class Store:
     def delete_snippet(self, id_: int) -> None:
         with self.db:
             self.db.execute("DELETE FROM snippets WHERE id=?", (id_,))
+        memory.wipe(self.db)
 
     # learning overnight -------------------------------------------------------------
     def examples(self) -> tuple[list[Example], int, float]:
@@ -673,4 +686,5 @@ class Store:
         with self.db:
             self.db.execute("INSERT OR IGNORE INTO unwanted VALUES(?,?)", (said, typed))
             self.db.execute("DELETE FROM habits WHERE said=? AND typed=?", (said, typed))
+        memory.wipe(self.db)
         self._personal = self._habits = None

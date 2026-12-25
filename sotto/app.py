@@ -5,6 +5,7 @@ import getpass
 import itertools
 import json
 import os
+import re
 import signal
 import sqlite3
 import threading
@@ -179,6 +180,8 @@ class Hub(QObject):
         self._sweep.timeout.connect(self.prune)
         self._sweep.timeout.connect(self.lookAtTheme)
         self._sweep.start()
+        with suppress(sqlite3.Error):
+            store.come_home(DATA_DIR)
         self.prune()
 
     def _run(self, fn) -> None:
@@ -264,6 +267,8 @@ class Hub(QObject):
         for kind, delete in (("history", self.store.delete_history), ("word", self.store.delete_word), ("snippet", self.store.delete_snippet)):
             for id_ in gone[kind]:
                 delete(id_)
+        if gone["word"]:
+            memory.wipe(self.store.db)
         self.undoable.emit("")
         if gone["history"]:
             self.deleted.emit()
@@ -553,9 +558,11 @@ class Hub(QObject):
         self.notes.forget_audio(gone)
         if gone:
             self.deleted.emit()
-        kept = self.store.kept_audio()  # sound whose history entry was deleted
+            if not memory.wiped:
+                memory.wipe(self.store.db)
+        kept = {re.split(r"[\\/]", a)[-1] for a in self.store.kept_audio()}  # the rest is sound whose history entry was deleted
         for f in (DATA_DIR / "untranscribed").glob("*.wav"):
-            if str(f) not in kept:
+            if f.name not in kept:
                 f.unlink(missing_ok=True)
         self.dataChanged.emit()
 

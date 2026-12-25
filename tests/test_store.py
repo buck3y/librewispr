@@ -1,3 +1,7 @@
+import time
+
+from sotto import memory
+from sotto.habits import Habit
 from sotto.store import Store
 
 
@@ -123,3 +127,52 @@ def test_a_recording_is_named_after_what_it_is_about():
     assert s.notes()[0]["name"] == "Reading a river's history" and s.notes()[0]["preview"] == said
     s.set_note(n, title="Geology 3")
     assert s.notes()[0]["name"] == "Geology 3" and s.notes()[0]["preview"] == said
+
+
+def test_what_was_deleted_is_in_no_file(tmp_path):
+    """Neither in the database nor in the log beside it."""
+    def anywhere(what):
+        return sum(f.read_bytes().count(what.encode()) for f in tmp_path.iterdir() if f.is_file())
+    s = Store(tmp_path / "sotto.db")
+    s.add_snippet("my door", "Code 4711 Xylophon")
+    s.delete_snippet(s.snippets()[0]["id"])
+    assert anywhere("Xylophon") == 0
+    s.add_night([Habit("Quabbel", "Quibbel", ("other",), 3)], [], [], 5, 9, 1, 0)
+    s.add_word("Halloran")
+    s.learn_use("The Zebulonic parts are here.")
+    s.add("x", "The Zebulonic parts are here.", "", 3, 500, True, True)
+    s.delete_habit("Quabbel", "Quibbel")
+    s.forget_learned()  # what was deleted is remembered until then, or it would be learned again
+    assert anywhere("Quabbel") == 0 and anywhere("Halloran")
+    s.learn_use("The Zebulonic parts are here.")
+    s.delete_history()
+    assert anywhere("Zebulonic") == 0
+
+
+def test_somebody_who_reads_doesnt_hold_up_deleting(tmp_path):
+    s = Store(tmp_path / "sotto.db")
+    s.add_snippet("my door", "Code 4711")
+    reader = Store(tmp_path / "sotto.db").db
+    reader.execute("BEGIN")
+    reader.execute("SELECT * FROM snippets").fetchall()
+    begun = time.monotonic()
+    s.delete_snippet(1)
+    assert time.monotonic() - begun < 2 and not memory.wiped  # it was 5 s
+    reader.execute("COMMIT")
+    memory.wipe(s.db)
+    assert memory.wiped and s.db.execute("PRAGMA busy_timeout").fetchone()[0] == 5000
+
+
+def test_the_data_folder_may_move(tmp_path):
+    """To a computer where the user has another name, or from Windows."""
+    s = Store(":memory:")
+    for f in ("untranscribed/1.wav", "untranscribed/2.wav", "recordings/3/slide-1.png"):
+        (tmp_path / f).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / f).write_bytes(b"x")
+    s.add_failed("", 1, "The server was away", "/home/sam/.local/share/sotto/untranscribed/1.wav")
+    s.add_failed("", 1, "The server was away", r"C:\Users\Sam\AppData\Local\Sotto\untranscribed\2.wav")
+    s.add_failed("", 1, "The server was away", "/home/sam/.local/share/sotto/untranscribed/gone.wav")
+    s.set_slide(s.new_note(), 1, 4.0, "/home/sam/.local/share/sotto/recordings/3/slide-1.png")
+    s.come_home(tmp_path)
+    assert s.kept_audio() == {str(tmp_path / "untranscribed/1.wav"), str(tmp_path / "untranscribed/2.wav"), "/home/sam/.local/share/sotto/untranscribed/gone.wav"}
+    assert s.slides(1)[0]["picture"] == str(tmp_path / "recordings/3/slide-1.png")

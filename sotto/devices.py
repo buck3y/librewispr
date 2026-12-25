@@ -103,7 +103,7 @@ class Devices(QObject):
 
     def _show(self, kinds: list, recordings: list) -> None:
         """Things came in from another device."""
-        self.store._personal = None
+        self.store.reread()
         self.notes.forget_audio(recordings)
         self.notes.take_back()
         if "gone" in kinds:

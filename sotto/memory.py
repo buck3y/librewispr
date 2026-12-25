@@ -103,12 +103,19 @@ def delete(db: sqlite3.Connection, statement: str, *given) -> int:
     return n
 
 
+wiped = True  # False: the last time, somebody was reading. Hub.prune tries again
+
+
 def wipe(db: sqlite3.Connection) -> None:
     """After deleting: nothing of it stays in the files, neither in the index nor in the write-ahead log."""
     if not OVERWRITES and db.execute("SELECT 1 FROM sqlite_master WHERE name='said'").fetchone():
         db.execute("INSERT INTO said(said) VALUES('optimize')")
         db.commit()
-    db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+    global wiped
+    patience = db.execute("PRAGMA busy_timeout").fetchone()[0]
+    db.execute("PRAGMA busy_timeout=250")  # with somebody reading, it would wait for as long as they do, and the interface with it
+    wiped = not db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]
+    db.execute(f"PRAGMA busy_timeout={patience}")
 
 
 # --- how things are stored ---------------------------------------------------------------------------------
