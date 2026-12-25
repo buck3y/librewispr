@@ -67,7 +67,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 key_ = "sk-ant-not-a-real-key-only-for-the-stand-in-model"
 (tmp / ".claude/settings.json").write_text(json.dumps({"permissions": {"defaultMode": "default"}}))
 (tmp / ".claude/.claude.json").write_text(json.dumps({"hasCompletedOnboarding": True, "theme": "dark", "customApiKeyResponses": {"approved": [key_[-20:]], "rejected": []},
-                                                      "projects": {str(tmp / "api"): {"hasTrustDialogAccepted": True, "hasCompletedProjectOnboarding": True}}}))
+                                                      "projects": {f: {"hasTrustDialogAccepted": True, "hasCompletedProjectOnboarding": True} for p in (tmp / "api", (tmp / "api").resolve()) for f in (str(p), p.as_posix())}}))
 env = {**os.environ, "CLAUDE_CONFIG_DIR": str(tmp / ".claude"), "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{server.server_port}", "ANTHROPIC_API_KEY": key_, "DISABLE_AUTOUPDATER": "1",
        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "LIBGL_ALWAYS_SOFTWARE": "1"}
 
@@ -76,7 +76,7 @@ import boards  # noqa: E402
 
 from PySide6.QtGui import QColor, QImage  # noqa: E402
 
-from sotto import app  # noqa: E402
+from sotto import app, picture  # noqa: E402
 
 a = app.App(sys.argv[:1], hidden=True)
 a.hub.poll.stop()
@@ -236,7 +236,7 @@ def with_claude(way):
         pump(1.5)
     shoot(f"{way}-ready")
     front = e.desktop.focused() or {}
-    print("     in front:", front, e.desktop.in_front(front), flush=True)
+    print("     in front:", front, e.desktop.in_front(front), picture.agent(e.desktop, front), flush=True)
     one = copy(1)
     took = say("What is wrong in this picture?")
     shoot(f"{way}-first")
