@@ -409,3 +409,14 @@ def test_a_word_nobody_said_doesnt_take_the_place_of_one(said, typed, wanted):
 
 def test_the_persons_own_words_may():
     assert text.own_words("Ask Kiara about it.", "Ask Xochitl about it.", ["Xochitl"]) == "Ask Xochitl about it."
+
+
+@pytest.mark.parametrize("said", ["What the fuck is going on with this thing?", "Yo, what's up, biatch? Let's get this shit done.", "That's a damn good idea, let's fucking do it.", "Fuck.", "Son of a bitch, it works now."])
+def test_swearing_is_written_as_it_was_said(said):
+    bare = said.rstrip(".")
+    assert text.quick_clean(said).rstrip(".") == bare and text.tidy(said, "casual").rstrip(".") == bare and text.drop_fillers(said).rstrip(".") == bare
+
+
+def test_a_model_that_softens_it_is_corrected():
+    assert text.own_words("This is fucking broken, and that bitch of a bug is back.", "This is really broken, and that beast of a bug is back.").count("bitch") == 1
+    assert text.lost("What the fuck is going on?", "What is going on?") == ["fuck"]
