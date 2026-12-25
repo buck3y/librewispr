@@ -1,4 +1,5 @@
 """There is only ever one copy, and it never fails to start without a word."""
+import os
 import subprocess
 import sys
 import time
@@ -11,6 +12,11 @@ from PySide6.QtWidgets import QApplication
 from sotto import app, start
 
 HOLD = "import sys, time; from pathlib import Path; from sotto.start import lock; f = lock(Path(sys.argv[1])); print(bool(f), flush=True); time.sleep(60)"
+
+
+def short():
+    """A name for a socket. On a Mac, the path has room for 104 characters, and the folder of the tests takes 78."""
+    return f"st-{time.time_ns() // 1000 % 10**9}"
 
 
 def soon(what, seconds=10):
@@ -81,9 +87,9 @@ def test_an_older_version_that_knows_no_lock_is_noticed(place):
 
 
 @pytest.fixture
-def running(tmp_path, monkeypatch):
+def running(monkeypatch):
     """The part of the app that answers other programs, without the rest."""
-    monkeypatch.setattr(app, "SOCKET", f"sotto-test-{tmp_path.name}"[:40])
+    monkeypatch.setattr(app, "SOCKET", short())
     qt, shown = QApplication.instance() or QApplication([]), []
     a = SimpleNamespace(qt=qt, shown=shown, show=lambda: shown.append(True), engine=SimpleNamespace(**dict.fromkeys(("toggle", "cancel", "pasteLast", "typeLast"))), notes=SimpleNamespace(toggle=None),
                         fix=SimpleNamespace(open=None), _words_changed=None)
@@ -122,3 +128,82 @@ def test_the_other_name_of_the_screen_leads_to_the_same_copy(running):
     other = asks(running, "here", "sotto-test-nobody:0.0")
     assert soon(lambda: running.qt.processEvents() or other.poll() is not None, 30) and other.communicate()[0].strip() == "b'here'"
     app.presence.gone()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="its pipes have no path")
+def test_a_long_folder_for_temporary_files_doesnt_hide_the_app(running, tmp_path, monkeypatch):
+    long = tmp_path / ("long" * 30)
+    long.mkdir()
+    running.sock.close()
+    monkeypatch.setenv("TMPDIR", str(long))
+    app.App._listen(running)
+    assert running.sock.fullServerName() == f"/tmp/{app.SOCKET}" and running.sock.isListening()
+
+
+def test_only_on_linux_the_socket_is_named_after_the_screen():
+    """XQuartz sets DISPLAY on a Mac, for every program and to a path. With that in its name there was no socket, and a second start found nobody."""
+    code = "import sotto.system as s; s.LINUX = False; from sotto import app; print(app.SOCKET)"
+    said = subprocess.run([sys.executable, "-c", code], env={**os.environ, "DISPLAY": "/private/tmp/com.apple.launchd.x/org.xquartz:0"}, capture_output=True, text=True).stdout.strip()
+    assert said.startswith("sotto-") and "/" not in said
+
+
+COPY = """
+import sys, time
+from types import SimpleNamespace as Some
+from PySide6.QtWidgets import QApplication
+from sotto import app, start
+app.SOCKET, slow = sys.argv[1], float(sys.argv[2])
+
+
+class App:
+    \"\"\"The real start and the real door, and nothing behind it.\"\"\"
+    _listen, _command, _obey = app.App._listen, app.App._command, app.App._obey
+
+    def __init__(self, argv, hidden):
+        time.sleep(0.4)
+        self.qt, self.show, self._words_changed = QApplication(argv), lambda: None, None
+        self.engine = Some(toggle=None, cancel=None, pasteLast=None, typeLast=None)
+        self.notes, self.fix = Some(toggle=None), Some(open=None)
+        self._listen()
+        print("up", flush=True)
+
+    def run(self):
+        code = self.qt.exec()
+        self.sock.close()
+        time.sleep(slow)
+        print("closed", flush=True)
+        return code
+
+
+app.App = App
+sys.exit(start.run(["librewispr"]))
+"""
+
+
+def test_several_starts_at_once_leave_one_copy_and_a_restart_leaves_one_too(tmp_path):
+    name, copies = short(), []
+
+    def go():
+        copies.append(subprocess.Popen([sys.executable, "-c", COPY, name, "1.5"], stdout=(tmp_path / f"{len(copies)}.txt").open("w"), env={**os.environ, "XDG_DATA_HOME": str(tmp_path)}))
+        return copies[-1]
+
+    def runs():
+        return [p for p in copies if p.poll() is None]
+    try:
+        for _ in range(4):
+            go()
+        assert soon(lambda: len(runs()) == 1, 60) and [p.poll() for p in copies].count(0) == 3
+        time.sleep(0.5)
+        first = runs()[0]
+        assert [f.read_text() for f in tmp_path.glob("*.txt")].count("up\n") == 1
+        quit_ = subprocess.run([sys.executable, "-c", "import sys; from sotto import app; app.SOCKET = sys.argv[1]; app.send('quit')", name])
+        assert quit_.returncode == 0
+        new = go()  # while the first is still closing
+        assert soon(lambda: first.poll() is not None, 20) and soon(lambda: (tmp_path / "4.txt").read_text() == "up\n", 20) and new.poll() is None
+        new.kill()  # a crash
+        new.wait()
+        go()
+        assert soon(lambda: (tmp_path / "5.txt").read_text() == "up\n", 20) and len(runs()) == 1
+    finally:
+        for p in runs():
+            p.kill()

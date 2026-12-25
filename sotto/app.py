@@ -52,7 +52,7 @@ UI = Path(__file__).parent / "ui"
 KINDS = {"chat": "personal chats", "work": "work chats", "email": "email", "prompts": "terminals and AI", "other": "documents"}
 PAGE = 40  # rows of history shown before scrolling further
 UNDO_MS = 6000  # for so long, what was deleted can be got back
-SOCKET = f"sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '')}"  # one instance per display
+SOCKET = f"sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '') if LINUX else ''}"  # on a Mac with XQuartz, DISPLAY is a path, and no name for a socket. The same in agent.connect
 
 
 def _blocks(doc: QTextDocument):
@@ -1316,10 +1316,12 @@ class App:
         self.tray.show()
 
     def _listen(self) -> None:
-        QLocalServer.removeServer(SOCKET)
         self.sock = QLocalServer()
         self.sock.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
-        self.sock.listen(SOCKET)
+        for name in (SOCKET, f"/tmp/{SOCKET}"):  # the folder for temporary files can be too long: a socket's path may have a hundred characters
+            QLocalServer.removeServer(name)
+            if self.sock.listen(name):
+                break
         self.sock.newConnection.connect(self._command)
 
     def _command(self) -> None:

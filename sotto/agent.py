@@ -21,7 +21,7 @@ class NotRunning(Exception):
 
 
 def connect(timeout: float | None):
-    name = f"sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '')}"
+    name = f"sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '') if sys.platform.startswith('linux') else ''}"
     if sys.platform == "win32":
         try:
             return open(rf"\\.\pipe\{name}", "r+b", buffering=0)
