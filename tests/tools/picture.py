@@ -191,9 +191,9 @@ def shoot(name):
 
 class Terminal:
     """Apple's: it is told to open a script."""
-    def __init__(self):
+    def __init__(self, program=None):
         f = tmp / "claude.command"
-        f.write_text("#!/bin/bash\n" + "".join(f"export {k}={shlex.quote(env[k])}\n" for k in env if k.startswith(("CLAUDE", "ANTHROPIC", "DISABLE", "PATH"))) + f"cd {tmp / 'api'}\nexec {claude}\n")
+        f.write_text("#!/bin/bash\n" + "".join(f"export {k}={shlex.quote(env[k])}\n" for k in env if k.startswith(("CLAUDE", "ANTHROPIC", "DISABLE", "PATH"))) + f"cd {tmp / 'api'}\nexec {program or claude}\n")
         f.chmod(0o755)
         subprocess.run(["open", "-a", "Terminal", str(f)], check=True)
 
@@ -250,6 +250,7 @@ def with_claude(way):
     print("     in front:", front, e.desktop.in_front(front), picture.agent(e.desktop, front), flush=True)
     one = copy(1)
     took = say("What is wrong in this picture?")
+    pump(1)
     shoot(f"{way}-first")
     begun = time.monotonic()
     pump(9, lambda: e._ours is None)
@@ -257,6 +258,7 @@ def with_claude(way):
     pump(0.3)
     expect(near(copied(), one), f"{way}: the picture is on the clipboard again")
     got = send()
+    shoot(f"{way}-sent")
     expect(bool(got) and got.count("image") == 1 and any("What is wrong in this picture?" in b for b in got), f"{way}: the picture and the words arrive, the words after {took:.2f} s: {got}")
     if not got:
         return t
@@ -301,10 +303,15 @@ def with_claude(way):
 
 def with_a_shell():
     box = tmp / "typed"
-    t = ghostty("bash", "--norc", "--noprofile")
+    t = Terminal("bash --norc --noprofile") if MAC else ghostty("bash", "--norc", "--noprofile")
     pump(3.5)
+    if MAC:
+        subprocess.run(["open", "-a", "Terminal"], check=True)
+        pump(1.5)
     copy(1)
     say(f"echo hello > {box}")
+    pump(0.5)
+    shoot("shell")
     chord("Return")
     expect(pump(3, box.exists) and box.read_text() == "hello\n", "shell: only the words arrive")
     pump(1.2)
