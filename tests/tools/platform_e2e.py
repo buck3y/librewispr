@@ -1,7 +1,8 @@
 """The whole app on this operating system: a real key press, a recorded sentence, a real paste.
 Runs on CI for macOS, Windows and Linux. Takes over the keyboard for about 20 seconds.
 
-usage: platform_e2e.py [model folder]   with a folder, speech recognition is the real built-in model"""
+usage: platform_e2e.py [model folder]   with a folder, speech recognition is the real built-in model
+SOTTO_TEST_KEY: another dictation key than the usual one: Caps_Lock or Control_Super (not on macOS), or Fn (only there)"""
 import json
 import os
 import sys
@@ -20,6 +21,7 @@ if len(sys.argv) > 1:
     os.environ["SOTTO_MODELS"] = sys.argv[1]
 sys.path.insert(0, str(here.parents[1]))
 
+KEY = os.environ.get("SOTTO_TEST_KEY", "")
 SAID = "um can you send me the report by friday no wait thursday end of day"
 CLEAN = "Can you send me the report by Thursday end of day?"
 
@@ -58,6 +60,7 @@ pcm.write_bytes((here.parent / "data/speech.wav").read_bytes()[44:])
 mic = f"{sys.executable} {here / 'fake_mic.py'} {pcm}"
 (tmp / "sotto").mkdir()
 (tmp / "sotto/config.json").write_text(json.dumps({
+    **({"hotkey": KEY} if KEY else {}),
     "setup_done": True, "sound": "off", "mic_command": mic, "stt_source": "builtin" if len(sys.argv) > 1 else "server", "stt_local": os.environ.get("SOTTO_TEST_MODEL", "parakeet-small"),
     "capture_known": ["lecture", "meeting"], "capture_folder": str(tmp / "notes"), "stt_url": url, "stt_model": "x", "llm_source": "server", "llm_url": url, "llm_model": "x"}))
 
@@ -70,14 +73,20 @@ if sys.platform == "win32":
     from sotto.desktop import windows as W
     CODES = {"hot": 0xA3, "space": 0x20, "escape": 0x1B, "shift": 0xA0, "reply": 0xA4, "enter": 0x0D, "two": 0x32, "z": 0x5A, "n": 0x4E, "j": 0x4A, "tab": 0x09, "ask": W.user32.VkKeyScanW(ord("?")) & 0xFF}
     LAST = ("reply", "shift", "z")
+    HOT = {"Caps_Lock": [0x14], "Control_Super": [0xA2, 0x5B]}.get(KEY, [CODES["hot"]])
 
     def key(name, down):
-        W.send_keys([(CODES[name], down)], tag=0)
+        W.send_keys([(k, down) for k in (HOT if name == "hot" else [CODES[name]])], tag=0)
+
+    def capitals():
+        return bool(W.user32.GetKeyState(0x14) & 1)
 elif sys.platform == "darwin":
     import Quartz as Q
     CODES = {"hot": 61, "space": 49, "escape": 53, "shift": 56, "reply": 55, "enter": 36, "two": 19, "control": 59, "v": 9, "n": 45, "j": 38, "tab": 48, "ask": 44}
     LAST = ("control", "reply", "v")
     FLAGS = {"hot": Q.kCGEventFlagMaskAlternate | 0x40, "shift": Q.kCGEventFlagMaskShift | 0x2, "reply": Q.kCGEventFlagMaskCommand | 0x8, "control": Q.kCGEventFlagMaskControl | 0x1}
+    if KEY == "Fn":
+        CODES["hot"], FLAGS["hot"] = 63, Q.kCGEventFlagMaskSecondaryFn
     held = set()
 
     def key(name, down):
@@ -93,11 +102,20 @@ else:
     _d = display.Display()
     CODES = {"hot": "Control_R", "space": "space", "escape": "Escape", "shift": "Shift_L", "reply": "Alt_L", "enter": "Return", "two": "2", "z": "z", "n": "n", "j": "j", "tab": "Tab", "ask": "question"}
     LAST = ("reply", "shift", "z")
+    HOT = {"Caps_Lock": ["Caps_Lock"], "Control_Super": ["Control_L", "Super_L"]}.get(KEY, [CODES["hot"]])
 
     def key(name, down):
-        xtest.fake_input(_d, X.KeyPress if down else X.KeyRelease, _d.keysym_to_keycode(XK.string_to_keysym(CODES[name])))
+        for k in HOT if name == "hot" else [CODES[name]]:
+            xtest.fake_input(_d, X.KeyPress if down else X.KeyRelease, _d.keysym_to_keycode(XK.string_to_keysym(k)))
         _d.sync()
 
+    def capitals():
+        return bool(_d.screen().root.query_pointer().mask & X.LockMask)
+
+if KEY == "Fn":
+    from sotto.desktop import macos
+    globe_before = macos.globe()
+    macos.globe(2)  # it opens the emoji window, as on a new Mac
 print("permission:", desktop.permission() or "none needed", flush=True)
 a = app.App(sys.argv[:1], hidden=True)
 box = QPlainTextEdit()
@@ -398,12 +416,12 @@ def edit(select, first, second):
     return editing
 
 
-for order in (("shift", "hot"), ("hot", "shift")):
+for order in (*([("shift", "hot")] if KEY != "Caps_Lock" else []), ("hot", "shift")):  # Shift first, then Caps Lock, is for capitals
     expect(edit(True, *order), f"{order[0]} then {order[1]} starts editing by voice")
     expect(pump(10, lambda: "EDITED" in box.toPlainText()), "the edit is pasted")
     expect(box.toPlainText() == "keep this. EDITED CHANGE THIS", f"only the selection changed: {box.toPlainText()!r}")
     expect(pump(9, lambda: QGuiApplication.clipboard().text() == "ORIGINAL"), "the clipboard is put back")
-edit(False, "shift", "hot")
+edit(False, *order)
 expect(pump(10, lambda: "WRITTEN" in box.toPlainText()) and box.toPlainText() == "keep this. change thisWRITTEN", f"with nothing selected it writes at the cursor: {box.toPlainText()!r}")
 from PySide6.QtCore import QEvent, QObject, Qt  # noqa: E402
 
@@ -517,6 +535,44 @@ expect(got == [{"allow": True}], f"Enter with the reply key allows what is on a 
 pump(1)
 expect(box.toPlainText() == before, "and none of it reaches the focused app")
 print(f"     {a.store.notes()[0]['name']!r}, {a.store.notes()[0]['length']}", flush=True)
+if KEY == "Fn":
+    kept = lambda: subprocess.run(["defaults", "read", "com.apple.HIToolbox", "AppleFnUsageType"], capture_output=True, text=True).stdout.strip()  # noqa: E731
+    expect((macos.globe(), kept()) == (0, "0"), f"the globe key does nothing else while it's the dictation key: {macos.globe()}, {kept()!r}")
+    a.hub.set("hotkey", "Alt_R")
+    pump(0.5)
+    expect((macos.globe(), kept()) == (2, "2"), f"and what it did before when it isn't: {macos.globe()}, {kept()!r}")
+    macos.globe(globe_before)
+if KEY in ("Caps_Lock", "Control_Super"):
+    expect(not capitals(), "capitals are off after all of this")
+    for n in range(30):  # quick presses in a row. Two of them together are a double tap, so some start a dictation, and some end one
+        key("hot", True)
+        pump(0.12 if n % 3 else 0.05)
+        key("hot", False)
+        pump(0.05)
+    pump(1)
+    a.engine.cancel(silent=True)
+    pump(15, lambda: not a.engine.working)
+    expect(not capitals() and not a.engine.desktop.key_down(KEY) and a.engine.recorder is None, f"nor after 30 quick presses, and no key is left down: {capitals()}, {a.engine.desktop.key_down(KEY)}, {a.engine.state}")
+if KEY == "Caps_Lock":
+    for on in (True, False):
+        key("shift", True)
+        tap("hot")
+        key("shift", False)
+        pump(0.3)
+        expect(capitals() == on and a.engine.recorder is None, f"Shift + Caps Lock switches capitals {'on' if on else 'off'}, and nothing else")
+if sys.platform == "win32":  # Windows can take the hook away without a word. Nothing else brings the key back then
+    gone = W.user32.UnhookWindowsHookEx(a.engine.keys._hook)
+    key("hot", True)
+    dead = not pump(0.6, lambda: a.engine.state == "recording")
+    key("hot", False)
+    if gone and dead:
+        pump(20)
+        key("hot", True)
+        expect(pump(1, lambda: a.engine.state == "recording"), "the key works again some seconds after Windows took the keyboard hook away")
+        a.engine.cancel(silent=True)
+        key("hot", False)
+    else:
+        print("     NOT PROVEN: the hook can't be taken away from here", flush=True)
 a.window.show()
 pump(0.6)
 a.window.grabWindow().save(str(shots / f"{sys.platform}-window.png"))

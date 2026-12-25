@@ -1,3 +1,24 @@
+# 0.10
+
+## New
+
+- **Your name and your words.** After the first dictation, LibreWispr asks for your name and a few words that you use often. Say them once, and it knows how it mishears them. The same can be done later on the Dictionary page.
+- **The keys of other programs.** Caps Lock and Ctrl + Win (Ctrl + Super) can be chosen as the dictation key on Windows and GNU/Linux with X11. On a Mac, Fn no longer opens the emoji window.
+- **New versions.** If you want, LibreWispr looks once a day whether there is a new version, and says so. Nothing about you is sent.
+- **Undo after deleting** a dictation, a word or a snippet. The dictionary has a search field, and entries can be changed.
+
+## Improved
+
+- **Text needs less fixing.** Spoken addresses, file names and prices are written as such. "You know" and "like" between commas are left out. Emails get their greeting and closing on lines of their own, and long texts get paragraphs.
+- **Two short dictations read as two sentences.** In chats and terminals the full stop between them was missing.
+- **The dictionary asks when it makes sense:** wherever the word stands and however it is corrected, but not when you only changed your mind.
+- **Names from the title of the window**, such as the person you are writing to, are spelled right in that dictation.
+- **Nothing gets lost.** A long dictation that was not understood waits in the history. If no text box took the words, they stay copied. The last of the 20 minutes is announced.
+- **Coding agents** show long dictations in more terminals, also on Windows and macOS.
+- **Microphones.** One that is connected later is found without a restart. If a microphone is silent, LibreWispr says at once which one it is.
+- **Windows:** the dictation key works again after the computer was asleep.
+- **macOS:** dictated text no longer fills the history of clipboard programs, and the explanation of the permission fits macOS 27.
+
 # 0.9.4
 
 - **Texts could get lost or mixed up when the computer was busy.** The next text went on the clipboard before the program in front had fetched the one before. LibreWispr now waits until it has, also with a long text that is pasted in parts. A program that doesn't answer at all gets nothing, and the words stay copied.

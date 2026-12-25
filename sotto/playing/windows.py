@@ -10,12 +10,15 @@ import os
 import threading
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from ctypes import POINTER, byref, c_void_p, wintypes as w
 
 import numpy as np
 
 _ole = ctypes.WinDLL("ole32")
 _kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+_winmm = ctypes.WinDLL("winmm")
+_winmm.waveInMessage.argtypes, _winmm.waveInMessage.restype = [c_void_p, w.UINT, c_void_p, c_void_p], w.UINT
 _kernel.CreateEventW.restype = w.HANDLE
 _kernel.CreateEventW.argtypes = [c_void_p, w.BOOL, w.BOOL, w.LPCWSTR]
 _kernel.WaitForSingleObject.argtypes = [w.HANDLE, w.DWORD]
@@ -53,6 +56,17 @@ class _Params(ctypes.Structure):  # AUDIOCLIENT_ACTIVATION_PARAMS
 
 class _Blob(ctypes.Structure):  # a PROPVARIANT holding a BLOB
     _fields_ = [("vt", w.USHORT), ("r1", w.WORD), ("r2", w.WORD), ("r3", w.WORD), ("size", w.ULONG), ("data", c_void_p)]
+
+
+class _Text(ctypes.Structure):  # a PROPVARIANT holding a text
+    _fields_ = [("vt", w.USHORT), ("r1", w.WORD), ("r2", w.WORD), ("r3", w.WORD), ("text", c_void_p), ("rest", c_void_p)]
+
+
+class _Property(ctypes.Structure):  # PROPERTYKEY
+    _fields_ = [("group", _GUID), ("number", w.DWORD)]
+
+
+_FRIENDLY_NAME = _Property(_GUID("{A45C254E-DF1C-4EFD-8020-67D146A850E0}"), 14)  # PKEY_Device_FriendlyName
 
 
 def _call(obj, n: int, *args, types: tuple = ()) -> None:
@@ -116,12 +130,17 @@ def _process_client(pid: int, others: bool) -> c_void_p:
         _release(operation)
 
 
-def _speaker_client() -> c_void_p:
-    """What the default speakers get, whoever plays it."""
-    devices, device, client = c_void_p(), c_void_p(), c_void_p()
-    create = _ole.CoCreateInstance
+def _all_devices() -> c_void_p:
+    """Windows' list of speakers and microphones."""
+    devices, create = c_void_p(), _ole.CoCreateInstance
     create.restype = ctypes.HRESULT
     create(byref(_MMDeviceEnumerator), None, 23, byref(_IMMDeviceEnumerator), byref(devices))
+    return devices
+
+
+def _speaker_client() -> c_void_p:
+    """What the default speakers get, whoever plays it."""
+    devices, device, client = _all_devices(), c_void_p(), c_void_p()
     try:
         _call(devices, 4, 0, 0, byref(device), types=(ctypes.c_int, ctypes.c_int, POINTER(c_void_p)))  # GetDefaultAudioEndpoint(eRender, eConsole)
         _call(device, 3, byref(_IAudioClient), 23, None, byref(client), types=(POINTER(_GUID), w.DWORD, c_void_p, POINTER(c_void_p)))
@@ -183,10 +202,63 @@ def ask_permission() -> None:
     pass
 
 
+def _tag(n: int) -> str:
+    """What Windows itself knows a microphone by, from its number in the old audio system, which is the one PortAudio uses."""
+    size = ctypes.c_size_t()
+    if _winmm.waveInMessage(n, 0x0812, byref(size), None):  # DRV_QUERYFUNCTIONINSTANCEIDSIZE
+        return ""
+    tag = ctypes.create_unicode_buffer(size.value // 2 + 1)
+    return "" if _winmm.waveInMessage(n, 0x0811, tag, size.value) else tag.value  # DRV_QUERYFUNCTIONINSTANCEID
+
+
+def microphones() -> tuple[list[str], str]:
+    """All microphones and the default one, as Windows knows them. Asked every few seconds, so without anything that takes long."""
+    there, first, flags = [_tag(n) for n in range(_winmm.waveInGetNumDevs())], w.DWORD(0xFFFFFFFF), w.DWORD()
+    _winmm.waveInMessage(0xFFFFFFFF, 0x2015, byref(first), byref(flags))  # DRVM_MAPPER_PREFERRED_GET, as PortAudio asks for it too
+    return there, there[first.value] if first.value < len(there) else ""
+
+
+def microphone_names() -> list[str]:
+    """What they are called in full, in the same order. The old audio system cuts names off after 31 characters."""
+    begun, names = _ole.CoInitializeEx(None, 0) >= 0, []  # it says no in a thread that has begun in another way, and then that has to stay
+    try:
+        devices = _all_devices()
+        for tag in microphones()[0]:
+            device, properties, name = c_void_p(), c_void_p(), _Text()
+            with suppress(OSError):
+                _call(devices, 5, tag, byref(device), types=(w.LPCWSTR, POINTER(c_void_p)))  # GetDevice
+                _call(device, 4, 0, byref(properties), types=(w.DWORD, POINTER(c_void_p)))  # OpenPropertyStore, for reading
+                _call(properties, 5, byref(_FRIENDLY_NAME), byref(name), types=(POINTER(_Property), POINTER(_Text)))  # GetValue
+            names.append(ctypes.wstring_at(name.text) if name.vt == 31 and name.text else "")  # VT_LPWSTR
+            _ole.PropVariantClear(byref(name))
+            _release(properties)
+            _release(device)
+        _release(devices)
+    except OSError:  # no audio system
+        pass
+    finally:
+        if begun:
+            _ole.CoUninitialize()
+    return names
+
+
+_CONSENT = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"
+
+
+def microphone_allowed() -> bool:
+    """The switches on the page Privacy & security > Microphone: for the whole computer, for this person, and for programs that don't come from the Store."""
+    import winreg
+    for root, path in ((winreg.HKEY_LOCAL_MACHINE, _CONSENT), (winreg.HKEY_CURRENT_USER, _CONSENT), (winreg.HKEY_CURRENT_USER, _CONSENT + r"\NonPackaged")):
+        with suppress(OSError), winreg.OpenKey(root, path) as k:
+            if winreg.QueryValueEx(k, "Value")[0] == "Deny":
+                return False
+    return True
+
+
 def mic_in_use() -> bool:
     """Windows keeps a list of which app used the microphone when. An app that is using it now has no end time yet."""
     import winreg
-    base = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"
+    base = _CONSENT
 
     def names(path: str) -> list[str]:
         try:
@@ -197,7 +269,7 @@ def mic_in_use() -> bool:
     for path in [f"{base}\\{n}" for n in names(base) if n != "NonPackaged"] + [f"{base}\\NonPackaged\\{n}" for n in names(base + r"\NonPackaged")]:
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as k:
-                if winreg.QueryValueEx(k, "LastUsedTimeStop")[0] == 0 and winreg.QueryValueEx(k, "LastUsedTimeStart")[0] and "sotto" not in path.lower():
+                if winreg.QueryValueEx(k, "LastUsedTimeStop")[0] == 0 and winreg.QueryValueEx(k, "LastUsedTimeStart")[0] and not any(ours in path.lower() for ours in ("librewispr", "sotto")):
                     return True
         except OSError:
             continue

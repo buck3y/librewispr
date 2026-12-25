@@ -40,7 +40,7 @@ def test_what_was_heard_is_found_for_each_word(words, heard, found):
 def test_what_was_misheard_comes_out_right_from_then_on():
     s = Store(":memory:")
     assert teach.keep(s, "Kyra", "Kira") == "sure" and teach.keep(s, "Kubernetes", "Kubernetes") == "right" and teach.keep(s, "Siobhan", "Chevonne") == "sure"
-    assert teach.keep(s, "Nguyen", "win") == "left" and teach.keep(s, "Claude Code", "cloud code") == "sure" and teach.keep(s, "Anoushka", "") == "missed"
+    assert teach.keep(s, "Nguyen", "win") == "fits" and teach.keep(s, "Claude Code", "cloud code") == "sure" and teach.keep(s, "Anoushka", "") == "missed"
     said = "Tell Kira and Chevonne that we win if cloud code runs on Kubernetes"
     assert s.personal().fix(said)[0] == "Tell Kyra and Siobhan that we win if Claude Code runs on Kubernetes"  # an everyday word is still one
     assert {w["word"]: (w["sounds"], w["source"]) for w in s.words()}["Kyra"] == ("Kira", "you") and len(s.words()) == 6
@@ -115,7 +115,7 @@ def test_the_first_run_teaches_a_name(step, monkeypatch, tmp_path):
     monkeypatch.setattr(w.engine, "_paste", lambda *a, **k: pasted.append(a))
     speak(w, monkeypatch, "Kira, Win, Cooper Netties, Priya.", tmp_path)
     assert w.find('Heard "Kira". From now on it writes Kyra.') and w.find('Heard "Cooper Netties". From now on it writes Kubernetes.') and w.find("Priya came out right.")
-    assert any(str(c.property("text")).startswith('Heard "Win". That is an everyday word too') for c in w.items())
+    assert any(str(c.property("text")).startswith('Heard "Win". It now writes Nguyen where the sentence fits') for c in w.items())
     assert pasted == [] and [h["text"] for h in w.store.history()] == ["Hello."]  # nothing typed, nothing kept
     assert {x["word"] for x in w.store.words()} == {"Kyra", "Nguyen", "Kubernetes", "Priya"} and w.config["name"] == "Kyra"
     w.find("Start using LibreWispr").click()

@@ -15,15 +15,17 @@ user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
 HOTKEYS = {
-    "Control_R": "Right Ctrl", "Alt_R": "Right Alt", "Shift_R": "Right Shift", "Menu": "Menu", "Pause": "Pause",
+    "Control_R": "Right Ctrl", "Alt_R": "Right Alt", "Shift_R": "Right Shift", "Caps_Lock": "Caps Lock", "Control_Super": "Ctrl + Win", "Menu": "Menu", "Pause": "Pause",
     "Insert": "Insert", "Scroll_Lock": "Scroll Lock", **{f"F{n}": f"F{n}" for n in range(1, 25)},
 }
-_VK = {"Control_R": 0xA3, "Alt_R": 0xA5, "Shift_R": 0xA1, "Menu": 0x5D, "Pause": 0x13, "Insert": 0x2D, "Scroll_Lock": 0x91,
+_CAPS, _PAIR = 0x14, ((0xA2, 0xA3), (0x5B, 0x5C))  # and the keys of Ctrl + Win, on either side
+_VK = {"Control_R": 0xA3, "Alt_R": 0xA5, "Shift_R": 0xA1, "Caps_Lock": _CAPS, "Menu": 0x5D, "Pause": 0x13, "Insert": 0x2D, "Scroll_Lock": 0x91,
        **{f"F{n}": 0x6F + n for n in range(1, 25)}}
 _ESC, _SPACE, _ALTS = 0x1B, 0x20, (0xA4, 0xA5)
 _WITH_REPLY = {0x0D: "enter", **{first + n: str(n) for first in (0x30, 0x60) for n in range(1, 10)}}  # both rows of digits
 _OURS = 0x50770  # marks our own synthetic keys, so they aren't taken for the user typing
 _LRESULT = ctypes.c_ssize_t
+_LOOK_S, _RENEW_S = 2, 15  # how often to look whether the hook has to be set again, and how long no key may have come through for that
 _ULONG_PTR = ctypes.c_size_t
 
 
@@ -53,6 +55,7 @@ user32.SetWindowsHookExW.restype = w.HHOOK
 user32.CallNextHookEx.argtypes = [w.HHOOK, ctypes.c_int, w.WPARAM, w.LPARAM]
 user32.CallNextHookEx.restype = _LRESULT
 user32.UnhookWindowsHookEx.argtypes = [w.HHOOK]
+user32.SetTimer.argtypes, user32.SetTimer.restype = [w.HWND, _ULONG_PTR, w.UINT, ctypes.c_void_p], _ULONG_PTR
 user32.SendInput.argtypes = [w.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
 user32.GetForegroundWindow.restype = w.HWND
 user32.GetKeyboardLayout.restype = ctypes.c_void_p
@@ -95,8 +98,17 @@ def send_keys(events: list[tuple[int, bool]], tag: int = _OURS) -> None:
     user32.SendInput(len(events), arr, ctypes.sizeof(INPUT))
 
 
+def _is_down(*keys: int) -> bool:
+    """Is one of these held? Not for a key that a hook keeps from Windows, nor for the one that a hook is being told about."""
+    return any(user32.GetAsyncKeyState(vk) & 0x8000 for vk in keys)
+
+
+_now: dict = {"keys": None}  # the running watcher, for Desktop.key_down()
+
+
 class KeyWatcher(threading.Thread):
     REPLY, LAST = "Alt", "Alt + Shift + Z"
+    key = ""
 
     def __init__(self, hotkey: str, on_key: Callable[[str, float], None]):
         super().__init__(name="sotto-keys", daemon=True)
@@ -104,6 +116,10 @@ class KeyWatcher(threading.Thread):
         self._escape = self._down = self._reply = self._last = False
         self._swallowed: set[int] = set()  # keys whose release must be swallowed too
         self._thread_id = 0
+        self._hook = None
+        self._repeated = 0.0  # when the dictation key last repeated itself, as a held key does until another one is pressed
+        self._real = 0.0      # when Caps Lock was last heard of, if it went down together with Shift
+        self._seen = self._looked = 0.0  # when a key last came through, and the time of day at the last look
         self._ready = threading.Event()
         self._ask = 0
         self._since = math.inf  # when the dictation key went down, if no other key was pressed after it
@@ -112,10 +128,41 @@ class KeyWatcher(threading.Thread):
         self.watch_paste = False  # say when somebody pastes by hand: only while a new picture is on the clipboard
         self.on_edit: Callable[[str], None] = lambda key: None
         self.set_hotkey(hotkey)
+        _now["keys"] = self
 
     def set_hotkey(self, name: str) -> None:
-        self.code = _VK.get(name, _VK["Control_R"])
-        self._down = False
+        self.pair = name == "Control_Super"
+        self.code = 0 if self.pair else _VK.get(name, _VK["Control_R"])
+        self._down, self._repeated = False, 0.0
+        if self.code == _CAPS and self.key != name and user32.GetKeyState(_CAPS) & 1:
+            send_keys([(_CAPS, True), (_CAPS, False)])  # from now on it's for talking, so capitals mustn't be on for no visible reason
+        self.key = name
+
+    def held(self) -> bool:
+        """Is the dictation key down? Windows can't say that of Caps Lock, because it never hears about it. Should its release have got lost, the key has stopped
+        repeating itself. Keys that programs press never do that, so it only counts for one that has."""
+        return self._down and not (self._repeated and time.monotonic() - self._repeated > 2)
+
+    def _dictation(self, vk: int, down: bool, now: float) -> bool:
+        """The dictation key goes down or up, or one of the two. True to keep it from Windows, or Caps Lock would switch capitals on."""
+        caps = self.code == _CAPS
+        if caps:
+            if down and not self._down and now - self._real > 1.5:  # it isn't repeating itself
+                self._real = now if _is_down(0x10) else 0.0
+            if self._real:  # with Shift, it does what it always did
+                self._real = now if down else 0.0
+                return False
+        if self.pair:
+            down = down and all(vk in part or _is_down(*part) for part in _PAIR)
+        if down == self._down:  # holding a key repeats it
+            self._repeated = now if down else 0.0
+            return caps
+        self._down, self._since, self._repeated = down, now, 0.0
+        self._reply = down and _is_down(*(alt for alt in _ALTS if alt != self.code))
+        if down and self.pair:
+            send_keys([(0xE8, True), (0xE8, False)])  # a key without a meaning. After Win alone, the Start menu would open
+        self.on_key("reply" if self._reply else "down" if down else "up", now)
+        return caps
 
     def set_ask(self, sign: str) -> None:
         self._ask = user32.VkKeyScanW(ord(sign)) & 0xFF if sign else 0  # wherever it is on this keyboard
@@ -167,12 +214,9 @@ class KeyWatcher(threading.Thread):
             return False
         down = message in (0x0100, 0x0104)  # WM_KEYDOWN, WM_SYSKEYDOWN
         now = time.monotonic()
-        if k.vk == self.code:
-            if down != self._down:  # holding a key repeats it
-                self._down, self._since = down, now
-                self._reply = down and any(user32.GetAsyncKeyState(vk) & 0x8000 for vk in _ALTS if vk != self.code)
-                self.on_key("reply" if self._reply else "down" if down else "up", now)
-            return False
+        if k.vk == self.code or self.pair and any(k.vk in part for part in _PAIR):
+            return self._dictation(k.vk, down, now)
+        self._repeated = 0.0 if down else self._repeated
         if not down:
             swallow = k.vk in self._swallowed
             self._swallowed.discard(k.vk)
@@ -204,20 +248,38 @@ class KeyWatcher(threading.Thread):
             self.on_edit(done)
         return False
 
+    def _renew(self) -> None:
+        """Windows takes a keyboard hook away without a word when an answer took it too long, for example while the computer wakes up. From then on no key
+        would do anything until LibreWispr is started again. So when none has come through for a while, or the computer has slept, set it again: first the
+        new one, then the old one goes. In between, no key can come in, because this thread is the one that gets them."""
+        now, today = time.monotonic(), time.time()
+        slept, self._looked = today - self._looked > 5 * _LOOK_S, today
+        if self._hook and not slept and now - self._seen < _RENEW_S:
+            return
+        self._seen = now
+        if new := user32.SetWindowsHookExW(13, self._proc, kernel32.GetModuleHandleW(None), 0):  # WH_KEYBOARD_LL
+            old, self._hook = self._hook, new
+            self._swallowed.clear()  # nobody has been holding a key without repeating it for as long as that
+            if old:
+                user32.UnhookWindowsHookEx(old)
+
     def run(self) -> None:
         def proc(n, message, lparam):
+            self._seen = time.monotonic()
             if n == 0 and self._handle(message, ctypes.cast(lparam, ctypes.POINTER(_KBD)).contents):
                 return 1
             return user32.CallNextHookEx(None, n, message, lparam)
         self._proc = _HOOKPROC(proc)  # keep a reference for as long as the hook lives
         self._thread_id = kernel32.GetCurrentThreadId()
-        hook = user32.SetWindowsHookExW(13, self._proc, kernel32.GetModuleHandleW(None), 0)  # WH_KEYBOARD_LL
+        self._renew()
+        user32.SetTimer(None, 0, _LOOK_S * 1000, None)
         self._ready.set()
         msg = w.MSG()
-        while hook and user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-            pass
-        if hook:
-            user32.UnhookWindowsHookEx(hook)
+        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            if msg.message == 0x0113:  # WM_TIMER
+                self._renew()
+        if self._hook:
+            user32.UnhookWindowsHookEx(self._hook)
 
 
 def _program(hwnd) -> tuple[str, int]:
@@ -378,7 +440,9 @@ class Desktop:
         return any(user32.GetAsyncKeyState(vk) & 0x8000 for vk in (0x10, 0x11, 0x12, 0x5B, 0x5C))
 
     def key_down(self, name: str) -> bool:
-        return bool(user32.GetAsyncKeyState(_VK.get(name, 0xA3)) & 0x8000)
+        if name == "Caps_Lock":
+            return bool(_now["keys"] and _now["keys"].held())
+        return all(_is_down(*part) for part in _PAIR) if name == "Control_Super" else _is_down(_VK.get(name, 0xA3))
 
     def clipboard_serial(self) -> int:
         """Goes up whenever anyone copies something."""

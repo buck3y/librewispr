@@ -51,8 +51,8 @@ def test_what_was_taken_back_on_purpose_is_gone(desk):
 
 def test_the_last_of_twenty_minutes_is_announced(desk, monkeypatch):
     e, stopped = desk.engine, []
-    e.recorder = SimpleNamespace(seconds=1140, vad=SimpleNamespace(spoke=True, quiet_ms=0))
-    e.session, e._state, e._free = SimpleNamespace(asking=False, remark=""), "recording", True
+    e.recorder = SimpleNamespace(seconds=1140, muted=False, source=SimpleNamespace(name=""), vad=SimpleNamespace(spoke=True, quiet_ms=0))
+    e.session, e._state, e._free = SimpleNamespace(asking=False, remark="", reply=None), "recording", True
     monkeypatch.setattr(e, "stop", lambda: stopped.append(1))
     e._started = time.monotonic() - 18 * 60
     e._watchdog()

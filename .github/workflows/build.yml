@@ -25,7 +25,7 @@ jobs:
       matrix:
         os: ${{ inputs.only && fromJSON(format('["{0}"]', inputs.only)) || fromJSON('["ubuntu-22.04", "macos-15", "windows-2025"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40  # on Windows the tests alone take 18
+    timeout-minutes: 50  # on Windows the tests alone take 18
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -49,6 +49,11 @@ jobs:
         if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; uv run python tests/tools/programs.py google-chrome firefox'
         env: { SOTTO_SHOTS: shots }
+      - name: Caps Lock and Ctrl + Super as the dictation key, hundreds of times (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; .venv/bin/python tests/tools/capslock.py'
+          for key in Caps_Lock Control_Super; do KEY=$key xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; .venv/bin/python tests/tools/quickly.py $KEY 100'; done
       - name: What `librewispr connect` sets up, with the running app (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -81,9 +86,20 @@ jobs:
         if: runner.os != 'Linux'
         run: uv run python tests/tools/platform_e2e.py models
         env: { SOTTO_SHOTS: shots }
+      - name: The same with the keys that people from Wispr Flow are used to (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: for key in Caps_Lock Control_Super; do SOTTO_TEST_KEY=$key uv run python tests/tools/platform_e2e.py models || exit 1; done
+      - name: The same with the globe key (macOS)
+        if: runner.os == 'macOS'
+        run: uv run python tests/tools/platform_e2e.py models
+        env: { SOTTO_TEST_KEY: Fn }
       - uses: LABSN/sound-ci-helpers@8d23f568d34e481a2ce2bc94445795476d29b53a  # v1.0.5: a made-up sound card
         if: runner.os != 'Linux' && !cancelled()
         continue-on-error: true
+      - name: Microphones that come and go
+        if: runner.os != 'Linux' && !cancelled()
+        run: uv run python -u tests/tools/microphones.py
       - name: Only the captured app is heard (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; SOTTO_TEST_PULSE=yes tests/tools/quiet.sh .venv/bin/python tests/tools/hearing.py'

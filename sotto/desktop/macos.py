@@ -2,18 +2,22 @@
 from __future__ import annotations
 
 import ctypes
+import functools
 import math
 import subprocess
 import threading
 import time
 from collections.abc import Callable
+from contextlib import suppress
 
 import AppKit
 import ApplicationServices as AX
+import CoreFoundation as CF
 import objc
 import Quartz as Q
 
-from .. import project
+from .. import __version__, project
+from ..system import folder
 from . import ASK_S, stroke
 
 HOTKEYS = {"Alt_R": "Right Option", "Super_R": "Right Command", "Fn": "Fn", "Control_R": "Right Control", "Shift_R": "Right Shift",
@@ -70,13 +74,104 @@ def key_for(letter: str) -> int:
     return usual  # layouts without Latin letters: there, shortcuts are where they are on a US keyboard
 
 
+# What "Press the globe key to" in the settings of macOS is set to. Fn is the same key, so whatever it says there would happen with each dictation as well.
+_GLOBE = folder("DATA") / "globe"  # what it was before, once we have changed it
+_DOES = {1: "no longer changes the input source", 2: "no longer opens the emoji window", 3: "no longer starts Apple's dictation"}
+
+
+def globe(to: int | None = None) -> int:
+    """The number that stands for it, or set it to that: 0 does nothing. Only for the main thread. Apple describes neither the setting nor these two functions,
+    which its own settings use. Written straight into the settings, it would only count after logging in again."""
+    domain, key = "com.apple.HIToolbox", "AppleFnUsageType"
+    with suppress(OSError, AttributeError):
+        carbon = ctypes.CDLL("/System/Library/Frameworks/Carbon.framework/Carbon")
+        if to is None:
+            carbon.TISGetFnUsageType.restype = ctypes.c_long
+            return carbon.TISGetFnUsageType() & 0xFFFFFFFF
+        carbon.TISUpdateFnUsageType.argtypes = [ctypes.c_long]
+        carbon.TISUpdateFnUsageType(to)
+    if to is not None:
+        CF.CFPreferencesSetAppValue(key, to, domain)
+        CF.CFPreferencesAppSynchronize(domain)
+        return to
+    was = CF.CFPreferencesCopyAppValue(key, domain)
+    return 2 if was is None else int(was)  # what a Mac does that nobody has changed
+
+
+@functools.cache
+def version() -> tuple[int, ...]:
+    """Which macOS this is. From Apple's own tool, because macOS tells programs that were built for an older one a wrong number."""
+    try:
+        said = subprocess.run(["/usr/bin/sw_vers", "-productVersion"], capture_output=True, text=True, timeout=5).stdout
+        return tuple(int(n) for n in said.strip().split(".")[:2])
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return (0,)
+
+
+_ALLOWED = folder("DATA") / "allowed"  # the version of LibreWispr that had the permission last
+_before = (folder("DATA") / "sotto.db").exists()  # somebody has used LibreWispr here before today
+_state = {"works": False, "since the start": None}  # has the key watcher been given a key, and has LibreWispr been in the list all the time?
+
+
 def permission() -> str:
-    return "" if AX.AXIsProcessTrusted() else "Let LibreWispr notice your dictation key and type into your other apps. macOS calls it Accessibility."
+    """What the user still has to allow, in the words that this macOS uses. An update can take the permission away: to macOS it's another program, because
+    there is no paid certificate that says it's the same one. The entry in the list stays, looks as if it were on, and only taking it out helps."""
+    now, listed = version(), bool(AX.AXIsProcessTrusted())
+    strict = now >= (27, 3)  # from there on, being in the list isn't enough: somebody can allow it for some apps only, and then no key arrives
+    _state["since the start"] = listed and _state["since the start"] is not False
+    if listed and (not strict or _state["works"] or Q.CGPreflightPostEventAccess()):
+        _remember()
+        return ""
+    page = "System & App Protection Override" if strict else "Device Control & Data Access" if now >= (27, 0) else "Accessibility"
+    which = " Choose Override System Protections. With Choose Apps, the key does nothing. The red warning is the same for every app that needs this." if strict else ""
+    again = "take LibreWispr out of the list with the minus button, and add it again with +." + (which or " Switching it off and on is not enough.")
+    if listed and not _state["since the start"]:
+        return "macOS allows it now. If your dictation key does nothing yet, quit LibreWispr and open it again."
+    if listed:
+        return f"macOS keeps your dictation key from LibreWispr, because it was allowed for some apps only. Under {page}, {again}"
+    if (had := _last_allowed()) and had != __version__:
+        return f"Since the update, macOS no longer lets LibreWispr notice your dictation key and type into your other apps. Under {page}, {again}"
+    told = f"Let LibreWispr notice your dictation key and type into your other apps. macOS calls it {page}."
+    if _before and not had:
+        return f"{told} If it's in the list already, {again}"
+    return told + (f" In that list, press + and choose LibreWispr.{which}" if strict else "")
+
+
+def _last_allowed() -> str:
+    try:
+        return _ALLOWED.read_text().strip()
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def _remember() -> None:
+    if _last_allowed() != __version__:
+        with suppress(OSError):
+            _ALLOWED.parent.mkdir(parents=True, exist_ok=True)
+            _ALLOWED.write_text(__version__)
 
 
 def ask_permission() -> None:
     AX.AXIsProcessTrustedWithOptions({AX.kAXTrustedCheckOptionPrompt: True})
     subprocess.Popen(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"])
+
+
+class _Address(ctypes.Structure):  # AudioObjectPropertyAddress
+    _fields_ = [("what", ctypes.c_uint32), ("scope", ctypes.c_uint32), ("element", ctypes.c_uint32)]
+
+
+def microphones() -> list[bytes]:
+    """The numbers of all sound devices and of the default microphone, as macOS keeps them. Asked every few seconds: other numbers mean that something has changed."""
+    sound, out = ctypes.CDLL("/System/Library/Frameworks/CoreAudio.framework/CoreAudio"), []
+    for what in (b"dev#", b"dIn "):  # kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultInputDevice
+        where, size = _Address(int.from_bytes(what, "big"), int.from_bytes(b"glob", "big"), 0), ctypes.c_uint32()
+        system = ctypes.c_uint32(1)  # kAudioObjectSystemObject
+        if sound.AudioObjectGetPropertyDataSize(system, ctypes.byref(where), 0, None, ctypes.byref(size)):
+            continue
+        data = ctypes.create_string_buffer(size.value)
+        if not sound.AudioObjectGetPropertyData(system, ctypes.byref(where), 0, None, ctypes.byref(size), data):
+            out.append(data.raw[:size.value])
+    return out
 
 
 class KeyWatcher(threading.Thread):
@@ -102,6 +197,26 @@ class KeyWatcher(threading.Thread):
         self.name = name if name in _CODES else "Alt_R"
         self.code = _CODES[self.name]
         self._down = False
+
+    def quiet_globe(self) -> tuple | None:
+        """Fn is the dictation key from now on, so nothing else may happen when it's pressed: (what has changed, the way back). Done once. Whoever changes it
+        back in the settings of macOS keeps it that way. When another dictation key is chosen, it is again as it was."""
+        try:
+            before = int(_GLOBE.read_text()) if _GLOBE.exists() else None
+            if self.name != "Fn":
+                if before is not None:
+                    _GLOBE.unlink()
+                    if globe() == 0:
+                        globe(before)
+                return None
+            if before is not None or (now := globe()) == 0:
+                return None
+            _GLOBE.parent.mkdir(parents=True, exist_ok=True)
+            _GLOBE.write_text(str(now))  # first, so that the way back isn't lost whatever happens
+            globe(0)
+        except (OSError, ValueError):
+            return None
+        return f"The globe key {_DOES.get(now, 'does nothing else any more')}", lambda: globe(now)
 
     def set_ask(self, sign: str) -> None:
         self._ask = _ASK.get(sign)
@@ -156,6 +271,7 @@ class KeyWatcher(threading.Thread):
             return False
         if Q.CGEventGetIntegerValueField(event, Q.kCGEventSourceUserData) == _OURS:
             return False
+        _state["works"] = True
         if kind == Q.kCGEventLeftMouseDown:
             self.on_key("click", time.monotonic())
             return False
@@ -217,6 +333,16 @@ class KeyWatcher(threading.Thread):
                 Q.CGEventTapEnable(self._tap, True)
                 Q.CFRunLoopRun()
                 return
+
+
+TRANSIENT = "org.nspasteboard.TransientType"  # nspasteboard.org: it's only there for a moment. Maccy, Alfred, Raycast and others don't keep what is marked like this
+
+
+class _Words(AppKit.NSObject):
+    """Hands our words over when an app comes for them, so that we know when that was."""
+
+    def pasteboard_item_provideDataForType_(self, _board, item, kind):
+        item.setString_forType_(self.words.fetched(), kind)
 
 
 class Desktop:
@@ -301,6 +427,40 @@ class Desktop:
     def clipboard_serial(self) -> int:
         """Goes up whenever anyone copies something."""
         return int(AppKit.NSPasteboard.generalPasteboard().changeCount())
+
+    def put(self, words) -> bool:
+        """Our own words, for as long as it takes to paste them, with the mark that keeps them out of clipboard histories. Qt can't set one here.
+        False if that didn't work: then they go there without it, because arriving matters more."""
+        with suppress(Exception):
+            board, item, self._words = AppKit.NSPasteboard.generalPasteboard(), AppKit.NSPasteboardItem.alloc().init(), _Words.alloc().init()
+            self._words.words = words
+            item.setDataProvider_forTypes_(self._words, [AppKit.NSPasteboardTypeString])
+            item.setData_forType_(AppKit.NSData.data(), TRANSIENT)
+            board.clearContents()
+            return bool(board.writeObjects_([item]))
+        return False
+
+    def kept(self, seconds: float) -> list[list[tuple]]:
+        """What the user has copied, in every form there is. Qt only knows the usual ones. It would leave out, for one, the mark that says that it's a password."""
+        end, out = time.monotonic() + seconds, []
+        with suppress(Exception):
+            for item in AppKit.NSPasteboard.generalPasteboard().pasteboardItems() or []:
+                forms = [(kind, data) for kind in item.types() if time.monotonic() < end and (data := item.dataForType_(kind)) is not None]
+                out += [forms] if forms else []
+        return out
+
+    def put_back(self, kept: list[list[tuple]]) -> bool:
+        """The same again, form by form, and without any mark of ours."""
+        with suppress(Exception):
+            items = []
+            for forms in kept:
+                items.append(item := AppKit.NSPasteboardItem.alloc().init())
+                for kind, data in forms:
+                    item.setData_forType_(data, kind)
+            board = AppKit.NSPasteboard.generalPasteboard()
+            board.clearContents()
+            return bool(board.writeObjects_(items))
+        return False
 
     def clicked(self) -> bool:
         return False  # the event tap reports clicks

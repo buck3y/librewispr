@@ -132,7 +132,7 @@ def keep(store, word: str, heard: str) -> str:
     if not wrong:
         return "right" if heard else "missed"
     out, hints = store.personal().fix(f"Ask {heard} about it.")
-    return "sure" if word in out else "fits" if any(h.word == word for h in hints) else "left"
+    return "sure" if word in out and not (everyday and " " not in heard) else "fits" if word in out or any(h.word == word for h in hints) else "left"
 
 
 def loudness(pcm: bytes) -> float:

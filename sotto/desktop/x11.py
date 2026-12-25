@@ -23,7 +23,7 @@ from .. import project
 from . import ASK_S, stroke
 
 HOTKEYS = {  # keysym name -> label
-    "Control_R": "Right Ctrl", "Alt_R": "Right Alt", "Shift_R": "Right Shift", "Super_R": "Right Super",
+    "Control_R": "Right Ctrl", "Alt_R": "Right Alt", "Shift_R": "Right Shift", "Super_R": "Right Super", "Caps_Lock": "Caps Lock", "Control_Super": "Ctrl + Super",
     "Menu": "Menu", "Pause": "Pause", "Insert": "Insert", "Scroll_Lock": "Scroll Lock",
     **{f"F{n}": f"F{n}" for n in range(1, 21)},
 }
@@ -50,10 +50,49 @@ def _ignore(*_):
 
 
 def keycode(d, name: str) -> int:
-    code = d.keysym_to_keycode(XK.string_to_keysym(name))
+    sym = XK.string_to_keysym(name)
+    code = d.keysym_to_keycode(sym)
     if not code and name == "Alt_R":
         code = d.keysym_to_keycode(XK.string_to_keysym("ISO_Level3_Shift"))
+    if name == "Caps_Lock" and code and d.keycode_to_keysym(code, 0) != sym:
+        return 0  # on this keyboard it changes the language, say, and capitals only come with Shift. Each dictation would change it as well
     return code
+
+
+def pair(d) -> tuple[set[int], set[int]]:
+    """The keys of Ctrl + Super, on either side."""
+    return tuple({d.keysym_to_keycode(XK.string_to_keysym(f"{name}_{side}")) for side in "LR"} - {0} for name in ("Control", "Super"))
+
+
+class _UseXkb(rq.ReplyRequest):
+    """The X server's keyboard extension wants to be greeted first. python-xlib doesn't know it."""
+    _request = rq.Struct(rq.Card8("opcode"), rq.Opcode(0), rq.RequestLength(), rq.Card16("major"), rq.Card16("minor"))
+    _reply = rq.Struct(rq.ReplyCode(), rq.Bool("supported"), rq.Card16("sequence_number"), rq.ReplyLength(), rq.Card16("major"), rq.Card16("minor"), rq.Pad(20))
+
+
+class _LockModifiers(rq.Request):
+    """XkbLatchLockState: whether capitals are on, whatever they were before."""
+    _request = rq.Struct(rq.Card8("opcode"), rq.Opcode(5), rq.RequestLength(), rq.Card16("device"), rq.Card8("which"), rq.Card8("on"), rq.Bool("lock_group"), rq.Card8("group"),
+                         rq.Card8("latches"), rq.Card8("latched"), rq.Pad(1), rq.Bool("latch_group"), rq.Int16("group_latch"))
+
+
+_sent: list[tuple[int, int, float]] = []  # what we have pressed ourselves and the watcher hasn't heard of yet: Ctrl + V has a Ctrl too, which isn't the user's
+
+
+def press(d, kind: int, code: int) -> None:
+    """Press a key, or let it go."""
+    _sent.append((kind, code, time.monotonic()))
+    xtest.fake_input(d, kind, code)
+
+
+def _pressed_by_us(kind: int, code: int) -> bool:
+    """Is this one of those? Each is told once."""
+    while _sent and time.monotonic() - _sent[0][2] > 1:
+        _sent.pop(0)
+    mine = next((s for s in _sent if s[:2] == (kind, code)), None)
+    if mine:
+        _sent.remove(mine)
+    return bool(mine)
 
 
 _EDITS = {XK.XK_BackSpace: "back", XK.XK_Delete: "delete", XK.XK_Left: "left", XK.XK_Right: "right", XK.XK_Home: "home", XK.XK_End: "end"}
@@ -63,6 +102,10 @@ _WHEEL = (4, 5, 6, 7)  # X11 calls each step of it a button. Reading back moves 
 class KeyWatcher(threading.Thread):
     """Calls on_key("down" | "up" | "other" | "escape" | "click", time) from its own thread."""
     REPLY, LAST = "Alt", "Alt + Shift + Z"
+    key, pair = "", ()        # the setting, and the keys of Ctrl + Super if that's it
+    _xkb = 0                  # the number of the keyboard extension
+    _capitals = False         # what Shift + Caps Lock has chosen, while Caps Lock is the dictation key
+    _caps_held = _real = False  # Caps Lock is down, and it went down with Shift
 
     def __init__(self, hotkey: str, on_key: Callable[[str, float], None]):
         super().__init__(name="sotto-keys", daemon=True)
@@ -84,6 +127,7 @@ class KeyWatcher(threading.Thread):
         self._want_last = self._has_last = False
         self._holding = False  # the reply key is down, and the keyboard is ours
         self._ask = ""  # and that key is only ours once the dictation key has been held for a moment
+        self._mods: set[int] = set()  # Ctrl, Shift and Super, as they were when each key was pressed: asked for afterwards, they may have been let go
         self._wake_r, self._wake_w = os.pipe()
         self._running = True
         self.letters: dict[str, str] = {}
@@ -97,9 +141,48 @@ class KeyWatcher(threading.Thread):
         self.set_hotkey(hotkey)
 
     def set_hotkey(self, name: str) -> None:
-        self.code = keycode(self.d, name)
+        self.pair = pair(self.d) if name == "Control_Super" else ()
+        self.code = 0 if self.pair else keycode(self.d, name)
         self._down = False
-        self._mask = next((1 << n for n, codes in enumerate(self.d.get_modifier_mapping()) if self.code and self.code in codes), 0)  # how other keys see it while it's held
+        parts = [min(p, default=0) for p in self.pair] or [self.code]
+        self._mask = sum({1 << n for n, codes in enumerate(self.d.get_modifier_mapping()) for part in parts if part and part in codes})  # how other keys see it while it's held
+        if name == "Caps_Lock" and self.key != name:
+            self._capitals = False  # from now on Caps Lock is for talking, so they mustn't be on for no visible reason
+            self._xkb = self._xkb or self._greet()
+            self._lock()
+        self.key = name
+
+    def _greet(self) -> int:
+        found = self.d.query_extension("XKEYBOARD")
+        if not found or not found.present:
+            return 0
+        _UseXkb(display=self.d.display, opcode=found.major_opcode, major=1, minor=0)
+        return found.major_opcode
+
+    def _lock(self) -> None:
+        """X11 switches capitals on by itself when Caps Lock is pressed, and nothing can keep it from that. So say what they are to be, right after. Pressing the
+        key once more by program would change them back too, but if anything came in between, they would stay on."""
+        if self._xkb:
+            _LockModifiers(display=self.d.display, opcode=self._xkb, device=0x100, which=X.LockMask, on=X.LockMask if self._capitals else 0,
+                           lock_group=0, group=0, latches=0, latched=0, latch_group=0, group_latch=0)
+            self.d.flush()
+
+    def _for_capitals(self, pressed: bool, shifts: set[int]) -> bool:
+        """Caps Lock went down or up, and it's the dictation key. True if that's about capitals: together with Shift."""
+        if pressed and not self._caps_held and self._held(shifts):
+            self._real, self._capitals = True, not self._capitals
+        self._caps_held = pressed
+        self._lock()
+        real, self._real = self._real, self._real and pressed
+        return real
+
+    def _dictates(self, code: int, pressed: bool) -> bool | None:
+        """Is the dictation key held now? None if another key was pressed."""
+        if not self.pair:
+            return pressed if code == self.code else None
+        if not any(code in part for part in self.pair):
+            return None
+        return pressed and all(code in part or self._held(part) for part in self.pair)
 
     def _pretenders(self) -> set[int]:
         """The devices that programs press keys and buttons with."""
@@ -180,6 +263,7 @@ class KeyWatcher(threading.Thread):
         # combination is taken. The held hotkey itself is usually a modifier, and that one comes first:
         # someone may press both keys at almost the same moment.
         states = [0, X.ControlMask, X.ShiftMask, X.Mod1Mask, X.Mod4Mask, X.Mod5Mask, *(m | X.ShiftMask for m in (X.ControlMask, X.Mod1Mask, X.Mod4Mask, X.Mod5Mask))]
+        states += [self._mask, self._mask | X.ShiftMask] if self.pair else []
         for held in sorted(states, key=lambda s: s != self._mask):
             for code in codes:
                 for lock in (0, X.LockMask, X.Mod2Mask, X.LockMask | X.Mod2Mask):
@@ -217,16 +301,24 @@ class KeyWatcher(threading.Thread):
         keys = self.d.query_keymap()
         return any(keys[c // 8] & (1 << (c % 8)) for c in codes)
 
+    def _held(self, codes: set[int]) -> bool:
+        """Was one of these down when the key was pressed that this is about? Should its release ever have got lost, it doesn't count: then it's up, and nothing more about it is on its way."""
+        if not self._mods & codes:
+            return False
+        if not self._pressed(codes) and not self.d.pending_events():
+            self._mods -= codes
+            return False
+        return True
+
     def run(self) -> None:
         esc, letters, ask, with_it, shifted = self.d.keysym_to_keycode(XK.XK_Escape), {}, 0, {}, False
         enters = {self.d.keysym_to_keycode(k) for k in (XK.XK_Return, XK.XK_KP_Enter)}
         digits = {self.d.keysym_to_keycode(key + n): str(n) for key in (XK.XK_0, XK.XK_KP_0) for n in range(1, 10)}
         alts = {keycode(self.d, "Alt_R"), self.d.keysym_to_keycode(XK.XK_Alt_L)} - {0}
         shifts = {self.d.keysym_to_keycode(k) for k in (XK.XK_Shift_L, XK.XK_Shift_R)}
-        controls = {self.d.keysym_to_keycode(k) for k in (XK.XK_Control_L, XK.XK_Control_R)}
+        controls, supers = pair(self.d)
         z, z_down = self.d.keysym_to_keycode(XK.XK_z), False
         v, insert = self.d.keysym_to_keycode(XK.XK_v), self.d.keysym_to_keycode(XK.XK_Insert)
-        held: set[int] = set()  # of Ctrl and Shift, as it was when each key was pressed: asked for afterwards, they may have been let go
         due = None  # when the key for asking becomes ours. Another key before that, and it stays the app's
         while self._running:
             if not self.d.pending_events():
@@ -236,7 +328,7 @@ class KeyWatcher(threading.Thread):
                     with_it[self.d.keysym_to_keycode(ask)] = "ask"
                     continue
                 ready, _, _ = select.select([self.d.fileno(), self._wake_r], [], [], max(0, due - time.monotonic()) if due else 0.3 if self._holding else None)
-                if not ready and not self._pressed({self.code}):
+                if not ready and not all(self._pressed(part) for part in self.pair or ({self.code},)):
                     self._hold(False)  # should its release ever get lost, the keyboard must not stay ours
                 if self._wake_r in ready:
                     os.read(self._wake_r, 64)
@@ -248,9 +340,9 @@ class KeyWatcher(threading.Thread):
             ev = self.d.next_event()
             kind = getattr(ev, "evtype", None)
             by_hand = False
-            if kind in (_RAW_BUTTON, _RAW_PRESS):
+            if kind in (_RAW_BUTTON, _RAW_PRESS, _RAW_RELEASE):
                 by_hand = bool(self._pretend) and struct.unpack("=HIIH", bytes(ev._data["data"])[:12])[3] not in self._pretend
-                self.touched = time.monotonic() if by_hand else self.touched
+                self.touched = time.monotonic() if by_hand and kind != _RAW_RELEASE else self.touched
             if kind == _RAW_BUTTON:
                 if struct.unpack("=HII", bytes(ev._data["data"])[:10])[2] not in _WHEEL:
                     self.on_key("click", time.monotonic())
@@ -261,6 +353,7 @@ class KeyWatcher(threading.Thread):
                 continue
             code = struct.unpack("=HII", bytes(ev._data["data"])[:10])[2]
             now = time.monotonic()
+            ours = not by_hand and _pressed_by_us(X.KeyPress if kind == _RAW_PRESS else X.KeyRelease, code)
             if code in shifts:
                 shifted = kind == _RAW_PRESS
             if code == z:
@@ -269,16 +362,18 @@ class KeyWatcher(threading.Thread):
                     if not again:
                         self.on_key("last", now)
                     continue
-            if code in controls or code in shifts:
-                (held.add if kind == _RAW_PRESS else held.discard)(code)
-            if self.watch_paste and kind == _RAW_PRESS and code in (v, insert) and (by_hand or now >= self._muted_until) and held & (controls if code == v else shifts):
+            if not ours and (code in controls or code in shifts or code in supers):
+                (self._mods.add if kind == _RAW_PRESS else self._mods.discard)(code)
+            if self.watch_paste and kind == _RAW_PRESS and code in (v, insert) and (by_hand or now >= self._muted_until) and self._mods & (controls if code == v else shifts):
                 self.on_key("pasted", now)
-            if code == self.code:
-                down = kind == _RAW_PRESS
+            if code == self.code and self.key == "Caps_Lock" and self._for_capitals(kind == _RAW_PRESS, shifts):
+                continue
+            down = None if ours else self._dictates(code, kind == _RAW_PRESS)
+            if down is not None:
                 if down != self._down:  # raw events can repeat while held
                     self._down = down
                     due = None
-                    if down and self._pressed(alts - {code}):
+                    if down and self._pressed(alts - {self.code}):
                         if self._hold(True):
                             self.on_key("reply", now)
                         continue
@@ -492,9 +587,9 @@ def type_out(words: str, stopped=lambda: False) -> bool:
         spare = [first + i for i, syms in reversed(list(enumerate(table))) if not any(syms)][:24]
         caps = state & X.LockMask
 
-        def press(code: int, *held: int) -> None:
+        def stroke(code: int, *held: int) -> None:
             for c, kind in [*((h, X.KeyPress) for h in held), (code, X.KeyPress), (code, X.KeyRelease), *((h, X.KeyRelease) for h in reversed(held))]:
-                xtest.fake_input(d, kind, c)
+                press(d, kind, c)
             d.sync()
             time.sleep(0.014)
 
@@ -519,11 +614,11 @@ def type_out(words: str, stopped=lambda: False) -> bool:
             code, level = where.get(sym, (0, 0))
             if sym in there:
                 shifted = bool(level % 4) != bool(caps and words[i].isalpha())
-                press(code, *([alt] if level >= 4 else []), *([shift] if shifted else []))
+                stroke(code, *([alt] if level >= 4 else []), *([shift] if shifted else []))
             elif spare:
                 if sym not in lent:
                     lend([s for s in syms[i:] if s not in there])
-                press(lent[sym])
+                stroke(lent[sym])
             else:
                 return False
         return True
@@ -579,16 +674,16 @@ def swap(words: str, target: dict, stopped, done) -> None:
             focus = now.id if up and up != root else 0
         return now.id == focus
 
-    def press(name: str, times: int, *with_it: str) -> bool:
+    def tap(name: str, times: int, *with_it: str) -> bool:
         if stopped() or not in_front():
             return False
         for h in with_it:
-            xtest.fake_input(d, X.KeyPress, codes[h])
+            press(d, X.KeyPress, codes[h])
         for _ in range(times):
-            xtest.fake_input(d, X.KeyPress, codes[name])
-            xtest.fake_input(d, X.KeyRelease, codes[name])
+            press(d, X.KeyPress, codes[name])
+            press(d, X.KeyRelease, codes[name])
         for h in reversed(with_it):
-            xtest.fake_input(d, X.KeyRelease, codes[h])
+            press(d, X.KeyRelease, codes[h])
         d.sync()
         return True
 
@@ -621,7 +716,7 @@ def swap(words: str, target: dict, stopped, done) -> None:
         got, steps = "", 0
         while got != words:
             n = _at_once(words[:len(words) - len(got)]) if got else 1
-            if not press("Left", n, "Shift_L"):
+            if not tap("Left", n, "Shift_L"):
                 break
             steps += 1
             before, whole, end = got, words[len(words) - len(got) - n:], time.monotonic() + (0.5 if not got else 0.8)
@@ -635,13 +730,13 @@ def swap(words: str, target: dict, stopped, done) -> None:
             if not words.endswith(got):
                 break
         now = time.monotonic()
-        if got == words and press("v", 1, "Control_L"):
+        if got == words and tap("v", 1, "Control_L"):
             tell(now)
             return
         # Take it back: one key too many by one the other way. After that, an arrow without Shift goes to where the cursor was. If another window
         # has come to the front, as soon as this one is back, or the next letter somebody types there would replace what is highlighted.
         end, back = time.monotonic() + 60, ["Shift_L"] if steps == 1 else []
-        while steps and not press("Right", 1, *back) and not stopped() and time.monotonic() < end:
+        while steps and not tap("Right", 1, *back) and not stopped() and time.monotonic() < end:
             tell(0.0)
             time.sleep(0.02)
     except (error.XError, error.ConnectionClosedError, OSError, TypeError, ValueError):
@@ -839,8 +934,8 @@ class Desktop:
         return bool(self.root.query_pointer().mask & (X.ShiftMask | X.ControlMask | X.Mod1Mask | X.Mod4Mask))
 
     def key_down(self, name: str) -> bool:
-        code = keycode(self.d, name)
-        return bool(self.d.query_keymap()[code // 8] & (1 << (code % 8)))
+        keys = self.d.query_keymap()
+        return all(any(keys[c // 8] & (1 << (c % 8)) for c in part) for part in (pair(self.d) if name == "Control_Super" else ({keycode(self.d, name)},)))
 
     read_clipboard = staticmethod(read_clipboard)
 
@@ -894,9 +989,9 @@ class Desktop:
     def _chord(self, names: list[str]) -> None:
         codes = [self.d.keysym_to_keycode(XK.string_to_keysym(n)) for n in names]
         for c in codes:
-            xtest.fake_input(self.d, X.KeyPress, c)
+            press(self.d, X.KeyPress, c)
         for c in reversed(codes):
-            xtest.fake_input(self.d, X.KeyRelease, c)
+            press(self.d, X.KeyRelease, c)
         self.d.sync()
 
     def click_region(self, window_id: int, rects: list[tuple[int, int, int, int]]) -> None:

@@ -153,9 +153,9 @@ Window {
         readonly property bool deaf: win.mode === "recording" && engine.quiet
         readonly property bool ending: win.mode === "recording" && engine.ending
         on: (win.mode === "notice" || deaf || ending) && !menu.on
-        text: deaf ? "I can't hear you. Is the microphone on?" : ending ? "One minute left" : engine.notice
-        detail: deaf || ending ? "" : engine.detail
-        action: deaf || ending ? "" : engine.action
+        text: deaf ? engine.trouble[0] : ending ? "One minute left" : engine.notice
+        detail: deaf ? engine.trouble[1] : ending ? "" : engine.detail
+        action: deaf ? engine.trouble[2] : ending ? "" : engine.action
         room: win.width - 12
         lift: win.gap + (deaf || ending || win.note ? win.tall : 8) + 10
         onActed: engine.act()
