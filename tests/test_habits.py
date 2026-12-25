@@ -67,7 +67,7 @@ def test_one_word_for_another_is_a_change_of_mind_however_often():
     for said, typed in (("staging", "production"), ("Thursday", "Friday"), ("Marcus", "Priya"), ("the staging", "the production"), ("approve", "reject")):
         assert not _harmless(said, typed)
         assert learn([ex(f"We talk about {said} number {i}, please.", f"We talk about {typed} number {i}, please.") for i in range(9)]) == []
-    for said, typed in (("patient", "pt"), ("milligrams", "mg"), ("number", "No."), ("thanks", "thx"), ("doctor", "Dr"), ("twice a day", "BD"), ("zum beispiel", "z. B."), ("and", "&"), ("e-mail", "email"), ("colour", "color"), ("cannot", "can't"), ("monday", "Mon")):
+    for said, typed in (("patient", "pt"), ("milligrams", "mg"), ("number", "No."), ("thanks", "thx"), ("history", "hx"), ("doctor", "Dr"), ("twice a day", "BD"), ("zum beispiel", "z. B."), ("and", "&"), ("e-mail", "email"), ("colour", "color"), ("cannot", "can't"), ("monday", "Mon")):
         assert _harmless(said, typed), (said, typed)
 
 
