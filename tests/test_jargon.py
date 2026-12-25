@@ -49,3 +49,18 @@ def test_names_made_of_ordinary_words_need_a_reason():
 
 def test_the_users_own_words_go_first():
     assert fix("Ask Deep Seek about the invoice", ["Deep Seek"]) == "Ask Deep Seek about the invoice"
+
+
+@pytest.mark.parametrize("said, typed", [
+    ("sudo apt install nodejs", "sudo apt install nodejs"), ("npm install es lint", "npm install eslint"), ("docker run postgress", "docker run postgres"), ("npx play wright test", "npx playwright test"), ("yarn add nextjs", "yarn add nextjs"),
+    ("npm install node js", "npm install nodejs"), ("npm install tail wind css", "npm install tailwindcss"), ("pip install -U deep seek", "pip install -U deepseek"), ("import num pie as np", "import numpy as np"), ("pip install scikit learn", "pip install scikit-learn"),
+    ("Install Tail scale on the server.", "Install Tailscale on the server."), ("Add a w s support.", "Add AWS support."), ("We import Java script files.", "We import JavaScript files."),
+    ("Run my py on the folder.", "Run mypy on the folder."), ("The my py errors are gone.", "The mypy errors are gone."), ("Edit my cron tab.", "Edit my crontab."), ("Add a cron tab entry.", "Add a crontab entry."),
+])
+def test_packages_are_small_and_in_one_piece(said, typed):
+    assert fix(said) == typed and fix(typed) == typed
+
+
+@pytest.mark.parametrize("said", ["Run my py script.", "Can you run my py file again?", "Close the cron tab in the dashboard.", "All my py files are in there."])
+def test_words_that_are_also_the_name_of_a_tool_need_a_reason(said):
+    assert fix(said) == said
