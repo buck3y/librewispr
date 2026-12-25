@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Sotto
 
@@ -22,6 +23,13 @@ Page {
         Detail { text: parent.note }
     }
     component Body: Detail {}
+    function size(mb) { return mb >= 1000 ? (mb / 1000).toFixed(1) + "\u00a0GB" : mb + "\u00a0MB" }
+    // What stands out about a model, such as "Fastest here".
+    component Mark: Rectangle {
+        property string text
+        visible: text !== ""; implicitWidth: said.implicitWidth + 16; implicitHeight: 22; radius: 11; color: Theme.hover
+        Text { id: said; anchors.centerIn: parent; text: parent.text; font.family: Theme.sans; font.pixelSize: 12; font.weight: Font.DemiBold; color: Theme.soft }
+    }
     component Strong: Text { font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
     // A model that can be downloaded and used.
     component Offer: Card {
@@ -29,20 +37,31 @@ Page {
         required property var modelData
         property bool chosen
         property bool best
+        property bool fetches: false  // using it downloads it too
         readonly property bool busy: hub.jobs[modelData.id] !== undefined && !hub.jobs[modelData.id].error
+        readonly property bool helps: modelData.helps ?? false  // it works together with the chosen one
         signal use()
         border.width: chosen && modelData.installed ? 2 : 1; border.color: chosen && modelData.installed ? Theme.ink : Theme.line
         RowLayout {
             spacing: 14
             ColumnLayout {
                 spacing: 5
-                Strong { text: card.modelData.label }
-                Body { text: card.modelData.detail + " Size: " + (card.modelData.mb >= 1000 ? (card.modelData.mb / 1000).toFixed(1) + "\u00a0GB" : card.modelData.mb + "\u00a0MB") + "." }
+                Flow {
+                    Layout.fillWidth: true; spacing: 8
+                    Strong { text: card.modelData.label; height: 22; verticalAlignment: Text.AlignVCenter }
+                    Mark { text: card.best && card.modelData.time !== undefined ? "Best for this computer" : "" }
+                    Mark { text: card.modelData.fastest ? "Fastest here" : "" }
+                    Mark { text: card.modelData.accurate ? "Most accurate" : "" }
+                }
+                Body {
+                    text: (!card.helps ? card.modelData.detail : card.modelData.installed ? "In use next to the large one: it hears the end of each dictation." : "Makes the end of each dictation instant.")
+                        + (card.modelData.time ? " " + card.modelData.time : "") + " Size:\u00a0" + page.size(card.modelData.mb) + "."
+                }
             }
-            Btn { visible: !card.modelData.installed; primary: card.best && !card.busy; text: card.busy ? "Cancel" : "Download"; onClicked: { if (card.busy) hub.cancelDownload(card.modelData.id); else { card.use(); hub.downloadModel(card.modelData.id) } } }
+            Btn { visible: !card.modelData.installed; primary: card.best && !card.busy; text: card.busy ? "Cancel" : card.helps ? "Add" : "Download"; onClicked: { if (card.busy) return hub.cancelDownload(card.modelData.id); card.use(); if (!card.fetches) hub.downloadModel(card.modelData.id) } }
             Text { visible: card.modelData.installed && card.chosen; text: "In use"; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.good }
-            Btn { visible: card.modelData.installed && !card.chosen; text: "Use"; onClicked: card.use() }
-            IconBtn { visible: card.modelData.installed && !card.chosen; glyph: "trash"; text: "Delete from disk"; onClicked: hub.removeModel(card.modelData.id) }
+            Btn { visible: card.modelData.installed && !card.chosen; text: card.helps ? "Use alone" : "Use"; onClicked: card.use() }
+            IconBtn { visible: card.modelData.installed && !card.chosen && !card.helps; glyph: "trash"; text: "Delete from disk"; onClicked: hub.removeModel(card.modelData.id) }
         }
         Job { name: card.modelData.id }
     }
@@ -65,14 +84,48 @@ Page {
     }
     ColumnLayout {
         visible: page.speechTab === "local"; Layout.fillWidth: true; spacing: 10
-        Repeater {
-            model: hub.localModels
-            Offer {
-                chosen: page.s.stt_source === "builtin" && page.s.stt_local === modelData.id; best: modelData.best
-                onUse: hub.configure({ stt_local: modelData.id, stt_source: "builtin" })
+        Card {  // the choice that most people never have to look past
+            id: top
+            readonly property var it: hub.best.card
+            border.width: it.used ? 2 : 1; border.color: it.used ? Theme.ink : Theme.line
+            RowLayout {
+                spacing: 14
+                ColumnLayout {
+                    spacing: 5
+                    Strong { text: "Best for this computer" }
+                    Body { text: top.it.label; font.pixelSize: 15; color: Theme.ink }
+                    Body { text: (top.it.adds ? "You use the large one. " + (top.it.parts.length > 1 ? "Adding the small one makes the end of each dictation instant." : "") : top.it.detail) + (top.it.time ? " " + top.it.time : "") }
+                }
+                Text { visible: top.it.used; text: "In use"; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.good }
+                Btn {
+                    visible: !top.it.used; primary: !top.it.busy
+                    text: top.it.busy ? "Cancel" : top.it.adds ? "Add, " + page.size(top.it.mb) : top.it.mb ? "Download, " + page.size(top.it.mb) : "Use"
+                    onClicked: if (top.it.busy) top.it.parts.forEach(m => hub.cancelDownload(m)); else hub.useModel(top.it.id)
+                }
             }
+            Progress { visible: top.it.busy; value: top.it.share; Layout.fillWidth: true; Layout.topMargin: 6 }
+            Body { visible: text !== ""; color: top.it.trouble ? Theme.bad : Theme.soft; text: top.it.trouble || (top.it.busy ? "Downloading " + Math.floor(top.it.share * 100) + "%" : "") }
         }
-        Body { text: "Runs on the processor, no graphics card needed. Your voice never leaves this computer."; Layout.leftMargin: 4 }
+        AbstractButton {
+            id: more
+            property bool open: !top.it.used && !top.it.adds && !top.it.busy && hub.localModels.some(m => m.installed)  // whoever chose another one sees which
+            Layout.leftMargin: 4; implicitHeight: 40; focusPolicy: Qt.TabFocus; Accessible.name: text
+            text: open ? "Hide the other speech models" : "Choose a speech model yourself"
+            onClicked: open = !open
+            Keys.onReturnPressed: click()
+            background: Rectangle { radius: 9; color: "transparent"; border.width: more.visualFocus ? 2 : 0; border.color: Theme.ink }
+            contentItem: Row {
+                spacing: 6
+                Text { text: more.text; anchors.verticalCenter: parent.verticalCenter; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; color: more.hovered ? Theme.ink : Theme.soft }
+                Icon { name: "down"; size: 14; rotation: more.open ? 180 : 0; color: more.hovered ? Theme.ink : Theme.soft; anchors.verticalCenter: parent.verticalCenter }
+            }
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+        }
+        Repeater {
+            model: more.open ? hub.localModels : []
+            Offer { chosen: page.s.stt_source === "builtin" && page.s.stt_local === modelData.id; fetches: true; onUse: hub.useModel(modelData.id) }
+        }
+        Body { text: "Your voice never leaves this computer."; Layout.leftMargin: 4 }
     }
     Card { visible: page.speechTab === "server"; Body { text: "Any server with an OpenAI-style /v1/audio/transcriptions address: llama-swap, LocalAI, speaches, vLLM and others." } ProviderForm { which: "stt"; providers: hub.speechProviders } }
     Card { visible: page.speechTab === "api"; Body { text: "Your recordings are sent to the service you choose." } ProviderForm { which: "stt"; cloud: true; providers: hub.speechProviders.filter(p => p.key) } }
@@ -93,8 +146,8 @@ Page {
         Repeater {
             model: hub.cleanupModels
             Offer {
-                chosen: page.s.llm_source === "builtin" && (page.installedCleaner ? page.installedCleaner.id : page.s.llm_local) === modelData.id; best: modelData.best
-                onUse: hub.configure({ cleanup: true, llm_source: "builtin", llm_local: modelData.id })
+                chosen: page.s.llm_source === "builtin" && (page.installedCleaner ? page.installedCleaner.id : page.s.llm_local) === modelData.id; best: modelData.best; fetches: true
+                onUse: hub.useModel(modelData.id)
             }
         }
         Body { visible: hub.cleanupModels.length > 0; Layout.leftMargin: 4; Layout.bottomMargin: 8; text: "Trained by OpenWhispr just for tidying dictation, and quick even without a graphics card. To edit by voice as well, use a larger model from one of these apps, your server or an API key." }
