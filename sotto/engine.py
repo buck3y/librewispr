@@ -266,6 +266,10 @@ class ClipboardText(QMimeData):
         self.reads.append(self.served)
         return super().retrieveData(mime, type_)
 
+    def fetched(self) -> str:
+        """The text, for an app that has come for it by another way than through Qt."""
+        return self.text()
+
 
 class Copied(threading.Thread):
     """What the user had on the clipboard, collected while the words are being worked out."""
@@ -1114,6 +1118,8 @@ class Engine(QObject):
             # Windows and macOS have forms of their own for a picture, which aren't among the formats. Without this, only a few programs could paste it again.
             if current and current.hasImage() and not current.hasText() and isinstance(image := current.imageData(), QImage) and not image.isNull():
                 self._saved.setImageData(image)
+            if hasattr(self.desktop, "kept"):  # macOS: in every form, also those that Qt doesn't know
+                self._saved.kept = self.desktop.kept(CLIPBOARD_S)
             return then()
         if not self._copied:
             self._look_at_clipboard()
@@ -1149,7 +1155,7 @@ class Engine(QObject):
             nonlocal begun
             begun = time.monotonic()
             self._ours = ClipboardText("sotto")
-            board.setMimeData(self._ours)
+            self._show(self._ours)
             step()
 
         def step() -> None:
@@ -1170,7 +1176,7 @@ class Engine(QObject):
             if value.endswith("\n") and value.count("\n") == 1 and (primary is None or primary.strip() != value.strip()):
                 value = ""
             saved, self._ours, self._saved, self._pasting = self._saved, None, None, False
-            board.setMimeData(marked(saved)) if saved.formats() else board.clear()
+            self._give_back(saved)
             finish(value)
             self._flush()
         self._keep_clipboard(copy)
@@ -1198,12 +1204,24 @@ class Engine(QObject):
         log("paste: start", "terminal" if target.get("terminal") else "")
         board = QGuiApplication.clipboard()
         self._ours = mine = ClipboardText(out)
-        board.setMimeData(mine)
+        self._show(mine)
         if hasattr(self.desktop, "prepare") or target.get("xterm"):  # Shift+Insert, which terminals take from here
             board.setMimeData(plain(out), board.Mode.Selection)
         self._send_keys(mine, target, time.monotonic())
         if self._state == "processing" and not self.pending:
             self._set("idle")
+
+    def _show(self, mine: ClipboardText) -> None:
+        """Our own words on the clipboard, for as long as it takes to paste them."""
+        if not (hasattr(self.desktop, "put") and self.desktop.put(mine)):
+            QGuiApplication.clipboard().setMimeData(mine)
+
+    def _give_back(self, saved: QMimeData) -> None:
+        """What the user had copied, as it was."""
+        if (kept := getattr(saved, "kept", None)) and self.desktop.put_back(kept):
+            return
+        board = QGuiApplication.clipboard()
+        board.setMimeData(marked(saved)) if saved.formats() else board.clear()
 
     @staticmethod
     def settled(mine, since: float) -> bool:
@@ -1272,7 +1290,7 @@ class Engine(QObject):
                 if hasattr(self.desktop, "copied_since") and self.desktop.copied_since():
                     return
                 log("clipboard: restoring, was read:", bool(mine.served))
-                board.setMimeData(marked(saved)) if saved.formats() else board.clear()
+                self._give_back(saved)
                 self.picture.ours()
             else:
                 QTimer.singleShot(60, step)

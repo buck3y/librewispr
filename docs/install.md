@@ -36,13 +36,24 @@ paste the text yourself from LibreWispr's history.
 1. Open the DMG and drag LibreWispr to Applications.
 2. Open it. If macOS says it can't check the app, go to **System Settings > Privacy & Security**, scroll down, and choose
    **Open Anyway**.
-3. Allow **Accessibility** when asked. LibreWispr needs it to notice your dictation key and to paste for you. Newer versions of macOS may use a different name
-   and a sterner warning for this permission; the reason is the same for every app with a global key.
+3. Let LibreWispr notice your dictation key and paste for you, when asked. Every app with a key that works everywhere needs this permission. It is in
+   **System Settings > Privacy & Security**, and its name depends on your macOS:
+
+   | macOS | The permission | What to do |
+   | --- | --- | --- |
+   | up to 26 | **Accessibility** | Switch LibreWispr on |
+   | 27.0 to 27.2 | **Device Control & Data Access** | Switch LibreWispr on |
+   | 27.3 and later | **System & App Protection Override** | Press **+**, choose LibreWispr, then **Override System Protections**. Confirm Apple's warnings and enter your password |
+
+   On 27.3 and later, **Choose Apps** isn't enough. LibreWispr then is in the list, but macOS keeps the dictation key from it. The red warning says what an app with this
+   permission could do. What LibreWispr does with it is in [Privacy](privacy.md), and its source is public.
 4. Allow the **microphone** the first time you dictate.
 
 The dictation key is **Right Option**, because MacBooks have no right Ctrl. You can change it in Settings, for example to Fn. LibreWispr
-lives in the menu bar. After an update, macOS may ask for Accessibility again: remove LibreWispr from the list with the
-minus button, then add it back.
+lives in the menu bar.
+
+**After an update**, macOS may take the permission from step 3 away, because without a paid certificate it takes the new version for another app. LibreWispr says so in its window. Its entry
+is still in the list and may look switched on. Select it, remove it with the minus button, then add it again with **+**. Switching it off and on isn't enough.
 
 ## Linux
 

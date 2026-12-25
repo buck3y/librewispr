@@ -69,3 +69,18 @@ def forms():
         said = run("osascript", "-e", "clipboard info").decode(errors="replace")
         return {f for f in ("«class PNGf»", "TIFF picture", "«class furl»", "Unicode text") if f in said}
     return {f for f in run("xclip", "-selection", "clipboard", "-t", "TARGETS", "-o").decode().split() if "/" in f and not f.startswith("application/x-")}
+
+
+def javascript(script):
+    """macOS only: AppKit from a program of its own."""
+    return run("osascript", "-l", "JavaScript", "-e", "ObjC.import('AppKit'); const board = $.NSPasteboard.generalPasteboard; " + script).decode(errors="replace").strip()
+
+
+def every_form():
+    """macOS only: all that is there, by the names that macOS has for it."""
+    return set(javascript("ObjC.deepUnwrap(board.types).join('\\n')").split("\n"))
+
+
+def copy_password(words):
+    """macOS only: with the mark that password managers put on it."""
+    javascript(f"board.clearContents; board.setStringForType('{words}', 'public.utf8-plain-text'); board.setStringForType('', 'org.nspasteboard.ConcealedType')")

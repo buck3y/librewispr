@@ -89,5 +89,27 @@ a.qt.clipboard().setText("ORIGINAL")
 pump(0.3)
 dictate("the end")
 expect(a.qt.clipboard().text() == "ORIGINAL", "text is there after a dictation")
+
+if sys.platform == "darwin":
+    from sotto.desktop.macos import TRANSIENT
+    from sotto.engine import ClipboardText
+    boards.copy_password("hunter2")
+    before = boards.every_form()
+    expect({"public.utf8-plain-text", "org.nspasteboard.ConcealedType"} <= before, f"a password is copied: {sorted(before)}")
+    mine = ClipboardText("our own words")
+    e = a.engine
+    e._keep_clipboard(lambda: setattr(e, "_ours", mine))
+    e._show(mine)
+    during = boards.every_form()
+    expect(TRANSIENT in during and "public.utf8-plain-text" in during, f"our own words are marked, so that clipboard histories leave them out: {sorted(during)}")
+    expect(not mine.reads, "and looking at the marks doesn't fetch them")
+    got = boards.run("pbpaste").decode()
+    expect(got == "our own words" and mine.reads, f"another program gets the words when it asks: {got!r}")
+    e._give_back(e._saved)
+    e._saved = e._ours = None
+    after = boards.every_form()
+    expect(after == before and boards.run("pbpaste") == b"hunter2", f"what was copied is back as it was, with its own mark and without ours: {sorted(after)}")
+    dictate("after the password")
+    expect(boards.every_form() == before and boards.run("pbpaste") == b"hunter2", f"after a dictation too: {sorted(boards.every_form())}")
 print(f"{len(failures)} failures" if failures else "all good", flush=True)
 os._exit(bool(failures))
