@@ -434,10 +434,10 @@ class Store:
 
     # dictionary and snippets --------------------------------------------------
     def words(self) -> list[dict]:
-        return self._all("SELECT id, word, sounds, source, uses FROM dictionary ORDER BY word COLLATE NOCASE")
+        return self._all("SELECT id, word, sounds, source, uses FROM dictionary ORDER BY word COLLATE NOCASE, word")
 
     def add_word(self, word: str, sounds: str = "") -> None:
-        """What it is known to be misheard as stays. To take that away, use change_word."""
+        """`sounds` takes the place of what it was known to be misheard as. Without any, that stays: to take it away, use change_word."""
         self._add_words([(word, sounds)])
 
     def _add_words(self, words: list[tuple[str, str]]) -> None:
@@ -492,14 +492,12 @@ class Store:
             self.db.execute("INSERT INTO dictionary(word, sounds, source, uses) VALUES(?,?,?,?)", (word, sounds.strip(), source, int(source == "fixed")))
             return
         same = [mine, *(f for f in forms if f is not mine and f["source"] == "used")]
-        known: dict[str, str] = {}
-        for x in filter(None, map(str.strip, ",".join([*(f["sounds"] for f in same), sounds]).split(","))):
-            known.setdefault(x.lower(), x)
+        sounds = sounds.strip() or ", ".join(dict.fromkeys(x.strip() for f in same for x in f["sounds"].split(",") if x.strip()))
         near = sum((Counter(json.loads(f["near"])) for f in same), Counter())
         source = source if source == "you" or mine["source"] == "used" else mine["source"]
         self.db.executemany("DELETE FROM dictionary WHERE id=?", [(f["id"],) for f in same[1:]])
         self.db.execute("UPDATE dictionary SET word=?, sounds=?, source=?, uses=?, near=? WHERE id=?",
-                        (word, ", ".join(known.values()), source, sum(f["uses"] for f in same), json.dumps(dict(near.most_common(30))), mine["id"]))
+                        (word, sounds, source, sum(f["uses"] for f in same), json.dumps(dict(near.most_common(30))), mine["id"]))
         for f in same:
             self._move(f["word"], word)
 
@@ -673,7 +671,12 @@ class Store:
         """Words and snippets from a list out of another app. What is there already stays, and gains what the list adds."""
         got = bring.read(text)
         have = {w["word"].lower(): w for w in self.words()}
-        self._add_words([(old["word"] if (old := have.get(word.lower())) and old["source"] != "used" else word, sounds) for word, sounds in got.words])
+        add = []
+        for word, sounds in got.words:
+            old = have.get(word.lower())
+            known = {s.lower(): s for s in map(str.strip, f"{old['sounds'] if old else ''},{sounds}".split(",")) if s}
+            add.append((old["word"] if old and old["source"] != "used" else word, ", ".join(known.values())))
+        self._add_words(add)
         there = {s["trigger"].lower() for s in self.snippets()}
         for trigger, value in got.snippets:
             if trigger.lower() not in there:

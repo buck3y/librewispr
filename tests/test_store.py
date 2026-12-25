@@ -121,8 +121,11 @@ def test_adding_a_word_again_forgets_nothing():
     s = Store(":memory:")
     s.add_word("Kyra", "keera, kaira")
     s.add_word("Kyra")
-    s.add_word("Kyra", "Keera, kiera")
-    assert kept(s)[0] == [("Kyra", "keera, kaira, kiera", "you")]
+    assert kept(s)[0] == [("Kyra", "keera, kaira", "you")]
+    s.bring("heard,typed\nKeera,Kyra\nkiera,Kyra\n")
+    assert [x.lower() for x in s.words()[0]["sounds"].split(", ")] == ["keera", "kaira", "kiera"]
+    s.add_word("Kyra", "kiera")
+    assert kept(s)[0] == [("Kyra", "kiera", "you")], "what they write into the field counts"
     s.change_word(s.words()[0]["id"], "Kyra", "")
     assert kept(s)[0] == [("Kyra", "", "you")]
 
