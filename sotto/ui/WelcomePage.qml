@@ -69,9 +69,10 @@ Page {
                         : !page.ready ? "Downloading" : "Ready to try. " + (hub.server.clean === "none" ? "The part that tidies up is still coming" : "A more accurate model is still coming")
                 }
                 Detail {
+                    readonly property string early: page.download.first ? "You can start after the first " + page.download.first.toFixed(1) + " GB." : ""
                     color: page.download.trouble ? Theme.bad : Theme.soft
-                    text: page.download.trouble || (page.busy ? Math.floor(page.share * 100) + "%" + page.toGo : page.ready ? "It takes out the ums and applies your corrections, on this computer."
-                        : (page.download.first ? "You can start after the first " + page.download.first.toFixed(1) + " GB. " : "") + "It runs on this computer, so nothing you say leaves it.")
+                    text: page.download.trouble || (page.busy ? Math.floor(page.share * 100) + "%" + page.toGo + (early && !page.ready ? ". " + early : "") : page.ready ? "It takes out the ums and applies your corrections, on this computer."
+                        : (early ? early + " " : "") + "It runs on this computer, so nothing you say leaves it.")
                 }
             }
             Btn {

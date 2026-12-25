@@ -248,3 +248,25 @@ def test_the_models_page_in_plain_words(window, monkeypatch):
     w.wait()
     assert w.find("Fastest here") and w.find("Most accurate") and w.find("Use alone") and w.find("Hide the other speech models")
     assert w.complaints == []
+
+
+def test_the_first_run_says_how_soon_it_can_be_tried(window, monkeypatch, tmp_path):
+    monkeypatch.setenv("SOTTO_MODELS", str(tmp_path / "none"))
+    monkeypatch.setattr(localstt, "available", lambda: list(localstt.MODELS))
+    monkeypatch.setattr(locallm, "available", lambda name="": True)
+    monkeypatch.setattr(locallm, "ROOMY", True)
+    monkeypatch.setattr(locallm, "memory_gb", lambda: 16)
+    monkeypatch.setattr(computer, "graphics", lambda: computer.Graphics("x", False, 16, True))
+    w = window(setup_done=False, stt_source="builtin", stt_local="cohere-2b")
+    w.hub._set_status({"ok": False, "llm": False, "message": "", "clean": "none"})
+    w.wait()
+    assert w.find("One download first, 4.0 GB") and w.find("You can start after the first 0.5 GB. It runs on this computer, so nothing you say leaves it.")
+    w.config.data.update(stt_local="cohere-nano", stt_coming="cohere-2b")
+    w.hub._set_progress("cohere-nano", 0.5, "Downloading")
+    w.wait()
+    assert w.find("5%. You can start after the first 0.5 GB.")
+    w.hub._jobs = {}
+    w.hub._set_progress("cohere-2b", 0.5, "Downloading")
+    w.hub._set_status({"ok": True, "llm": True, "message": "", "clean": ""})
+    w.wait()
+    assert w.find("Ready to try. A more accurate model is still coming") and w.complaints == []
