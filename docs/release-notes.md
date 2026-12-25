@@ -1,19 +1,20 @@
 # 0.9.3
 
-- **macOS: dictated words did not arrive in Terminal** and possibly in other programs by Apple. This is corrected.
-- **The dictionary learns while you type.** When LibreWispr writes "kira" and you change it to "Kyra", it asks whether to add the word. This works in every program. It follows the keys only while you change its own last text, and stores nothing unless you confirm. [Learning](https://github.com/librewispr-org/librewispr-app/blob/main/docs/learning.md)
-- **A new screenshot is pasted before your words** when a coding agent is in front, and is on the clipboard again afterwards. [Terminals and agents](https://github.com/librewispr-org/librewispr-app/blob/main/docs/agents.md#dictate-into-a-terminal)
-- **Copied pictures on Windows and macOS** are put back after a dictation in every form that they had. Before, some programs could no longer paste them.
+This version corrects errors in 0.9.1 and adds three features. Everybody who uses 0.9.1 should update. There is no public version 0.9.2.
 
-# 0.9.2
-
-Version 0.9.2 corrected errors in 0.9.1.
+## Corrected
 
 - **Words of one dictation could appear at the beginning of the next.** This happened with the larger speech model, mostly with several short dictations in a row.
 - **A word could be written twice** in a long dictation with that model.
 - **The space between two dictations was missing** after scrolling with the mouse wheel or clicking into a terminal, or after a pause of more than two minutes.
+- **macOS: dictated words did not arrive in Terminal** and possibly in other programs by Apple. This is corrected.
+- **Copied pictures on Windows and macOS** are put back after a dictation in every form that they had. Before, some programs could no longer paste them.
 
-New: hold the dictation key and press H, and the pill drops out of sight until you dictate. One tap on the key gets it back.
+## New in 0.9.3
+
+- **The dictionary learns while you type.** When LibreWispr writes "kira" and you change it to "Kyra", it asks whether to add the word. This works in every program. It follows the keys only while you change its own last text, and stores nothing unless you confirm. [Learning](https://github.com/librewispr-org/librewispr-app/blob/main/docs/learning.md)
+- **A new screenshot is pasted before your words** when a coding agent is in front, and is on the clipboard again afterwards. [Terminals and agents](https://github.com/librewispr-org/librewispr-app/blob/main/docs/agents.md#dictate-into-a-terminal)
+- **The pill can be put away.** Hold the dictation key and press H, and the pill drops out of sight until you dictate. One tap on the key gets it back.
 
 # 0.9
 
