@@ -635,7 +635,7 @@ class Engine(QObject):
         self._pasting = self._enter_after = self._typing = False
         self._stop_typing = threading.Event()
         self._after_typing = None  # what stopped it, done as soon as it has stopped
-        self._heard_at = 0.0  # when sound last came in
+        self._heard_at = float("inf")  # when sound last came in
         self._silence = 0     # how long nobody had spoken at the last look, in ms
         self._told.connect(self.tell)
         self._unheard.connect(self._warn)
@@ -965,7 +965,7 @@ class Engine(QObject):
     def _explain(self, rec: audio.Recorder, deaf: str) -> list[str]:
         if deaf == "silent" and microphones.forbidden():
             return [NOT_ALLOWED, *HOW_TO_ALLOW]
-        name = self._name(rec)
+        name = rec.source.name if deaf == "gone" else self._name(rec)  # a sound system that hangs wouldn't answer that either, and nobody should wait for it
         detail = f"Listening to {name}" if name else ""
         if deaf == "gone" and rec.total:  # without the button, which would throw away what was said until then
             return ["No more sound comes from the microphone", detail, ""]

@@ -110,13 +110,15 @@ def test_sound_that_stops_coming_is_told(talk, monkeypatch):
     """When the sound system of Linux hangs, the program that records just waits."""
     monkeypatch.setattr(engine, "GONE_S", 0.6)
     monkeypatch.setattr(engine, "BEGINS_S", 0.6)
+    monkeypatch.setattr(Mic, "name", "")  # as on Linux, where the sound system would have to be asked, and that hangs
+    monkeypatch.setattr(microphones, "called", lambda mic: time.sleep(5) or "Desk Microphone")
     e = talk.begin(("voice", 0.5), ("hangs", 9))
-    assert talk.wait(lambda: e.quiet, 2.5) and e.trouble == ["No more sound comes from the microphone", "Listening to Desk Microphone", ""]
+    assert talk.wait(lambda: e.quiet, 2.5) and e.trouble == ["No more sound comes from the microphone", "", ""]
     assert e.recorder and 0.4 < e.recorder.seconds < 0.6, "what was said until then is still there"
     e.cancel(silent=True)
     e = talk.begin(("hangs", 9))
     assert not talk.wait(lambda: e.quiet, 1) and talk.wait(lambda: e.quiet, 1.5), "one that has yet to begin gets longer"
-    assert e.trouble == ["The microphone isn't ready yet", "Listening to Desk Microphone", "Choose a microphone"]
+    assert e.trouble == ["The microphone isn't ready yet", "", "Choose a microphone"]
     e.cancel(silent=True)
 
 
