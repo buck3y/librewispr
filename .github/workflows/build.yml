@@ -42,6 +42,9 @@ jobs:
       - name: The whole app, with real keys and a real paste (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; uv run python tests/tools/platform_e2e.py models'
+      - name: The dictation key pressed again and again without a word (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; uv run python tests/tools/spam.py'
         env: { SOTTO_SHOTS: shots }
       - name: What `librewispr connect` sets up, with the running app (Linux)
         if: runner.os == 'Linux'

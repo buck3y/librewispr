@@ -1,5 +1,6 @@
 # 0.9.4
 
+- **Words that nobody said.** Pressing or holding the dictation key without speaking could write "Oh", "Yeah" or "Woo". LibreWispr now checks whether there is a voice in the recording at all. Quiet and whispered speech is still recognized.
 - **What had been copied before could be pasted instead of the words.** This happened in programs that take longer than 0.8 seconds to paste, for example because they are busy, in versions 0.9.1 to 0.9.3. It is corrected.
 - **A copied screenshot stays yours to paste.** LibreWispr no longer pastes a new screenshot before your words by itself. The picture is still on the clipboard after a dictation, and you paste it where you want it.
 - Those who prefer the behaviour of 0.9.3 can turn on **Paste a new screenshot before my words** in Settings.

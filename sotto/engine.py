@@ -36,6 +36,7 @@ SURE_MS = 140         # held this long, it's no tap: play the sound and let Esca
 TAIL_MS = 130         # people let go during their last syllable
 ASKED_MS = 1800       # a question asked hands-free is over after a pause this long
 MAX_MINUTES = 20
+SLIP_S = 2           # a key held no longer than this, without a word, was held by mistake
 PASTE = "Cmd+V" if MAC else "Ctrl+V"
 CLIPBOARD_S = 2       # how long an app may take to hand over what was copied in it
 PART_MS = 120         # between two parts of a long text for a terminal. Claude Code takes what comes within 100 ms for one paste, and hides it
@@ -158,6 +159,10 @@ class Session(threading.Thread):
         out, polished = self.client.clean(raw, self.category, self.style, self.personal, before, self.project, self.earlier)
         return text.expand_snippets(self.habits.apply(out, self.category), self.snippets), polished, text.expand_snippets(out, self.snippets)
 
+    def _made_up(self, words: str) -> bool:
+        """Speech models write "Oh" or "Thank you" when there is nothing to hear. Only a few words, so more than that are believed even without a voice."""
+        return 0 < len(words.split()) <= 3 and not audio.voice(b"".join(self.pcm))
+
     def _edit(self, instruction: str) -> None:
         self.selected.wait(5)
         out = self.client.edit(instruction, self.selection, self.category, self.personal) if instruction else ""
@@ -192,7 +197,7 @@ class Session(threading.Thread):
                 if self.editing:
                     pending = f"{pending} {heard}".strip()
                     if last:
-                        return self._edit(pending)
+                        return self._edit("" if self._made_up(pending) else pending)
                     continue
                 if last and self.press_enter:
                     heard, enter = text.split_enter(heard)
@@ -202,6 +207,9 @@ class Session(threading.Thread):
                 if pending and (last or len(pending.split()) >= BLOCK_WORDS):
                     blocks.append((pending, *self._clean(pending, " ".join(b[1] for b in blocks))))
                     pending = ""
+            if self._made_up(" ".join(b[0] for b in blocks)):
+                blocks.clear()
+                enter = False
             log("session: blocks", len(blocks))
             self.done(self, {"raw": " ".join(b[0] for b in blocks), "text": text.join(b[1] for b in blocks),
                              "polished": all(b[2] for b in blocks), "enter": enter, "plain": text.join(b[3] for b in blocks)})
@@ -879,6 +887,8 @@ class Engine(QObject):
                 self.keys.ignore_for(0.25)
                 self.desktop.press_enter()
                 return show("idle")
+            if session.seconds < SLIP_S and session.pcm and not audio.voice(b"".join(session.pcm)):
+                return show("idle")  # nobody said anything, so there's nothing to say about it
             return show("notice", "Didn't catch that")
         if self.card and self.card.say(out):  # it's part of a correction, not a text of its own
             if result.get("enter"):
