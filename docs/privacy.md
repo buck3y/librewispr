@@ -61,10 +61,14 @@ If you turn on **Paste a new screenshot before my words**, a picture that you ha
 
 ## New versions
 
-LibreWispr asks you once whether it should look for new versions. Until you say yes, it doesn't. After a yes, it asks GitHub once a day which version is the newest, at
+In the first run, **Tell me about new versions** is a switch that is on, and nothing is asked before you've gone past it. If you had LibreWispr before there was this switch, it asks you once, and until you say yes, it doesn't look.
+Then it asks GitHub once a day which version is the newest, at
 [this address](https://api.github.com/repos/librewispr-org/librewispr-app/releases/latest). The question contains the name "LibreWispr", and neither your version nor anything about you or your computer. GitHub sees your internet address, as every website does.
-If there is a new version, Home shows what is new and a button that opens the download page in your browser. LibreWispr doesn't download or install it. Without internet, nothing happens. You can change your answer under **Settings > Look for a new version once a day**. The code is in
-[`sotto/updates.py`](../sotto/updates.py).
+Without internet, nothing happens. You can change your answer under **Settings > Look for a new version once a day**.
+
+If there is a new version, the pill says so once, and Home shows what is new. Nothing is downloaded until you click **Update now**. Then LibreWispr fetches three files of that release from GitHub: the one for your system, the list of
+checksums, and its signature. From the names of these files GitHub can tell which system you use, as with a download in the browser. Nothing else is sent. The files are kept in LibreWispr's cache folder until the update is done, and then deleted.
+The code is in [`sotto/updates.py`](../sotto/updates.py). [How an update is checked](install.md#new-versions)
 
 ## Sync
 
