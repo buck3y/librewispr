@@ -79,6 +79,24 @@ def ask_permission() -> None:
     subprocess.Popen(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"])
 
 
+class _Address(ctypes.Structure):  # AudioObjectPropertyAddress
+    _fields_ = [("what", ctypes.c_uint32), ("scope", ctypes.c_uint32), ("element", ctypes.c_uint32)]
+
+
+def microphones() -> list[bytes]:
+    """The numbers of all sound devices and of the default microphone, as macOS keeps them. Asked every few seconds: other numbers mean that something has changed."""
+    sound, out = ctypes.CDLL("/System/Library/Frameworks/CoreAudio.framework/CoreAudio"), []
+    for what in (b"dev#", b"dIn "):  # kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultInputDevice
+        where, size = _Address(int.from_bytes(what, "big"), int.from_bytes(b"glob", "big"), 0), ctypes.c_uint32()
+        system = ctypes.c_uint32(1)  # kAudioObjectSystemObject
+        if sound.AudioObjectGetPropertyDataSize(system, ctypes.byref(where), 0, None, ctypes.byref(size)):
+            continue
+        data = ctypes.create_string_buffer(size.value)
+        if not sound.AudioObjectGetPropertyData(system, ctypes.byref(where), 0, None, ctypes.byref(size), data):
+            out.append(data.raw[:size.value])
+    return out
+
+
 class KeyWatcher(threading.Thread):
     REPLY, LAST = "Command", "Control + Command + V"
 

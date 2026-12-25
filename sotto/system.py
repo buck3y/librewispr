@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import gc
 import getpass
-import json
 import os
 import re
 import shlex
@@ -153,18 +152,8 @@ def play(path: Path) -> None:
 
 
 def microphones() -> list[dict]:
-    out = [{"value": "", "label": "System default"}]
-    try:
-        if LINUX:
-            r = subprocess.run(["pactl", "-f", "json", "list", "sources"], capture_output=True, text=True, timeout=3)
-            return out + [{"value": s["name"], "label": s.get("description") or s["name"]}
-                          for s in json.loads(r.stdout) if not s["name"].endswith(".monitor")]
-        import sounddevice as sd
-        api = sd.default.hostapi
-        return out + [{"value": d["name"], "label": d["name"]} for d in sd.query_devices()
-                      if d["max_input_channels"] > 0 and d["hostapi"] == api]
-    except Exception:  # no audio system at all: the default entry still makes sense
-        return out
+    from .microphones import found  # which needs this module first
+    return found()
 
 
 class StayAwake:

@@ -16,6 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import microphones
 from .system import LINUX, WINDOWS
 
 RATE = 16000
@@ -83,18 +84,24 @@ class DeviceSource:
     """The system's own audio API, through PortAudio."""
 
     def __init__(self, mic: str):
-        import sounddevice as sd
         self._q: queue.Queue[bytes] = queue.Queue()
         self._rest = b""
-        # By number: the same name is listed once for every Windows audio system, and a name that matches twice is an error.
-        device = next((i for i, d in enumerate(sd.query_devices()) if d["name"] == mic and d["max_input_channels"] > 0
-                       and d["hostapi"] == sd.default.hostapi), None) if mic else None  # gone: use the default one
         try:
-            self._stream = sd.RawInputStream(samplerate=RATE, channels=1, dtype="int16", blocksize=CHUNK // 2, device=device,
-                                             callback=lambda data, *_: self._q.put(bytes(data)))
-            self._stream.start()
-        except (sd.PortAudioError, ValueError) as e:
+            self._stream, self.name = self._mine = microphones.begin(lambda: self._start(mic))
+        except Exception as e:  # PortAudio's own, and what Python says about odd devices
             raise RuntimeError("Can't open the microphone") from e
+
+    def _start(self, mic: str) -> tuple:
+        import sounddevice as sd
+        device, name = microphones.number(mic)  # the default one if the one that was chosen isn't there
+        stream = sd.RawInputStream(samplerate=RATE, channels=1, dtype="int16", blocksize=CHUNK // 2, device=device,
+                                   callback=lambda data, *_: self._q.put(bytes(data)))
+        try:
+            stream.start()
+        except Exception:
+            stream.close()
+            raise
+        return stream, name
 
     def read(self) -> bytes:
         while len(self._rest) < CHUNK:
@@ -113,7 +120,10 @@ class DeviceSource:
         self._q.put(b"")
 
     def close(self) -> None:
-        self._stream.close()
+        try:
+            self._stream.close()
+        finally:
+            microphones.end(self._mine)
 
 
 def short(pcm: bytes, most: float = 27, least: float = 15) -> list[bytes]:
@@ -277,6 +287,11 @@ class Later:
     def close(self) -> None:
         if self._source:
             self._source.close()
+
+    @property
+    def name(self) -> str:
+        """What the microphone is called, where that's known by now."""
+        return getattr(self._source, "name", "")
 
 
 LOOK_MS = 160  # a pause this long is worth a look: most people let go of the key a little later

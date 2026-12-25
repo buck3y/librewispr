@@ -37,6 +37,7 @@ from .engine import Engine, plain
 from .fix import Fix
 from .habits import Habits
 from .learn import study
+from .microphones import watch as watch_microphones
 from .notes import FULL, NO_MB, Notes
 from .outline import real
 from .retouch import Retouch
@@ -1056,6 +1057,7 @@ class App:
         self._moving.timeout.connect(self._presence)
         self._presence()
         threading.Thread(target=lambda: (refresh_login(), connect.refresh()), daemon=True).start()
+        watch_microphones(self.hub.findMicrophones)
         self.hub.checkServer()
         self.hub.lookAtTheme()
         self.hub.poll.start()

@@ -1,7 +1,11 @@
+import sys
 import threading
 import time
+import types
 
-from sotto import audio
+import pytest
+
+from sotto import audio, microphones
 
 
 class Mic:
@@ -51,3 +55,144 @@ def test_a_microphone_that_cant_be_opened():
     r._thread.join(1)
     assert errors == ["Can't open the microphone"]
     r.stop()
+
+
+# --- microphones that come and go (macOS and Windows), with a stand-in for PortAudio ---------------------------------------------
+
+class Port:
+    """PortAudio, as far as it's needed: it knows the microphones that were there when it was started."""
+    class PortAudioError(Exception):
+        pass
+
+    def __init__(self, *there):
+        self.there, self.default_one = list(there), 0
+        self._initialized, self.starts, self.open = 0, 0, []
+        self._initialize()
+        port = self
+
+        class Stream:
+            def __init__(self, device=None, **_):
+                name = port.known[port.default_one if device is None else device]["name"]
+                if name not in port.there:
+                    raise port.PortAudioError("Invalid device")
+                self.name = name
+
+            def start(self):
+                port.open.append(self)
+
+            def stop(self):
+                pass
+
+            def close(self):
+                if self in port.open:
+                    port.open.remove(self)
+        self.RawInputStream = Stream
+
+    def _initialize(self):
+        self._initialized += 1
+        self.starts += 1
+        self.known = [{"name": n[:31], "max_input_channels": 1, "hostapi": 0} for n in self.there]
+        self.default = type("default", (), {"hostapi": 0, "device": {"input": self.default_one if self.there else -1}})
+
+    def _terminate(self):
+        assert not self.open, "that would have ended a recording"
+        self._initialized -= 1
+
+    def query_devices(self):
+        return self.known
+
+
+@pytest.fixture
+def port(monkeypatch):
+    p = Port("Built-in", "Webcam")
+    monkeypatch.setitem(sys.modules, "sounddevice", p)
+    monkeypatch.setattr(microphones, "LINUX", False)
+    monkeypatch.setattr(microphones, "WINDOWS", False)
+    monkeypatch.setattr(microphones, "state", lambda: (tuple(p.there), p.default_one))
+    monkeypatch.setattr(microphones, "_open", [])
+    monkeypatch.setattr(microphones, "_whole", {})
+    p.watch, watches = lambda changed: watches.append(microphones.watch(changed, every=0.02)), []
+    yield p
+    for w in watches:
+        w.set()
+    time.sleep(0.05)
+
+
+def eventually(what, seconds=2.0):
+    end = time.monotonic() + seconds
+    while not what() and time.monotonic() < end:
+        time.sleep(0.005)
+    return what()
+
+
+def test_a_headset_that_is_connected_later_is_there_without_a_restart(port):
+    changes = []
+    port.watch(lambda: changes.append(microphones.found()))
+    assert eventually(lambda: port.starts == 1)
+    time.sleep(0.15)
+    assert port.starts == 1 and not changes, "nothing has changed, so nothing is started again"
+    port.there, port.default_one = ["Built-in", "Webcam", "Headset"], 2
+    assert eventually(lambda: changes)
+    assert [m["value"] for m in changes[-1]] == ["", "Built-in", "Webcam", "Headset"]
+    s = audio.DeviceSource("")
+    assert s.name == "Headset" == port.open[0].name, "and it is the one that's used, because the system says so"
+    s.close()
+
+
+def test_never_while_something_is_being_recorded(port):
+    port.watch(lambda: None)
+    time.sleep(0.1)
+    s = audio.DeviceSource("Webcam")
+    port.there = [*port.there, "Headset"]
+    time.sleep(0.2)
+    assert port.starts == 1 and port.open and not microphones.renew()
+    s.close()
+    assert eventually(lambda: port.starts == 2), "but as soon as it's over"
+
+
+def test_a_recording_that_begins_just_then_waits_for_it(port, monkeypatch):
+    slow = port._initialize
+    monkeypatch.setattr(port, "_initialize", lambda: (time.sleep(0.2), slow()))
+    port.there = ["Headset"]
+    t = threading.Thread(target=microphones.renew)
+    t.start()
+    time.sleep(0.05)
+    s = audio.DeviceSource("")
+    assert s.name == "Headset"
+    s.close()
+    t.join()
+
+
+def test_a_microphone_that_has_just_gone(port):
+    port.there = ["Built-in"]
+    s = audio.DeviceSource("Webcam")  # before anybody has noticed
+    assert s.name == "Built-in"
+    s.close()
+    port.there = []
+    with pytest.raises(RuntimeError):
+        audio.DeviceSource("")
+    assert not microphones._open
+
+
+def test_names_that_windows_cuts_off(port, monkeypatch):
+    long = ["Headset Microphone (Jabra Evolve2 65 Flex)", "Headset Microphone (Jabra Evolve2 65 Mono)", "Microphone (USB)"]
+    asked = []
+    windows = types.ModuleType("sotto.playing.windows")
+    windows.microphone_names = lambda: asked.append(1) or list(port.there)
+    monkeypatch.setitem(sys.modules, "sotto.playing.windows", windows)
+    monkeypatch.setattr(microphones, "WINDOWS", True)
+    port.there = long
+    monkeypatch.setattr(port, "RawInputStream", lambda device, **_: types.SimpleNamespace(start=lambda: None, close=lambda: None, device=device))
+    microphones.renew()
+    assert port.known[0]["name"] == port.known[1]["name"] == "Headset Microphone (Jabra Evolv"
+    found = microphones.found()
+    assert [m["label"] for m in found[1:]] == long
+    assert [m["value"] for m in found[1:]] == long, "two that begin the same can only be told apart by the whole name"
+    s = audio.DeviceSource(long[1])
+    assert (s._stream.device, s.name) == (1, long[1])
+    s.close()
+    port.there = long[1:]
+    microphones.renew()
+    assert microphones.found()[1] == {"value": "Headset Microphone (Jabra Evolv", "label": long[1]}, "what older versions remembered still fits"
+    assert audio.DeviceSource("Headset Microphone (Jabra Evolv").name == long[1]
+    assert len(asked) == 2, "Windows is only asked again when something has changed"
