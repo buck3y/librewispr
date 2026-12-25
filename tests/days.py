@@ -1,6 +1,5 @@
 """A made-up computer for the real engine: clock, timers, clipboard, programs, and somebody who works at it. Time is made up as well, so a day of ten seconds
 takes a few thousandths of one, and the same number always gives the same day. day(monkeypatch, 7, {"windows"}) says what went wrong in day 7."""
-from contextlib import nullcontext
 import heapq
 import itertools
 import random

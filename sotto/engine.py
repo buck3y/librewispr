@@ -55,6 +55,7 @@ LEFT = f"Copied. Click a text box, then press {PASTE}"
 CLIPBOARD_S = 2       # how long an app may take to hand over what was copied in it
 TALKING_S = 10        # and how long while somebody talks, because then nobody waits for it
 PART_MS = 120         # between two parts of a long text for a terminal. Claude Code takes what comes within 100 ms for one paste, and hides it
+SURELY_MS = 12        # the same for a program that has just answered
 SETTLE_MS = 50        # apps ask what a new clipboard holds. That has to be over before the keys are pressed
 SILENT_END_S = 3     # what is left after the last cut, if nothing was said in it
 TURN_S = 6           # so long a text waits for the one that was said before it
@@ -1717,9 +1718,10 @@ class Engine(QObject):
             QTimer.singleShot(50, lambda: self._ours is None and self.desktop.clipboard_serial() == number and self._copy(make, since or now))
 
     @staticmethod
-    def settling(mine, since: float) -> int:
-        """How many ms it takes until everybody has had a look at what was put on the clipboard at that moment."""
-        return max(0, math.ceil(1000 * (min(max(since, mine.asked) + SETTLE_MS / 1000, since + 0.25) - time.monotonic())))
+    def settling(mine, since: float, sure: bool = False) -> int:
+        """How many ms it takes until everybody has had a look at what was put on the clipboard at that moment. sure: the program has answered since then, so its questions
+        about it came before that, and our answers reach it before the keys do."""
+        return max(0, math.ceil(1000 * (min(max(since, mine.asked) + (SURELY_MS if sure else SETTLE_MS) / 1000, since + 0.25) - time.monotonic())))
 
     def own(self, data):
         """This goes on the clipboard and is ours, so it must not be kept as what the user had copied."""
@@ -1754,7 +1756,7 @@ class Engine(QObject):
         # GTK apps ask what a new clipboard holds as soon as it changes. Until they have the answer they
         # believe it is empty, and Ghostty then passes Ctrl+Shift+V to the program instead of pasting.
         # So let those questions come in and be answered before pressing the keys.
-        if wait := self.settling(mine, answered) if answered else 3 if now - since < 0.1 else 10:
+        if wait := self.settling(mine, answered, bool(awake)) if answered else 3 if now - since < 0.1 else 10:
             return QTimer.singleShot(min(wait, 10), lambda: self._send_keys(mine, target, since, awake, again))
         # Somebody may have done something else meanwhile. This has to be looked at now, and not earlier.
         if self.in_the_way(target) or now - since > 0.4 and self.desktop.modifiers_down():
