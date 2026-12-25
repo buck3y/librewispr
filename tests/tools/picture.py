@@ -28,7 +28,7 @@ os.environ.update({"APPDATA": str(tmp), "LOCALAPPDATA": str(tmp)} if WINDOWS els
 if LINUX:
     os.environ.update({"HOME": str(tmp), "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent", "TMUX_TMPDIR": str(tmp), "PATH": f"/usr/bin:/bin:{Path(claude).parent}", "SHELL": "/bin/bash", "XDG_RUNTIME_DIR": str(tmp)})
 for f in ("sotto", "librewispr"):
-    (tmp / f / "config.json").write_text(json.dumps({"setup_done": True, "sound": "off", "cleanup": False, "stt_source": "server", "picture_told": True}))
+    (tmp / f / "config.json").write_text(json.dumps({"setup_done": True, "sound": "off", "cleanup": False, "stt_source": "server", "picture_along": True}))
 sent = []
 
 
@@ -293,12 +293,21 @@ def with_claude(way):
     shoot(f"{way}-middle")
     got = send()
     expect(bool(got) and got.count("image") == 1 and got[0].startswith("Some words first. [Image #"), f"{way}: a picture in the middle of a text: {got}")
-    e.config.data["picture_first"] = False
-    copy(6)
-    say("Switched off.")
+    e.config.data["picture_along"] = False  # as it comes: only the words, and the picture is still there for whoever wants to paste it
+    six = copy(6)
+    say("Look at this one.")
+    say("It is wrong.")
+    begun = time.monotonic()
+    pump(9, lambda: e._ours is None)
+    print(f"     without its help, the picture is back after {time.monotonic() - begun:.1f} s", flush=True)
+    pump(0.3)
+    expect(near(copied(), six), f"{way}: the picture survives two dictations")
+    chord(*PASTE)
+    pump(1 if LINUX else 2.5)
+    shoot(f"{way}-by-hand")
     got = send()
-    expect(got == ["Switched off."], f"{way}: it can be switched off: {got}")
-    e.config.data["picture_first"] = True
+    expect(bool(got) and got.count("image") == 1 and got[0].startswith("Look at this one. It is wrong."), f"{way}: and can be pasted after the words: {got}")
+    e.config.data["picture_along"] = True
     return t
 
 

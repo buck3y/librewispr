@@ -8,7 +8,7 @@ import pytest
 from PySide6.QtCore import QMimeData, QObject, QTimer, Signal
 from PySide6.QtGui import QColor, QImage
 
-from sotto import picture, project, route
+from sotto import config, picture, project, route
 from test_paste import desk  # noqa: F401
 
 linux = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="looks into /proc")
@@ -108,6 +108,7 @@ def agent(desk, monkeypatch):  # noqa: F811
     w.desk.paste_picture = lambda target, space=False: w.spaces.append(space) or QTimer.singleShot(20, lambda: order.append(bytes(board.mimeData().data("image/png"))))
     paste = w.desk.paste
     w.desk.paste = lambda target: (paste(target), order.append("words"))
+    w.engine.config.data["picture_along"] = True
     w.engine.picture = picture.Picture(w.engine)
 
     def copy(on=None):
@@ -173,12 +174,17 @@ def test_not_when_it_was_pasted_by_hand(agent):
     assert agent.said() == ["words"]
 
 
+def test_nobody_gets_it_unasked():
+    assert config.DEFAULTS["picture_along"] is False
+    assert "picture_first" not in config.DEFAULTS  # 0.9.3 stored that as on for everybody, so it must not count any more
+
+
 def test_not_an_old_one_and_not_when_it_is_off(agent):
     agent.copy()
     agent.engine.picture._at -= picture.FRESH_S + 1
     assert agent.said() == ["words"]
     agent.copy({"image/png": b"ANOTHER"})
-    agent.engine.config.data["picture_first"] = False
+    agent.engine.config.data["picture_along"] = False
     assert agent.said() == ["words"]
 
 
@@ -228,15 +234,6 @@ def test_looking_for_the_agent_never_holds_the_words_up(agent, monkeypatch):
         raise OSError
     monkeypatch.setattr(picture, "agent", fails)
     assert agent.said("Again.") == ["words"]
-
-
-def test_it_is_said_once(agent):
-    agent.engine.config.data["picture_told"] = False
-    agent.copy()
-    agent.said()
-    assert agent.wait(lambda: agent.engine.notice == "Your picture went in first", 3)
-    agent.engine.act()
-    assert not agent.engine.config["picture_first"]
 
 
 def test_a_picture_in_the_form_of_windows_and_macos(monkeypatch):

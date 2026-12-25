@@ -5,7 +5,8 @@ the picture is pasted first, with the keys that the agent itself has for it, and
 
 Nothing else may ever get it by accident. So this only happens in a terminal in which an agent that takes pictures is in front, for a picture that was
 copied in the last three minutes, once, and not if it has been pasted by hand. In a shell, the same keys would do something else. Whoever wrote the
-words sees the picture above them, and nothing is sent. Afterwards it's back on the clipboard. `config["picture_first"]` switches it off."""
+words sees the picture above them, and nothing is sent. Afterwards it's back on the clipboard. Only for those who switch it on, with `config["picture_along"]`.
+For everybody else the picture stays on the clipboard, and they paste it where they want it."""
 from __future__ import annotations
 
 import hashlib
@@ -108,7 +109,7 @@ class Picture:
             self.copied()
 
     def copied(self) -> None:
-        if self.possible and self.engine.config["picture_first"] and (MAC or not QGuiApplication.clipboard().ownsClipboard()):
+        if self.possible and self.engine.config["picture_along"] and (MAC or not QGuiApplication.clipboard().ownsClipboard()):
             self._at = time.monotonic()
             self.engine.keys.watch_paste = True  # only now is it of interest whether somebody pastes
 
@@ -131,9 +132,9 @@ class Picture:
 
     def waiting(self) -> bool:
         """Could there be a new picture for what was said just now?"""
-        if self._at and self.engine.began - self._at > FRESH_S:
+        if self._at and (self.engine.began - self._at > FRESH_S or not self.engine.config["picture_along"]):
             self._forget()
-        return bool(self._at and self.engine.config["picture_first"])
+        return bool(self._at)
 
     def _known(self, mark: bytes) -> bool:
         if (by_hand := self._by_hand) and not by_hand.is_alive():

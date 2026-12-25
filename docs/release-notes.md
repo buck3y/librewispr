@@ -1,3 +1,8 @@
+# 0.9.4
+
+- **A copied screenshot stays yours to paste.** LibreWispr no longer pastes a new screenshot before your words by itself. The picture is still on the clipboard after a dictation, and you paste it where you want it.
+- Those who prefer the behaviour of 0.9.3 can turn on **Paste a new screenshot before my words** in Settings.
+
 # 0.9.3
 
 This version corrects errors in 0.9.1 and adds three features. Everybody who uses 0.9.1 should update. There is no public version 0.9.2.

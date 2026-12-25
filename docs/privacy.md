@@ -53,7 +53,7 @@ It never stores a voice print and never recognises anyone from one recording to 
 **The clipboard.** LibreWispr pastes your text through the clipboard, then puts back what you had there. The entry is marked so that clipboard
 managers skip it.
 
-If you have just copied a picture and then dictate to a coding agent in a terminal, the picture is pasted before your words. It goes nowhere else, nothing is sent until you press Enter, and it happens only once for each picture. For as long as a new picture is on the clipboard, LibreWispr notices when you press Ctrl+V, so that it doesn't paste the picture a second time. You can switch this off in the settings.
+If you turn on **Paste a new screenshot before my words**, a picture that you have just copied is pasted before your words when you dictate to a coding agent in a terminal. It goes nowhere else, nothing is sent until you press Enter, and it happens only once for each picture. For as long as a new picture is on the clipboard, LibreWispr notices when you press Ctrl+V, so that it doesn't paste the picture a second time. This is off unless you turn it on.
 
 ## Sync
 

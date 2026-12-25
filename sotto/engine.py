@@ -1138,24 +1138,7 @@ class Engine(QObject):
             return self._flush()
         if not picture:
             return self._keep_clipboard(lambda: self._put(out, target))
-        return self._keep_clipboard(lambda: self.picture.first(self._saved, target, out, lambda done, rest: self._after_picture(done, rest, target)))
-
-    def _after_picture(self, done: bool, out: str, target: dict) -> None:
-        """The words follow."""
-        self._paste(out, target)
-        if done and not self.config["picture_told"]:
-            QTimer.singleShot(1200, self._tell_picture)
-
-    def _tell_picture(self) -> None:
-        """Once, because nobody pressed a key for it."""
-        if not self.recorder and not self.working and self._state == "idle":  # otherwise the next time
-            self.config.update({"picture_told": True})
-            self.offer("Your picture went in first", "Don't do this", self._no_pictures, "You had just copied it, so the agent sees what you're talking about.")
-
-    def _no_pictures(self) -> None:
-        self.config.update({"picture_first": False})
-        self.changed.emit()
-        self.tell("Only your words from now on", "It's in the settings, should you want it back.")
+        return self._keep_clipboard(lambda: self.picture.first(self._saved, target, out, lambda _done, rest: self._paste(rest, target)))
 
     def _put(self, out: str, target: dict) -> None:
         log("paste: start", "terminal" if target.get("terminal") else "")
