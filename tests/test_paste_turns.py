@@ -309,6 +309,21 @@ def test_the_button_does_what_the_message_says(desk):  # noqa: F811
     assert e.pending and not opened
 
 
+@pytest.mark.parametrize("read", [False, True])
+def test_undo_of_a_cancelled_instruction_knows_what_is_highlighted(desk, read):  # noqa: F811
+    e, d = desk.engine, desk.desk
+    d.owns_primary, d.copy = lambda: False, lambda target: desk.board.setMimeData(engine.plain("what is highlighted"))
+    old = e._new_session(d.front, True)
+    if read:
+        old.selection = "what was highlighted then"
+        old.selected.set()
+    e.last = old
+    e._set("notice", "Cancelled", "Undo")
+    e.act()
+    again = e.pending[-1]
+    assert desk.wait(again.selected.is_set, 3) and again.selection == ("what was highlighted then" if read else "what is highlighted")
+
+
 # --- many made-up days ------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("may", ["windows", "windows keys enter", "still", "still enter windows", "manager", "manager windows enter"])

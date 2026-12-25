@@ -1086,9 +1086,12 @@ class Engine(QObject):
         if not old:
             return self._dismiss()
         session = self._new_session(old.target, old.editing)
-        session.selection = old.selection
         session.kept, session.sent, session.sent_to, session.may_begin = old.kept, old.sent, old.sent_to, False
-        session.selected.set()
+        if old.editing and not old.selected.is_set():  # it was cancelled before anybody had looked at what is highlighted
+            self._read_selection(session)
+        else:
+            session.selection = old.selection
+            session.selected.set()
         self.pending.append(session)
         session.start()
         session.finish(b"".join(old.pcm), time.monotonic())
