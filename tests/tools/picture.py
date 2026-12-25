@@ -203,7 +203,8 @@ def ghostty(*command):
 
 def through(way):
     if WINDOWS:
-        return subprocess.Popen([claude], env=env, cwd=tmp / "api", creationflags=subprocess.CREATE_NEW_CONSOLE)
+        (tmp / "claude.cmd").write_text("@echo off\n" + "".join(f"set {k}={env[k]}\n" for k in env if k.startswith(("CLAUDE", "ANTHROPIC", "DISABLE"))) + f"cd /d {tmp / 'api'}\ncall \"{claude}\"\n")
+        return subprocess.Popen(["wt.exe", "-w", "new", "cmd", "/k", str(tmp / "claude.cmd")])
     if MAC:
         return Terminal()
     if way == "tmux":
@@ -221,6 +222,12 @@ def through(way):
 def with_claude(way):
     t = through(way)
     pump(5 if LINUX else 10)
+    if WINDOWS:  # a window that a program opens doesn't always come to the front
+        print("     windows:", e.desktop.windows(), flush=True)
+        for w in e.desktop.windows():
+            if "claude" in w["title"].lower():
+                e.desktop.to_front(w["id"])
+        pump(1)
     if way == "herdr":
         chord("Return")  # its welcome
         pump(1)

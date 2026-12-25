@@ -268,7 +268,10 @@ def in_front(target: dict) -> list[dict[int, str]]:
                 todo += kids.get(here, [])
         return found
     if name in _WITH_TABS:
-        return [under(p) for p in kids.get(pid, []) if all_[p][1] not in _CONSOLES]
+        tabs = [under(p) for p in kids.get(pid, []) if all_[p][1] not in _CONSOLES]
+        # What was started elsewhere, such as from the Start menu, can be shown there too, and nothing says so. Then only the window's title can tell.
+        elsewhere = {p: n for p, (_, n) in all_.items() if n == "claude" and not any(p in t for t in tabs)}
+        return [*tabs, elsewhere, {}] if elsewhere else tabs
     if user32.GetClassNameW(target["window"], buf := ctypes.create_unicode_buffer(64), 64) and buf.value == "ConsoleWindowClass":  # it says that it belongs to the program in it
         return [under(all_[pid][0] if name in _CONSOLES and pid in all_ else pid)]
     return []

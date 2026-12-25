@@ -26,7 +26,7 @@ You already know how this works: hold a key, talk, let go. This page is for the 
 | Command Mode | [Editing by voice](editing.md): hold Shift and the key. It needs a general model, which LibreWispr can download |
 | "Press enter" | Turn it on in Settings |
 | Styles | **Style**, for chats, work, email, agents and everything else, with your own instructions |
-| Dictionary | **Dictionary**. [Put the last one right](editing.md#put-the-last-one-right) with the key and J, and it's learned |
+| Dictionary | **Dictionary**. Delete a wrong word right after dictating and type it as it should be, and LibreWispr [offers to add it](learning.md). [Put the last one right](editing.md#put-the-last-one-right) with the key and J does the same by voice |
 | Snippets | **Snippets** |
 | Notetaker | [Long recordings](recordings.md): the key and Space. You get a summary, decisions, to-dos and the whole text |
 | History | **Home**. A dictation that failed waits there with its sound, to be tried again |
@@ -37,11 +37,11 @@ You already know how this works: hold a key, talk, let go. This page is for the 
 - **Your voice stays with you.** The speech and clean-up models run on your computer. [What is stored, and where](privacy.md)
 - **There's no weekly limit** and nothing to pay for.
 - **The first dictation after a break takes a moment longer**, because the models leave memory after half an hour and come back while you start talking.
-- **LibreWispr isn't on phones yet**, doesn't say who spoke in a meeting, and has nothing for teams. If you depend on one of those, keep Flow for it. [The two side by side](comparison.md)
+- **LibreWispr isn't on phones yet**, and has nothing for teams. If you depend on one of those, keep Flow for it. [The two side by side](comparison.md)
 
 ## If something isn't as good as you're used to
 
 - **Words come out wrong:** on a Mac with Apple silicon, or a computer with a graphics chip and 16 GB of memory, choose **Cohere Transcribe, full size** on the Models page.
-  It's a larger download and [clearly more accurate](models.md#speech). For names and jargon, correct the word once in the history.
+  It's a larger download and [clearly more accurate](models.md#speech). For names and jargon, correct the word once, right where you typed it or in the history.
 - **The text needs too much fixing:** check that a clean-up model is downloaded and in use. The dot at the bottom left of the window says "with clean-up".
 - **Anything else:** [tell us](https://github.com/librewispr-org/librewispr-app/issues). A daily Flow user who couldn't switch is the most useful report we can get.

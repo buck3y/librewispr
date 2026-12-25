@@ -1,6 +1,12 @@
+# 0.9.3
+
+- **The dictionary learns while you type.** When LibreWispr writes "kira" and you change it to "Kyra", it asks whether to add the word. This works in every program. It follows the keys only while you change its own last text, and stores nothing unless you confirm. [Learning](https://github.com/librewispr-org/librewispr-app/blob/main/docs/learning.md)
+- **A new screenshot is pasted before your words** when a coding agent is in front, and is on the clipboard again afterwards. [Terminals and agents](https://github.com/librewispr-org/librewispr-app/blob/main/docs/agents.md#dictate-into-a-terminal)
+- **Copied pictures on Windows and macOS** are put back after a dictation in every form that they had. Before, some programs could no longer paste them.
+
 # 0.9.2
 
-This version corrects errors in 0.9.1. Everybody who uses 0.9.1 should update.
+Version 0.9.2 corrected errors in 0.9.1.
 
 - **Words of one dictation could appear at the beginning of the next.** This happened with the larger speech model, mostly with several short dictations in a row.
 - **A word could be written twice** in a long dictation with that model.
@@ -16,11 +22,11 @@ The first version of LibreWispr under its new name. It takes notes of calls and 
 
 | Your computer | File |
 | --- | --- |
-| Windows 10 or 11 | `LibreWispr-0.9.2-setup.exe` |
-| Mac with Apple silicon, macOS 14 or later | `LibreWispr-0.9.2-apple-silicon.dmg` |
-| Mac with an Intel processor, macOS 14 or later | `LibreWispr-0.9.2-intel.dmg` |
-| Ubuntu, Debian, Linux Mint, Pop!_OS | `librewispr_0.9.2_amd64.deb` |
-| Other GNU/Linux systems | `LibreWispr-0.9.2-x86_64.AppImage` |
+| Windows 10 or 11 | `LibreWispr-0.9.3-setup.exe` |
+| Mac with Apple silicon, macOS 14 or later | `LibreWispr-0.9.3-apple-silicon.dmg` |
+| Mac with an Intel processor, macOS 14 or later | `LibreWispr-0.9.3-intel.dmg` |
+| Ubuntu, Debian, Linux Mint, Pop!_OS | `librewispr_0.9.3_amd64.deb` |
+| Other GNU/Linux systems | `LibreWispr-0.9.3-x86_64.AppImage` |
 
 Windows and macOS show a warning at first launch, because the installers are not signed with a commercial certificate. The [installation guide](https://github.com/librewispr-org/librewispr-app/blob/main/docs/install.md) explains how to proceed and how to verify your download.
 

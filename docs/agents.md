@@ -11,6 +11,8 @@ Hold the dictation key and talk, as anywhere else. Two things are different in a
 - **Tools are spelled right from the first day.** "Cube control" becomes `kubectl`, "engine x" becomes nginx, and "git hub" becomes GitHub. LibreWispr knows about 200 names, and only changes what can't mean anything else: "cores headers" becomes CORS headers,
   but a computer with eight cores keeps them. It works in terminals, editors and AI chats, in English, and can be turned off in Settings. In our test with sentences it hadn't seen, 55% of the names came out exactly right instead of 30%.
 - **Long dictations are pasted in short parts**, so that agents such as Claude Code show your words instead of "[Pasted text]".
+- **A new screenshot goes in first.** Copy a picture, then talk to the agent: the picture is pasted before your words. This works in Claude Code, OpenCode, Pi and other agents that take pictures from the clipboard, also inside herdr and tmux.
+  Each picture is pasted once, only within three minutes, and not if you pasted it yourself. Afterwards it is on the clipboard again. In a shell or any other program, only your words are pasted. It does not work on Wayland, where programs cannot see which window is in front.
 
 ## Answer your agents from any window
 

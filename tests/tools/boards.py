@@ -63,7 +63,8 @@ def forms():
     """In which of the usual forms other programs are offered what is there."""
     if WINDOWS:
         said = powershell("[Windows.Forms.Clipboard]::GetDataObject().GetFormats($false)").decode(errors="replace").split("\n")
-        return {f.strip() for f in said} & {"Bitmap", "DeviceIndependentBitmap", "Format17", "PNG", "FileDrop", "UnicodeText"}
+        same = {"Bitmap": "picture", "DeviceIndependentBitmap": "picture", "Format17": "picture"}  # Windows makes each of these from the others
+        return {same.get(f, f) for f in map(str.strip, said) if f in (*same, "PNG", "FileDrop", "UnicodeText")}
     if MAC:
         said = run("osascript", "-e", "clipboard info").decode(errors="replace")
         return {f for f in ("«class PNGf»", "TIFF picture", "«class furl»", "Unicode text") if f in said}
