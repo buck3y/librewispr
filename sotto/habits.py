@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 from functools import lru_cache
 
-from .learn import alike, common, sound
+from .learn import _DAYS, alike, common, letters, sound
 
 LONGEST = 6            # words on either side
 MOST = 200             # habits
@@ -178,6 +178,19 @@ def _lands(old: list[_Word], new: list[_Word], wanted: list[_Word]) -> bool:
     return all(i in right for i, w in enumerate(new) if id(w) not in before)
 
 
+def _related(a: str, b: str) -> bool:
+    """Is it the same word, written another way? A short form ("patient", "pt"), the same letters, or a sign. Staging and production, Thursday and Friday, and Marcus and Priya aren't."""
+    dot = (a + b)[-1:] == "."  # "No."
+    a, b = letters(re.sub(r"<\d>", "", a)), letters(re.sub(r"<\d>", "", b))
+    if a == b or not a or not b:
+        return True
+    short, long = sorted((a, b), key=len)
+    rest = iter(long)
+    if short[0] == long[0] and (dot or len(long) > 3 and 3 * len(short) <= 2 * len(long) and (all(c in rest for c in short) or len(short) < 4 and short[:2] == long[:2])):  # "wk", "thx"
+        return True
+    return not {a, b} <= _DAYS and alike(sound(a), sound(b)) >= 0.85
+
+
 def _harmless(said: str, typed: str) -> bool:
     """Nothing that was said may disappear, and no number may change. Hesitations may go."""
     a, b = said.lower().split(), typed.lower().split()
@@ -186,7 +199,10 @@ def _harmless(said: str, typed: str) -> bool:
         return all(w in _HUMS for w in gone)
     if sorted(re.findall(r"<\d>", said)) != sorted(re.findall(r"<\d>", typed)):
         return False
-    return not any(w in _NUMBER_WORDS or w.endswith("teen") for w in [*gone, *(Counter(b) - Counter(a))])
+    new = Counter(b) - Counter(a)
+    if len(out := [w for w in a if w in gone]) == len(put := [w for w in b if w in new]) and not all(map(_related, out, put)):
+        return False  # one word for another: they changed their mind, however often
+    return not any(w in _NUMBER_WORDS or w.endswith("teen") for w in [*gone, *new])
 
 
 def _proof(said: str, typed: str) -> int:
@@ -292,6 +308,8 @@ def learn(examples: list[Example], known: list[Habit] = (), never: set[tuple[str
                 index[s].append(n)
     found: Counter = Counter()
     for _, got, wanted in rows:
+        if stopped():
+            return list(known)
         found.update(_candidates(got, wanted))
     options = {p for p, n in found.items() if n >= proof(p) and not refused(*p)}
     wrong = [_wrong(r[1], r[2]) for r in rows]
@@ -329,6 +347,14 @@ def learn(examples: list[Example], known: list[Habit] = (), never: set[tuple[str
             return 0, None
         return sum(saved[k] for k in kinds), Habit(*p, tuple(sorted(kinds)), sum(fixed[k] for k in kinds), sum(broke[k] for k in kinds))
 
+    def weigh_all(ps) -> dict:
+        out = {}
+        for p in ps:
+            if stopped():  # somebody is back, and wants the computer
+                return {}
+            out[p] = weigh(p)
+        return out
+
     def put_in_place(h: Habit) -> None:
         done = Habits([h])
         for n, r in enumerate(rows):
@@ -350,7 +376,7 @@ def learn(examples: list[Example], known: list[Habit] = (), never: set[tuple[str
             chosen.append(h)
             put_in_place(h)
     options -= {(h.said, h.typed) for h in chosen}
-    scores, stale = {p: weigh(p) for p in options}, False
+    scores, stale = weigh_all(options), False
     while scores and len(chosen) < MOST and not stopped():
         # The most words saved; of equals, the one that says it in fewer words.
         p = max(scores, key=lambda p: (scores[p][0], -len(p[0].split()) - len(p[1].split()), -p[0].count("<"), p))
@@ -358,7 +384,7 @@ def learn(examples: list[Example], known: list[Habit] = (), never: set[tuple[str
         if not habit or saved < 2:
             if not stale:
                 break
-            scores, stale = {p: weigh(p) for p in scores}, False  # what is in place by now may have cleared the way for others
+            scores, stale = weigh_all(scores), False  # what is in place by now may have cleared the way for others
             continue
         # Things changed since it was weighed: look again before believing it.
         now = weigh(p)
