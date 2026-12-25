@@ -232,6 +232,33 @@ tap("Caps_Lock")
 pump(0.1)
 expect(capitals() == (True, True), "with another dictation key, Caps Lock is again what it always was")
 tap("Caps_Lock")
+
+watcher.set_letters({"h": "hide", "j": "fix", "n": "notes"})
+watcher.set_ask("?")
+wrong = []
+for hot in (["Control_R"], ["Caps_Lock"], ["F9"], ["Control_L", "Super_L"]):
+    watcher.set_hotkey(hot[0] if len(hot) == 1 else "Control_Super")
+    for other, what in (("Escape", "escape"), ("space", "space"), ("j", "fix"), ("n", "notes"), ("h", "hide"), ("slash", "ask")):
+        for first in (True, False):  # is the dictation key let go of first?
+            watcher.capture_escape(True)
+            pump(0.05)
+            del said[:]
+            box.setPlainText("")
+            for k in hot:
+                key(k, True)
+            pump(0.35 if other == "slash" else 0.05)
+            key(other, True)
+            pump(0.03)
+            for k in (*hot[::-1], other) if first else (other, *hot[::-1]):
+                key(k, False)
+                pump(0.02)
+            watcher.capture_escape(False)
+            told = settled(lambda: said == ["down", what, "up"])
+            for c in ("a", "space", "h", "n", "j"):
+                tap(c)
+            if not told or not settled(lambda: box.toPlainText() == "a hnj"):
+                wrong.append((hot, other, first, said[:3], box.toPlainText()))
+expect(not wrong, f"the dictation key with Escape, Space, J, N, H or ?, let go of in either order, and afterwards these keys type again: {len(wrong)} of 48 wrong {wrong[:3]}")
 watcher.stop()
 print(f"     the longest it took until everything was as it should be: {slowest * 1000:.0f} ms", flush=True)
 print(f"{len(failures)} failures" if failures else "all good", flush=True)

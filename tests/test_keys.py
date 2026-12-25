@@ -1,5 +1,8 @@
 """Keys that LibreWispr keeps from other apps on X11, without a screen."""
+import os
+import struct
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -135,3 +138,46 @@ def test_a_caps_lock_that_changes_the_language_is_left_alone(monkeypatch):
     first = {66: "ISO_Next_Group"}
     monkeypatch.setattr(Server, "keycode_to_keysym", lambda self, code, _: XK.string_to_keysym(first.get(code, "a")) or 1)
     assert watcher("Caps_Lock")[0].code == 0
+
+
+def run(monkeypatch, key, steps):
+    """The watcher's own loop. `steps`: (code, "down" or "up", the keys that are down then), with "old" for the news that comes while a key is kept from other apps, or
+    something to do once it waits. What it said, and what it still keeps."""
+    w, server = watcher(key)
+    said, steps = [], list(steps)
+    w.on_key, w.letters, w._ask, w._pretend, w._running = lambda what, at: said.append(what), {"n": "notes"}, "", set(), True
+    w._down = w._holding = w._follow = w.watch_paste = w._want_escape = w._has_escape = w._want_last = w._has_last = False
+    w._muted_until = w.touched = 0.0
+    w._wake_r, w._wake_w = os.pipe()
+
+    def next_event():
+        code, what, w.down = steps.pop(0)
+        if what.startswith("old"):
+            return SimpleNamespace(type=X.KeyRelease if what == "old up" else X.KeyPress, detail=code)
+        return SimpleNamespace(type=35, evtype=13 if what == "down" else 14, _data={"data": struct.pack("=HIIH", 2, 0, code, 9)})
+
+    def wait(*_):
+        steps.pop(0)(w) if steps else setattr(w, "_running", False)
+        return [], [], []
+    server.fileno, server.next_event, server.pending_events = lambda: 0, next_event, lambda: bool(steps) and not callable(steps[0])
+    monkeypatch.setattr(x11, "select", SimpleNamespace(select=wait))
+    w.run()
+    return said, server.kept
+
+
+def test_the_dictation_key_comes_up_before_the_key_pressed_with_it(monkeypatch):
+    """While Space is kept from other apps, only the old kind of news tells about any key."""
+    said = run(monkeypatch, "Control_R", [(105, "down", {105}), (65, "down", {105, 65}), (105, "old up", {65}), (65, "old up", {65}), (65, "old down", {65}), (65, "old up", set()),
+                                          (65, "down", {65}), (65, "up", set()), (105, "down", {105}), (105, "up", set())])
+    assert said == (["down", "space", "up", "other", "down", "up"], [])
+
+
+@pytest.mark.parametrize("key, code", [("Control_R", 105), ("Caps_Lock", 66), ("F9", 75)])
+def test_a_release_that_was_never_told_gives_the_other_keys_back(monkeypatch, key, code):
+    assert run(monkeypatch, key, [(code, "down", {code}), lambda w: w.down.clear()]) == (["down", "up"], [])
+
+
+def test_saving_a_setting_while_the_key_is_held(monkeypatch):
+    assert run(monkeypatch, "Control_R", [(105, "down", {105}), lambda w: w.set_hotkey("Control_R"), (105, "up", set())]) == (["down", "up"], [])
+    both = [(37, "down", {37}), (133, "down", {37, 133})]
+    assert run(monkeypatch, "Control_Super", [*both, lambda w: w.set_hotkey("F9")]) == (["down", "up"], []), "also with another key chosen"
