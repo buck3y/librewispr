@@ -301,6 +301,10 @@ class LocalServer:
             return False
 
     @property
+    def loaded(self) -> bool:
+        return self._ready.is_set() and self.running
+
+    @property
     def running(self) -> bool:
         return self._proc is not None and self._proc.poll() is None
 

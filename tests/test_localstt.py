@@ -101,3 +101,12 @@ def test_the_big_model_needs_the_new_engine(tmp_path, monkeypatch):
     assert localstt.installed("cohere-2b") and "13683" in str(locallm._engine())
     monkeypatch.setattr(locallm, "_runtime", lambda: (12110, "", "", 1))
     assert not locallm.available("cohere-2b") and locallm.available("text-edit-2b") and "cohere-2b" not in localstt.available(), "Intel Macs"
+
+
+def test_only_a_model_that_is_ready_can_answer_at_once():
+    r = localstt.Recognizer()
+    assert not r.loaded("cohere-nano")
+    r._big = type("Server", (), {"loaded": False, "running": True, "name": "cohere-nano", "close": lambda self: None})()
+    assert not r.loaded("cohere-nano") and r.has("cohere-nano")
+    r._big.loaded = True
+    assert r.loaded("cohere-nano") and not r.loaded("cohere-2b")

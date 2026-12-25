@@ -359,6 +359,10 @@ class Recognizer:
         """Is this model in memory?"""
         return bool(self._big and self._big.running and self._big.name == name) if _llama(name) else self._has == name and self._proc is not None and self._proc.poll() is None
 
+    def loaded(self, name: str) -> bool:
+        """And can it answer at once? For llama.cpp's models."""
+        return bool(self._big and self._big.loaded and self._big.name == name)
+
     @property
     def on_processor(self) -> bool:
         """What it used last, if that was one of llama.cpp's models."""

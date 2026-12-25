@@ -256,6 +256,11 @@ class Client:
         c = self.config
         return locallm.QUICK if c["stt_source"] == "builtin" and c["stt_local"] == locallm.SPEECH and locallm.ROOMY and localstt.installed(locallm.QUICK) else ""
 
+    @property
+    def quick_is_ready(self) -> bool:
+        """Is it in memory? Otherwise the large one is done sooner."""
+        return self.local_quick.loaded(locallm.QUICK)
+
     def transcribe_quickly(self, pcm: bytes) -> str:
         """With the quick model, or the usual one if that doesn't work."""
         if len(pcm) >= audio.RATE * 2 * 0.2 and (name := self.quick):

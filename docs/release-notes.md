@@ -16,6 +16,7 @@
 - **Space and the letters never stop working.** On GNU/Linux with X11 they could, if the dictation key was let go of a moment before the key pressed with it.
 - **Several dictations in a row come out evenly.** Each is typed as soon as the key is up, in the order in which they were said. Until now, the first of several quick ones could wait for ten seconds, and a short one could overtake a long one.
 - **The first dictations after a start are as quick as the others.** The clean-up model practises for a quarter of a minute when it's loaded, as long as nobody is talking.
+- **A busy computer holds you up less.** If the large speech model isn't done half a second after you let go of the key, the small one takes over.
 - **A busy disk holds nothing up.** The history is written after the text has been typed, and nothing is written before the microphone is open.
 - **Nothing is lost if something fails while you talk.** The error is shown when you have finished, and what you said waits in the history.
 - **No made-up words at the end or in the middle.** A silent part of a dictation is no longer given to the speech model.

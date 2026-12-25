@@ -448,7 +448,8 @@ def test_a_slow_disk_or_server_holds_no_words_up(tmp_path, monkeypatch):
 @pytest.fixture
 def pair(thinker, monkeypatch):
     ears, heard = thinker.ears, []
-    ears.quick, ears.thinks_ahead, ears.short_s = "quick", False, 3
+    ears.quick, ears.quick_is_ready, ears.thinks_ahead, ears.short_s = "quick", True, False, 3
+    monkeypatch.setattr(engine, "LARGE_S", 1)
     n = lambda pcm: len(pcm) // (RATE * 2)  # noqa: E731
 
     def large(pcm, talk=""):
@@ -490,6 +491,31 @@ def test_the_large_one_may_finish_if_it_is_nearly_done(pair):
 
 
 def test_a_few_words_get_the_large_one(pair):
+    pair.finish(sound(2), time.monotonic())
+    assert pair.there.wait(2) and pair.got["text"] == "large2"
+
+
+def test_a_large_one_that_is_late_is_not_waited_for(pair, monkeypatch):
+    """On a busy computer it took two seconds for two words. Then a few words that are nearly as right are better."""
+    monkeypatch.setattr(engine, "LARGE_S", 0.2)
+    begun = time.monotonic()
+    pair.finish(sound(2), begun)
+    assert pair.there.wait(2) and pair.got["text"] == "quick2" and time.monotonic() - begun < 0.4
+
+
+def test_nor_is_a_look_that_is_late(pair, monkeypatch):
+    monkeypatch.setattr(engine, "LARGE_S", 0.2)
+    pair.ears.peek = lambda pcm, talk, wanted: time.sleep(1) or "large, much later"
+    pair.look(sound(2))
+    time.sleep(0.05)
+    begun = time.monotonic()
+    pair.finish(sound(2), begun, said_all=True)
+    assert pair.there.wait(2) and pair.got["text"] == "quick2" and time.monotonic() - begun < 0.4
+
+
+def test_one_that_is_still_being_loaded_is_no_help(pair, monkeypatch):
+    monkeypatch.setattr(engine, "LARGE_S", 0.2)
+    pair.ears.quick_is_ready = False
     pair.finish(sound(2), time.monotonic())
     assert pair.there.wait(2) and pair.got["text"] == "large2"
 
