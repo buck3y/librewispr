@@ -324,6 +324,17 @@ def test_undo_of_a_cancelled_instruction_knows_what_is_highlighted(desk, read): 
     assert desk.wait(again.selected.is_set, 3) and again.selection == ("what was highlighted then" if read else "what is highlighted")
 
 
+def test_the_last_one_again_after_a_restart(desk):  # noqa: F811
+    """A later correction in the history has to reach it, and if it fails, all of it is copied and not one part."""
+    e = desk.engine
+    id_ = desk.store.add("ask kowalsky", "Ask Kowalsky.", "Slack", 2, 100, False, True)
+    e.pasteLast()
+    assert desk.wait(lambda: desk.desk.pasted == ["Ask Kowalsky."], 2) and (e._last_text, e._last_id, e._last_raw) == ("Ask Kowalsky.", id_, "ask kowalsky")
+    e.corrected(id_, "Ask Kowalsky.", "Ask Kowalski.")
+    e.pasteLast()
+    assert desk.wait(lambda: desk.desk.pasted[1:] == ["Ask Kowalski."], 3)
+
+
 # --- many made-up days ------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("may", ["windows", "windows keys enter", "still", "still enter windows", "manager", "manager windows enter"])

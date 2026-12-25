@@ -1319,8 +1319,9 @@ class Engine(QObject):
         if newest and newest["failed"] and newest["audio"] and Path(newest["audio"]).exists() and not self.recorder and not self.pending:
             self._set("processing")
             return self.tryAgain.emit(newest["id"])
-        last = self._last_text or next((h["text"] for h in self.store.history(limit=20) if h["text"]), "")
-        target = self.desktop.focused()
+        if not self._last_text and (row := next((h for h in self.store.history(limit=20) if h["text"]), None)):
+            self._last_text, self._last_id, self._last_raw = row["text"], row["id"], row["raw"]
+        last, target = self._last_text, self.desktop.focused()
         if not last:
             self.tell("There's nothing to paste yet")
         elif target is None:
