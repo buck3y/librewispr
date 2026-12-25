@@ -15,6 +15,8 @@ DEFAULTS: dict = {
     # Speech to text: "builtin" runs a model inside LibreWispr, "server" uses any OpenAI-compatible API.
     "stt_source": "builtin",
     "stt_local": "cohere",
+    "stt_coming": "",  # the one that takes its place as soon as it's downloaded
+    "measured": {},    # how long the models take on this computer, and which of them run better without its graphics chip: best.py
     "language": "",  # what the user speaks, as "en" or "de"; empty = work it out from the sound
     "stt_url": "",
     "stt_key": "",  # keys: a literal key, "$ENV_VAR", or "!command" whose output is the key

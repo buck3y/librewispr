@@ -46,7 +46,7 @@ from sotto import app, locallm, localstt, sounds, system, teach  # noqa: E402
 fetch = localstt._fetch
 localstt._fetch = locallm._fetch = lambda url, *a: fetch(f"http://127.0.0.1:{shop.server_port}/{url.rsplit('/', 1)[1]}", *a)
 localstt.recommended = lambda *_: "parakeet-small"
-locallm.recommended = lambda: "text-edit-0.8b"
+locallm.recommended = lambda *_: "text-edit-0.8b"
 app.microphones = lambda: [{"value": "", "label": "System default"}, {"value": "usb", "label": "USB headset"}]
 sounds.play = lambda *a: None
 teach.account_name = lambda: "Kyra Nguyen"

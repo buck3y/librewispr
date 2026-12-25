@@ -13,6 +13,7 @@ uv run sotto             # SOTTO_DEBUG=1 prints state changes and timings, never
 | `sotto/engine.py` | Key to microphone to text to paste |
 | `sotto/desktop/` | One file per operating system: the key, the focused app, pasting |
 | `sotto/client.py`, `localstt.py`, `cohere.py` | Speech and clean-up, local or remote |
+| `sotto/computer.py`, `best.py` | What this computer has, how long the models take on it, and which ones are best for it. See [docs/models.md](docs/models.md) |
 | `sotto/text.py` | The clean-up prompt, and the checks on what comes back |
 | `sotto/learn.py` | Learning and correcting personal words |
 | `sotto/teach.py` | Your own words, typed once and said once: what was heard for each of them |

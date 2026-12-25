@@ -138,7 +138,7 @@ class Ears:
         self.asked.append(("all", len(pcm), bool(talk)))
         return f"heard {len(pcm)}"
 
-    checked, thinks_ahead, quick = True, False, ""
+    checked, thinks_ahead, quick, short_s = True, False, "", 8
 
     def clean(self, raw, *a):
         return raw, False
@@ -447,9 +447,8 @@ def test_a_slow_disk_or_server_holds_no_words_up(tmp_path, monkeypatch):
 
 @pytest.fixture
 def pair(thinker, monkeypatch):
-    monkeypatch.setattr(engine, "SHORT_S", 3)
     ears, heard = thinker.ears, []
-    ears.quick, ears.thinks_ahead = "quick", False
+    ears.quick, ears.thinks_ahead, ears.short_s = "quick", False, 3
     n = lambda pcm: len(pcm) // (RATE * 2)  # noqa: E731
 
     def large(pcm, talk=""):

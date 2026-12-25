@@ -51,7 +51,6 @@ LEFT = f"Copied. Click a text box, then press {PASTE}"
 CLIPBOARD_S = 2       # how long an app may take to hand over what was copied in it
 PART_MS = 120         # between two parts of a long text for a terminal. Claude Code takes what comes within 100 ms for one paste, and hides it
 SETTLE_MS = 50        # apps ask what a new clipboard holds. That has to be over before the keys are pressed
-SHORT_S = 8          # the large speech model takes half a second over this much, and mishears less. Most dictations are shorter
 GRACE_S = 0.1        # it may be about to finish when the key goes up
 EARLY = 200           # so many characters are worth typing while the last sentence is still being heard
 BLOCK_WORDS = 30      # long dictations are cleaned up in blocks while the speaker is still talking
@@ -215,7 +214,7 @@ class Session(threading.Thread):
         if not look or look[0] != piece or self._ahead and self._ahead[:2] == (piece, len(look[1])):
             return
         self._hearing = piece, len(look[1])
-        if self.client.quick and len(look[1]) > SHORT_S * audio.RATE * 2:
+        if self.client.quick and len(look[1]) > self.client.short_s * audio.RATE * 2:
             words = self._quickly(look[1]) if self._finished == piece else None
         else:
             words = self.client.peek(look[1], f"{self.ticket}-{piece}", lambda: self._finished == piece)
@@ -235,7 +234,7 @@ class Session(threading.Thread):
     def _listen(self, piece: int, pcm: bytes, said_all: bool) -> str:
         if said_all and self._ahead and self._newest and self._ahead[:2] == (piece, len(self._newest[1])) and self._newest[0] == piece:
             return self._ahead[2]
-        if self.client.quick and len(pcm) > SHORT_S * audio.RATE * 2:
+        if self.client.quick and len(pcm) > self.client.short_s * audio.RATE * 2:
             return self._with_two(pcm)
         return self.client.transcribe(pcm, f"{self.ticket}-{piece}") if self._ahead and self._ahead[0] == piece else self.client.transcribe(pcm)
 

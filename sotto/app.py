@@ -25,6 +25,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
 from . import __version__, bring, connect, locallm, localstt, memory, overnight, playing, presence, project, providers, recall, rich, route, sheet, sounds, text
 from .asking import Asking
+from .best import Best
 from .capture import Capture
 from .cards import Cards
 from .client import Client, ServerError
@@ -171,6 +172,7 @@ class Hub(QObject):
         self._updates = Updates(config, self)
         self._teach = Teach(config, store, engine, self)
         self._teach.learned.connect(self.dataChanged)
+        self._best = Best(self)
         self.poll = QTimer(self, interval=30000)
         self.poll.timeout.connect(self.checkServer)
         self._sweep = QTimer(self, interval=3600_000)
@@ -768,6 +770,7 @@ class Hub(QObject):
     version = Property(str, lambda s: __version__, constant=True)
     updates = Property(QObject, lambda s: s._updates, constant=True)
     teach = Property(QObject, lambda s: s._teach, constant=True)
+    best = Property(QObject, lambda s: s._best, constant=True)
 
     mics = Property(list, lambda s: s._mics, notify=micsChanged)
 
@@ -839,10 +842,10 @@ class Hub(QObject):
     lists = Property(dict, lambda s: s._lists, notify=modelsChanged)
     trial = Property(dict, lambda s: s._trial, notify=modelsChanged)
     jobs = Property(dict, lambda s: s._jobs, notify=modelsChanged)
-    localModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "best": k == localstt.recommended(s.config["language"]), "installed": localstt.installed(k)}
+    localModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "installed": localstt.installed(k), **s._best.about(k)}
                                             for k, m in localstt.MODELS.items() if k in localstt.available()], notify=modelsChanged)
 
-    cleanupModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "best": k == locallm.recommended(), "installed": locallm.installed(k)}
+    cleanupModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "installed": locallm.installed(k), **s._best.about(k)}
                                               for k, m in locallm.MODELS.items()] if locallm.available() else [], notify=modelsChanged)
 
     notesModels = Property(list, lambda s: [{"id": k, "label": m["label"], "detail": m["detail"], "mb": m["mb"], "best": k == locallm.recommended_for_notes(), "installed": locallm.installed(k), "used": k == locallm.for_notes(s.config["notes_model"])}
@@ -890,13 +893,50 @@ class Hub(QObject):
                 self._finished.emit(name, f"Something went wrong: {type(e).__name__}")
         self._run(work)
 
+    loading = property(lambda s: any(not j["error"] for j in s._jobs.values()))
+
     @Slot()
     def setUp(self) -> None:
-        """The first run: download what suits this computer, speech first, because that is enough to try it."""
-        speech, cleaner = self.config["stt_local"], locallm.recommended()
-        self.configure({"stt_local": speech, "stt_source": "builtin", "cleanup": True, "llm_source": "builtin", "llm_local": cleaner})
-        self._next = [m for m, there in ((speech, localstt.installed(speech)), (cleaner, locallm.installed(cleaner) or not locallm.available())) if not there]
+        """The first run: download what suits this computer, a speech model first, because that is enough to try it. If there's a more accurate one, it comes last and takes over then."""
+        speech, cleaner = self.config["stt_coming"] or self.config["stt_local"], locallm.recommended()
+        first, *rest = localstt.together(speech)
+        now = speech if localstt.installed(speech) else first
+        self.configure({"stt_local": now, "stt_coming": "" if now == speech else speech, "stt_source": "builtin", "cleanup": True, "llm_source": "builtin", "llm_local": cleaner})
+        self._next = [m for m, there in ((first, localstt.installed(first)), (cleaner, locallm.installed(cleaner) or not locallm.available()), *((m, localstt.installed(m)) for m in rest)) if not there]
         self._download_next()
+
+    @Slot(str)
+    def useModel(self, name: str) -> None:
+        """Use this model on this computer, and download what is missing of it. Until that is here, the one in use goes on."""
+        c = self.config
+        if name in locallm.MODELS:
+            self.configure({"cleanup": True, "llm_source": "builtin", "llm_local": name})
+            return None if locallm.installed(name) else self.downloadModel(name)
+        first, *rest = [m for m in localstt.together(name) if not localstt.installed(m)] or [""]
+        works = c["stt_source"] == "builtin" and localstt.installed(c["stt_local"])
+        if not (works and first and name in localstt.together(c["stt_local"])):  # else it's only an addition to the one in use
+            now = name if localstt.installed(name) else c["stt_local"] if works else first
+            self.configure({"stt_source": "builtin", "stt_local": now, "stt_coming": "" if now == name else name})
+            if not self.client.quick:
+                self._run(self.client.local_quick.stop)
+        if first:
+            self._next = [*rest, *(m for m in self._next if m not in (first, *rest))]
+            self.downloadModel(first)
+
+    def goOn(self) -> None:
+        """LibreWispr was closed in the middle of a download that somebody had asked for."""
+        if (coming := self.config["stt_coming"]) and not self.loading:
+            cleaner = self.config["llm_local"]
+            here = not self.config["cleanup"] or self.config["llm_source"] != "builtin" or locallm.installed(cleaner) or not locallm.available()
+            self._next = [*([] if here else [cleaner]), *localstt.missing(coming)]
+            self._download_next()
+
+    def met(self) -> None:
+        """It's known now which graphics chip there is. That may change what is recommended to somebody who hasn't chosen yet."""
+        if not (self.config["setup_done"] or self._jobs or self.config["stt_coming"] or localstt.installed(self.config["stt_local"])):
+            self.config.data["stt_local"] = localstt.recommended(self._spoken)
+            self.configChanged.emit()
+        self.modelsChanged.emit()
 
     # What somebody speaks, for choosing the model in the first run. "" is a language that none of them knows.
     languages = Property(list, lambda s: [{"value": k, "label": v} for k, v in sorted(localstt.LANGUAGES.items(), key=lambda x: x[1])] + [{"value": "", "label": "Another one"}], constant=True)
@@ -918,20 +958,24 @@ class Hub(QObject):
         self.configure({"setup_done": True})
 
     def _setup(self) -> dict:
-        """The first run's downloads as one: GB still to come, how far it is, and what went wrong."""
-        parts = [(self.config["stt_local"], localstt)] + ([(locallm.recommended(), locallm)] if locallm.available() else [])
+        """The first run's downloads as one: GB still to come, with how many of them it can be tried, how far it is, and what went wrong."""
+        speech = localstt.together(self.config["stt_coming"] or self.config["stt_local"])
+        parts = [(name, localstt) for name in speech] + ([(locallm.recommended(), locallm)] if locallm.available() else [])
         size = {name: kind.MODELS[name]["mb"] for name, kind in parts}
         job = {name: self._jobs.get(name, {}) for name in size}
         there = {name: 1.0 if kind.installed(name) else job[name].get("progress", 0.0) for name, kind in parts}
-        return {"gb": sum(size[name] for name, kind in parts if not kind.installed(name)) / 1000, "share": sum(size[n] * there[n] for n in size) / sum(size.values()),
+        return {"gb": sum(size[name] for name, kind in parts if not kind.installed(name)) / 1000, "first": size[speech[0]] / 1000 if len(speech) > 1 else 0, "share": sum(size[n] * there[n] for n in size) / sum(size.values()),
                 "busy": any(j and not j["error"] for j in job.values()), "trouble": next((j["error"] for j in job.values() if j and j["error"]), "")}
 
     setup = Property(dict, _setup, notify=modelsChanged)
 
     @Slot()
     def stopSetUp(self) -> None:
-        for name in (self.config["stt_local"], locallm.recommended()):
+        speech = self.config["stt_coming"] or self.config["stt_local"]
+        for name in (*localstt.together(speech), locallm.recommended()):
             self.cancelDownload(name)
+        if not localstt.installed(self.config["stt_local"]):
+            self.configure({"stt_local": speech})
 
     def _download_next(self) -> None:
         if self._next:
@@ -941,6 +985,8 @@ class Hub(QObject):
     def cancelDownload(self, name: str) -> None:
         self._stop.add(name)
         self._next = [m for m in self._next if m != name]
+        if name in localstt.together(self.config["stt_coming"]):
+            self.configure({"stt_coming": ""})
 
     @Slot(str)
     def removeModel(self, name: str) -> None:
@@ -949,8 +995,9 @@ class Hub(QObject):
                 (self.client.local_llm if name in locallm.MODELS else self.client.local_big).stop()  # waits for it, if it's just starting
                 locallm.remove(name)
             else:
-                if name in localstt.SPEAKERS:
-                    self.client.ear.stop()
+                for ear in (self.client.local, self.client.local_quick, self.client.ear):
+                    if ear.has(name):
+                        ear.stop()
                 localstt.remove(name)
             self._finished.emit(name, "")
         self._run(work)
@@ -1005,11 +1052,17 @@ class Hub(QObject):
             jobs[name] = {"progress": 0, "stage": "", "error": error}
             self._next = []
         self._jobs = jobs
+        new = not error and name in localstt.MODELS and localstt.installed(name)
+        came = new and name == self.config["stt_coming"]
+        if came:
+            self.configure({"stt_source": "builtin", "stt_local": name, "stt_coming": ""})
         self.modelsChanged.emit()
         self._download_next()
         if name in locallm.NOTES_MODELS:
             self.notes.changed.emit()  # whether notes can be written
-        if not self.config["setup_done"] and name in localstt.MODELS and localstt.installed(name):
+        if came or new and name == self.client.quick:
+            self._run(self.client.get_ready)
+        elif new and not self.config["setup_done"]:
             self._run(lambda: self.client.check(warm=True))  # into memory, so that the first try is quick
             if not QGuiApplication.focusWindow():
                 self.engine.tell("LibreWispr is ready", f"Hold {self.engine.hotkeyLabel} and talk.")
@@ -1052,7 +1105,7 @@ class App:
             QFontDatabase.addApplicationFont(str(f))
 
         self.config = Config()
-        if self.config["stt_local"] not in localstt.available() or not (self.config["setup_done"] or localstt.installed(self.config["stt_local"])):
+        if self.config["stt_local"] not in localstt.available() or not (self.config["setup_done"] or self.config["stt_coming"] or localstt.installed(self.config["stt_local"])):
             self.config.data["stt_local"] = localstt.recommended(self.config["language"])
         self.store = Store()
         self.store.by_the_clock = self.config["notes_clock"]
@@ -1070,6 +1123,7 @@ class App:
         self.notes.stopped.connect(self._slow.start)
         self.notes.finished.connect(self._recorded)
         self.hub = Hub(self.config, self.store, self.client, self.engine, self.notes)
+        self.hub.best.begin()  # as early as possible, for whoever starts it for the first time
         self.hub.configChanged.connect(self.notes.changed)
         self.devices = Devices(self.config, self.store, self.notes, self.hub)
         self.capture = Capture(self.notes, self.engine)
@@ -1154,6 +1208,7 @@ class App:
         watch_microphones(self.hub.findMicrophones)
         self.hub.checkServer()
         self.hub.lookAtTheme()
+        QTimer.singleShot(10_000, self.hub.goOn)
         self.hub.poll.start()
         if locallm.ROOMY and self.config["setup_done"]:
             QTimer.singleShot(1500, lambda: threading.Thread(target=self.client.get_ready, name="sotto-ready", daemon=True).start())
@@ -1567,7 +1622,8 @@ class App:
         self.devices.shutdown()
         self.notes.shutdown()
         self.engine.shutdown()
-        for model in (self.client.local, self.client.ear, self.client.local_llm, self.client.local_big):
+        self.hub.best.close()
+        for model in (self.client.local, self.client.local_quick, self.client.ear, self.client.local_llm, self.client.local_big):
             model.close()
         self.tray.hide()
         # Tear the interface down before the objects it is bound to.
