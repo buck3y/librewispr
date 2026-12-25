@@ -94,7 +94,7 @@ def interface() -> QQmlApplicationEngine:
 class Hub(QObject):
     """Everything the main window reads and changes."""
     dataChanged = Signal()
-    sessionsChanged = Signal()
+    listsChanged = Signal()  # the same for the pages, which only look while the window is open
     configChanged = Signal()
     statusChanged = Signal()
     modelsChanged = Signal()
@@ -127,7 +127,8 @@ class Hub(QObject):
     def __init__(self, config: Config, store: Store, client: Client, engine: Engine, notes: Notes):
         super().__init__()
         self.config, self.store, self.client, self.engine, self.notes = config, store, client, engine, notes
-        self._query, self._shown, self._rows = "", PAGE, Rows()
+        self._query, self._shown, self._rows, self._sessions = "", PAGE, Rows(), Rows()
+        self._open = self._by_session = False  # is the window open, and does it show the history by project?
         self._gone: dict[str, set[int]] = {"history": set(), "word": set(), "snippet": set()}  # deleted for the user, and in a moment for good
         self._bin = QTimer(self, interval=UNDO_MS, singleShot=True)
         self._bin.timeout.connect(self.emptyBin)
@@ -157,11 +158,10 @@ class Hub(QObject):
         self._mics = [{"value": "", "label": "System default"}]
         self._heard.connect(self._set_mics)
         self.findMicrophones()
-        self._retrying: set[int] = set()
+        self._retrying: dict[int, str] = {}  # the dictation, and the file with its sound
         self._wanted = 0  # the dictation in the history that is typed as soon as it is transcribed
         engine.tryAgain.connect(self._try_and_paste)
-        self.dataChanged.connect(self._show_history)
-        self.dataChanged.connect(self.sessionsChanged)
+        self.dataChanged.connect(self._show_lists)
         self._nightDone.connect(self._set_night)
         self._studying = False
         self._looked = 0.0  # when the corrections were last gone over, whatever came of it
@@ -193,14 +193,14 @@ class Hub(QObject):
         name = self.config["name"] or first_name()
         return f"Good {'morning' if 4 < h < 12 else 'afternoon' if 11 < h < 18 else 'evening'}" + (f", {name}" if name else "")
 
-    greeting = Property(str, _greeting, notify=dataChanged)
+    greeting = Property(str, _greeting, notify=listsChanged)
     history = Property(QObject, lambda s: s._rows, constant=True)
-    wordsSaid = Property(int, lambda s: s.store.words_said(), notify=dataChanged)
-    shownEntry = Property(int, lambda s: s._around, notify=dataChanged)
-    shownDay = Property(str, lambda s: next((h["day"] for h in s.store.history(around=s._around)), "") if s._around else "", notify=dataChanged)
-    words = Property(list, lambda s: [w for w in s.store.words() if w["id"] not in s._gone["word"]], notify=dataChanged)
-    snippets = Property(list, lambda s: [x for x in s.store.snippets() if x["id"] not in s._gone["snippet"]], notify=dataChanged)
-    recordings = Property(list, lambda s: s.store.notes(), notify=dataChanged)
+    wordsSaid = Property(int, lambda s: s.store.words_said(), notify=listsChanged)
+    shownEntry = Property(int, lambda s: s._around, notify=listsChanged)
+    shownDay = Property(str, lambda s: next((h["day"] for h in s.store.history(around=s._around)), "") if s._around else "", notify=listsChanged)
+    words = Property(list, lambda s: [w for w in s.store.words() if w["id"] not in s._gone["word"]], notify=listsChanged)
+    snippets = Property(list, lambda s: [x for x in s.store.snippets() if x["id"] not in s._gone["snippet"]], notify=listsChanged)
+    recordings = Property(list, lambda s: s.store.notes(), notify=listsChanged)
 
     @Slot(QQuickTextDocument, int)
     def spaceLines(self, document: QQuickTextDocument, line: int) -> None:
@@ -234,7 +234,34 @@ class Hub(QObject):
             cursor.setPosition(int(end), QTextCursor.MoveMode.KeepAnchor)
             cursor.mergeCharFormat(form)
 
+    def _show_lists(self) -> None:
+        if self._open:
+            self._show_history()
+            self._show_sessions()
+            self.listsChanged.emit()
+
+    @Slot(bool, bool)
+    def looking(self, on: bool, editing: bool) -> None:
+        """The window was opened or closed. While it's closed, a dictation needn't wait for lists that nobody sees, and rows that were scrolled to don't take up memory."""
+        self._open = on
+        if on:
+            return self._show_lists()
+        self.emptyBin()
+        if not editing:
+            self._shown = PAGE
+            self._show_history()
+
+    def _show_sessions(self) -> None:
+        self._sessions.show(self.store.sessions(query=self._query) if self._by_session else [])
+
+    @Slot(bool)
+    def bySession(self, on: bool) -> None:
+        self._by_session = on
+        self._show_sessions()
+
     def _show_history(self) -> None:
+        if self._around and not self.store.entry(self._around):  # it was deleted, and nobody knows any more which day that was
+            self._around = 0
         gone, day = self._gone["history"], None
         rows = [h for h in self.store.history(self._query, self._shown + len(gone), self._around) if h["id"] not in gone]
         for h in rows if gone else ():  # the day stands above its first row, which may be the one that is gone
@@ -289,7 +316,7 @@ class Hub(QObject):
     def search(self, q: str) -> None:
         self._query, self._shown = q, PAGE
         self._show_history()
-        self.sessionsChanged.emit()
+        self._show_sessions()
 
     @Slot(str, int, int)
     def showMoment(self, source: str, ref: int, n: int) -> None:
@@ -330,7 +357,7 @@ class Hub(QObject):
         self._delete("history", id_)
         self.deleted.emit()
 
-    retrying = Property(list, lambda s: list(s._retrying), notify=dataChanged)
+    retrying = Property(list, lambda s: list(s._retrying), notify=listsChanged)
 
     @Slot(int)
     def retryEntry(self, id_: int) -> None:
@@ -338,7 +365,7 @@ class Hub(QObject):
         row, personal = self.store.entry(id_), self.store.personal()
         if not row or not row["audio"] or id_ in self._retrying:
             return
-        self._retrying.add(id_)
+        self._retrying[id_] = row["audio"]
         self.dataChanged.emit()
         kind, snippets = text.categorize(row["app"], ""), self.store.snippets()  # as it would have come out then
         style = self.config["styles"].get(kind, "formal")
@@ -362,10 +389,10 @@ class Hub(QObject):
         self.retryEntry(id_)
 
     def _set_retried(self, id_: int, raw: str, out: str, error: str) -> None:
-        self._retrying.discard(id_)
+        audio = self._retrying.pop(id_, "")
         row, wanted, self._wanted = self.store.entry(id_), self._wanted == id_, 0 if self._wanted == id_ else self._wanted
         tell = self.engine.tell if wanted else self.toast.emit
-        if error or not row:
+        if error or not row or row["audio"] != audio:  # deleted meanwhile, and its number may belong to a new one
             self.dataChanged.emit()
             return tell(error or "It isn't in the history any more")
         if out:
@@ -389,8 +416,8 @@ class Hub(QObject):
 
     canHearComputer = Property(bool, lambda s: playing.available(), constant=True)
 
-    sessions = Property(list, lambda s: s.store.sessions(query=s._query), notify=sessionsChanged)
-    hasSessions = Property(bool, lambda s: s.store.has_sessions(), notify=dataChanged)
+    sessions = Property(QObject, lambda s: s._sessions, constant=True)
+    hasSessions = Property(bool, lambda s: s.store.has_sessions(), notify=listsChanged)
     sounds = Property(list, lambda s: [{"value": k, "label": v} for k, v in sounds.CHOICES.items()], constant=True)
 
     @Slot(str)
@@ -400,8 +427,8 @@ class Hub(QObject):
 
     @Slot(float)
     def copySession(self, id_: float) -> None:
-        if s := next((s for s in self.store.sessions() if s["id"] == id_), None):
-            self.copy(self.store.recap(s))
+        found = next((s for s in self._sessions.rows if s["id"] == id_), None)
+        self.copy(self.store.recap(found)) if found else self.toast.emit("That session isn't there any more")
 
     @Slot(int, str)
     def editEntry(self, id_: int, value: str) -> None:
@@ -479,8 +506,8 @@ class Hub(QObject):
                 "shown": "To tidy up like you do, the clean-up model now sees the three corrections you made in the most similar dictations." if night["shown"] else "",
                 "detail": f"Tried on {night['tested']} dictations you had corrected, without having seen them: {night['before']} words to fix before, {night['after']} now."}
 
-    lastNight = Property(dict, _last_night, notify=dataChanged)
-    habits = Property(list, lambda s: s._habit_rows(s.store.habits().all) if s.config["overnight"] else [], notify=dataChanged)
+    lastNight = Property(dict, _last_night, notify=listsChanged)
+    habits = Property(list, lambda s: s._habit_rows(s.store.habits().all) if s.config["overnight"] else [], notify=listsChanged)
 
     @Slot()
     def nightRead(self) -> None:
