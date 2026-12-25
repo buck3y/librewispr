@@ -23,7 +23,7 @@ class Models:
     def writing(self):
         return ["text-edit-2b"]
 
-    def hear(self, model, sound, language):
+    def hear(self, model, sound, language, gone):
         seconds = sum(len(pcm) for _, pcm in audio.pieces(audio.FileSource(io.BytesIO(sound)))) / 32000
         self.asked.append((model, language))
         return [{"start": 0.0, "end": round(seconds, 1), "text": "Hello there."}, {"start": 5.0, "end": 6.0, "text": "Caf\u00e9."}]

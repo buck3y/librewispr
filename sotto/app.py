@@ -5,6 +5,7 @@ import getpass
 import itertools
 import json
 import os
+import re
 import signal
 import sqlite3
 import threading
@@ -52,7 +53,7 @@ UI = Path(__file__).parent / "ui"
 KINDS = {"chat": "personal chats", "work": "work chats", "email": "email", "prompts": "terminals and AI", "other": "documents"}
 PAGE = 40  # rows of history shown before scrolling further
 UNDO_MS = 6000  # for so long, what was deleted can be got back
-SOCKET = f"sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '')}"  # one instance per display
+SOCKET = f"sotto-{getpass.getuser()}{os.environ.get('DISPLAY', '') if LINUX else ''}"  # on a Mac with XQuartz, DISPLAY is a path, and no name for a socket. The same in agent.connect
 
 
 def _blocks(doc: QTextDocument):
@@ -93,7 +94,7 @@ def interface() -> QQmlApplicationEngine:
 class Hub(QObject):
     """Everything the main window reads and changes."""
     dataChanged = Signal()
-    sessionsChanged = Signal()
+    listsChanged = Signal()  # the same for the pages, which only look while the window is open
     configChanged = Signal()
     statusChanged = Signal()
     modelsChanged = Signal()
@@ -126,7 +127,8 @@ class Hub(QObject):
     def __init__(self, config: Config, store: Store, client: Client, engine: Engine, notes: Notes):
         super().__init__()
         self.config, self.store, self.client, self.engine, self.notes = config, store, client, engine, notes
-        self._query, self._shown, self._rows = "", PAGE, Rows()
+        self._query, self._shown, self._rows, self._sessions = "", PAGE, Rows(), Rows()
+        self._open = self._by_session = False  # is the window open, and does it show the history by project?
         self._gone: dict[str, set[int]] = {"history": set(), "word": set(), "snippet": set()}  # deleted for the user, and in a moment for good
         self._bin = QTimer(self, interval=UNDO_MS, singleShot=True)
         self._bin.timeout.connect(self.emptyBin)
@@ -156,11 +158,10 @@ class Hub(QObject):
         self._mics = [{"value": "", "label": "System default"}]
         self._heard.connect(self._set_mics)
         self.findMicrophones()
-        self._retrying: set[int] = set()
+        self._retrying: dict[int, str] = {}  # the dictation, and the file with its sound
         self._wanted = 0  # the dictation in the history that is typed as soon as it is transcribed
         engine.tryAgain.connect(self._try_and_paste)
-        self.dataChanged.connect(self._show_history)
-        self.dataChanged.connect(self.sessionsChanged)
+        self.dataChanged.connect(self._show_lists)
         self._nightDone.connect(self._set_night)
         self._studying = False
         self._looked = 0.0  # when the corrections were last gone over, whatever came of it
@@ -179,6 +180,8 @@ class Hub(QObject):
         self._sweep.timeout.connect(self.prune)
         self._sweep.timeout.connect(self.lookAtTheme)
         self._sweep.start()
+        with suppress(sqlite3.Error):
+            store.come_home(DATA_DIR)
         self.prune()
 
     def _run(self, fn) -> None:
@@ -190,14 +193,14 @@ class Hub(QObject):
         name = self.config["name"] or first_name()
         return f"Good {'morning' if 4 < h < 12 else 'afternoon' if 11 < h < 18 else 'evening'}" + (f", {name}" if name else "")
 
-    greeting = Property(str, _greeting, notify=dataChanged)
+    greeting = Property(str, _greeting, notify=listsChanged)
     history = Property(QObject, lambda s: s._rows, constant=True)
-    wordsSaid = Property(int, lambda s: s.store.words_said(), notify=dataChanged)
-    shownEntry = Property(int, lambda s: s._around, notify=dataChanged)
-    shownDay = Property(str, lambda s: next((h["day"] for h in s.store.history(around=s._around)), "") if s._around else "", notify=dataChanged)
-    words = Property(list, lambda s: [w for w in s.store.words() if w["id"] not in s._gone["word"]], notify=dataChanged)
-    snippets = Property(list, lambda s: [x for x in s.store.snippets() if x["id"] not in s._gone["snippet"]], notify=dataChanged)
-    recordings = Property(list, lambda s: s.store.notes(), notify=dataChanged)
+    wordsSaid = Property(int, lambda s: s.store.words_said(), notify=listsChanged)
+    shownEntry = Property(int, lambda s: s._around, notify=listsChanged)
+    shownDay = Property(str, lambda s: next((h["day"] for h in s.store.history(around=s._around)), "") if s._around else "", notify=listsChanged)
+    words = Property(list, lambda s: [w for w in s.store.words() if w["id"] not in s._gone["word"]], notify=listsChanged)
+    snippets = Property(list, lambda s: [x for x in s.store.snippets() if x["id"] not in s._gone["snippet"]], notify=listsChanged)
+    recordings = Property(list, lambda s: s.store.notes(), notify=listsChanged)
 
     @Slot(QQuickTextDocument, int)
     def spaceLines(self, document: QQuickTextDocument, line: int) -> None:
@@ -231,7 +234,34 @@ class Hub(QObject):
             cursor.setPosition(int(end), QTextCursor.MoveMode.KeepAnchor)
             cursor.mergeCharFormat(form)
 
+    def _show_lists(self) -> None:
+        if self._open:
+            self._show_history()
+            self._show_sessions()
+            self.listsChanged.emit()
+
+    @Slot(bool, bool)
+    def looking(self, on: bool, editing: bool) -> None:
+        """The window was opened or closed. While it's closed, a dictation needn't wait for lists that nobody sees, and rows that were scrolled to don't take up memory."""
+        self._open = on
+        if on:
+            return self._show_lists()
+        self.emptyBin()
+        if not editing:
+            self._shown = PAGE
+            self._show_history()
+
+    def _show_sessions(self) -> None:
+        self._sessions.show(self.store.sessions(query=self._query) if self._by_session else [])
+
+    @Slot(bool)
+    def bySession(self, on: bool) -> None:
+        self._by_session = on
+        self._show_sessions()
+
     def _show_history(self) -> None:
+        if self._around and not self.store.entry(self._around):  # it was deleted, and nobody knows any more which day that was
+            self._around = 0
         gone, day = self._gone["history"], None
         rows = [h for h in self.store.history(self._query, self._shown + len(gone), self._around) if h["id"] not in gone]
         for h in rows if gone else ():  # the day stands above its first row, which may be the one that is gone
@@ -264,6 +294,8 @@ class Hub(QObject):
         for kind, delete in (("history", self.store.delete_history), ("word", self.store.delete_word), ("snippet", self.store.delete_snippet)):
             for id_ in gone[kind]:
                 delete(id_)
+        if gone["word"]:
+            memory.wipe(self.store.db)
         self.undoable.emit("")
         if gone["history"]:
             self.deleted.emit()
@@ -284,7 +316,7 @@ class Hub(QObject):
     def search(self, q: str) -> None:
         self._query, self._shown = q, PAGE
         self._show_history()
-        self.sessionsChanged.emit()
+        self._show_sessions()
 
     @Slot(str, int, int)
     def showMoment(self, source: str, ref: int, n: int) -> None:
@@ -325,7 +357,7 @@ class Hub(QObject):
         self._delete("history", id_)
         self.deleted.emit()
 
-    retrying = Property(list, lambda s: list(s._retrying), notify=dataChanged)
+    retrying = Property(list, lambda s: list(s._retrying), notify=listsChanged)
 
     @Slot(int)
     def retryEntry(self, id_: int) -> None:
@@ -333,7 +365,7 @@ class Hub(QObject):
         row, personal = self.store.entry(id_), self.store.personal()
         if not row or not row["audio"] or id_ in self._retrying:
             return
-        self._retrying.add(id_)
+        self._retrying[id_] = row["audio"]
         self.dataChanged.emit()
         kind, snippets = text.categorize(row["app"], ""), self.store.snippets()  # as it would have come out then
         style = self.config["styles"].get(kind, "formal")
@@ -357,10 +389,10 @@ class Hub(QObject):
         self.retryEntry(id_)
 
     def _set_retried(self, id_: int, raw: str, out: str, error: str) -> None:
-        self._retrying.discard(id_)
+        audio = self._retrying.pop(id_, "")
         row, wanted, self._wanted = self.store.entry(id_), self._wanted == id_, 0 if self._wanted == id_ else self._wanted
         tell = self.engine.tell if wanted else self.toast.emit
-        if error or not row:
+        if error or not row or row["audio"] != audio:  # deleted meanwhile, and its number may belong to a new one
             self.dataChanged.emit()
             return tell(error or "It isn't in the history any more")
         if out:
@@ -384,8 +416,8 @@ class Hub(QObject):
 
     canHearComputer = Property(bool, lambda s: playing.available(), constant=True)
 
-    sessions = Property(list, lambda s: s.store.sessions(query=s._query), notify=sessionsChanged)
-    hasSessions = Property(bool, lambda s: s.store.has_sessions(), notify=dataChanged)
+    sessions = Property(QObject, lambda s: s._sessions, constant=True)
+    hasSessions = Property(bool, lambda s: s.store.has_sessions(), notify=listsChanged)
     sounds = Property(list, lambda s: [{"value": k, "label": v} for k, v in sounds.CHOICES.items()], constant=True)
 
     @Slot(str)
@@ -395,8 +427,8 @@ class Hub(QObject):
 
     @Slot(float)
     def copySession(self, id_: float) -> None:
-        if s := next((s for s in self.store.sessions() if s["id"] == id_), None):
-            self.copy(self.store.recap(s))
+        found = next((s for s in self._sessions.rows if s["id"] == id_), None)
+        self.copy(self.store.recap(found)) if found else self.toast.emit("That session isn't there any more")
 
     @Slot(int, str)
     def editEntry(self, id_: int, value: str) -> None:
@@ -474,8 +506,8 @@ class Hub(QObject):
                 "shown": "To tidy up like you do, the clean-up model now sees the three corrections you made in the most similar dictations." if night["shown"] else "",
                 "detail": f"Tried on {night['tested']} dictations you had corrected, without having seen them: {night['before']} words to fix before, {night['after']} now."}
 
-    lastNight = Property(dict, _last_night, notify=dataChanged)
-    habits = Property(list, lambda s: s._habit_rows(s.store.habits().all) if s.config["overnight"] else [], notify=dataChanged)
+    lastNight = Property(dict, _last_night, notify=listsChanged)
+    habits = Property(list, lambda s: s._habit_rows(s.store.habits().all) if s.config["overnight"] else [], notify=listsChanged)
 
     @Slot()
     def nightRead(self) -> None:
@@ -553,9 +585,11 @@ class Hub(QObject):
         self.notes.forget_audio(gone)
         if gone:
             self.deleted.emit()
-        kept = self.store.kept_audio()  # sound whose history entry was deleted
+            if not memory.wiped:
+                memory.wipe(self.store.db)
+        kept = {re.split(r"[\\/]", a)[-1] for a in self.store.kept_audio()}  # the rest is sound whose history entry was deleted
         for f in (DATA_DIR / "untranscribed").glob("*.wav"):
-            if str(f) not in kept:
+            if f.name not in kept:
                 f.unlink(missing_ok=True)
         self.dataChanged.emit()
 
@@ -1327,21 +1361,33 @@ class App:
         self.tray.show()
 
     def _listen(self) -> None:
-        QLocalServer.removeServer(SOCKET)
         self.sock = QLocalServer()
         self.sock.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
-        self.sock.listen(SOCKET)
+        for name in (SOCKET, f"/tmp/{SOCKET}"):  # the folder for temporary files can be too long: a socket's path may have a hundred characters
+            QLocalServer.removeServer(name)
+            if self.sock.listen(name):
+                break
         self.sock.newConnection.connect(self._command)
 
     def _command(self) -> None:
+        """Somebody is at the door. What they want is read as it comes in, because the dictation key is waited for in the same thread."""
         c = self.sock.nextPendingConnection()
-        c.waitForReadyRead(300)
-        cmd = bytes(c.readAll().data())
-        while cmd.startswith(b"json") and not cmd.endswith(b"\n") and c.waitForReadyRead(300):
-            cmd += bytes(c.readAll().data())
-        cmd = cmd.decode().strip()
+        got, patience = bytearray(), QTimer(c, interval=5000, singleShot=True)
+        patience.timeout.connect(lambda: c.abort())  # one that says nothing
+
+        def read() -> None:
+            got.extend(bytes(c.readAll().data()))
+            patience.start()
+            if got and (not got.startswith(b"json") or got.endswith(b"\n")):  # the plain commands have no line end
+                c.readyRead.disconnect(read)
+                patience.stop()
+                self._obey(c, got.decode(errors="replace").strip())
+        c.readyRead.connect(read)
+        read()  # it may all be here already, and then there's no signal
+
+    def _obey(self, c: QLocalSocket, cmd: str) -> None:
         if cmd in ("show", "here"):  # another copy was started. It hears that this one goes on, but not if this is the moment in which it quits: then the timer never comes
-            QTimer.singleShot(50, lambda: (c.write(b"here"), c.flush(), c.disconnectFromServer()))
+            QTimer.singleShot(50, lambda: c.isOpen() and (c.write(b"here"), c.flush(), c.disconnectFromServer()))
             return self.show() if cmd == "show" else None
         if cmd.startswith("json\t"):
             return self._request(c, cmd[5:])
@@ -1507,7 +1553,11 @@ class App:
         """What `librewispr listen` and agents ask for. Only programs run by the same user can reach this socket."""
         key = next(self._serial)  # never used again, so a late answer can't reach somebody else
         self._asking[key] = c
-        c.disconnected.connect(lambda: self._asking.pop(key, None))
+
+        def gone() -> None:
+            if self._asking.pop(key, None) and self.engine.recorder and self.engine.session.reply is reply:  # it hung up without an answer, so nobody waits for what is said now
+                self.engine.cancel(silent=True)
+        c.disconnected.connect(gone)
 
         def reply(answer: dict) -> None:
             self.hub.answered.emit(key, json.dumps(answer, ensure_ascii=False) + "\n")

@@ -17,12 +17,12 @@ Window {
     readonly property var pages: [["home", "Home", "HomePage"], ["wave", "Recordings", "RecordingsPage"], ["book", "Dictionary", "DictionaryPage"], ["zap", "Snippets", "SnippetsPage"], ["type", "Style", "StylePage"], ["cpu", "Models", "ModelsPage"], ["sliders", "Settings", "SettingsPage"]]
     readonly property int pageCount: pages.length
     property var moment: null  // the place in a recording, or the dictation, that an answer came from: {source, n}
-    function go(name) { page = pages.findIndex(p => p[1].toLowerCase() === name) }
+    function go(name) { turn(pages.findIndex(p => p[1].toLowerCase() === name)) }
     Connections {
         target: hub
         function onOpenPage(name) { win.go(name) }
-        function onOpenRecording(id) { win.moment = null; win.recording = id; win.go("recordings") }
-        function onOpenMoment(source, ref, n) { win.moment = { source: source, n: n }; if (source !== "history") win.recording = ref; win.go(source === "history" ? "home" : "recordings") }
+        function onOpenRecording(id) { win.leave(); win.moment = null; win.recording = id; win.go("recordings") }
+        function onOpenMoment(source, ref, n) { win.leave(); win.moment = { source: source, n: n }; if (source !== "history") win.recording = ref; win.go(source === "history" ? "home" : "recordings") }
     }
     readonly property bool maxed: visibility === Window.Maximized
     Binding { target: Theme; property: "dark"; value: hub.dark }
@@ -31,11 +31,22 @@ Window {
 
     Shortcut { sequence: "Ctrl+W"; onActivated: win.close() }
     // One step back at a time: a page undoes, clears or leaves something first, and only then does the window close.
-    Shortcut { sequence: "Escape"; onActivated: if (!content.item.back()) win.close() }
-    Shortcut { sequence: "Ctrl+F"; onActivated: if (!content.item.find()) { win.page = 0; content.item.find() } }
+    Shortcut {
+        sequence: "Escape"
+        onActivated: {
+            const at = win.activeFocusItem
+            if (at && at.echoMode === TextInput.Password && at.text) at.clear()  // half a key mustn't take the place of a whole one
+            else if (!content.item.back()) win.close()
+        }
+    }
+    Shortcut { sequence: "Ctrl+F"; onActivated: if (!content.item.find()) { win.turn(0); content.item.find() } }
     Shortcut { sequences: [StandardKey.Undo]; enabled: undo.on; onActivated: hub.undoDelete() }
-    onVisibleChanged: if (!visible) hub.emptyBin()
-    Repeater { model: win.pageCount; Item { required property int index; Shortcut { sequence: "Ctrl+" + (index + 1); onActivated: win.page = index } } }
+    onVisibleChanged: hub.looking(visible, !!(content.item && content.item.edited))
+    // A field saves what was typed when it's left. A page that is replaced and a window that is closed don't count as leaving, so do that first.
+    function leave() { sheet.forceActiveFocus() }
+    function turn(n) { leave(); page = n }
+    onClosing: leave()
+    Repeater { model: win.pageCount; Item { required property int index; Shortcut { sequence: "Ctrl+" + (index + 1); onActivated: win.turn(index) } } }
 
     Rectangle {
         anchors.fill: parent; color: Theme.base
@@ -64,7 +75,7 @@ Window {
                     required property int index
                     readonly property bool here: win.page === index
                     Layout.fillWidth: true; implicitHeight: 40
-                    onClicked: win.page = index
+                    onClicked: win.turn(index)
                     Keys.onReturnPressed: click()
                     Accessible.name: modelData[1]
                     background: Rectangle {
@@ -102,7 +113,7 @@ Window {
                               + ({ "": ", with clean-up", "off": ", basic clean-up", "none": ", basic clean-up", "standby": ". Your server is away, so this computer cleans up", "unloaded": ". The clean-up model isn't loaded, so clean-up is basic" }[hub.server.clean] ?? ". Clean-up is basic: can't use the model")
                     }
                 }
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.page = status.starting ? 0 : 5 }
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.turn(status.starting ? 0 : 5) }
             }
         }
 
@@ -110,7 +121,7 @@ Window {
             id: sheet
             anchors { left: side.right; right: parent.right; top: parent.top; bottom: parent.bottom; leftMargin: 14; topMargin: 12; rightMargin: 12; bottomMargin: 12 }
             radius: 16; color: Theme.paper; border.color: Theme.line
-            MouseArea { anchors.fill: parent; onPressed: { win.contentItem.forceActiveFocus(); win.startSystemMove() } }
+            MouseArea { anchors.fill: parent; onPressed: { win.leave(); win.startSystemMove() } }
             Item {
                 id: stack
                 anchors { fill: parent; margins: 1; topMargin: 46 }
@@ -129,15 +140,15 @@ Window {
                 property string message
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom }
                 anchors.bottomMargin: undo.on ? 70 : 22  // both can be there
-                width: toastText.implicitWidth + 32; height: 36; radius: 18; color: "#161614"; border.color: Theme.dark ? Theme.line : "#161614"; opacity: 0; visible: opacity > 0; transform: Translate { id: rise }
-                Text { textFormat: Text.PlainText; id: toastText; anchors.centerIn: parent; text: toast.message; color: "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 14 }
+                width: toastText.width + 32; height: toastText.implicitHeight + 18; radius: 18; color: "#161614"; border.color: Theme.dark ? Theme.line : "#161614"; opacity: 0; visible: opacity > 0; transform: Translate { id: rise }
+                Text { textFormat: Text.PlainText; id: toastText; anchors.centerIn: parent; width: Math.min(implicitWidth, sheet.width - 72); wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight; text: toast.message; color: "#FDFCF0"; font.family: Theme.sans; font.pixelSize: 14 }
                 SequentialAnimation {
                     id: toastAnim
                     ParallelAnimation {
                         NumberAnimation { target: toast; property: "opacity"; to: 1; duration: Theme.ms(120) }
                         NumberAnimation { target: rise; property: "y"; from: 6; to: 0; duration: Theme.ms(120); easing.type: Easing.OutCubic }
                     }
-                    PauseAnimation { duration: 1300 }
+                    PauseAnimation { duration: 1300 + 40 * Math.max(0, toast.message.length - 40) }  // time to read it
                     NumberAnimation { target: toast; property: "opacity"; to: 0; duration: Theme.ms(220) }
                 }
                 Connections { target: hub; function onToast(m) { toast.message = m; toastAnim.restart() } }

@@ -129,6 +129,8 @@ Page {
         }
     }
     property bool bySession: false
+    onBySessionChanged: hub.bySession(bySession)
+    Component.onDestruction: hub.bySession(false)
     RowLayout {
         visible: hub.history.count > 0 || search.text !== "" || hub.recordings.length > 0; Layout.fillWidth: true; Layout.bottomMargin: 8; spacing: 12
         Field {
@@ -160,7 +162,7 @@ Page {
     }
     Text { visible: page.bySession; Layout.fillWidth: true; Layout.topMargin: 8; Layout.bottomMargin: 6; wrapMode: Text.Wrap; lineHeight: 1.3; font.family: Theme.sans; font.pixelSize: 14; color: Theme.soft; text: "Closed a terminal, or did it crash? Copy what you said there and paste it into a new session." }
     Repeater {
-        model: page.bySession ? hub.sessions : []
+        model: page.bySession ? hub.sessions : null
         RowBtn {
             id: session
             required property var modelData
@@ -189,20 +191,36 @@ Page {
         }
     }
     Empty {
-        visible: page.bySession ? hub.sessions.length === 0 : hub.history.count === 0
+        visible: page.bySession ? hub.sessions.count === 0 : hub.history.count === 0
         text: search.text.trim() ? "You haven't said '" + search.text.trim() + "' yet." : "Nothing here yet"
         detail: search.text.trim() ? "" : hub.settings.history ? "Your dictations will show up here" + (devices.state.history ? "." : ", on this computer only.") : "History is off. You can turn it on in Settings."
     }
+    // New entries come in at the top. If somebody is reading further down, what they read stays where it is.
+    property Item held: null
+    property real heldAt: 0
+    function hold() {
+        held = null
+        for (let i = 0; i < entries.count; i++) {
+            const e = entries.itemAt(i), top = e ? e.mapToItem(contentItem, 0, 0).y - contentY : 0
+            if (!e || top + e.height <= 0) continue
+            if (i > 0) { heldAt = top; held = e; letGo.restart() }
+            return
+        }
+    }
+    Timer { id: letGo; interval: 300; onTriggered: page.held = null }
+    Connections { target: page.held; function onYChanged() { page.contentY = page.held.mapToItem(page.contentItem, 0, 0).y - page.heldAt } }
+    Connections { target: hub.history; function onRowsAboutToBeInserted(_, first) { if (first < entries.count) page.hold() } }
     Repeater {
+        id: entries
         model: page.bySession ? null : hub.history
         ColumnLayout {
             id: entry
             required property var modelData
             property bool showRaw: false
             property bool editing: false
-            function edit() { editing = true; page.edited = entry; words.forceActiveFocus(); words.cursorPosition = words.length }
+            function edit() { editing = true; page.edited = entry; words.text = words.text; words.forceActiveFocus(); words.cursorPosition = words.length }  // from here on it's the user's text, whatever changes in the list
             function leave() { editing = false; page.edited = null; words.text = Qt.binding(() => modelData.text) }
-            function save() { editing = false; page.edited = null; if (words.text.trim() && words.text !== modelData.text) hub.editEntry(modelData.id, words.text) }
+            function save() { const mine = words.text; leave(); if (mine.trim() && mine !== modelData.text) hub.editEntry(modelData.id, mine) }
             Component.onDestruction: if (page.edited === entry) page.edited = null
             readonly property bool here: hub.shownEntry === modelData.id
             objectName: here ? "moment" : ""

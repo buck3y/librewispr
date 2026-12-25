@@ -77,7 +77,7 @@ class Terminal:
             got = agent.ask({"do": "recall", "question": question, "write": write, "program": self.program, "who": f"terminal {os.getppid()}"}, 300)
             if "error" not in got or got["error"] != "LibreWispr doesn't know that request":  # an older one is running
                 return got
-        except (agent.NotRunning, TimeoutError):
+        except agent.NotRunning:
             pass
         self._note("Reading…" if write and self.recall.client.writer and self.config["memory_write"] else "")
         a = self.recall.ask(question, self.personal, write=write)
@@ -213,9 +213,6 @@ def run(args: list[str]) -> int:
     if flags - {"--voice", "--card", "--passages", "--json"}:
         print(USAGE, file=sys.stderr)
         return 0 if "--help" in flags else 2
-    for stream in (sys.stdout, sys.stderr):  # people speak more languages than some terminals expect
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8", errors="replace")
     if "--card" in flags:
         try:
             got = agent.ask({"do": "ask_aloud"})

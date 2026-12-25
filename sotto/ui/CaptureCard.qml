@@ -37,6 +37,7 @@ Window {
         function sync() { currentIndex = indexOfValue(chosen) }
         onChosenChanged: sync()
         onCountChanged: sync()
+        onModelChanged: sync()  // which puts it back to the first entry
         Component.onCompleted: sync()
         onActivated: { picked(currentValue); sync() }
         Accessible.name: says + ": " + displayText

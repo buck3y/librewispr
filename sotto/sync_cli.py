@@ -37,7 +37,7 @@ def _do(act: str = "", **more) -> dict:
         raise Failed(state["refused"])
     while state["busy"]:
         time.sleep(0.2)
-        state = ask({"do": "sync"})["sync"]
+        state = ask({"do": "sync"}).get("sync") or state
     if state["error"] and act:
         raise Failed(state["error"])
     return state

@@ -674,3 +674,234 @@ def test_a_wrong_clock_deletes_nothing(window, monkeypatch):
     for d in range(3, 30, 5):
         assert after(d) == 1
     assert after(45) == 1 and after(46.1) == 0  # two weeks away: a day later than otherwise, but it does go
+
+
+@pytest.mark.parametrize("how", ["Ctrl+1", "Ctrl+W", "Escape", "close", "list"])
+def test_what_was_typed_is_kept_however_the_page_is_left(window, how):
+    w = window(cleanup=True, llm_source="server", llm_url="http://old:1/v1")
+
+    def leave():
+        if how == "Escape":
+            w.press(Qt.Key.Key_Escape)
+        elif how == "close":
+            w.win.close()
+        elif how == "list":
+            click(w, next(c for c in w.items() if c.property("here") is not None and c.property("index") == 0))
+        else:
+            w.press(Qt.Key.Key_1 if how == "Ctrl+1" else Qt.Key.Key_W, Qt.KeyboardModifier.ControlModifier)
+        w.wait()
+        w.win.show()
+        w.win.requestActivate()
+        assert w.wait(w.win.isActive, 2)
+    w.page(4)
+    next(c for c in w.items() if str(c.property("placeholderText")).startswith("For example")).forceActiveFocus()
+    w.type("use British spelling")
+    leave()
+    assert w.config["style_notes"] == {"chat": "use British spelling"}
+    w.page(5)
+    next(c for c in w.items() if c.property("label") == "Address" and c.property("text") == "http://old:1/v1").forceActiveFocus()
+    w.press(Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+    w.type("http://new:2/v1")
+    leave()
+    assert w.config["llm_url"] == "http://new:2/v1"
+    note = w.store.new_note()
+    w.store.add_part(note, 0, 0, "x", "Notes for the shed.")
+    w.page(1).win.setProperty("recording", note)
+    w.hub.dataChanged.emit()
+    w.wait()
+    next(c for c in w.items() if c.property("text") == "Notes for the shed" and c.property("readOnly") is not None).forceActiveFocus()
+    w.type("My shed. ")
+    if how != "Escape":  # which takes back what was typed there
+        leave()
+        assert "My shed." in w.store.note(note)["title"]
+
+
+def test_escape_forgets_half_a_key(window):
+    w = window(cleanup=True, llm_source="server", llm_url="http://old:1/v1", llm_key="whole").page(5)
+    key = [c for c in w.items() if c.property("label") == "API key"][-1]  # the one for the clean-up
+    key.forceActiveFocus()
+    w.type("ha")
+    w.press(Qt.Key.Key_Escape)
+    assert key.property("text") == "" and w.win.isVisible()
+    w.press(Qt.Key.Key_Escape)
+    assert not w.win.isVisible() and w.config["llm_key"] == "whole"
+
+
+def test_what_is_being_typed_stays_when_something_new_arrives(window):
+    w = window()
+    w.store.add("x", "The plywood is hear.", "", 3, 500, True, True)
+    note = w.store.new_note()
+    w.store.add_part(note, 0, 0, "x", "Notes for the shed.")
+    w.hub.dataChanged.emit()
+    w.wait()
+    next(c for c in w.items() if c.property("showRaw") is not None).edit()
+    words = w.win.activeFocusItem()
+    w.type(" Tomorrow")
+    w.store.add("x", "Something new.", "", 3, 500, True, True)
+    w.hub.dataChanged.emit()
+    w.wait()
+    assert words.property("text") == "The plywood is hear. Tomorrow" and w.win.activeFocusItem() is words
+    w.press(Qt.Key.Key_Return)
+    assert [h["text"] for h in w.store.history()] == ["Something new.", "The plywood is hear. Tomorrow"]
+    w.page(1).win.setProperty("recording", note)
+    w.wait()
+    title = next(c for c in w.items() if c.property("text") == "Notes for the shed" and c.property("readOnly") is not None)
+    title.forceActiveFocus()
+    w.type("My ")
+    typed = title.property("text")
+    w.notes.dataChanged.emit()
+    w.wait()
+    assert "My" in typed and title.property("text") == typed
+    w.press(Qt.Key.Key_Escape)
+    assert title.property("text") == "Notes for the shed" and w.store.note(note)["title"] == ""
+
+
+def test_lists_show_what_is_chosen_after_their_choices_change(window):
+    w = window(mic="usb").page(6)
+    mics = labelled(w, "Microphone")
+    w.hub._set_mics([{"value": "", "label": "System default"}, {"value": "usb", "label": "Headset"}])
+    w.wait()
+    assert mics.property("displayText") == "Headset"
+    w.hub._set_mics([{"value": "", "label": "System default"}, {"value": "hdmi", "label": "Monitor"}, {"value": "usb", "label": "Headset"}])
+    w.hub.set("notes_key", "b")
+    w.wait()
+    assert mics.property("displayText") == "Headset" and labelled(w, "Key for putting the pill away").property("displayText") == "H"
+
+
+def test_the_history_comes_back_when_an_answers_source_is_deleted(window):
+    w = window()
+    old_and_new(w)
+    w.hub.showMoment("history", 2, 0)
+    w.wait()
+    assert w.hub._rows.count == 1 and w.find("Show everything")
+    w.hub.deleteEntry(2)
+    w.hub.emptyBin()
+    w.wait()
+    assert w.hub._rows.count == 2 and not w.find("Show everything") and not w.find("Nothing here yet")
+
+
+def test_a_late_answer_for_a_deleted_dictation_changes_no_other(window, tmp_path, monkeypatch):
+    w, go = window(), __import__("threading").Event()
+    sound = tmp_path / "failed.wav"
+    sound.write_bytes(wav_bytes(bytes(32000)))
+    monkeypatch.setattr(w.client, "transcribe", lambda pcm: go.wait(5) and "the old words")
+    monkeypatch.setattr(w.client, "clean", lambda raw, *a, **k: ("The old words.", False))
+    n = w.store.add_failed("", 1, "The server didn't answer", str(sound))
+    w.hub.retryEntry(n)
+    w.hub.deleteEntry(n)
+    w.hub.emptyBin()
+    assert w.store.add("something new", "Something new.", "", 1, 1, True, True) == n  # SQLite gives out the same number again
+    go.set()
+    assert w.wait(lambda: not w.hub._retrying, 3)
+    assert w.store.entry(n)["text"] == "Something new."
+
+
+def test_an_older_session_that_was_searched_for_is_copied(window):
+    w = window()
+    for i in range(45):
+        w.store.add("x", f"Fix number {i} of the import.", "", 3, 500, True, True, f"/home/sam/code/p{i}")
+        w.store.db.execute("UPDATE history SET ts=ts-? WHERE id=?", ((45 - i) * 7200, i + 1))
+    w.store.db.commit()
+    next(c for c in w.items() if c.property("bySession") is not None).setProperty("bySession", True)
+    w.hub.search("number 2 of")
+    w.wait()
+    w.find("Copy for a new session").click()
+    assert "Fix number 2 of the import." in w.qt.clipboard().text()
+    w.hub.copySession(5.0)
+    w.wait()
+    assert w.find("That session isn't there any more")
+
+
+def test_what_is_being_read_stays_in_its_place(window):
+    w = window()
+    for i in range(30):
+        w.store.add("x", f"Entry {i}. " + "The hinge is on the bench. " * 9, "", 3, 500, True, True, "/home/sam/code/shed" if i % 2 else "/home/sam/code/importer")
+    w.hub.dataChanged.emit()
+    w.wait()
+    page = next(c for c in w.items() if c.property("bySession") is not None)
+    page.setProperty("contentY", 1200)
+    w.wait()
+    reading = next(c for c in w.items() if str(c.property("text")).startswith("Entry 1") and 100 < c.mapToScene(QPointF(0, 0)).y() < 600)
+    before = reading.mapToScene(QPointF(0, 0)).y()
+    for i in range(3):
+        w.store.add("x", f"New {i}. " + "Two lines of it, or three. " * 12, "", 3, 500, True, True, "/home/sam/code/shed")
+        w.hub.dataChanged.emit()
+        w.wait()
+    assert abs(reading.mapToScene(QPointF(0, 0)).y() - before) < 2
+    page.setProperty("contentY", 0)
+    w.wait(seconds=0.5)
+    w.store.add("x", "The newest.", "", 3, 500, True, True, "/home/sam/code/importer")
+    w.hub.dataChanged.emit()
+    w.wait()
+    assert page.property("contentY") == 0  # somebody at the top sees what comes in
+
+    page.setProperty("bySession", True)
+    w.wait()
+    session = next(c for c in w.items() if c.property("shown") is not None and c.property("modelData")["name"] == "shed")
+    session.click()
+    w.store.add("x", "And one more.", "", 3, 500, True, True, "/home/sam/code/shed")
+    w.hub.dataChanged.emit()
+    w.wait()
+    assert session.property("shown") and session.property("modelData")["count"] == 19 and w.find("And one more.") and w.complaints == []
+
+
+def test_nothing_is_looked_up_for_a_closed_window(window, monkeypatch):
+    w = window()
+    for i in range(100):
+        w.store.add("x", f"Entry {i}.", "", 3, 500, True, True)
+    w.hub.dataChanged.emit()
+    w.hub.moreHistory()
+    assert w.hub._rows.count == 80
+    w.win.close()
+    w.wait()
+    assert w.hub._rows.count == 40
+    asked, changed = [], []
+    for name in ("history", "sessions", "words", "snippets", "notes", "words_said", "has_sessions"):
+        monkeypatch.setattr(w.store, name, lambda *a, _was=getattr(w.store, name), _name=name, **k: asked.append(_name) or _was(*a, **k))
+    w.hub.dataChanged.connect(lambda: changed.append(1))
+    w.store.add("x", "The newest.", "", 3, 500, True, True)
+    w.hub.dataChanged.emit()
+    w.wait()
+    assert asked == [] and changed  # sync still hears of it
+    w.win.show()
+    w.wait()
+    assert w.find("The newest.") and w.find("102 words said, not typed") is None and "history" in asked
+
+
+def test_long_names_fit(window, monkeypatch):
+    from PySide6.QtCore import QObject, QUrl
+
+    from sotto import cards
+    monkeypatch.setattr(cards.route, "agents", lambda: [])
+    w = window()
+
+    def ask(name, does):
+        w.cards.news({"event": "permission", "does": does, "text": "npm publish", "name": name, "session": name, "ask": name, "pane": name}, lambda got: None)
+    w.qml.load(QUrl.fromLocalFile(str(UI / "Cards.qml")))
+    card = w.qml.rootObjects()[-1]
+    ask("librewispr-app", "mcp__github__create_issue")
+    ask("a-project-with-quite-a-long-name-of-its-own", "run")
+    ask("docs", "run")
+    assert w.wait(lambda: card.property("up") and card.isVisible(), 3), (w.cards.view, w.deck.top)
+    w.wait()
+    who, verb, after = (card.findChild(QObject, name) for name in ("who", "verb", "next"))
+    left = [c.mapToScene(QPointF(0, 0)).x() for c in (who, verb, after)]
+    right = [c.mapToScene(QPointF(c.width(), 0)).x() for c in (who, verb, after)]
+    assert who.property("text") == "librewispr-app" and who.width() >= who.implicitWidth() and "mcp__github__create_issue" in verb.property("text") and not verb.property("truncated")
+    assert 0 < left[0] < right[0] <= left[1] < right[1] <= left[2] < right[2] <= card.width()
+
+    w.hub.toast.emit("Learned " + ", ".join(f"Halloranov{i}" for i in range(40)))
+    w.wait(seconds=0.3)
+    toast = next(c for c in w.items() if str(c.property("message") or "").startswith("Learned"))
+    assert toast.mapToScene(QPointF(0, 0)).x() > 230 and toast.mapToScene(QPointF(toast.width(), 0)).x() < 1080 and toast.height() > 40
+
+    for _ in range(2):
+        w.cards.later()
+        w.wait()
+    assert "librewispr-app and a-project-with" in w.cards.aside
+    w.qml.load(QUrl.fromLocalFile(str(UI / "Pill.qml")))
+    pill = w.qml.rootObjects()[-1]
+    pill.setProperty("near", True)
+    w.wait()
+    hot = pill.property("hot")
+    assert hot.x() >= 0 and hot.x() + hot.width() <= pill.width()

@@ -103,12 +103,19 @@ def delete(db: sqlite3.Connection, statement: str, *given) -> int:
     return n
 
 
+wiped = True  # False: the last time, somebody was reading. Hub.prune tries again
+
+
 def wipe(db: sqlite3.Connection) -> None:
     """After deleting: nothing of it stays in the files, neither in the index nor in the write-ahead log."""
     if not OVERWRITES and db.execute("SELECT 1 FROM sqlite_master WHERE name='said'").fetchone():
         db.execute("INSERT INTO said(said) VALUES('optimize')")
         db.commit()
-    db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+    global wiped
+    patience = db.execute("PRAGMA busy_timeout").fetchone()[0]
+    db.execute("PRAGMA busy_timeout=250")  # with somebody reading, it would wait for as long as they do, and the interface with it
+    wiped = not db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]
+    db.execute(f"PRAGMA busy_timeout={patience}")
 
 
 # --- how things are stored ---------------------------------------------------------------------------------
@@ -416,19 +423,22 @@ class Memory:
                     return done
                 self.db.execute("BEGIN IMMEDIATE")
                 since = time.monotonic()
-                entries, known = self.shelf.unread(200), {}
+                entries, known, read = self.shelf.unread(200), {}, 0
                 for source, ref, n in entries:
+                    if read and time.monotonic() - since > 0.05:  # one can be a whole recording, and a dictation is waiting to be written down
+                        break
+                    read += 1
                     self.db.execute("DELETE FROM moments WHERE ref=? AND " + ("source IN ('parts', 'slides', 'notes')" if source == "notes" else "source=? AND n=?"), (ref,) if source == "notes" else (ref, source, n))
                     for m in self.shelf.moments(source, ref, n, known):
                         if (m.kind if m.source == "history" else "recording") in kinds:
                             words = plain(m.text)
                             id_ = self.db.execute("INSERT INTO moments(source,ref,n,ts,kind,place,lang) VALUES(?,?,?,?,?,?,?)", (m.source, m.ref, m.n, m.ts, m.kind, m.place, language(words))).lastrowid
                             self.db.execute("INSERT INTO said(rowid, words, about) VALUES(?,?,?)", (id_, words, plain(m.about)))
-                self.shelf.read_up(entries)
-            done += len(entries)
-            if entries:
+                self.shelf.read_up(entries[:read])
+            done += read
+            if read:
                 self._places = None
-            if len(entries) < 200:
+            if read == len(entries) < 200:
                 return done
             time.sleep(min(0.12, time.monotonic() - since))  # whoever waits looks again every tenth of a second. A dictation must not wait until everything is read
 

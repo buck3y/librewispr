@@ -36,3 +36,13 @@ def test_searching_and_back():
     assert [x["id"] for x in r.rows] == [5, 4, 3, 2, 1]
     r.show([])
     assert r.count == 0
+
+
+def test_a_session_that_goes_on_comes_to_the_top():
+    r = Rows()
+    r.show([row(i) for i in (3, 2, 1)])
+    seen = watch(r)
+    moved = []
+    r.rowsMoved.connect(lambda _, a, b, __, to: moved.append((a, b, to)))
+    r.show([row(1, "more"), row(3), row(2)])
+    assert [x["id"] for x in r.rows] == [1, 3, 2] and moved == [(2, 2, 0)] and seen == [("new", 0, 0)]

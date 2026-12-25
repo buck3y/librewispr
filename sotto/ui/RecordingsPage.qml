@@ -8,7 +8,7 @@ Page {
     id: page
     objectName: "recordingsPage"
     readonly property int openId: Window.window ? Window.window.recording : 0  // kept by the window, so it survives changing pages
-    function show(id) { Window.window.moment = null; Window.window.recording = id; contentY = 0; tab = "notes" }
+    function show(id) { forceActiveFocus(); Window.window.moment = null; Window.window.recording = id; contentY = 0; tab = "notes" }
     function back() {
         if (name.activeFocus && open && name.text !== open.name) { name.text = Qt.binding(() => page.open ? page.open.name : ""); forceActiveFocus() }
         else if (open) show(0)
@@ -36,7 +36,12 @@ Page {
             Layout.fillWidth: true; Layout.topMargin: 18; text: page.open ? page.open.name : ""; font.family: Theme.serif; font.pixelSize: 40; color: Theme.ink; wrapMode: TextEdit.Wrap; textFormat: TextEdit.PlainText
             Keys.onReturnPressed: page.forceActiveFocus()
             selectByMouse: true; selectionColor: Theme.accent; selectedTextColor: Theme.accentInk; Accessible.name: "Title"
-            onActiveFocusChanged: if (!activeFocus && page.open && text !== page.open.name) hub.renameRecording(page.open.id, text)
+            onActiveFocusChanged: {
+                if (activeFocus) { text = text; return }  // while somebody types, the list may change behind it
+                const mine = text
+                text = Qt.binding(() => page.open ? page.open.name : "")
+                if (page.open && mine !== page.open.name) hub.renameRecording(page.open.id, mine)
+            }
             HoverHandler { cursorShape: Qt.IBeamCursor }
         }
         Text { visible: page.reading && text !== ""; text: names.all; textFormat: Text.PlainText; Layout.fillWidth: true; Layout.topMargin: 6; wrapMode: Text.Wrap; font.family: Theme.sans; font.pixelSize: 15; color: Theme.soft }

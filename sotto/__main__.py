@@ -97,6 +97,9 @@ def quick(cmd: str) -> bool:
 def main() -> int:
     args = [a for a in sys.argv[1:] if not a.startswith("-psn")]  # macOS adds this when opened from Finder
     cmd = args[0] if args and args[0] != "--hidden" else "run"
+    for stream, how in ((sys.stdout, "utf-8"), (sys.stderr, "utf-8"), (sys.stdin if cmd in ("words", "ask") else None, "utf-8-sig")):  # Windows would take its old code page, which lacks most letters
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding=how, errors="replace")
     if cmd in ("-h", "--help", "help"):
         print(USAGE)
         return 0
