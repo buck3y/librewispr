@@ -132,7 +132,7 @@ def keep(store, word: str, heard: str) -> str:
     if not wrong:
         return "right" if heard else "missed"
     out, hints = store.personal().fix(f"Ask {heard} about it.")
-    return "sure" if word in out and not (everyday and " " not in heard) else "fits" if word in out or any(h.word == word for h in hints) else "left"
+    return "sure" if out == f"Ask {word} about it." and not (everyday and " " not in heard) else "fits" if word in out or any(h.word == word for h in hints) else "left"
 
 
 def loudness(pcm: bytes) -> float:
@@ -249,9 +249,11 @@ class Teach(QObject):
 
     def _take(self, session, result: dict) -> bool:
         """A dictation is ready. True if it was meant for here."""
-        if session is not self._mine:
+        if not session.as_heard:
             return False
-        self._mine, self._stage, heard = None, "", result.get("raw", "")
+        if session is self._mine:  # otherwise the key was pressed again meanwhile, and they are saying more
+            self._mine, self._stage = None, ""
+        heard = result.get("raw", "")
         faint = loudness(b"".join(session.pcm)) < FAINT_DB
         found = match(self._words, heard) if heard else []
         self._deaf = faint or not heard and ("error" not in result or bool(result.get("mic")))
