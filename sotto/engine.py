@@ -137,8 +137,14 @@ class Session(threading.Thread):
 
     def so_far(self) -> str:
         """What is finished while the last sentence is still being heard, if that's worth typing already. The last block may still change: "scratch that"."""
-        done = text.join(b[1] for b in self._blocks[:-1]) if self.may_begin else ""
+        done = self._joined(1, len(self._blocks) - 1) if self.may_begin else ""
         return done if len(done) >= EARLY else ""
+
+    def _joined(self, which: int, first: int | None = None) -> str:
+        """The finished blocks as one text: 1 for the clean ones, 3 for those without habits. Each was cleaned as if it were a message of its own, which in a
+        casual style has no full stop at the end. In the middle it needs one."""
+        n = len(self._blocks)
+        return text.join(b[which] + "." * (i < n - 1 and stop_left_out(b[0], b[which])) for i, b in enumerate(self._blocks[:first]))
 
     def _next(self, pcm: bytes, last: bool, said_all: bool) -> None:
         number, newest = self._finished, self._newest
@@ -218,8 +224,8 @@ class Session(threading.Thread):
                     blocks.append((pending, *self._clean(pending, " ".join(b[1] for b in blocks))))
                     pending = ""
             log("session: blocks", len(blocks))
-            self.done(self, {"raw": " ".join(b[0] for b in blocks), "text": text.join(b[1] for b in blocks),
-                             "polished": all(b[2] for b in blocks), "enter": enter, "plain": text.join(b[3] for b in blocks)})
+            self.done(self, {"raw": " ".join(b[0] for b in blocks), "text": self._joined(1),
+                             "polished": all(b[2] for b in blocks), "enter": enter, "plain": self._joined(3)})
         except ServerError as e:
             self.done(self, {"error": str(e)})
         except Exception as e:  # never leave the pill spinning

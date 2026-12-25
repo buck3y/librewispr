@@ -179,6 +179,17 @@ def test_two_quick_dictations_are_two_sentences(desk, first, then, put):
     assert chat(desk, first) == first.removesuffix(".") and chat(desk, then) == put
 
 
+def test_the_parts_of_one_dictation_are_sentences_too(desk):
+    """Each part is cleaned like a message of its own, and in a chat that has no full stop."""
+    s = desk.engine._new_session(desk.desk.front)
+    s._blocks = [("One question is still open.", "One question is still open", True, "One question is still open"), ("Is it done?", "Is it done?", True, "Is it done?"),
+                 ("Look in ~/notes.", "Look in ~/notes", True, "Look in ~/notes"), ("Do that.", "Do that", True, "Do that")]
+    assert s._joined(1) == "One question is still open. Is it done? Look in ~/notes Do that" == s._joined(3)
+    s.may_begin = True
+    s._blocks[0] = ("One long question is still open.",) + ("One long question is still open" * 9,) * 3
+    assert s.so_far() and s._joined(1).startswith(s.so_far())  # what is typed early stays the beginning of all of it
+
+
 def test_a_full_stop_only_where_one_was_left_out(desk):
     assert desk.say("Is it done?") and desk.say("Good.") == " Good."  # said and written with its own sign
     assert chat(desk, "Fix it.") == " Fix it" and desk.say("and then", raw="and then") == ". and then"
