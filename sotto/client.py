@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import base64
+import itertools
 import json
+import math
 import os
 import re
 import shlex
@@ -10,14 +12,14 @@ import subprocess
 import tempfile
 import threading
 import time
-from collections.abc import Callable
-from contextlib import suppress
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, nullcontext, suppress
 from urllib.parse import urlsplit
 
 import httpx
 import numpy as np
 
-from . import audio, jargon, locallm, localstt, providers, text
+from . import audio, jargon, line, locallm, localstt, providers, text
 from .config import Config
 from .habits import Earlier, made_up
 from .learn import Personal
@@ -35,6 +37,11 @@ class ServerError(Exception):
     """Message is shown to the user."""
 
 
+def _whenever() -> float:
+    """Until when a text may take if nobody is waiting for it."""
+    return math.inf
+
+
 class Client:
     def __init__(self, config: Config):
         self.config = config
@@ -47,6 +54,8 @@ class Client:
         self.local_big = locallm.LocalServer(idle=300)  # the notes model takes a lot of memory: let go of it soon
         self.llm_ready = False   # the clean-up model on a server can be used right now
         self.checked = False     # and that has been found out
+        self._asking: threading.Thread | None = None  # finds it out once more, as each dictation starts
+        self._asks, self._newest = itertools.count(1), 0
         self._slow_until = 0.0   # it kept somebody waiting, so the model on this computer does it until then
         self._here = threading.local()
         self._warmed = 0.0
@@ -79,10 +88,6 @@ class Client:
         """May the clean-up model see earlier dictations? Only one on this computer or in the house."""
         return self.polisher == "builtin" or self.polisher == "server" and providers.is_local(self.config["llm_url"])
 
-    @property
-    def _polish_model(self) -> str:
-        return self._built_in() if self.polisher == "builtin" else self.config["llm_model"]
-
     def _built_in(self) -> str:
         c = self.config
         return next((m for m in dict.fromkeys((c["llm_local"], *locallm.MODELS)) if locallm.installed(m)), "")
@@ -109,9 +114,12 @@ class Client:
             return False
 
     def check(self, warm: bool = False) -> dict:
-        """What works right now. warm=True (as a dictation starts) also gets models into memory."""
+        """What works right now. warm=True (as a dictation starts) also gets models into memory, and doesn't wait for the clean-up server: no word needs it yet."""
         c = self.config
         speech = ""
+        if warm:
+            self._asking = threading.Thread(target=self._find_cleaner, name="sotto-cleaner", daemon=True)
+            self._asking.start()
         if c["stt_source"] == "builtin":
             if not localstt.installed(c["stt_local"]):
                 speech = "The speech model isn't downloaded yet"
@@ -125,6 +133,15 @@ class Client:
             speech = self._probe("stt") if c["stt_url"] else "No speech server is set up"
             self.away = speech == "Can't reach it"
             speech = {"Can't reach it": "Can't reach the speech server", "It rejected the API key": "The speech server rejected the API key"}.get(speech, speech)
+        if warm:
+            threading.Thread(target=self._warm, args=(self._asking,), daemon=True).start()
+            return {"ok": not speech, "message": speech}
+        clean = self._find_cleaner()
+        return {"ok": not speech, "message": speech, "llm": bool(self.polisher), "clean": clean}
+
+    def _find_cleaner(self) -> str:
+        """Asks whether the clean-up server is there. Empty if it is, or if a model on this computer was chosen."""
+        c, number = self.config, next(self._asks)
         clean, ready = "", False  # what was known before counts until this is over: somebody may be waiting for a text
         if not c["cleanup"]:
             clean = "off"
@@ -133,8 +150,6 @@ class Client:
                 clean = "none"
             elif c["llm_guard"]:
                 clean = "" if self._guard_ok() else "unloaded"
-            elif c["stt_source"] == "server" and c["llm_url"] == c["stt_url"]:
-                clean = speech
             else:
                 clean = self._probe("llm")
             ready = clean == ""
@@ -142,12 +157,16 @@ class Client:
                 clean = "standby"
         elif not self._built_in():
             clean = "none"
-        self.llm_ready, self.checked = ready, True
-        if warm and self.polisher == "builtin":
-            threading.Thread(target=self.warm_up, daemon=True).start()
-        elif warm and self.llm_ready and urlsplit(c["llm_url"]).port == 11434:
+        if number > self._newest:  # it may have taken three seconds to find out that nobody is there, and by now somebody is
+            self._newest, self.llm_ready, self.checked = number, ready, True
+        return clean
+
+    def _warm(self, asking: threading.Thread) -> None:
+        asking.join()
+        if self.polisher == "builtin":
+            self.warm_up()
+        elif self.llm_ready and urlsplit(self.config["llm_url"]).port == 11434:
             self._wake_ollama()
-        return {"ok": not speech, "message": speech, "llm": bool(self.polisher), "clean": clean}
 
     def get_ready(self) -> None:
         """Have everything in memory before the first dictation, and used once: the first time, graphics chips take a few seconds to get going."""
@@ -313,15 +332,18 @@ class Client:
             body |= {"reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": False}}
         return body
 
-    def polish(self, raw: str, category: str, style: str, words: list[str], before: str = "", hints=(), like: list[tuple[str, str]] = ()) -> str | None:
-        """Cleaned text, or None when the model is unavailable, slow or produced something suspicious. like: earlier dictations, and how the user wanted them."""
-        builtin = self.polisher == "builtin"
+    def polish(self, raw: str, category: str, style: str, words: list[str], before: str = "", hints=(), like: list[tuple[str, str]] = (), who: str = "",
+               until: Callable[[], float] = _whenever) -> str | None:
+        """Cleaned text, or None when the model is unavailable, slow or produced something suspicious. like: earlier dictations, and how the user wanted them.
+        who: what `polisher` said when this text began. until: tells when it has to be there. After that, nothing is begun or asked again."""
+        builtin = (who or self.polisher) == "builtin"
         url, model = self.config["llm_url"], self.config["llm_model"]
         if builtin:
             url, model = "http://127.0.0.1", self._built_in()
-            if not self.local_llm.ready(model, FIRST_TOKEN_S):
-                return None
-        limit = len(raw.split()) * 3 + 80
+            with self.local_llm.busy():
+                if not self.local_llm.ready(model, max(0.0, min(FIRST_TOKEN_S, until() - time.monotonic()))):
+                    return None
+        limit = text.length(raw) * 3 + 80
         spare = not builtin and getattr(self._here, "hurried", False) and bool(self._built_in())  # somebody waits, and somebody else can take over
         if not builtin and not providers.is_local(url):
             like = ()  # what was said earlier stays here
@@ -336,9 +358,10 @@ class Client:
         plain = (url, model) in self._plain or urlsplit(url).hostname == "api.anthropic.com"
         for attempt in (1, 2):
             begun = time.monotonic()
-            status, out = self._stream(self._body(msgs, limit, plain, url, model), limit, first=PROMPT_S if spare else FIRST_TOKEN_S, builtin=builtin)
-            if out is None and status == 0 and spare and time.monotonic() - begun > PROMPT_S * 0.9 and not self._halted:
-                self._slow_until = time.monotonic() + 60  # it's busy with something else, and somebody is waiting
+            status, out = self._stream(self._body(msgs, limit, plain, url, model), limit, first=PROMPT_S if spare else FIRST_TOKEN_S, builtin=builtin, until=until)
+            took = time.monotonic() - begun
+            if out is None and status == 0 and spare and (took > PROMPT_S * 0.9 or not self.llm_ready) and not self._halted:
+                self._slow_until = time.monotonic() + 60  # it's gone, or busy with something else, and somebody is waiting
                 raise _Slow
             if status == 400 and not plain:
                 plain = True
@@ -347,11 +370,12 @@ class Client:
             break
         if out is None:
             return None
+        again = until() - time.monotonic() > took  # is there time to ask once more?
         clean, known = text.tidy(out, style), [*words, *(h.word for h in hints)]
         if like and (made_up(raw, clean, " ".join(w for _, w in like)) or not text.plausible(raw, clean, known) or len(text.lost(raw, clean)) > 2):
-            return self.polish(raw, category, style, words, before, hints)  # led astray: without them, then
+            return self.polish(raw, category, style, words, before, hints, who=who, until=until) if again else None  # led astray: without them, then
         if words and made_up(raw, clean, " ".join(words)):
-            return self.polish(raw, category, style, [], before, hints)
+            return self.polish(raw, category, style, [], before, hints, who=who, until=until) if again else None
         if not text.plausible(raw, clean, known):
             return None
         clean = text.own_words(raw, clean, known)
@@ -361,9 +385,11 @@ class Client:
             if text.invented(raw, clean):
                 return None
         if wrong:
-            again = [*msgs, {"role": "assistant", "content": clean}, {"role": "user", "content":
+            if not again:
+                return None
+            more = [*msgs, {"role": "assistant", "content": clean}, {"role": "user", "content":
                      f"{', '.join(wrong)}: that isn't what was said. Return the whole text again with every number exactly as it was spoken."}]
-            _, out = self._stream(self._body(again, limit, plain, url, model), limit, builtin=builtin)
+            _, out = self._stream(self._body(more, limit, plain, url, model), limit, builtin=builtin, until=until)
             second = text.tidy(out or "", style)
             if not text.corrects(clean, second) or text.invented(raw, second):
                 return None
@@ -371,12 +397,15 @@ class Client:
         if gone := text.lost(raw, clean):  # nothing that was said may disappear
             if text.is_tuned(model):  # it can't be asked for more
                 return clean if len(gone) < 3 else None
-            again = [*msgs, {"role": "assistant", "content": clean}, {"role": "user", "content":
-                     f"This is missing: {', '.join(dict.fromkeys(gone))}. Return the whole text again with nothing left out, except what the speaker took back."}]
-            _, out = self._stream(self._body(again, limit, plain, url, model), limit, builtin=builtin)
-            second = text.tidy(out or "", style)
-            if text.completes(clean, second, gone):
-                clean = second
+            if again:
+                more = [*msgs, {"role": "assistant", "content": clean}, {"role": "user", "content":
+                        f"This is missing: {', '.join(dict.fromkeys(gone))}. Return the whole text again with nothing left out, except what the speaker took back."}]
+                _, out = self._stream(self._body(more, limit, plain, url, model), limit, builtin=builtin, until=until)
+                second = text.tidy(out or "", style)
+                if text.completes(clean, second, gone):
+                    clean, gone = second, text.lost(raw, second)
+            if text.too_much(raw, gone):
+                return None
         return clean
 
     def edit(self, instruction: str, selection: str, category: str, personal: Personal) -> str:
@@ -466,41 +495,62 @@ class Client:
     def _editor_up(self) -> bool:
         return self._guard_ok() if self.config["llm_guard"] else self._probe("llm") == ""
 
-    def _stream(self, body: dict, limit: int, first: float = FIRST_TOKEN_S, builtin: bool = False, pace: float = 25, local=None, cut: bool = False, seen: bool = False) -> tuple[int, str | None]:
-        """seen: it's about a picture, where a model can get stuck: then what it wrote before that counts. first: seconds to wait for the first word; pace: the fewest tokens a second worth waiting for."""
-        local = local or (self.local_llm if builtin else None)
-        if local:
-            url, headers = local.url + "/chat/completions", {"Authorization": f"Bearer {local.key}"}
-        else:
-            url, headers = self._url("llm", "/chat/completions"), self._headers("llm")
-        out: list[str] = []
-        halt = getattr(self._here, "halt", None)
-        deadline = time.monotonic() + first + 2 + limit / pace
-        for attempt in (1, 2):
-            try:
-                with self.http.stream("POST", url, headers=headers, json=body,
-                                      timeout=httpx.Timeout(first, connect=2)) as r:
-                    if not r.is_success:
-                        return r.status_code, None
-                    for line in r.iter_lines():
-                        if time.monotonic() > deadline or halt and halt.is_set():
+    def _stream(self, body: dict, limit: int, first: float = FIRST_TOKEN_S, builtin: bool = False, pace: float = 25, local=None, cut: bool = False, seen: bool = False,
+                until: Callable[[], float] = _whenever) -> tuple[int, str | None]:
+        """seen: it's about a picture, where a model can get stuck: then what it wrote before that counts. first: seconds to wait for the first word; pace: the fewest tokens a second worth waiting for.
+        until: tells by when the first word has to be there."""
+        local, out = local or (self.local_llm if builtin else None), []
+        try:
+            with local.busy() if local else nullcontext(), self._turn(until) if builtin else nullcontext():
+                if (first := min(first, until() - time.monotonic())) <= 0:
+                    raise line.TakenBack
+                deadline = time.monotonic() + first + 2 + limit / pace
+                for attempt in (1, 2):
+                    try:
+                        for row in self._rows(body, first, local, lambda: self._halted or not out and time.monotonic() > until()):
+                            if time.monotonic() > deadline or self._halted:
+                                return 0, None
+                            if not row.startswith("data:") or row.endswith("[DONE]"):
+                                continue
+                            choice = (json.loads(row[5:]).get("choices") or [{}])[0]
+                            out.append((choice.get("delta") or {}).get("content") or "")
+                            if seen and len(out) % 20 == 0 and (at := text.stuck("".join(out))) is not None:
+                                out[:] = ["".join(out)[:at]]
+                                break
+                            if choice.get("finish_reason") == "length" and not cut:
+                                return 0, None
+                        break
+                    except httpx.RemoteProtocolError:  # llama.cpp closes a kept-alive connection now and then, just as it's used again
+                        if attempt == 2 or out:
                             return 0, None
-                        if not line.startswith("data:") or line.endswith("[DONE]"):
-                            continue
-                        choice = (json.loads(line[5:]).get("choices") or [{}])[0]
-                        out.append((choice.get("delta") or {}).get("content") or "")
-                        if seen and len(out) % 20 == 0 and (at := text.stuck("".join(out))) is not None:
-                            out[:] = ["".join(out)[:at]]
-                            break
-                        if choice.get("finish_reason") == "length" and not cut:
-                            return 0, None
-                break
-            except httpx.RemoteProtocolError:  # llama.cpp closes a kept-alive connection now and then, just as it's used again
-                if attempt == 2 or out:
-                    return 0, None
-            except (httpx.HTTPError, httpx.InvalidURL, ValueError):
-                return 0, None
+        except httpx.HTTPStatusError as e:
+            return e.response.status_code, None
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError, line.TakenBack) as e:
+            if not local and isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout)):
+                self.llm_ready = False  # until it answers again. So one that sleeps keeps somebody waiting once, and not with every text
+            return 0, None
         return 200, re.sub(r"(?s)^\s*<think>.*?</think>", "", "".join(out))
+
+    def _rows(self, body: dict, first: float, local, over: Callable[[], bool]) -> Iterator[str]:
+        """The answer line by line. One of our own servers is let go as soon as it's `over`, also before its first word."""
+        if local:
+            for row in line.ask(httpx.Request("POST", local.url + "/chat/completions", headers={"Authorization": f"Bearer {local.key}"}, json=body), first, over):
+                yield row.decode("utf-8", "replace")
+            return
+        with self.http.stream("POST", self._url("llm", "/chat/completions"), headers=self._headers("llm"), json=body, timeout=httpx.Timeout(first, connect=2)) as r:
+            r.raise_for_status()
+            yield from r.iter_lines()
+
+    @contextmanager
+    def _turn(self, until: Callable[[], float]) -> Iterator[None]:
+        """The clean-up model answers one after the other. Who waits here and not there is gone at once when the text has changed, and nobody waits behind them."""
+        while not self.local_llm.turn.acquire(timeout=0.01):
+            if self._halted or time.monotonic() > until():
+                raise line.TakenBack
+        try:
+            yield
+        finally:
+            self.local_llm.turn.release()
 
     @property
     def _halted(self) -> bool:
@@ -521,13 +571,17 @@ class Client:
         finally:
             self._here.halt = None
 
-    def clean(self, raw: str, category: str, style: str, personal: Personal, before: str = "", project=None, earlier: Earlier | None = None) -> tuple[str, bool]:
-        """The open project's names and personal vocabulary, then the model or basic rules. Returns the text and whether the model did it."""
+    def clean(self, raw: str, category: str, style: str, personal: Personal, before: str = "", project=None, earlier: Earlier | None = None,
+              until: Callable[[], float] = _whenever) -> tuple[str, bool]:
+        """The open project's names and personal vocabulary, then the model or basic rules. Returns the text and whether the model did it.
+        until: tells by when it has to be there, once somebody waits for it."""
+        if self._asking and not self.checked:  # the very first time: is there a model at all? After that, what was known before counts until there's a new answer
+            self._asking.join(3)
         blocks = text.blocks(raw)
         if len(blocks) > 1:
             done = []
             for b in blocks:
-                done.append(self.clean(b, category, style, personal, " ".join(d[0] for d in done)[-300:], project, earlier))
+                done.append(self.clean(b, category, style, personal, " ".join(d[0] for d in done)[-300:], project, earlier, until))
             return text.join((d[0] for d in done), kind=category), all(d[1] for d in done)
         fixed, hints = personal.fix(project.fix(raw) if project else raw)
         done, named = None, personal.relevant(fixed)
@@ -535,19 +589,20 @@ class Client:
         if tools:
             fixed = jargon.fix(fixed, named)
         own_way = bool(self.config["style_notes"].get(category))  # they may want their numbers written out
-        rules = not self.polisher or text.is_tuned(self._polish_model)  # small models need the help. Large ones know better than any rule
+        who = self.polisher  # it may change at any moment, but not within a text
+        rules = not who or text.is_tuned(self._built_in() if who == "builtin" else self.config["llm_model"])  # small models need the help. Large ones know better than any rule
         if rules:
             fixed = text.spelled(text.drop_fillers(fixed, not before))
             fixed = fixed if own_way else text.figures(fixed, named)
         elif not before:
             fixed = text.drop_opener(fixed)  # before the model sees it: of "okay so remember" it often leaves the "okay"
-        if self.polisher:
+        if who:
             if hints or self.config["style_notes"].get(category) or text.needs_llm(fixed, style):
                 try:
                     self._here.hurried = True
-                    done = self.polish(fixed, category, style, named, before, hints, earlier.like(raw, category) if earlier else ())
+                    done = self.polish(fixed, category, style, named, before, hints, earlier.like(raw, category) if earlier else (), who, until)
                 except _Slow:  # from the beginning, because the smaller model gets its text prepared
-                    return self.clean(raw, category, style, personal, before, project, earlier)
+                    return self.clean(raw, category, style, personal, before, project, earlier, until)
                 finally:
                     self._here.hurried = False
             else:

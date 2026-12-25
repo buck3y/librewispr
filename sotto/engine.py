@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import itertools
+import math
 import os
 import queue
 import re
@@ -29,6 +30,7 @@ from .store import Store
 from .system import LINUX, MAC, WINDOWS
 
 THINKS_S = 1800       # between two dictations, somebody may think for this long. Any key they press meanwhile ends it
+TIDY_S = 5            # so long somebody may wait for the clean-up of everything they said. After that, basic rules are the better answer
 TAP_S = 0.28          # shorter than this is a tap, not a hold
 SHORTCUT_S = 1.0      # another key this soon means a shortcut; later it's a slip, and what was said must not be lost
 QUIET_S = 6           # recording this long without hearing anyone is worth a warning
@@ -319,13 +321,21 @@ class Session(threading.Thread):
                     found, guess = project.of_session(), True
                 self.guess, self.project = guess, found
 
+    _heard = 0.0  # when the last words were
+
+    def _until(self) -> float:
+        """By when the text should be there. Nobody waits while the key is down, and before the last words were heard, waiting for the clean-up costs nothing."""
+        if not self._up.is_set():
+            return math.inf
+        return max(self.released, self._heard or time.monotonic()) + TIDY_S
+
     def _clean(self, raw: str, before: str, halt: threading.Event | None = None) -> tuple[str, bool, str] | None:
         """The text, whether a model tidied it, and how it would have been without this person's habits, which is what new ones are learned from."""
         if self.as_heard:
             return raw, False, raw
-        if self._set_up and not self.client.checked:  # the very first time: is there a model at all?
-            self._set_up.join(3)
-        about = raw, self.category, self.style, self.personal, before, self.project, self.earlier
+        if not halt and self._up.is_set() and self._q.empty():
+            self._heard = self._heard or time.monotonic()
+        about = raw, self.category, self.style, self.personal, before, self.project, self.earlier, self._until
         got = self.client.clean_ahead(halt, *about) if halt else self.client.clean(*about)
         if got is None:
             return None
