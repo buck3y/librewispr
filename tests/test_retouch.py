@@ -316,3 +316,24 @@ def test_the_space_before_the_next_dictation_survives(life):
     e._on_key("other", time.monotonic())  # what every key does
     life.press(*["back"] * 4, "kyra")
     assert e._spaced("about it", target) == " about it"
+
+
+@pytest.mark.parametrize(("pressed", "then"), [
+    ([], ". Run the tests"),                                        # nothing was changed: two sentences in a row
+    (["back"] * 14, "Run the tests"),                               # all of it is gone
+    (["back"] * 40, "Run the tests"),                               # and what stood before it
+    (["word_back"] * 3, "Run the tests"), (["word_back"] * 2, "Run the tests"), (["word_back"], "Run the tests"),   # the sentence isn't over any more
+    (["back"] * 6 + list("parser"), " Run the tests"), ([*["word_left"] * 2, *["back"] * 4, *"Mend ", "end"], ". Run the tests"),
+    (["home"], "Run the tests"),
+])
+def test_what_comes_before_the_next_dictation_after_deleting(life, pressed, then):
+    """Whoever deleted all of it and said it again got a full stop in front: the last letter that was deleted seemed to be there still."""
+    e = life.engine
+    target = {"class": "ghostty", "window": 3, "title": "", "terminal": True}
+    e._pasted_to, e._stop = target, True
+    e.still_there("Fix the import", True)
+    e.typed.emit("Fix the import", False)
+    if pressed:
+        e._on_key("other", time.monotonic())  # once, however long a key is held
+        life.press(*pressed)
+    assert e._spaced("Run the tests", target) == then

@@ -256,13 +256,13 @@ class Retouch(QObject):
             return self.done()  # somebody goes on writing, or does something else
         self.copies = [c for c in self.copies if c.press(key)] or self._gone()
         if not self.copies:
-            return
+            return self.engine.still_there("")
         self.begun, self._thinking = True, False
         self._soon.start(SETTLED_MS)
         if any(c.written > WRITING for c in self.copies):
             return self.done()
-        if all(c.text and c.at == len(c.text) and c.mark is None for c in self.copies):  # so the next dictation begins with a space, and with none if there is one
-            self.engine.still_there(min((c.text for c in self.copies), key=lambda t: t[-1].isspace()))
+        if all(c.at == len(c.text) and c.mark is None for c in self.copies):  # so the next dictation begins with a space, and with none if there is one
+            self.engine.still_there(min((c.text for c in self.copies), key=lambda t: t[-1:].isspace()), all(c.text.split()[-1:] == c.before.split()[-1:] for c in self.copies))
 
     def _gone(self) -> list:
         self.done()

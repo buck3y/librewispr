@@ -23,7 +23,7 @@
 - **The clean-up can't exchange words.** If it puts a word in the place of another one that sounds different, LibreWispr keeps what was heard.
 - **Models never outlive LibreWispr.** If the program is ended by force, its models are removed from memory too.
 - **Text needs less fixing.** Spoken addresses, file names and prices are written as such. "You know" and "like" between commas are left out. Emails get their greeting and closing on lines of their own, and long texts get paragraphs.
-- **Two short dictations read as two sentences.** In chats and terminals the full stop between them was missing.
+- **Two short dictations read as two sentences.** In chats and terminals the full stop between them was missing. If you delete the first one and say it again, there's nothing in front.
 - **The dictionary asks when it makes sense:** wherever the word stands and however it is corrected, but not when you only changed your mind.
 - **Names from the title of the window**, such as the person you are writing to, are spelled right in that dictation.
 - **Nothing gets lost.** A long dictation that was not understood waits in the history. If no text box took the words, they stay copied. The last of the 20 minutes is announced.

@@ -1205,10 +1205,11 @@ class Engine(QObject):
             return (". " if end.stop and end.text[-1:] not in ".,;:!?\u2026" and (out[:1].isalnum() or out[:1] in "\"'(\u201c\u2018") else " ") + out
         return out
 
-    def still_there(self, text: str) -> None:
-        """A word was put right, and the cursor is at the end of our own words again."""
+    def still_there(self, text: str, whole: bool = False) -> None:
+        """A word was put right, and the cursor is at the end of our own words again. If none of them are left, the next ones begin anew. whole: their end is as it was,
+        so the full stop that may be missing there still is."""
         if last := self._pasted_to:
-            self._ended = Caret(last["class"], time.monotonic(), text, last, self._stop)
+            self._ended = Caret(last["class"], time.monotonic(), text, last, self._stop and whole) if text.strip() else None
 
     def _moved(self, by_click: bool) -> None:
         """Somebody typed or clicked, so the cursor may be somewhere else now."""

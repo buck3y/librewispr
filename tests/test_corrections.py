@@ -142,7 +142,7 @@ class Engine(QObject):
     def tell(self, message, detail=""):
         pass
 
-    def still_there(self, text):
+    def still_there(self, text, whole=False):
         self.end = text
 
     def dictate(self):
