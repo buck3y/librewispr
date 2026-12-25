@@ -43,6 +43,7 @@ from .retouch import Retouch
 from .rows import Rows
 from .store import NO_SHOWING, Store, label
 from .system import LINUX, MAC, desktop_entry, first_name, microphones, prefers_dark, prefers_still, refresh_login, start_at_login, starts_at_login, tidy
+from .updates import Updates
 
 UI = Path(__file__).parent / "ui"
 KINDS = {"chat": "personal chats", "work": "work chats", "email": "email", "prompts": "terminals and AI", "other": "documents"}
@@ -159,6 +160,7 @@ class Hub(QObject):
         self._watch.start()
         engine.delivered.connect(self.dataChanged)
         notes.dataChanged.connect(self.dataChanged)
+        self._updates = Updates(config, self)
         self.poll = QTimer(self, interval=30000)
         self.poll.timeout.connect(self.checkServer)
         self._sweep = QTimer(self, interval=3600_000)
@@ -694,6 +696,7 @@ class Hub(QObject):
 
     hotkeys = Property(list, lambda s: [{"value": k, "label": v} for k, v in HOTKEYS.items()], constant=True)
     version = Property(str, lambda s: __version__, constant=True)
+    updates = Property(QObject, lambda s: s._updates, constant=True)
 
     mics = Property(list, lambda s: s._mics, notify=micsChanged)
 
@@ -738,6 +741,8 @@ class Hub(QObject):
             self.dataChanged.emit()
         if "keep_days" in values:
             self.prune()
+        if "updates" in values:
+            self._updates.refresh()
 
     @Slot(str, str)
     def setStyle(self, category: str, style: str) -> None:

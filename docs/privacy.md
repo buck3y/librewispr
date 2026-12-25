@@ -1,6 +1,6 @@
 # Privacy
 
-LibreWispr has no account, no analytics and no server of its own. What leaves your computer depends only on the models you choose, and on whether you use [sync](#sync).
+LibreWispr has no account, no analytics and no server of its own. What leaves your computer depends only on the models you choose, on whether you use [sync](#sync), and on whether you let it [look for new versions](#new-versions).
 
 | You choose | What is sent, and where |
 | --- | --- |
@@ -54,6 +54,13 @@ It never stores a voice print and never recognises anyone from one recording to 
 managers skip it.
 
 If you turn on **Paste a new screenshot before my words**, a picture that you have just copied is pasted before your words when you dictate to a coding agent in a terminal. It goes nowhere else, nothing is sent until you press Enter, and it happens only once for each picture. For as long as a new picture is on the clipboard, LibreWispr notices when you press Ctrl+V, so that it doesn't paste the picture a second time. This is off unless you turn it on.
+
+## New versions
+
+LibreWispr asks you once whether it should look for new versions. Until you say yes, it doesn't. After a yes, it asks GitHub once a day which version is the newest, at
+[this address](https://api.github.com/repos/librewispr-org/librewispr-app/releases/latest). The question contains the name "LibreWispr", and neither your version nor anything about you or your computer. GitHub sees your internet address, as every website does.
+If there is a new version, Home shows what is new and a button that opens the download page in your browser. LibreWispr doesn't download or install it. Without internet, nothing happens. You can change your answer under **Settings > Look for a new version once a day**. The code is in
+[`sotto/updates.py`](../sotto/updates.py).
 
 ## Sync
 

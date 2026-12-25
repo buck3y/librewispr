@@ -42,6 +42,7 @@ Page {
     Heading { text: "App" }
     SettingRow { title: "Appearance"; Segments { value: page.s.theme; options: [{ value: "system", label: "Match my system" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]; onPicked: v => hub.set("theme", v) } }
     SettingRow { title: "Start when I log in"; Toggle { checked: page.s.autostart; onClicked: hub.set("autostart", checked) } }
+    SettingRow { last: true; title: "Look for a new version once a day"; detail: "Asks GitHub which version is the newest, and shows it on Home. Nothing is installed by itself."; Toggle { checked: page.s.updates === "yes"; onClicked: hub.set("updates", checked ? "yes" : "no") } }
 
     Heading { text: "History" }
     SettingRow { title: "Save what I dictate"; detail: "Text only, stored on this computer."; Toggle { checked: page.s.history; onClicked: hub.set("history", checked) } }

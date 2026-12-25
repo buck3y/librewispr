@@ -23,6 +23,12 @@ curl -fsSL https://raw.githubusercontent.com/librewispr-org/librewispr-app/main/
 downloads the right file, checks it against `SHA256SUMS.txt`, and installs it in your home folder without root. It offers the `.deb` where there is apt, and to [connect your coding agents](connect.md). Run it again to update, or with
 `| sh -s -- --uninstall` to take LibreWispr away. [The script](../packaging/install.sh) is short, if you'd like to read it first.
 
+## New versions
+
+LibreWispr asks once whether it should look for a new version every day. If you say yes, Home tells you when there is one, and a button opens the page with the files. It never installs anything by itself. [What is sent](privacy.md#new-versions)
+
+To update, get the new file and install it in the same way as the first time. Your settings, words, history and models stay. In a terminal on Linux or macOS, run the line above again.
+
 ## Windows
 
 Run the installer. If you see "Windows protected your PC", choose **More info**, then **Run anyway**. It installs
