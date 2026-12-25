@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from PySide6.QtCore import Property, QMimeData, QObject, QTimer, Signal, Slot
-from PySide6.QtGui import QGuiApplication, QImage
+from PySide6.QtGui import QClipboard, QGuiApplication, QImage
 
 from . import audio, learn, localstt, microphones, project, providers, sounds, text
 from .client import Client, ServerError
@@ -1445,26 +1445,38 @@ class Engine(QObject):
         then()
 
     def _read_selection(self, session: Session, waited: int = 0) -> None:
-        """Copy what is highlighted in the focused app, then put the clipboard back."""
-        target, board = self.desktop.focused(), QGuiApplication.clipboard()
+        """What is highlighted in the focused app. On X11, that can usually be read without copying. For terminals it is the only safe way."""
+        target, busy = self.desktop.focused(), self._pasting or self._typing
         # On Wayland the app in front is unknown, and Ctrl+C in a terminal stops what is running there.
         no_copy = target is None or LINUX and (target["terminal"] or hasattr(self.desktop, "prepare"))
-        if (self._pasting or self._typing) and not no_copy and waited < 5000:  # the text before this hasn't been fetched yet
+        if busy and not no_copy and waited < 5000:  # the text before this hasn't been fetched yet
             return QTimer.singleShot(15, lambda: self._read_selection(session, waited + 15))
+        if not busy and not no_copy:
+            self._pasting = True
 
         def finish(value: str) -> None:
             session.selection = value
             log("selection:", len(value), "characters")
             session.selected.set()
 
-        # On X11, highlighted text can usually be read without copying. For terminals that is the only safe way.
-        primary = None
-        if LINUX:
-            seen = self.desktop.copied(primary=True) if hasattr(self.desktop, "copied") else None
-            primary = from_formats(seen).text() if seen is not None else board.text(board.Mode.Selection) if self.desktop.owns_primary() else ""
-        if no_copy or self._pasting or self._typing:
-            return finish(primary or "")
-        self._pasting = True
+        def go_on(primary: str | None) -> None:
+            finish(primary or "") if no_copy or busy else self._copy_selection(target, primary, finish)
+        if not LINUX:
+            return go_on(None)
+        seen = self.desktop.copied(primary=True) if hasattr(self.desktop, "copied") else None
+        if seen is not None or not self.desktop.owns_primary():
+            return go_on(from_formats(seen or {}).text())
+        if hasattr(self.desktop, "prepare"):
+            return go_on(QGuiApplication.clipboard().text(QClipboard.Mode.Selection))
+        there = Copied(lambda found, until: self.desktop.read_clipboard(found, until, "PRIMARY"))
+
+        def look() -> None:  # the program may be busy, and with Qt everything here would wait for it
+            go_on(there.data().text()) if there.done else QTimer.singleShot(5, look)
+        return look()
+
+    def _copy_selection(self, target: dict, primary: str | None, finish) -> None:
+        """Copy what is highlighted, then put the clipboard back."""
+        board = QGuiApplication.clipboard()
         begun = sent = 0.0
         serial = 0
 
@@ -1481,6 +1493,8 @@ class Engine(QObject):
             if not sent:
                 if (self.desktop.modifiers_down() or now - begun < 0.06) and now - begun < 0.8:
                     return QTimer.singleShot(15, step)
+                if not self.in_front(target):  # Ctrl+C in a terminal, say, stops what is running there
+                    return end("")
                 serial, sent = self.desktop.clipboard_serial(), now
                 self.keys.ignore_for(0.25)
                 self.desktop.copy(target)
@@ -1492,6 +1506,9 @@ class Engine(QObject):
             # Code editors copy the whole line when nothing is selected.
             if value.endswith("\n") and value.count("\n") == 1 and (primary is None or primary.strip() != value.strip()):
                 value = ""
+            return end(value)
+
+        def end(value: str) -> None:
             saved, self._ours, self._saved = self._saved, None, None
             self._give_back(saved)
             finish(value)

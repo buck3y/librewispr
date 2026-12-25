@@ -490,15 +490,15 @@ def worth_keeping(names: list[str]) -> list[str]:
     return [n for n in (text, *sorted(rest, key=lambda n: n not in ("x-kde-passwordManagerHint", "text/uri-list", "text/html")), picture) if n]
 
 
-def read_clipboard(found: dict[str, bytes], until: float) -> bool:
-    """Fill `found` with what the user has copied, until that moment. True if that was all of it.
+def read_clipboard(found: dict[str, bytes], until: float, which: str = "CLIPBOARD") -> bool:
+    """Fill `found` with what the user has copied, until that moment. True if that was all of it. With "PRIMARY", the text that is highlighted.
 
     The app it was copied in hands it over piece by piece, when asked. Some take seconds over a large picture, and one that hangs never
     answers, so this has a connection of its own and is run in a thread."""
     d = display.Display()
     try:
         w = d.screen().root.create_window(-9, -9, 1, 1, 0, X.CopyFromParent, event_mask=X.PropertyChangeMask)
-        board, slot, bit_by_bit = (d.intern_atom(n) for n in ("CLIPBOARD", "SOTTO", "INCR"))
+        board, slot, bit_by_bit = (d.intern_atom(n) for n in (which, "SOTTO", "INCR"))
 
         def wait(kind: int):
             while True:
@@ -527,7 +527,7 @@ def read_clipboard(found: dict[str, bytes], until: float) -> bool:
                 parts.append(bytes(p.value))
             return b"".join(parts)
 
-        for name in worth_keeping([d.get_atom_name(a) for a in ask("TARGETS")]):
+        for name in worth_keeping([d.get_atom_name(a) for a in ask("TARGETS")]) if which == "CLIPBOARD" else ["UTF8_STRING"]:
             value = ask(name)
             if isinstance(value, bytes) and value:
                 found[name] = value
