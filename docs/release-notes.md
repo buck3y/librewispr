@@ -1,5 +1,7 @@
 # 0.10
 
+This version was tested by programs that dictate at random, with slow disks, busy computers, damaged files and programs that stand still. 126 mistakes were found that way, and nearly all of them are corrected here.
+
 ## New
 
 - **The best model for each computer.** LibreWispr looks at the processor, the memory and the graphics chip, and picks the speech and clean-up models that suit them. It then measures how long they take, and says so if another one would be clearly faster. While a larger model is being downloaded, you can already dictate with a small one.
@@ -8,30 +10,43 @@
 - **New versions.** If you want, LibreWispr looks once a day whether there is a new version, and says so. Nothing about you is sent.
 - **Undo after deleting** a dictation, a word or a snippet. The dictionary has a search field, and entries can be changed.
 
-## Improved
+## The text is there sooner
 
 - **The first word is complete.** On GNU/Linux the microphone stays open for two minutes after a dictation. The next one then has the sound from the moment the key goes down, and a little from before it. Until now, up to a seventh of a second was missing. It can be turned off in Settings.
-- **The text is there sooner.** The speech model starts at the shortest pause, and as soon as the key goes up. LibreWispr cleans up finished sentences while you are still talking. Sentences that are right already are typed as they are, without a model, and so are those that only had an um in them: in our recordings that was three of four pieces, and fewer words were wrong than before.
-- **Nothing is typed twice because two copies are running.** Starting LibreWispr again, however quickly, only opens its window.
-- **Space and the letters never stop working.** On GNU/Linux with X11 they could, if the dictation key was let go of a moment before the key pressed with it.
+- **Less to wait for.** The speech model starts at the shortest pause, and as soon as the key goes up. What is out of date is broken off. Sentences that are right already are typed as they are, without the clean-up model, and so are those that only had an "um" in them. In the recordings that were tested, that was three of four pieces, and fewer words were wrong than before.
 - **Long dictations end as quickly as short ones.** What you say is heard and cleaned up in shorter pieces while you go on talking, so only the last few words are left when you let go.
 - **Several dictations in a row come out evenly.** Each is typed as soon as the key is up, in the order in which they were said. Until now, the first of several quick ones could wait for ten seconds, and a short one could overtake a long one.
-- **The first dictations after a start are as quick as the others.** The clean-up model practises for a quarter of a minute when it's loaded, as long as nobody is talking.
-- **A busy computer holds you up less.** LibreWispr knows how quick the large speech model is at the moment. If it wouldn't be done in time, the small one hears the end of a dictation.
-- **A busy disk holds nothing up.** The history is written after the text has been typed, and nothing is written before the microphone is open.
-- **Nothing is lost if something fails while you talk.** The error is shown when you have finished, and what you said waits in the history.
-- **No made-up words at the end or in the middle.** A silent part of a dictation is no longer given to the speech model.
-- **The clean-up can't exchange words.** If it puts a word in the place of another one that sounds different, LibreWispr keeps what was heard.
-- **Models never outlive LibreWispr.** If the program is ended by force, its models are removed from memory too.
+- **A busy computer holds you up less.** LibreWispr knows how quick the large speech model is at the moment. If it wouldn't be done in time, the small one hears the end of a dictation. A slow disk, a clean-up server that sleeps and a large project no longer hold anything up.
+- **The first dictations after a start are as quick as the others.** The clean-up model practises for a quarter of a minute when it's loaded, as long as nobody is talking. If the graphics chip failed once, it's tried again later.
+
+## The right words
+
+- **The clean-up can't exchange words.** If it puts a word in the place of another one that sounds different, LibreWispr keeps what was heard. Half a text, or an answer to it, is never typed.
+- **No made-up words at the end or in the middle.** A silent end of a dictation is no longer given to the speech model.
+- **The dictionary changes only what it should.** With "Noé" in it, "no" stays "no", and with "C++", a C stays a C. A word that is used every day no longer swallows its neighbours, and every word is there once. Lists from Excel and Notepad keep their letters.
+- **The dictionary asks when it makes sense:** wherever the word stands and however it is corrected, but not when you only changed your mind.
+- **Commands and code stay as they are.** The end of one sentence and the beginning of the next no longer become a file name, packages get the names they have in a terminal, and everyday words such as "is valid" are left alone in projects that have an `is_valid`.
 - **Text needs less fixing.** Spoken addresses, file names and prices are written as such. "You know" and "like" between commas are left out. Emails get their greeting and closing on lines of their own, and long texts get paragraphs.
 - **Two short dictations read as two sentences.** In chats and terminals the full stop between them was missing. If you delete the first one and say it again, there's nothing in front.
-- **The dictionary asks when it makes sense:** wherever the word stands and however it is corrected, but not when you only changed your mind.
 - **Names from the title of the window**, such as the person you are writing to, are spelled right in that dictation.
-- **Nothing gets lost.** A long dictation that was not understood waits in the history. If no text box took the words, they stay copied. The last of the 20 minutes is announced.
-- **Coding agents** show long dictations in more terminals, also on Windows and macOS.
-- **Microphones.** One that is connected later is found without a restart. If a microphone is silent, LibreWispr says at once which one it is.
-- **Windows:** the dictation key works again after the computer was asleep.
-- **macOS:** dictated text no longer fills the history of clipboard programs, and the explanation of the permission fits macOS 27.
+- **Other languages.** German "er" and "um" are no longer taken for hesitation, and the checks of the clean-up also work for Japanese, Chinese, Korean, Arabic, Greek and Russian.
+
+## Nothing gets lost
+
+- **Each dictation arrives once, in its own window,** also when a program stands still, the window changes or something is copied at that moment. If a text can't be typed, it's copied, and LibreWispr says so. What you had copied before comes back.
+- **Nothing is typed twice because two copies are running.** Starting LibreWispr again, however quickly, only opens its window.
+- **If something fails while you talk,** the error is shown when you have finished, and what you said waits in the history. So does a dictation that was not understood. The last of the 20 minutes is announced.
+- **Damaged files no longer stop LibreWispr.** Settings come from their second copy, and of a damaged history everything that can still be read is kept. If LibreWispr can't start, it says why.
+- **Deleting for good needs a clear yes.** A shorter time to keep things first says what would go. What is deleted is also gone from the database's files.
+- **Space and the letters never stop working.** On GNU/Linux with X11 they could, if the dictation key was let go of a moment before the key pressed with it.
+- **Microphones.** One that is connected later is found without a restart. If a microphone is silent, wakes up late or stops in the middle, LibreWispr says so and names it. A capture goes on when the sound system hiccups.
+
+## Systems and agents
+
+- **Coding agents** show long dictations in more terminals, also on Windows and macOS. Cards always say who asks and for what. A silent program can no longer hold up the dictation key.
+- **Windows:** the dictation key works again after the computer was asleep, and keys such as Menu and F13 no longer do anything in the program in front. Commands and agents get every letter right.
+- **macOS:** dictated text no longer fills the history of clipboard programs, the keys for asking and notes follow the keyboard layout, and the explanation of the permission fits macOS 27.
+- **Models never outlive LibreWispr.** If the program is ended by force, its models are removed from memory too.
 
 # 0.9.4
 
