@@ -40,6 +40,7 @@ TAIL_MS = 130         # people let go during their last syllable
 ASKED_MS = 1800       # a question asked hands-free is over after a pause this long
 MAX_MINUTES = 20
 PATIENT_S = 8        # how long a busy program may take before it even notices the keys
+PENDING_S = 60       # and how long the words stay there for it once the keys have been pressed
 ANSWERS_S = 0.4      # one that has never answered may not be able to, so don't wait for that
 COMES_S = 3          # and how long after them until it fetches the words. Until then, nothing else may go on the clipboard: it would get that instead
 CALM_S = 0.3         # Chrome fetches the words in 0.1 s and puts them in 0.2 s later. If the clipboard changes in between, it drops them. Terminals are done at once
@@ -485,6 +486,11 @@ class ClipboardText(QMimeData):
         # Clipboard managers and Windows' clipboard history skip entries marked like this.
         self.setData(PASSING, b"secret")
         marked(self)
+
+    def add(self, more: str) -> None:
+        """The clipboard stays as it is, so whoever comes for what was there gets this."""
+        self.words += more
+        self.setText(self.words)
 
     def formats(self):
         self.asked = time.monotonic()
@@ -1673,14 +1679,17 @@ class Engine(QObject):
                 self._caret = self._ended = None  # most likely sent
         then()
 
-    def _unanswered(self, left: str, why: str = "That program isn't answering") -> None:
-        """The words can't be pasted now. All of them stay on the clipboard. `left`: those that haven't been typed yet, without the parts that follow."""
+    def _unanswered(self, left: str, why: str = "That program isn't answering", there: bool = False) -> None:
+        """The words can't be pasted now. All of them stay on the clipboard. `left`: those that haven't been typed yet, without the parts that follow.
+        `there`: they have to stay as they are, because the keys for them have been pressed."""
         saved, self._ours, self._saved = self._saved, None, None
         left += "".join(self._parts)
         if self._begun:  # all that is left is still to come
             self._not_begun(left)
-            if saved:
+            if saved and not there:
                 self._give_back(saved)
+        elif there:
+            self.tell(f"{why}. Copied, so press {PASTE}", left.strip())
         else:
             whole = self._last_text.strip() or left
             self._leave(whole, f"{why}, so the end is missing there. All of it is copied" if len(left.strip()) < len(whole) else f"{why}. Copied, so press {PASTE}")
@@ -1692,10 +1701,10 @@ class Engine(QObject):
 
     def _restore(self, mine: ClipboardText, since: float, target: dict, awake=None) -> None:
         """The next text may follow as soon as a program has come for this one, and what the user had copied goes back on the clipboard a moment later.
-        `awake`: asked after the keys, so until it answers, the program stands still. The keys wait in its queue then, and it will come for whatever is on the clipboard
-        when it gets to them. Ghostty even crashed when that had changed."""
+        `awake`: asked after the keys, so until it answers, the program stands still. The keys wait in its queue then, and when it gets to them, it comes for whatever is
+        on the clipboard. If we have put something else there meanwhile, Qt refuses it, and Ghostty crashes with the next paste, with everything that is open in it."""
         begun, unseen = self._begun is not None, hasattr(self.desktop, "prepare")  # on Wayland nobody can be seen coming
-        told = ending = over = False
+        told = stuck = ending = over = False
         heard, asked, lost = 0.0 if awake else since, since, 0.0
 
         def end() -> None:
@@ -1704,7 +1713,7 @@ class Engine(QObject):
             self._over()
 
         def step():
-            nonlocal told, ending, over, awake, heard, asked, lost
+            nonlocal told, stuck, ending, over, awake, heard, asked, lost
             over = over or not self._pasting  # correct() has given up on it
             if self._ours is not mine or over and self._pasting:  # a newer paste took over
                 return awake and awake(last=True)
@@ -1715,6 +1724,19 @@ class Engine(QObject):
             deaf = not answer and self.desktop.answers(target) and now - asked > (0.3 if heard else 0)
             if awake and answer and not came and now - asked > 1:  # is it still there? It may have stopped halfway
                 awake, asked = self._ask(target), now
+            words = self._last_text.strip() or mine.words.strip()
+            if deaf and not came:
+                if now - since > PATIENT_S and not stuck:
+                    stuck = True
+                    mine.add("".join(self._parts))  # all at once then
+                    if self._parts and self._caret:
+                        self._ended = self._caret = self._caret._replace(text=mine.words)
+                    self._parts = []
+                    self.tell("That program isn't answering. Your words go in as soon as it does", words)
+                if now - since < PATIENT_S or now - since < PENDING_S and (not self.outbox or self.in_front(target)):
+                    return QTimer.singleShot(60, step)
+                awake(last=True)
+                return self._unanswered(mine.words, there=True)
             gone = False
             if not mine.taken and not self._there(mine):
                 lost = lost or now
@@ -1723,12 +1745,6 @@ class Engine(QObject):
                     return QTimer.singleShot(8, step)
                 mine.taken = taken and lost - (came or since) < 0.6  # later, somebody may have copied just what we typed
                 gone = not mine.taken  # the user copied something meanwhile
-            if gone and deaf and not came and now - since < PATIENT_S:  # there's still time to put the words back
-                def back() -> None:
-                    self._ours = new = ClipboardText(mine.words)
-                    self._show(new)
-                    self._restore(new, since, target, awake)
-                return self._keep_clipboard(back)
             if gone:
                 self._ours = self._saved = None
             blind = not came and (mine.taken or MAC and bool(mine.reads))  # macOS keeps the words after the first program has fetched them, and nobody can be seen after that
@@ -1736,7 +1752,7 @@ class Engine(QObject):
             calm = 0 if target.get("terminal") or self._parts else max(CALM_S, 1.5 * (came - since))  # whoever was slow to come is slow with the rest as well
             done = gone or came and (now - max(came, mine.asked) >= calm or now - came > 1.5)
             late = not came and now - max(heard, since) > (0.4 if unseen else 0.8 if blind else COMES_S)
-            if not over and not ending and (gone or not deaf and (done or late) or deaf and now - since > (COMES_S if came else PATIENT_S)):
+            if not over and not ending and (gone or late or done and (not deaf or now - since > COMES_S)):
                 if awake and not answer:
                     awake(last=True)
                 if nobody:
@@ -1744,8 +1760,8 @@ class Engine(QObject):
                 if nobody and begun:
                     self._not_begun(mine.words + "".join(self._parts))
                 elif nobody and gone:
-                    self.tell("Something else was copied at that moment, so your words may be missing", self._last_text.strip() or mine.words)
-                elif nobody and (self._parts or deaf):
+                    self.tell("Something else was copied at that moment, so your words may be missing", words)
+                elif nobody and self._parts:
                     return self._unanswered(mine.words)
                 elif self._parts:  # the rest of a long text
                     wait = max(self._gap(), round(PART_MS - SETTLE_MS - (now - came) * 1000))
@@ -1764,11 +1780,10 @@ class Engine(QObject):
             # Slow apps can take seconds to ask for the text. Restoring too soon would paste the old clipboard.
             # Count from the first read after the keys were pressed: earlier ones are clipboard managers having a look,
             # and one that keeps looking must not hold things up.
-            words = self._last_text.strip() or mine.words.strip()
-            if nobody and not begun and not told and not deaf and now - max(heard, since) > NOBODY_S and self._state == "idle":
+            if nobody and not begun and not told and now - max(heard, since) > NOBODY_S and self._state == "idle":
                 told = True
                 self.tell(LEFT, words)
-            elif told and came and self._detail == words:
+            elif (told or stuck) and came and self._detail == words:
                 self._dismiss()  # it only took its time
             if nobody and not begun and over and now - since > 7:  # what had been copied before would be of less use now
                 self._ours = self._saved = None
@@ -1776,7 +1791,7 @@ class Engine(QObject):
                 if not told:
                     self._unsaid = LEFT, words
                     self._overdue()
-            elif over and (came and now - came > 0.8 or now - since > (60 if deaf else 2.5 if blind else 7)):
+            elif over and (came and now - came > 0.8 or now - since > (2.5 if blind else 7)):
                 if mine.taken and (still := self._taken(mine)) is None:
                     return QTimer.singleShot(8, step)
                 saved, self._ours, self._saved = self._saved, None, None

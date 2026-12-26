@@ -160,13 +160,32 @@ def test_nothing_else_goes_on_the_clipboard_while_the_program_stands_still(desk,
     assert desk.wait(lambda: len(desk.desk.pasted) == 3, 7) and desk.desk.pasted == ["One.", " Two.", " Three."]
 
 
-def test_a_program_that_never_wakes_up_leaves_the_words_copied(desk, monkeypatch):  # noqa: F811
+def test_a_program_that_wakes_up_much_later_still_finds_all_of_the_words(terminal, monkeypatch):  # noqa: F811
+    """They stay on the clipboard as they are: Qt refuses a program that has asked for what was there before, and Ghostty then crashed with the next paste."""
     monkeypatch.setattr(engine, "PATIENT_S", 0.5)
-    sent = []
-    answers(desk, lambda: not sent)
+    w, sent, put = terminal, [], []
+    answers(w, lambda: len(sent) != 1)
+    w.desk.paste = lambda target: (sent.append(1), put.append(w.board.mimeData()), len(sent) > 1 and w.desk.pasted.append(w.board.text()))
+    ready(w, LONG)
+    ready(w, "The next one.")
+    assert w.wait(lambda: w.engine.notice.endswith("Your words go in as soon as it does"), 3)
+    w.wait(seconds=0.5)
+    assert w.board.mimeData() is put[0] and len(sent) == 1
+    w.desk.pasted.append(w.board.text())  # now it comes for them
+    sent.append(1)
+    assert w.wait(lambda: len(w.desk.pasted) == 2, 3) and w.desk.pasted == [LONG, "The next one."] and w.wait(lambda: w.board.text() == "OLD", 3)
+
+
+def test_a_program_that_never_wakes_up_does_not_hold_up_another_one(desk, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(engine, "PATIENT_S", 0.5)
+    first, paste, sent = desk.desk.front, desk.desk.paste, []
+    answers(desk, lambda: not sent or desk.desk.front is not first)
     desk.desk.paste = sent.append
     ready(desk, "Some words.")
-    assert desk.wait(lambda: "isn't answering" in desk.engine.notice, 3) and desk.board.text() == "Some words." and not desk.engine.working
+    assert desk.wait(lambda: "isn't answering" in desk.engine.notice, 3) and desk.board.text() == "Some words."
+    desk.desk.front, desk.desk.paste = {**first, "window": 2}, paste
+    ready(desk, "Others.")
+    assert desk.wait(lambda: desk.desk.pasted == ["Others."], 3)
 
 
 def test_a_beginning_that_nobody_took_is_still_to_come(terminal, monkeypatch):  # noqa: F811

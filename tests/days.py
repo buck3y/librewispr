@@ -54,12 +54,12 @@ class Board:
     Mode = QClipboard.Mode
 
     def __init__(self):
-        self.on, self.ours, self.dataChanged, self.selectionChanged = {m: QMimeData() for m in self.Mode}, False, Bell(), Bell()
+        self.on, self.ours, self.changes, self.dataChanged, self.selectionChanged = {m: QMimeData() for m in self.Mode}, False, 0, Bell(), Bell()
 
     def setMimeData(self, data, mode=QClipboard.Mode.Clipboard, ours=True):
         self.on[mode] = data
         if mode == self.Mode.Clipboard:
-            self.ours = ours
+            self.ours, self.changes = ours, self.changes + 1
             self.dataChanged.emit()
 
     def mimeData(self, mode=QClipboard.Mode.Clipboard):
@@ -79,7 +79,7 @@ class Program:
     """A window with a text box. It deals with what comes one after the other, and with nothing at all while it stands still."""
 
     def __init__(self, clock, board, window, **target):
-        self.clock, self.board, self.got, self.still, self.free = clock, board, "", [], 0.0
+        self.clock, self.board, self.got, self.still, self.free, self.refused = clock, board, "", [], 0.0, False
         self.target = {"class": f"program {window}", "title": "", "terminal": False, "window": window, "pid": 0, **target}
 
     def soon(self, do, seconds=0.002):
@@ -87,8 +87,12 @@ class Program:
         self.free = next((b for a, b in self.still if a <= at < b), at)
         self.clock.after(self.free - self.clock.now, do)
 
-    def fetch(self):
-        self.got += self.board.text()
+    def fetch(self, known):
+        """Qt refuses what is asked for if we have put something else there since the keys. Ghostty then crashes with the next paste."""
+        if self.board.ours and self.board.changes != known:
+            self.refused = True
+        else:
+            self.got += self.board.text()
 
 
 class Desk:
@@ -129,7 +133,8 @@ class Desk:
 
     def paste(self, target):
         if not self.held:  # with Shift, it's another shortcut
-            self.programs[self.front].soon(self.programs[self.front].fetch)
+            program, known = self.programs[self.front], self.board.changes
+            program.soon(lambda: program.fetch(known))
 
     def press_enter(self):
         program = self.programs[self.front]
@@ -221,7 +226,7 @@ def day(patch, number, may) -> list[str]:
         t = clock.now
         while "still" in may and t < clock.now + 15:
             t += dice.expovariate(0.5)
-            d.programs[window].still.append((t, t := t + dice.choice([0.05, 0.3, 1.0, 2.5, 5.0])))
+            d.programs[window].still.append((t, t := t + dice.choice([0.05, 0.3, 1.0, 2.5, 5.0, 5.0 if "windows" in may else 20.0])))
     d.front = dice.choice([1, 2, 3])
     board.setMimeData(engine.plain("OLD"), ours=False)
     if "manager" in may:
@@ -270,6 +275,8 @@ def day(patch, number, may) -> list[str]:
             wrong.append(f"{n} arrived {'twice' if len(here) > len(set(here)) else 'in part' if here else 'nowhere'}")
         elif s["enter"] and "windows" not in may and "keys" not in may and not re.search(rf"d{n}w\d+\.\n", d.programs[s["front"]].got):
             wrong.append(f"no Enter after {n}")
+    if any(p.refused for p in d.programs.values()):
+        wrong.append("a program came too late for the words")
     if any("OLD" in p.got for p in d.programs.values()):
         wrong.append("what had been copied was pasted")
     if not any(s.get("left") for s in said.values()) and board.text() != "OLD":
