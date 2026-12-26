@@ -305,7 +305,7 @@ def test_names_that_windows_cuts_off(port, monkeypatch):
 
 def test_the_log_shows_how_loud_it_was_around_the_key():
     r = audio.Recorder(None, lambda pcm: None, lambda bands: None, print)
-    r.vad.floor = -60.0
     r.loud.extend([-60.0] * 60 + [-30.0, -31.0, -58.0])
-    assert r.around(61) == " ".join(["0"] * 49 + ["30"]) + " | 29 2"
-    assert audio.Recorder(None, lambda pcm: None, lambda bands: None, print).around(0) == " | "  # nothing recorded at all
+    r._room.extend(r.loud)
+    assert r.around(61) == "3 is a word: " + " ".join(["0"] * 49 + ["30"]) + " | 29 2"
+    assert audio.Recorder(None, lambda pcm: None, lambda bands: None, print).around(0).endswith(" | ")  # nothing recorded at all

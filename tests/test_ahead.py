@@ -98,6 +98,35 @@ def test_it_listens_at_every_pause_and_now_and_then():
     assert record((TALK, 1), (HUSH, 0.2))[0].over
 
 
+def in_a_room(*parts, fan=0.0, hiss=0.0, seed=2):
+    """The same with a fan, whose hum swings by several dB from one moment to the next, or with a steady hiss."""
+    tape, rng = Tape(*parts), np.random.default_rng(seed)
+    x = np.frombuffer(tape.pcm, "<i2").astype(float)
+    spectrum = np.fft.rfft(rng.normal(size=len(x)))
+    hum = np.fft.irfft(spectrum / (1 + (np.fft.rfftfreq(len(x), 1 / RATE) / 40) ** 4), len(x))
+    tape.pcm = (x + hum / hum.std() * fan + rng.normal(size=len(x)) * hiss).clip(-32768, 32767).astype("<i2").tobytes()
+    looks = []
+    r = audio.Recorder(tape, lambda pcm: None, lambda b: None, lambda why: None, on_look=lambda pcm: looks.append(len(pcm) / 2 / RATE), soon="long")
+    r._run()
+    return r, looks
+
+
+@pytest.mark.parametrize("room", [{"fan": 300}, {"fan": 800}, {"hiss": 60}, {"hiss": 200}, {"fan": 300, "hiss": 60}])
+def test_the_end_is_noticed_in_every_room(room):
+    """With a fan, the end of a sentence couldn't be told from the room. Everything was heard once more after the key went up, and somebody waited twice as long."""
+    r, looks = in_a_room((HUSH, 0.4), (TALK, 1.5), (HUSH, 0.24), **room)
+    assert r.said_all and len(looks) == 1 and looks[0] < 2.06, "and not before the first word"
+    r, looks = in_a_room((HUSH, 0.4), (TALK, 1.5), (HUSH, 0.3), (TALK, 0.1), (HUSH, 0.04), **room)
+    assert not r.said_all, "one more word"
+
+
+@pytest.mark.parametrize("room", [{"fan": 300}, {"hiss": 60}, {"hiss": 100}])
+def test_a_quiet_last_word_is_not_lost_in_the_room(room):
+    """It used to count only from twice the loudness of the room on."""
+    r, _ = in_a_room((HUSH, 0.4), (TALK, 1.5), (HUSH, 0.2), (150, 0.12), **room)
+    assert not r.said_all
+
+
 def test_no_word_after_a_look_is_missed():
     assert record((TALK, 1), (HUSH, 0.4), (CLICK, 0.03), (HUSH, 0.2))[0].said_all, "a key that clicks is no word"
     assert not record((TALK, 1), (HUSH, 0.4), (TALK, 0.15))[0].said_all, "a short word at the very end"

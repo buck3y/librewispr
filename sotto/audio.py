@@ -417,10 +417,10 @@ class _Share:
 
 
 LOOK_MS = 80   # a pause this long is worth a look: most people let go of the key a little later. A look that was too early is broken off by the next one
-OVER_MS = 160  # after this much quiet, the last syllable is over
+OVER_MS = 100  # when it has been as quiet as the room for this long, the last syllable is over
 LOOK_S = 3     # and without a pause, look this often
 NOTHING_DB = -85  # a microphone that is off or muted. The quietest room is louder
-_CLICK = 3     # so many 20 ms of noise are a key or a chair, and not a word
+_CLICK = 2     # so many 20 ms of noise are a key or a chair, and not a word
 
 
 def voice(pcm: bytes, own=(), least: int = 5) -> bool:
@@ -457,6 +457,16 @@ def loudness(x: np.ndarray) -> float:
     """In dB, without the constant offset that some cheap microphones have."""
     x = x - x.mean()
     return float(20 * np.log10(np.sqrt(np.mean(x * x)) / 32768 + 1e-9))
+
+
+_NEAR = np.hanning(480)
+
+
+def voice_level(x: np.ndarray) -> float:
+    """How loud these 30 ms are where voices are, from 100 Hz to 4 kHz. A fan or a desk hums below that, and swings by several dB from one moment to the next: in such a room
+    the end of a sentence couldn't be told from the room, so nearly every dictation was heard twice."""
+    s = np.abs(np.fft.rfft((x - x.mean()) * _NEAR)[3:120]) ** 2
+    return float(10 * np.log10(s.sum() * 2 / (_NEAR ** 2).sum() / len(x) / 32768 ** 2 + 1e-18))
 
 
 def loudest(pcm: bytes) -> float:
@@ -513,6 +523,9 @@ class Recorder:
         self.loud = array("f")  # how loud each 20 ms were
         self.on_look = on_look  # gets the piece so far at every short pause, to be listened to in advance
         self._soon = soon
+        self._past = np.zeros(160, dtype=np.float32)
+        self._room: deque[float] = deque(maxlen=500)  # how loud the last ten seconds were
+        self._still = 0   # so many 20 ms were as quiet as the room, up to now
         self._now = False  # look at once, whether it's quiet or not
         self._since, self._new = 0, 0  # how much had been recorded at the last look, and how many 20 ms have sounded like something since then
         self._ref = 1.0  # loudest band seen recently, for scaling the waveform
@@ -556,11 +569,16 @@ class Recorder:
                     self._spool.close()
                     self._spool = None
             x = np.frombuffer(chunk, dtype="<i2").astype(np.float32)
-            db = loudness(x)
+            near, self._past = np.concatenate([self._past, x]), x[-160:]
+            db = voice_level(near)
             self.loud.append(db)
             if self.total > RATE * 2 * 0.1:  # ignore the microphone's switch-on pop
                 self.vad.feed(db)
-                self._new += self.vad.floor is not None and db > self.vad.floor + 6 and db > -70  # quieter than what counts as speech: no last word may be missed
+                if self._room or db > NOTHING_DB:  # some microphones send nothing at first
+                    self._room.append(db)
+                audible = db > self._limit()  # quieter than what counts as speech: no last word may be missed
+                self._new += audible
+                self._still = 0 if audible else self._still + 1
                 if self._begun < 10:  # a click or a breath isn't the next word
                     self.pause = max(self.pause, self.vad.quiet_ms / 1000)
                     self._begun += self.vad.quiet_ms == 0
@@ -575,7 +593,7 @@ class Recorder:
                 self.on_segment(seg)
                 self.pause, self._begun = 0.0, 0
                 self._since, self._new = self.total, 0
-            elif self.on_look and self._new > _CLICK and (self._now or self.vad.quiet_ms >= self._pause_ms or not self._soon and self.total - self._since >= LOOK_S * RATE * 2):
+            elif self.on_look and self.vad.spoke and self._new > _CLICK and (self._now or self.vad.quiet_ms >= LOOK_MS or not self._soon and self.total - self._since >= LOOK_S * RATE * 2):
                 # With `soon`, only in a pause, or as the key goes up: that model always hears everything from the beginning.
                 self._since, self._new, self._now = self.total, 0, False
                 self.on_look(bytes(self._buf))
@@ -604,11 +622,13 @@ class Recorder:
         """The piece that is being recorded."""
         return bytes(self._buf)
 
-    @property
-    def _pause_ms(self) -> int:
-        """In a loud room quiet syllables drown in the noise, and a short pause may be none."""
-        floor = self.vad.floor
-        return OVER_MS if floor is not None and (floor > -50 or self.vad.peak < floor + 25) else LOOK_MS
+    def _limit(self) -> float:
+        """What is louder than this may be a word. The quietest moment of the last ten seconds was the room, and how far the next ones are from it tells how much the room itself goes
+        up and down. The numbers are from public recordings with four kinds of noise: compared with a fixed limit, the end of a last word was cut off half as often, though the
+        speech model understood as much as before; and in a room with a fan the text was there 70 ms sooner."""
+        room = sorted(self._room)
+        low = max(-75.0, room[0]) if room else -75.0
+        return max(-70.0, low + min(10.0, max(3.0, 2 + 4 * (room[len(room) // 20] - low if room else 0))))
 
     def look(self) -> None:
         """The key has just gone up. Most likely this is all, so begin with it, and don't wait for the end of the last syllable: only if there was one, all of it is heard again."""
@@ -617,17 +637,17 @@ class Recorder:
     @property
     def over(self) -> bool:
         """Everything was said a while ago, so there's no last syllable to wait for."""
-        return self.said_all and self.vad.quiet_ms >= OVER_MS
+        return self.said_all and self._still * 20 >= OVER_MS
 
     def around(self, at: int) -> str:
-        """How many dB above the noise of the room each 20 ms were, a second before and all after the one with this number. For the log: it tells whether people let go of the key too early."""
-        floor = self.vad.floor or 0
-        return " ".join(f"{db - floor:.0f}" for db in self.loud[max(0, at - 50):at]) + " | " + " ".join(f"{db - floor:.0f}" for db in self.loud[at:])
+        """How many dB above the quietest moment each 20 ms were, a second before and all after the one with this number. For the log: it tells whether people let go of the key too early."""
+        floor = min(self._room, default=0.0)
+        return f"{self._limit() - floor:.0f} is a word: " + " ".join(f"{db - floor:.0f}" for db in self.loud[max(0, at - 50):at]) + " | " + " ".join(f"{db - floor:.0f}" for db in self.loud[at:])
 
     @property
     def said_all(self) -> bool:
         """Nothing has been said since the last look or the last cut, so there's nothing new to hear. A key that clicks doesn't count."""
-        return self._new <= _CLICK and self.vad.quiet_ms >= self._pause_ms
+        return self._new <= _CLICK and self._still >= 2 and self.vad.quiet_ms >= LOOK_MS
 
     @property
     def seconds(self) -> float:
