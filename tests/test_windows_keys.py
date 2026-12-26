@@ -298,3 +298,16 @@ def test_reading_what_is_highlighted_interrupts_no_program(windows, monkeypatch,
     board.queue.clear()
     desktop.paste(front)
     assert [vk for vk, down, _ in board.queue if down] == ([SHIFT_, 0x2D] if program == "mintty" else [CTRL_, 0x56]), "pasting is what it was"
+
+
+def test_a_clock_that_stands_still_for_a_moment_changes_nothing(windows, monkeypatch):
+    """The one of Windows only moves every 16 ms."""
+    module, board, said, watch = windows
+    k = watch("Caps_Lock")
+    monkeypatch.setattr(module.time, "monotonic", lambda: 5000.0)
+    board.key(SHIFT, True)
+    for _ in range(3):
+        board.key(CAPS, True)
+    board.key(CAPS, False)
+    board.key(SHIFT, False)
+    assert board.capitals and k._capitals

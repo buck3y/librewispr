@@ -155,8 +155,8 @@ class KeyWatcher(threading.Thread):
         if self.code == _CAPS:
             if down and not self._down and now - self._real > 1.5:  # it isn't repeating itself
                 self._real = now if _is_down(0x10) else 0.0
+                self._capitals ^= self._real > 0
             if self._real:  # with Shift, it does what it always did
-                self._capitals ^= down and self._real == now  # once, however long it's held
                 self._real = now if down else 0.0
                 return False
             if not down:
