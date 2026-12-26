@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+from contextlib import suppress
 from ctypes import POINTER, byref, c_int, c_void_p, wintypes as w
 
 from ..debug import log
@@ -64,8 +65,17 @@ def _text(part: c_void_p, most: int) -> str:
 
 
 def around() -> tuple[str, str, str] | None:
-    """Not to be called in the thread of a window: Windows says that the two programs could then wait for each other. Before the cursor, after it, and what is marked. None in a password field, and where the program doesn't tell. Browsers, and what is built like them, only do so as if for a
-    screen reader, which makes them slower, so they aren't asked."""
+    """Once in a hundred times, a program that is just changing its text doesn't answer in time. Then it's asked once more."""
+    with suppress(TimeoutError):
+        return _around()
+    with suppress(TimeoutError):
+        return _around()
+    return None
+
+
+def _around() -> tuple[str, str, str] | None:
+    """Before the cursor, after it, and what is marked. None in a password field, and where the program doesn't tell. Browsers, and what is built like them, only do so as if for a
+    screen reader, which makes them slower, so they aren't asked. Not to be called in the thread of a window: Windows says that two programs could then wait for each other."""
     window, name, pid = _user.GetForegroundWindow(), ctypes.create_unicode_buffer(64), w.DWORD()
     _user.GetClassNameW(window, name, 64)
     _user.GetWindowThreadProcessId(window, byref(pid))
@@ -116,6 +126,8 @@ def around() -> tuple[str, str, str] | None:
         return tuple(_text(part, 200).replace("\r\n", "\n").replace("\r", "\n") for part in (before, after, here))
     except OSError as e:
         log(f"around the cursor: can't {step}, {(e.winerror or 0) & 0xFFFFFFFF:08x}")
+        if (e.winerror or 0) & 0xFFFFFFFF == 0x80131505:  # UIA_E_TIMEOUT
+            raise TimeoutError from e
         return None
     finally:
         for what in reversed(had):

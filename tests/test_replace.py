@@ -20,6 +20,25 @@ pytestmark = pytest.mark.skipif(os.name == "nt", reason="The stand-ins are shell
 OLD, NEW = "0.1", "99.0"
 
 
+class Started:
+    """Which programs were started. The last one may still be about to write it down: nobody waits for it, and on a busy Mac that takes a moment."""
+
+    def __init__(self, file):
+        self.file = file
+
+    def now(self):
+        return [line for line in self.file.read_text().splitlines() if not line.startswith("{")] if self.file.exists() else []
+
+    def __eq__(self, those):
+        end = time.monotonic() + 3
+        while self.now() != those and time.monotonic() < end:
+            time.sleep(0.02)
+        return self.now() == those
+
+    def __repr__(self):
+        return repr(self.now())
+
+
 class Place:
     """A computer with LibreWispr on it, and the files of a new version already downloaded."""
 
@@ -38,7 +57,7 @@ class Place:
         write(self.bin / name, f'#!/bin/sh\necho "{name} $*" >> "{self.tmp}/tools"\n{script}\n')
 
     tools = property(lambda s: (s.tmp / "tools").read_text().splitlines() if (s.tmp / "tools").exists() else [])
-    started = property(lambda s: [line for line in (s.tmp / "started").read_text().splitlines() if not line.startswith("{")] if (s.tmp / "started").exists() else [])
+    started = property(lambda s: Started(s.tmp / "started"))
     result = property(lambda s: json.loads((s.folder / "result.json").read_text()))
 
     def bring(self, name: str, data: bytes, version: str = NEW) -> None:
@@ -233,7 +252,10 @@ def deb(place):
 
 
 def left() -> list[Path]:
-    return list(Path("/var/tmp").glob("librewispr-update-*"))
+    end = time.monotonic() + 3  # another test that runs side by side may have one there for a moment
+    while (there := list(Path("/var/tmp").glob("librewispr-update-*"))) and time.monotonic() < end:
+        time.sleep(0.02)
+    return there
 
 
 def test_the_package_is_installed_with_a_password(deb):
