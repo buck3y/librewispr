@@ -1209,6 +1209,7 @@ class App:
         self.fix.opened.connect(self._show_fix)
         self.fix.closed.connect(lambda: self.right and self.right.hide())
         self.engine.on_us = self._on_us
+        self.engine.records = lambda: self.notes.active
         self._askers: dict[str, recall.Recall] = {}  # agents and terminals that have asked something, each with its own last question
         self.memory = memory.Memory(DATA_DIR / "sotto.db", lambda: recall.kinds(self.config))
         self.asking = Asking(self.engine, recall.Recall(self.client, self.memory))

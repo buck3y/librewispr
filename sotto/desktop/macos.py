@@ -4,6 +4,7 @@ from __future__ import annotations
 import ctypes
 import functools
 import math
+import os
 import subprocess
 import sys
 import threading
@@ -433,6 +434,41 @@ class Desktop:
             err, value = AX.AXUIElementCopyAttributeValue(window, "AXTitle", None)
             title = str(value or "") if not err else ""
         return {"class": name, "title": title, "terminal": False, "parts": any(n in name.lower() for n in _TERMINALS), "window": int(app.processIdentifier()), "pid": int(app.processIdentifier())}
+
+    def around(self) -> tuple[str, str, str] | None:
+        """What stands before and after the cursor, and what is marked. None in a password field, and where the program doesn't tell. Chrome, Slack and others only do so after they
+        were asked to serve a screen reader, which makes them slower, so they aren't asked."""
+        app = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
+        if app is None or app.processIdentifier() == os.getpid():
+            return None
+        element = AX.AXUIElementCreateApplication(app.processIdentifier())
+        AX.AXUIElementSetMessagingTimeout(element, 0.15)
+
+        def ask(what: str):
+            err, value = AX.AXUIElementCopyAttributeValue(box, what, None)
+            return None if err else value
+        box = element
+        if (box := ask("AXFocusedUIElement")) is None or "AXSecureTextField" in (ask("AXRole"), ask("AXSubrole")):
+            return None
+        AX.AXUIElementSetMessagingTimeout(box, 0.15)
+        if (chosen := ask("AXSelectedTextRange")) is None or (total := ask("AXNumberOfCharacters")) is None:
+            return None
+        ok, (at, long) = AX.AXValueGetValue(chosen, AX.kAXValueCFRangeType, None)
+        if not ok:
+            return None
+
+        def part(begin: int, end: int) -> str:
+            if end <= begin:
+                return ""
+            err, words = AX.AXUIElementCopyParameterizedAttributeValue(box, "AXStringForRange", AX.AXValueCreate(AX.kAXValueCFRangeType, (begin, end - begin)), None)
+            if err or words is None:
+                raise OSError("no text")
+            return str(words)
+        try:
+            before, marked, after = part(max(0, at - 200), at), part(at, min(at + long, at + 200)), part(at + long, min(int(total), at + long + 80))
+        except OSError:
+            return None
+        return ("", "", "") if not at and str(ask("AXPlaceholderValue") or "\0").startswith(after or "\1") else (before, after, marked)
 
     def windows(self) -> list[dict]:
         """[{"id", "app", "title", "pid"}] of the windows someone could be showing slides in, the one in front first. Titles need the Screen Recording permission."""

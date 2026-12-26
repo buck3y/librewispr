@@ -417,3 +417,58 @@ def test_trying_again_does_not_type_the_beginning_twice(terminal):
     assert again.sent == s.sent and not again.may_begin
     w.engine._on_done(again, end(s, "Before the last.", "The end."))
     assert w.wait(lambda: "".join(w.desk.pasted).endswith("The end."), 3) and "".join(w.desk.pasted).count("Before the last.") == 1
+
+
+# --- into a text that is there already ----------------------------------------------------------------------------
+
+def dictated(desk, words, *there, meanwhile=lambda: None, wait=0.15, **more):
+    """A whole dictation into a program that tells what stands around its cursor: before, after, marked."""
+    e, n = desk.engine, len(desk.desk.pasted)
+    desk.desk.around = lambda: time.sleep(more.pop("slow", 0)) or (*there, "", "")[:3]
+    s = e._new_session(desk.desk.front)
+    e.pending.append(s)
+    e._look_around(s)
+    desk.wait(seconds=wait)
+    meanwhile()
+    e._on_done(s, {"raw": words, "text": words, "polished": False, **more})
+    assert desk.wait(lambda: len(desk.desk.pasted) > n, 2)
+    return desk.desk.pasted[-1]
+
+
+def test_words_go_into_the_middle_of_a_sentence(desk):
+    assert dictated(desk, "Quickly.", "We should do this", " and then leave.") == " quickly"
+    assert desk.engine.last_text()[1] == "quickly"  # what is there now, for whoever puts it right
+
+
+def test_what_follows_our_own_words_is_a_new_sentence(desk):
+    desk.say("Fix the import", raw="Fix the import.")
+    assert dictated(desk, "Then run the tests", "Fix the import") == ". Then run the tests"
+    assert dictated(desk, "And stop.", "Fix the import. Then run the tests", " now") == " And stop"
+
+
+def test_a_message_that_was_sent_with_the_mouse_leaves_no_space_behind(desk):
+    """The box is empty again, though our own words were the last thing that was typed into it."""
+    desk.say("Some words.")
+    assert dictated(desk, "More words.", "") == "More words."
+
+
+@pytest.mark.parametrize("what", ["typed", "slow", "nothing", "broken"])
+def test_when_the_place_is_not_known_the_words_stay_as_they_are(desk, what):
+    e = desk.engine
+    if what == "typed":
+        assert dictated(desk, "Quickly.", "We should do this", meanwhile=lambda: e._moved(False)) == "Quickly."
+    elif what == "slow":
+        assert dictated(desk, "Quickly.", "We should do this", slow=0.5, wait=0.01) == "Quickly."
+        desk.wait(lambda: not e._looking.is_alive(), 2)
+    else:
+        desk.desk.around = (lambda: None) if what == "nothing" else lambda: 1 / 0
+        s = e._new_session(desk.desk.front)
+        e.pending.append(s)
+        e._look_around(s)
+        desk.wait(seconds=0.1)
+        e._on_done(s, {"raw": "Quickly.", "text": "Quickly.", "polished": False})
+        assert desk.wait(lambda: desk.desk.pasted, 2) and desk.desk.pasted == ["Quickly."]
+
+
+def test_line_breaks_that_were_said_stay(desk):
+    assert dictated(desk, "\nBuy milk.\n", "We need", "more") == "\nBuy milk.\n"

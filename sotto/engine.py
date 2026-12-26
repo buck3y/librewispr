@@ -21,7 +21,7 @@ from .config import DATA_DIR, Config
 from .debug import log
 from .desktop import HOTKEYS, Desktop, KeyWatcher
 from .desktop.datacontrol import OURS
-from .fix import can_reach, changed_end
+from .fix import can_reach, changed_end, fitting
 from .habits import Earlier, Habits
 from .hush import Hush
 from .learn import Personal
@@ -80,6 +80,15 @@ class Caret(NamedTuple):
     text: str
     target: dict
     stop: bool = False  # it ends a sentence, but without its full stop, as in a chat
+
+
+class Place(NamedTuple):
+    """What stands around the cursor, if the program in front tells. It's looked at while the last words are still being recognised, and forgotten right after that."""
+    before: str
+    after: str
+    marked: str
+    at: float   # when it was looked at
+    window: object
 
 
 _NO_SENTENCE = re.compile(r"[/\\@_~=<>{}|]|\w[.:]\w|^[-.]")  # a path, an address or a piece of code at the end: a full stop would become part of it
@@ -149,6 +158,7 @@ class Session(threading.Thread):
         self.ready = 0.0  # when the text was there
         self.closing = False  # the key has just gone up, and what is looked at now is most likely all
         self.abandoned = False
+        self.place: Place | None = None  # what stands around the cursor
         self._q: queue.Queue = queue.Queue()
         # A piece is what lies between two longer pauses. While one is being spoken, it's listened to in advance at every short pause.
         self._finished = 0                    # how many pieces are complete
@@ -646,6 +656,9 @@ class Engine(QObject):
         self._caret: Caret | None = None
         self._awake = audio.Awake()
         self._hush = Hush()
+        self.records = lambda: False  # is a call or a lecture being recorded?
+        self._looking: threading.Thread | None = None
+        self._touched = 0.0  # when something was last typed or clicked, by anybody
         microphones.kept_by(self._awake)
         self._pasted_to: dict = {}        # the window that our words went to last
         self._ended: Caret | None = None  # the same, but a click in a terminal doesn't end it: that moves no cursor there
@@ -1097,7 +1110,7 @@ class Engine(QObject):
     def _chime(self) -> None:
         if self._live and self._sure:  # whichever comes last. By then it's safe to talk
             sounds.play("start", self.config["sound"])
-            if self.config["hush"]:
+            if self.config["hush"] and not self.records():  # what is recorded of the computer would be silent, too
                 self._hush.begin(self.session, HUSH_S if self.config["sound"] != "off" else 0)
 
     def _end_recording(self, sound: str = "off") -> tuple[audio.Recorder, Session]:
@@ -1132,6 +1145,7 @@ class Engine(QObject):
         rec, session = self._end_recording(self.config["sound"])
         self.pending.append(session)
         self._set("processing")
+        self._look_around(session)
         self._look_at_clipboard()
         if session.editing:
             self._read_selection(session)
@@ -1255,6 +1269,39 @@ class Engine(QObject):
         since = time.monotonic() - self._caret.at if self._caret else 1
         return max(0, round(PART_MS - SETTLE_MS - since * 1000))
 
+    def _look_around(self, session: Session) -> None:
+        """What stands before and after the cursor. In another thread, because the program may be busy: then nobody waits for it, and the words are typed as they are."""
+        look, target = getattr(self.desktop, "around", None), session.target
+        if not look or session.editing or session.reply or not target.get("window") or target.get("terminal") or target.get("parts") or self._looking and self._looking.is_alive():
+            return
+
+        def work() -> None:
+            begun = time.monotonic()
+            with suppress(Exception):  # the programs of others answer in every possible way
+                if there := look():
+                    session.place = Place(*there, begun, target["window"])
+            log(f"looked around the cursor: {'an answer' if session.place else 'nothing'} after {(time.monotonic() - begun) * 1000:.0f} ms")
+        self._looking = threading.Thread(target=work, name="sotto-look", daemon=True)
+        self._looking.start()
+
+    def _placed(self, session: Session, result: dict, target: dict) -> str:
+        """The words as they fit into the text at the cursor, if that's known. If anything was typed or clicked since then, it isn't."""
+        place, out = session.place, result["text"]
+        alone = self._spaced(out, target)
+        if not place or place.at <= self._touched or place.window != target.get("window"):
+            return alone
+        own = {t.word.lower() for t in session.personal.terms if t.word[:1].isupper()}
+        start, end = out[:len(out) - len(out.lstrip())], out[len(out.rstrip()):]
+        last, there = (re.sub(r"\W", "", x)[-12:] for x in (self._ended.text if self._ended else "", place.before))
+        if follows := bool(alone != out and last and there.endswith(last)):  # straight after our own words
+            start = alone[:len(alone) - len(out)]
+        fits = start + fitting(out, "" if "\n" in start else place.before, "" if "\n" in end else place.after, place.marked, own, follows) + end
+        if place.after.partition("\n")[0].strip():
+            self._stop = False  # it goes on behind these words
+        if not follows and fits.strip() != out.strip():
+            result["text"] = self._last_text = fits.strip()  # what is there now. Whoever puts it right has to know
+        return fits
+
     def _spaced(self, out: str, target: dict) -> str:
         """Straight after our own text, a space is needed. Where the app can't be known (Wayland), only trust that for a moment."""
         end = self._ended
@@ -1274,7 +1321,7 @@ class Engine(QObject):
         """Somebody typed or clicked, so the cursor may be somewhere else now."""
         if by_click and self.on_us():  # on Windows, clicks on the pill are among those that are asked for
             return
-        self._caret = None
+        self._caret, self._touched = None, time.monotonic()
         if not (by_click and self._ended and (self._ended.target.get("terminal") or self._ended.target.get("parts"))):  # Windows Terminal and those on a Mac are only known by the second
             self._ended = None
             if by_click:
@@ -1382,7 +1429,7 @@ class Engine(QObject):
             if not self._follow_up(session, out, target):
                 return
         else:
-            self._paste(out if edit else self._spaced(out, target), target, picture=not edit and self.picture.waiting())
+            self._paste(out if edit else self._placed(session, result, target), target, picture=not edit and self.picture.waiting())
         if session.remark:
             show("notice", session.remark)
         elif self._ours:  # otherwise it's still to come
@@ -1806,7 +1853,7 @@ class Engine(QObject):
                 self.tell(f"Copied. Press {PASTE} to paste it")
             return self._over()
         log("paste: keys sent")
-        before, self._caret = self._ended, Caret(target["class"], now, mine.words, target, self._stop)
+        before, self._caret, self._touched = self._ended, Caret(target["class"], now, mine.words, target, self._stop), time.monotonic()
         self._ended = self._caret
         self._pasted_to = target
         self.typed.emit(mine.words, bool(before and (before.app, before.target.get("window")) == (target["class"], target.get("window"))))

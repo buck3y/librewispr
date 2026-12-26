@@ -336,3 +336,54 @@ def test_a_program_with_a_terminal_in_it():
         assert project.runs_a_terminal(p.pid) and not project.runs_a_terminal(plain.pid) and project.runs_a_terminal(0)
     finally:
         p.kill(), plain.kill()
+
+
+@pytest.mark.parametrize("said, before, after, then", [
+    # in the middle of a sentence
+    ("Quickly.", "We should do this ", " and then leave.", "quickly"),
+    ("Because it rains.", "We stay at home", "", " because it rains."),
+    ("And the tests.", "Fix the import, ", "", "and the tests."),
+    ("Really good idea.", "That was a ", " of yours", "really good idea"),
+    ("London.", "We fly to ", " on Friday", "London"),
+    ("Google said no.", "I heard that ", "", "Google said no."),
+    ("I'll be there.", "Tell them ", "", "I'll be there."),
+    ("I am late.", "Tell them ", "", "I am late."),
+    ("Mark called.", "He says ", "", "Mark called."),
+    ("iPhone.", "a new ", " case", "iPhone"),
+    ("NASA.", "somebody from ", " came", "NASA"),
+    ("Kestrel.", "the project ", " is done", "Kestrel"),
+    ("Two. And three.", "One, ", " more", "two. And three."),
+    ("What do you think?", "So ", "", "what do you think?"),
+    ("Apples, etc.", "We need ", " for the cake", "apples, etc."),
+    # between two sentences, and at the beginning of a line
+    ("New one.", "First one. ", "Second one.", "New one. "),
+    ("New one.", "First one.", " Second one.", " New one."),
+    ("Buy milk.", "- ", "", "Buy milk."),
+    ("Buy milk.", "1. ", "", "Buy milk."),
+    ("Buy milk.", "2) ", "", "Buy milk."),
+    ("Buy milk.", "- [ ] ", "", "Buy milk."),
+    ("Can you look?", "@anna ", "", "Can you look?"),
+    ("The rest.", "A line without a stop\n", "", "The rest."),
+    ("The rest.", "Dear Anna,\n\n", "\n\nBest", "The rest."),
+    ("See below.", "Note: ", "", "See below."),
+    ("Hello.", "", "", "Hello."),
+    ("Hello.", "", "there", "Hello "),
+    # spaces
+    ("Yes.", 'He said "', '" and left', "Yes"),
+    ("And left.", 'He said "yes"', "", " and left."),
+    ("The first one.", "(", ")", "The first one"),
+    ("Twenty.", "costs $", " a month", "Twenty"),
+    ("Main.", "src/", "/index", "Main"),
+    ("東京", "私は", "です", "東京"),
+    # inside of a word: that can't be meant
+    ("The rest.", "hel", "lo", "The rest."),
+])
+def test_words_fit_into_what_is_there(said, before, after, then):
+    assert fix.fitting(said, before, after) == then
+
+
+def test_what_the_user_writes_with_a_capital_keeps_it():
+    assert fix.fitting("Notes are done.", "I think ", "", own={"notes"}) == "Notes are done."
+    assert fix.fitting("Die Hand tut weh.", "Ich sage, ", "") == "Die Hand tut weh."  # in another language, only what is certain
+    assert fix.fitting("Better.", "that's ", ", then", "bettor") == "better"
+    assert fix.fitting("Then run it.", "Fix the import", " and stop", follows=True) == "Then run it"

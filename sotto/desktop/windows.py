@@ -375,6 +375,10 @@ class Desktop:
         return {"class": name, "title": title, "terminal": low in ("alacritty", "wezterm-gui", "ghostty", "kitty", "hyper", "tabby"), "parts": console or low in _CONSOLES or low == "mintty",
                 "mintty": low == "mintty", "window": int(hwnd), "pid": pid}
 
+    def around(self) -> tuple[str, str, str] | None:
+        from .uia import around
+        return around()
+
     def windows(self) -> list[dict]:
         """[{"id", "app", "title", "pid"}] of the windows someone could be showing slides in, the one in front first."""
         out = []
