@@ -3,11 +3,9 @@ from __future__ import annotations
 
 import itertools
 import math
-import os
 import queue
 import re
 import sqlite3
-import sys
 import threading
 import time
 from contextlib import suppress
@@ -20,6 +18,7 @@ from PySide6.QtGui import QClipboard, QGuiApplication, QImage
 from . import audio, learn, localstt, microphones, project, providers, sounds, text
 from .client import Client, ServerError
 from .config import DATA_DIR, Config
+from .debug import log
 from .desktop import HOTKEYS, Desktop, KeyWatcher
 from .desktop.datacontrol import OURS
 from .fix import can_reach, changed_end
@@ -30,6 +29,7 @@ from .store import Store
 from .system import LINUX, MAC, WINDOWS
 
 THINKS_S = 1800       # between two dictations, somebody may think for this long. Any key they press meanwhile ends it
+COMMA_S = 0.55        # the same, once the words were heard, if there's little to gain
 TIDY_S = 5            # so long somebody may wait for the clean-up of everything they said. After that, basic rules are the better answer
 TAP_S = 0.28          # shorter than this is a tap, not a hold
 SHORTCUT_S = 1.0      # another key this soon means a shortcut; later it's a slip, and what was said must not be lost
@@ -70,15 +70,6 @@ BLOCK_WORDS = 30      # long dictations are cleaned up in blocks while the speak
 
 NOT_ALLOWED = "Windows keeps the microphone from LibreWispr"
 HOW_TO_ALLOW = ["Turn on “Let desktop apps access your microphone” there, and what is above it.", "Open settings"]
-
-_T0 = time.monotonic()
-
-
-def log(*what) -> None:
-    """SOTTO_DEBUG=1 prints state changes. Never text, titles or keys."""
-    if os.environ.get("SOTTO_DEBUG"):
-        print(f"{time.monotonic() - _T0:8.3f}", *what, file=sys.stderr, flush=True)
-
 
 class Caret(NamedTuple):
     """What we typed last, for as long as nobody has typed or clicked anything since: it ends where the cursor is."""
@@ -154,6 +145,7 @@ class Session(threading.Thread):
         self.seconds = 0.0
         self.released = 0.0
         self.ready = 0.0  # when the text was there
+        self.closing = False  # the key has just gone up, and what is looked at now is most likely all
         self.abandoned = False
         self._q: queue.Queue = queue.Queue()
         # A piece is what lies between two longer pauses. While one is being spoken, it's listened to in advance at every short pause.
@@ -231,7 +223,8 @@ class Session(threading.Thread):
             return
         self._hearing = piece, len(look[1])
         seconds = len(look[1]) / (audio.RATE * 2)
-        if self.client.quick and (seconds > self.client.short_s or self.client.quick_is_ready and self.client.pace.expects(seconds) > SLOW_S):
+        most = LARGE_S - TAIL_MS / 1000 if self.closing else SLOW_S  # with the key up, the last syllable may still have to be added
+        if self.client.quick and (seconds > self.client.short_s or self.client.quick_is_ready and self.client.pace.expects(seconds) > most):
             words = self.client.peek_quickly(look[1], lambda: self._finished == piece)
         else:
             words = self._large(lambda over: self.client.peek(look[1], f"{self.ticket}-{piece}", lambda: self._finished == piece), LARGE_S, look[1])
@@ -354,6 +347,16 @@ class Session(threading.Thread):
 
     _heard = 0.0  # when the last words were
 
+    def _limit(self, raw: str):
+        """What only a model can put right is worth waiting for: a change of mind, a list. For a comma nobody waits longer than a second."""
+        if self.category == "email" or self.style not in ("casual", "formal") or text.needs_sense(raw):
+            return self._until
+
+        def soon() -> float:
+            return self._until() - TIDY_S + COMMA_S
+        soon.strict = True
+        return soon
+
     def _until(self) -> float:
         """By when the text should be there. Nobody waits while the key is down, and before the last words were heard, waiting for the clean-up costs nothing."""
         if not self._up.is_set():
@@ -366,7 +369,7 @@ class Session(threading.Thread):
             return raw, False, raw
         if not halt and self._up.is_set() and self._q.empty():
             self._heard = self._heard or time.monotonic()
-        about = raw, self.category, self.style, self.personal, before, self.project, self.earlier, self._until
+        about = raw, self.category, self.style, self.personal, before, self.project, self.earlier, self._limit(raw)
         got = self.client.clean_ahead(halt, *about) if halt else self.client.clean(*about)
         if got is None:
             return None
@@ -1134,6 +1137,7 @@ class Engine(QObject):
                 session.finish(tail, released, rec.said_all, rec.pause)
         over = rec.over
         if not over:
+            session.closing = True
             rec.look()
         QTimer.singleShot(0 if over else TAIL_MS, lambda: threading.Thread(target=finish, daemon=True).start())
 

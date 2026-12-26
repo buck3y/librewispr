@@ -21,6 +21,7 @@ import numpy as np
 
 from . import audio, jargon, line, locallm, localstt, providers, text
 from .config import Config
+from .debug import log
 from .habits import Earlier, made_up
 from .learn import Personal
 from .system import HERE
@@ -552,21 +553,25 @@ class Client:
     def _stream(self, body: dict, limit: int, first: float = FIRST_TOKEN_S, builtin: bool = False, pace: float = 25, local=None, cut: bool = False, seen: bool = False,
                 until: Callable[[], float] = _whenever) -> tuple[int, str | None]:
         """seen: it's about a picture, where a model can get stuck: then what it wrote before that counts. first: seconds to wait for the first word; pace: the fewest tokens a second worth waiting for.
-        until: tells by when the first word has to be there."""
-        local, out = local or (self.local_llm if builtin else None), []
+        until: tells by when the first word has to be there, or all of them if it's `strict`."""
+        local, out, asked, begun, about = local or (self.local_llm if builtin else None), [], time.monotonic(), 0.0, {}
+        strict = getattr(until, "strict", False)
         try:
             with local.busy() if local else nullcontext(), self._turn(until) if builtin else nullcontext():
+                waited = time.monotonic() - asked
                 if (first := min(first, until() - time.monotonic())) <= 0:
                     raise line.TakenBack
                 deadline = time.monotonic() + first + 2 + limit / pace
                 for attempt in (1, 2):
                     try:
-                        for row in self._rows(body, first, local, lambda: self._halted or not out and time.monotonic() > until()):
+                        for row in self._rows(body, first, local, lambda: self._halted or (strict or not out) and time.monotonic() > until()):
                             if time.monotonic() > deadline or self._halted:
                                 return 0, None
                             if not row.startswith("data:") or row.endswith("[DONE]"):
                                 continue
-                            choice = (json.loads(row[5:]).get("choices") or [{}])[0]
+                            got = json.loads(row[5:])
+                            begun, about = begun or time.monotonic(), got.get("timings") or about
+                            choice = (got.get("choices") or [{}])[0]
                             out.append((choice.get("delta") or {}).get("content") or "")
                             if seen and len(out) % 20 == 0 and (at := text.stuck("".join(out))) is not None:
                                 out[:] = ["".join(out)[:at]]
@@ -583,6 +588,9 @@ class Client:
             if not local and isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout)):
                 self.llm_ready = False  # until it answers again. So one that sleeps keeps somebody waiting once, and not with every text
             return 0, None
+        if builtin and about:
+            log(f"clean-up: {waited * 1000:.0f} ms until its turn, first word {(begun - asked) * 1000:.0f}, all {(time.monotonic() - asked) * 1000:.0f}; read {about.get('prompt_n')} in {about.get('prompt_ms', 0):.0f}, "
+                f"wrote {about.get('predicted_n')} in {about.get('predicted_ms', 0):.0f}")
         return 200, re.sub(r"(?s)^\s*<think>.*?</think>", "", "".join(out))
 
     def _rows(self, body: dict, first: float, local, over: Callable[[], bool]) -> Iterator[str]:

@@ -552,6 +552,15 @@ def _right_already(t: str) -> bool:
     return length(t) <= 45 and is_english(t) and not (_UNCLEAR.search(t) or _LETTERS.search(t) or _BROKEN.search(t) or _BEGUN_AGAIN.search(t))
 
 
+_SENSE = re.compile(r"\b(?:wait|actually|scratch|sorry|i mean|rather|instead|never ?mind|correction|new line|paragraph|bullet|firstly|secondly|thirdly|(?:first|second|third),|number one|quote|unquote|slash|underscore|dot)\b"
+                    r"|[,.] no\b|\bno,|(?:^|[.!?]\s+)(?:first|second|third)\b", re.I)
+
+
+def needs_sense(raw: str) -> bool:
+    """Is there something in it that has to be understood to be put right, and that reads badly otherwise?"""
+    return not is_english(raw) or bool(_SENSE.search(raw) or _BEGUN_AGAIN.search(quick_clean(raw)))
+
+
 def needs_llm(raw: str, style: str, category: str = "", small: bool = True) -> bool:
     """Clean utterances ("Sounds good.", "Let's go ahead and do that.") are right already: skip the round trip. Nobody should have to wait for those.
     small: it's one that only tidies up. A large one also hears the JSON in "the Jason file", so it gets every whole sentence."""

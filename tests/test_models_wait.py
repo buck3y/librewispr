@@ -112,16 +112,16 @@ def test_the_rest_of_a_text_gets_the_basic_rules_once_time_is_up(client):  # noq
 def test_the_time_is_counted_from_the_key_or_from_the_last_words(monkeypatch, tmp_path):
     talking = SimpleNamespace(config=Config(tmp_path / "c.json"), hurry=lambda: None, clean=lambda raw, *about: limits.append(about[-1]()) or (raw, True))
     s, limits = engine.Session(talking, None, Personal(), [], lambda *a: None), []
-    s._clean("one", "")
+    s._clean("no wait, one", "")
     assert limits == [math.inf], "nobody waits while somebody talks"
     s.finish(b"", time.monotonic())
-    s._clean("two", "")
+    s._clean("no wait, two", "")
     assert limits[1] > time.monotonic() + engine.TIDY_S - 0.1
     time.sleep(0.03)  # the clock on Windows is coarse
     s._q.get()  # now the last words have been heard
-    s._clean("three", "")
+    s._clean("no wait, three", "")
     time.sleep(0.05)
-    s._clean("four", "")
+    s._clean("no wait, four", "")
     assert limits[2] == limits[3] > limits[1], "one limit for all of it"
 
 
@@ -216,3 +216,34 @@ def test_a_long_text_without_spaces_has_room_for_its_answer(client):  # noqa: F8
     said = "明日の会議は三時に変更になりました。資料を準備して、全員にメールで送ってください。場所は二階の会議室です。" * 4
     Fake.reply = said
     assert client.clean(said, "email", "formal", Personal())[1] and Fake.seen[-1][2]["max_tokens"] > len(said)
+
+
+# --- how long it's worth waiting ---------------------------------------------------------------------------------
+
+def test_nobody_waits_long_for_a_comma(client, monkeypatch):  # noqa: F811
+    """One dictation of ten words took a second and a half, only because the graphics chip was busy with something else."""
+    client.check()
+    client.config.data["llm_url"], waits = client.config["llm_url"], {"Bearer lk": 1.5}
+    Fake.waits = waits
+    s = engine.Session(client, None, Personal(), [], lambda *a: None)
+    s.released = time.monotonic()
+    s._up.set()
+    for said, soonest, latest in (("The page, um, loads too slowly on it.", 0.4, 0.9), ("Make it green, no wait, make it blue.", 1.4, 3)):
+        s._heard, Fake.reply = time.monotonic(), "Make it blue."
+        begun = s._heard
+        monkeypatch.setattr("sotto.text.needs_llm", lambda *about, **more: True)
+        out, polished, _ = s._clean(said, "")
+        assert soonest < time.monotonic() - begun < latest and polished is (latest == 3), said
+
+
+def test_the_last_look_is_left_to_whichever_model_will_be_done_in_time():
+    from test_ahead import RATE, sound
+    asked = []
+    quick = SimpleNamespace(short_s=8, quick="nano", quick_is_ready=True, pace=localstt.Pace(), thinks_ahead=False, config={"press_enter": False},
+                            peek_quickly=lambda pcm, wanted: asked.append(("quick", len(pcm) // RATE // 2)), peek=lambda pcm, talk, wanted: asked.append(("large", len(pcm) // RATE // 2)))
+    s = SimpleNamespace(client=quick, _finished=0, _ahead=None, _hearing=None, closing=False, ticket=1, _up=threading.Event(), released=0.0, abandoned=False)
+    s._large = lambda *a: engine.Session._large(s, *a)
+    for seconds, closing in ((2, False), (6, False), (2, True), (6, True)):
+        s._newest, s.closing = (0, sound(seconds)), closing
+        engine.Session._peek(s, 0)
+    assert asked == [("large", 2), ("large", 6), ("large", 2), ("quick", 6)], "there's no time to hear a long one once more with the large one"

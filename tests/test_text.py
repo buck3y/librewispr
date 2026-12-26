@@ -523,3 +523,10 @@ def test_a_greeting_without_a_comma_ends_before_the_sentence():
                         ("Hello Mr. Novak I would like to book a table.", "Hello Mr. Novak,\n\nI would like to book a table."), ("Dear Anna Hope, I have it here with me.", "Dear Anna Hope,\n\nI have it here with me."),
                         ("It went well. Kind regards, Anna Hope.", "It went well.\n\nKind regards,\nAnna Hope")):
         assert text.letter(said) == typed and text.letter(typed) == typed
+
+
+def test_what_is_worth_waiting_for():
+    for said in ("Let's meet on Tuesday, no, Wednesday.", "Make it green, wait, blue.", "I was, um, I was there.", "Write the title new line and the name.", "First, the door. Second, the window.", "Das ist ein ganz normaler Satz, den jemand gesagt hat."):
+        assert text.needs_sense(said), said
+    for said in ("The page, um, loads too slowly on it.", "We need fifteen thirty six of them.", "this begins small and doesn't end"):
+        assert not text.needs_sense(said), said
