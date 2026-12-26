@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -115,6 +116,15 @@ $w.Add_ContentRendered({ $w.Activate(); $b.Focus(); $t.Start() }); [void]$w.Show
         pump(3, lambda: not (tmp / "in").exists())
 
 
+def look():
+    """As LibreWispr does it, in a thread without a window. On Windows, two programs could otherwise wait for each other."""
+    got = []
+    t = threading.Thread(target=lambda: got.append(e.desktop.around()))
+    t.start()
+    t.join()
+    return got[0] if got else "an error"
+
+
 def begin(program):
     pump(4)
     if MAC:
@@ -149,10 +159,20 @@ def go(name):
         fill(before, marked, after)
         pump(0.3)
         e._ended = e._caret = None
-        found = e.desktop.around()
+        found = look()
         expect(found and (found[0][-20:], found[1], found[2]) == (before[-20:], after, marked), f"around the cursor: {found!r}")
         dictate(words)
         expect(text().rstrip("\n") == then, f"{text()!r}")
+    slowest, wrong = 0.0, 0
+    for n in range(60):  # one after another, and right after the text has changed
+        fill(f"Number {n}, ", "", " and more")
+        begun = time.monotonic()
+        wrong += look() != (f"Number {n}, ", " and more", "")
+        slowest = max(slowest, time.monotonic() - begun)
+    expect(slowest < 1 and wrong < 4, f"60 looks in a row: the slowest took {slowest * 1000:.0f} ms, {wrong} were out of date or without an answer")
+    fill("The café — “good” 👍 is really nice.", "", "")
+    pump(0.3)
+    e._ended = e._caret = None
     shoot(name)
     dictate("And more.")
     expect(text().rstrip("\n").endswith("really nice. And more."), f"a second one behind it: {text()!r}")

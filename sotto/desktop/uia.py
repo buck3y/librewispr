@@ -16,7 +16,8 @@ _user.GetForegroundWindow.restype = c_void_p
 _user.GetClassNameW.argtypes, _user.GetWindowLongW.argtypes = [c_void_p, w.LPWSTR, c_int], [c_void_p, c_int]
 _user.GetWindowThreadProcessId.argtypes = [c_void_p, POINTER(w.DWORD)]
 _user.SendMessageTimeoutW.argtypes = [c_void_p, w.UINT, c_void_p, c_void_p, w.UINT, w.UINT, POINTER(ctypes.c_size_t)]
-_CUIAutomation, _IUIAutomation = _GUID("{FF48DBA4-60EF-4201-AA87-54103EEF594E}"), _GUID("{30CBE57D-D9D0-452A-AB13-7AC5AC4825EE}")
+_CUIAutomation8, _IUIAutomation2 = _GUID("{E22AD333-B25F-460C-83D0-0581107395C9}"), _GUID("{34723AFF-0C9D-49D0-9896-7AB52DF8CD8A}")  # from Windows 8 on
+_LONGEST_MS = 200  # a program that is busy may take this long for each answer. Without this, Windows waits for a minute
 _ITextPattern = _GUID("{32EBA289-3583-42C9-9C59-3B6D9A1E9B6A}")
 _TEXT, _PASSWORD = 10014, 30019  # UIA_TextPatternId, UIA_IsPasswordPropertyId
 _START, _END, _CHARACTER = 0, 1, 0
@@ -63,7 +64,7 @@ def _text(part: c_void_p, most: int) -> str:
 
 
 def around() -> tuple[str, str, str] | None:
-    """Before the cursor, after it, and what is marked. None in a password field, and where the program doesn't tell. Browsers, and what is built like them, only do so as if for a
+    """Not to be called in the thread of a window: Windows says that the two programs could then wait for each other. Before the cursor, after it, and what is marked. None in a password field, and where the program doesn't tell. Browsers, and what is built like them, only do so as if for a
     screen reader, which makes them slower, so they aren't asked."""
     window, name, pid = _user.GetForegroundWindow(), ctypes.create_unicode_buffer(64), w.DWORD()
     _user.GetClassNameW(window, name, 64)
@@ -84,7 +85,9 @@ def around() -> tuple[str, str, str] | None:
         uia, box, pattern, chosen, here, before, after = (got() for _ in range(7))
         create, many, hidden, moved = _ole.CoCreateInstance, c_int(), _Variant(), c_int()
         create.restype, step = ctypes.HRESULT, "ask Windows"
-        create(byref(_CUIAutomation), None, 1, byref(_IUIAutomation), byref(uia))
+        create(byref(_CUIAutomation8), None, 1, byref(_IUIAutomation2), byref(uia))
+        for limit in (61, 63):  # ConnectionTimeout and TransactionTimeout
+            _call(uia, limit, _LONGEST_MS, types=(w.DWORD,))
         step = "find the text box"
         _call(uia, 8, byref(box), types=(_OUT,))  # GetFocusedElement
         _call(box, 10, _PASSWORD, byref(hidden), types=(c_int, POINTER(_Variant)))  # GetCurrentPropertyValue
