@@ -32,9 +32,6 @@
   <br><sub>One real dictation, in real time. Both models are running on a laptop with no separate graphics card.</sub>
 </p>
 
-> [!NOTE]
-> **LibreWispr was called Sotto until December 24, 2026.** An update replaces Sotto and keeps your settings, history and models. The command `sotto` still works.
-
 ## Download
 
 The installers are on the **[latest release](https://github.com/librewispr-org/librewispr-app/releases/latest)** page.
