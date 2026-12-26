@@ -123,7 +123,7 @@ def begin(program):
 
 
 def dictate(words):
-    s = e._new_session(e.desktop.focused())
+    s = e._new_session({**e.desktop.focused(), "parts": False})  # the modern window belongs to PowerShell, and in a terminal nothing would be looked at
     s.released = time.monotonic()
     e.pending.append(s)
     e._touched = 0.0
