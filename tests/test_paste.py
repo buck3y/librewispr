@@ -287,7 +287,7 @@ def test_the_parts_of_one_dictation_are_sentences_too(desk):
 def test_a_full_stop_only_where_one_was_left_out(desk):
     assert desk.say("Is it done?") and desk.say("Good.") == " Good."  # said and written with its own sign
     assert chat(desk, "Fix it.") == " Fix it" and desk.say("and then", raw="and then") == ". and then"
-    assert chat(desk, "Go on.") == " Go on"  # nobody heard a full stop before this
+    assert chat(desk, "Go on.") == " go on"  # nobody heard a full stop before this, so the sentence goes on
     desk.engine._moved(False)  # somebody typed
     assert chat(desk, "New one.") == "New one"
     chat(desk, "Send it.", enter=True)
@@ -442,8 +442,8 @@ def test_words_go_into_the_middle_of_a_sentence(desk):
 
 def test_what_follows_our_own_words_is_a_new_sentence(desk):
     desk.say("Fix the import", raw="Fix the import.")
-    assert dictated(desk, "Then run the tests", "Fix the import") == ". Then run the tests"
-    assert dictated(desk, "And stop.", "Fix the import. Then run the tests", " now") == " And stop"
+    assert dictated(desk, "Then run the tests", "Fix the import", raw="Then run the tests.") == ". Then run the tests"
+    assert dictated(desk, "And stop.", "Fix the import. Then run the tests", " now") == ". And stop"
 
 
 def test_a_message_that_was_sent_with_the_mouse_leaves_no_space_behind(desk):
@@ -472,3 +472,25 @@ def test_when_the_place_is_not_known_the_words_stay_as_they_are(desk, what):
 
 def test_line_breaks_that_were_said_stay(desk):
     assert dictated(desk, "\nBuy milk.\n", "We need", "more") == "\nBuy milk.\n"
+
+
+@pytest.mark.parametrize("first, raw, then, put", [
+    ("If it rains,", "If it rains,", "We stay at home.", " we stay at home."),
+    ("I want you to", "I want you to", "Look at London first.", " look at London first."),
+    ("I want you to go to", "I want you to go to", "London.", " London."),
+    ("Fix the import", "Fix the import.", "Then run the tests", ". Then run the tests"),   # that was a whole sentence
+    ("Fix the import.", "Fix the import.", "Then run the tests.", " Then run the tests."),
+    ("Is it done?", "Is it done?", "Because I need it.", " Because I need it."),
+    ("Three things:", "Three things:", "Milk, bread and eggs.", " Milk, bread and eggs."),
+    ("東京", "東京", "大阪", "大阪"),
+])
+def test_a_sentence_that_broke_off_goes_on(desk, first, raw, then, put):
+    """Everywhere, also where nothing tells what stands at the cursor: our own last words are known."""
+    desk.say(first, raw=raw)
+    assert desk.say(then) == put
+
+
+def test_after_a_click_it_is_a_sentence_of_its_own(desk):
+    desk.say("If it rains,")
+    desk.engine._moved(True)
+    assert desk.say("We stay at home.") == "We stay at home."

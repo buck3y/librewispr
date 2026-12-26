@@ -77,11 +77,15 @@ def within(before: str) -> bool:
     return not opened and bool(re.search(r"[\w,;)\]\"'\u2019\u201d%&]\s*$", line)) and not _LINE_BEGINS.fullmatch(line) and not _ABBREVIATED.search(line)
 
 
+def without_spaces(letters: str) -> bool:
+    return bool(_NO_SPACES.search(letters))
+
+
 def fitting(said: str, before: str, after: str, instead: str = "", own=frozenset(), follows: bool = False) -> str:
     """Words said into a text that is there already: no capital and full stop of their own in the middle of a sentence, and a space where one is needed. `instead`: what they
     replace. `own`: words, in small letters, that the user writes with a capital. `follows`: they are a sentence of their own, and whoever asks has seen to how they begin."""
     said = said.strip()
-    if not said or not instead and re.search(r"\w$", before) and re.match(r"\w", after) and not _NO_SPACES.search(before[-1] + after[0]):
+    if not said or not instead and re.search(r"\w$", before) and re.match(r"\w", after) and not without_spaces(before[-1] + after[0]):
         return said  # inside of a word. Nobody wants that, so it's likely that the cursor is somewhere else
     line, rest, going_on = before.rpartition("\n")[2], after.partition("\n")[0].lstrip(), not follows and within(before)
     if rest and (rest[0] in ".!?,;:" or (going_on or not rest[0].isupper()) and not re.search(r"[.!?\n].*\S", said)) and not _ABBREVIATED.search(said) and not said.endswith(".."):
@@ -90,8 +94,8 @@ def fitting(said: str, before: str, after: str, instead: str = "", own=frozenset
     if first and going_on and first[0][0].isupper() and first[0].lower() not in own and (text.is_english(f"{line} {said}") or first[0].lower() in _SMALL) and _small(first[0]):
         said = said[:1].lower() + said[1:]
     closed = re.search(r"[\w.,;:!?)\]}'\u2019\u201d%\u2026]$", line) or line.endswith('"') and not line.count('"') % 2
-    gap = not follows and closed and re.match(r"[^\s.,;:!?)\]}%\u2026]", said) and not _NO_SPACES.search(line[-1] + said[0])
-    return (" " if gap else "") + said + (" " if re.match(r"[\w\"\u201c($\u20ac#@]", after) and not (after[0] == '"' and line.count('"') % 2) and not _NO_SPACES.search(said[-1] + after[0]) and re.search(r"[\w.,;:!?)\"\u201d%]$", said) else "")
+    gap = not follows and closed and re.match(r"[^\s.,;:!?)\]}%\u2026]", said) and not without_spaces(line[-1] + said[0])
+    return (" " if gap else "") + said + (" " if re.match(r"[\w\"\u201c($\u20ac#@]", after) and not (after[0] == '"' and line.count('"') % 2) and not without_spaces(said[-1] + after[0]) and re.search(r"[\w.,;:!?)\"\u201d%]$", said) else "")
 
 
 def thanks(words: list[str]) -> str:

@@ -21,7 +21,7 @@ from .config import DATA_DIR, Config
 from .debug import log
 from .desktop import HOTKEYS, Desktop, KeyWatcher
 from .desktop.datacontrol import OURS
-from .fix import can_reach, changed_end, fitting
+from .fix import can_reach, changed_end, fitting, without_spaces
 from .habits import Earlier, Habits
 from .hush import Hush
 from .learn import Personal
@@ -80,6 +80,7 @@ class Caret(NamedTuple):
     text: str
     target: dict
     stop: bool = False  # it ends a sentence, but without its full stop, as in a chat
+    broke_off: bool = False  # it ends in the middle of one, as far as was heard
 
 
 class Place(NamedTuple):
@@ -665,6 +666,7 @@ class Engine(QObject):
         self._last_id = -1  # of the last dictation in the history, 0 when it isn't kept there, -1 when there is none
         self._last_raw = ""
         self._stop = False  # does what was typed last end a sentence without its full stop?
+        self._broke_off = False  # or in the middle of one?
         self.card = None  # to put the last text right: fix.py
         self.on_us = lambda: False  # is the mouse on the pill or a card of ours?
         self._saved: QMimeData | None = None
@@ -1256,7 +1258,7 @@ class Engine(QObject):
             return
         if self.desktop.clicked():
             self._moved(True)
-        session.sent, session.sent_to, self._begun, self._stop, self._enter_after = done, target.get("window"), session, False, False
+        session.sent, session.sent_to, self._begun, self._stop, self._broke_off, self._enter_after = done, target.get("window"), session, False, False, False
         self._paste(self._spaced(done, target), target, picture=self.picture.waiting())
 
     def _not_begun(self, left: str) -> None:
@@ -1286,28 +1288,34 @@ class Engine(QObject):
         self._looking.start()
 
     def _placed(self, session: Session, result: dict, target: dict) -> str:
-        """The words as they fit into the text at the cursor, if that's known. If anything was typed or clicked since then, it isn't."""
-        place, out = session.place, result["text"]
+        """The words as they fit into the text at the cursor. What that is, is known from the program in front, if nothing was typed or clicked since it was asked, or else
+        from our own last words, if the cursor is still behind them."""
+        out, place, last = result["text"], session.place, self._ended
         alone = self._spaced(out, target)
-        if not place or place.at <= self._touched or place.window != target.get("window"):
+        start, end = out[:len(out) - len(out.lstrip())], out[len(out.rstrip()):]
+        lead, before, after, marked = alone[:len(alone) - len(out)], "", "", ""
+        if place and place.at > self._touched and place.window == target.get("window"):
+            before, after, marked = place[:3]
+            ours, there = (re.sub(r"\W", "", x)[-12:] for x in (last.text if last else "", before))
+            if not ours or not there.endswith(ours):
+                lead = ""  # they are gone, such as after sending them with the mouse
+            if after.partition("\n")[0].strip():
+                self._stop = False  # it goes on behind these words
+        elif lead and last.broke_off:
+            before = last.text
+        else:
             return alone
         own = {t.word.lower() for t in session.personal.terms if t.word[:1].isupper()}
-        start, end = out[:len(out) - len(out.lstrip())], out[len(out.rstrip()):]
-        last, there = (re.sub(r"\W", "", x)[-12:] for x in (self._ended.text if self._ended else "", place.before))
-        if follows := bool(alone != out and last and there.endswith(last)):  # straight after our own words
-            start = alone[:len(alone) - len(out)]
-        fits = start + fitting(out, "" if "\n" in start else place.before, "" if "\n" in end else place.after, place.marked, own, follows) + end
-        if place.after.partition("\n")[0].strip():
-            self._stop = False  # it goes on behind these words
-        if not follows and fits.strip() != out.strip():
+        fits = fitting(out, "" if "\n" in start else before, "" if "\n" in end else after, marked, own, follows=bool(lead) and not last.broke_off)
+        if fits.strip() != out.strip():
             result["text"] = self._last_text = fits.strip()  # what is there now. Whoever puts it right has to know
-        return fits
+        return (start or lead) + (fits.lstrip() if start or lead else fits) + end
 
     def _spaced(self, out: str, target: dict) -> str:
         """Straight after our own text, a space is needed. Where the app can't be known (Wayland), only trust that for a moment."""
         end = self._ended
         if end and (end.app, end.target.get("window")) == (target["class"], target.get("window")) and time.monotonic() - end.at < (THINKS_S if target["class"] else 12):
-            if end.text[-1:].isspace() or out[:1].isspace():
+            if end.text[-1:].isspace() or out[:1].isspace() or without_spaces(end.text[-1:] + out[:1]):
                 return out
             return (". " if end.stop and end.text[-1:] not in ".,;:!?\u2026" and (out[:1].isalnum() or out[:1] in "\"'(\u201c\u2018") else " ") + out
         return out
@@ -1316,7 +1324,7 @@ class Engine(QObject):
         """A word was put right, and the cursor is at the end of our own words again. If none of them are left, the next ones begin anew. whole: their end is as it was,
         so the full stop that may be missing there still is."""
         if last := self._pasted_to:
-            self._ended = Caret(last["class"], time.monotonic(), text, last, self._stop and whole) if text.strip() else None
+            self._ended = Caret(last["class"], time.monotonic(), text, last, self._stop and whole, self._broke_off and whole) if text.strip() else None
 
     def _moved(self, by_click: bool) -> None:
         """Somebody typed or clicked, so the cursor may be somewhere else now."""
@@ -1426,6 +1434,7 @@ class Engine(QObject):
         if self.desktop.clicked():
             self._moved(True)
         self._stop, self._enter_after = not edit and stop_left_out(result["raw"], out), result.get("enter", False)
+        self._broke_off = not edit and bool(re.search(r"[\w,;][\"')\u2019\u201d]*$", result["raw"].rstrip()))
         if session.sent:
             if not self._follow_up(session, out, target):
                 return
@@ -1854,7 +1863,7 @@ class Engine(QObject):
                 self.tell(f"Copied. Press {PASTE} to paste it")
             return self._over()
         log("paste: keys sent")
-        before, self._caret, self._touched = self._ended, Caret(target["class"], now, mine.words, target, self._stop), time.monotonic()
+        before, self._caret, self._touched = self._ended, Caret(target["class"], now, mine.words, target, self._stop, self._broke_off), time.monotonic()
         self._ended = self._caret
         self._pasted_to = target
         self.typed.emit(mine.words, bool(before and (before.app, before.target.get("window")) == (target["class"], target.get("window"))))
@@ -2042,7 +2051,7 @@ class Engine(QObject):
         if target is None:
             self._leave(words)
         elif words:
-            self._last_text, self._last_id, self._stop = words, -1, False
+            self._last_text, self._last_id, self._stop, self._broke_off = words, -1, False, False
             self._paste(words, target)
 
     # --- putting the last text right --------------------------------------------------------------------------
