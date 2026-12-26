@@ -92,7 +92,7 @@ if source:
     for m in found:
         by = (__import__("sotto.desktop.macos", fromlist=["x"]) if MAC else __import__("sotto.playing.windows", fromlist=["x"])).microphone_goes_by(m["value"])
         print(f"     {m['label']!r} goes by {by!r}, so it stays open: {not microphones.wireless(m['value'])}", flush=True)
-        expect(by != "", "the system says how it's connected")
+        expect(by != "" or m["label"].startswith("Microsoft Sound Mapper"), "the system says how it's connected")  # that one is only another name for the default
 
 if WINDOWS:
     from sotto.playing import windows

@@ -9,6 +9,7 @@ from collections.abc import Callable
 from ctypes import wintypes as w
 from pathlib import PureWindowsPath
 
+from ..debug import log
 from . import ASK_S, stroke
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -57,6 +58,7 @@ user32.CallNextHookEx.argtypes = [w.HHOOK, ctypes.c_int, w.WPARAM, w.LPARAM]
 user32.CallNextHookEx.restype = _LRESULT
 user32.UnhookWindowsHookEx.argtypes = [w.HHOOK]
 user32.SetTimer.argtypes, user32.SetTimer.restype = [w.HWND, _ULONG_PTR, w.UINT, ctypes.c_void_p], _ULONG_PTR
+user32.KillTimer.argtypes = [w.HWND, _ULONG_PTR]
 user32.SendInput.argtypes = [w.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
 user32.GetForegroundWindow.restype = w.HWND
 user32.GetKeyboardLayout.restype = ctypes.c_void_p
@@ -120,6 +122,8 @@ class KeyWatcher(threading.Thread):
         self._hook = None
         self._repeated = 0.0  # when the dictation key last repeated itself, as a held key does until another one is pressed
         self._real = 0.0      # when Caps Lock was last heard of, if it went down together with Shift
+        self._capitals = False  # what Shift + Caps Lock has chosen, while Caps Lock is the dictation key
+        self._check = 0         # the timer after which that is compared with what Windows says
         self._seen = self._looked = 0.0  # when a key last came through, and the time of day at the last look
         self._ready = threading.Event()
         self._ask = 0
@@ -137,6 +141,7 @@ class KeyWatcher(threading.Thread):
         self._down, self._repeated = False, 0.0
         if self.code == _CAPS and self.key != name and user32.GetKeyState(_CAPS) & 1:
             send_keys([(_CAPS, True), (_CAPS, False)])  # from now on it's for talking, so capitals mustn't be on for no visible reason
+        self._capitals = False
         self.key = name
 
     def held(self) -> bool:
@@ -151,8 +156,11 @@ class KeyWatcher(threading.Thread):
             if down and not self._down and now - self._real > 1.5:  # it isn't repeating itself
                 self._real = now if _is_down(0x10) else 0.0
             if self._real:  # with Shift, it does what it always did
+                self._capitals ^= down and self._real == now  # once, however long it's held
                 self._real = now if down else 0.0
                 return False
+            if not down:
+                self._check = user32.SetTimer(None, self._check, 150, None)
         if self.pair:
             down = down and all(vk in part or _is_down(*part) for part in _PAIR)
         if down == self._down:  # holding a key repeats it
@@ -249,6 +257,14 @@ class KeyWatcher(threading.Thread):
             self.on_edit(done)
         return False
 
+    def _put_back(self) -> None:
+        """Windows doesn't wait long for what we say about a key. While the computer is busy, it lets Caps Lock through, and capitals would be on for no visible reason."""
+        user32.KillTimer(None, self._check)
+        self._check = 0
+        if self.code == _CAPS and not self._down and bool(user32.GetKeyState(_CAPS) & 1) != self._capitals:
+            log("capitals: put back")
+            send_keys([(_CAPS, True), (_CAPS, False)])
+
     def _renew(self) -> None:
         """Windows takes a keyboard hook away without a word when an answer took it too long, for example while the computer wakes up. From then on no key
         would do anything until LibreWispr is started again. So when none has come through for a while, or the computer has slept, set it again: first the
@@ -278,7 +294,7 @@ class KeyWatcher(threading.Thread):
         msg = w.MSG()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
             if msg.message == 0x0113:  # WM_TIMER
-                self._renew()
+                self._put_back() if self._check and msg.wParam == self._check else self._renew()
         if self._hook:
             user32.UnhookWindowsHookEx(self._hook)
 

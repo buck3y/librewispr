@@ -109,6 +109,32 @@ def test_with_shift_it_is_for_capitals(windows):
     assert said == ["down", "shift", "up"] and board.capitals
 
 
+def test_capitals_that_a_busy_computer_let_through_are_switched_off_again(windows):
+    module, board, said, watch = windows
+    k = watch("Caps_Lock")
+    board.busy = True
+    board.key(CAPS, True)
+    board.key(CAPS, False)
+    board.busy = False
+    assert board.capitals and k._check is not None and said == ["down", "up"]
+    k._put_back()  # a moment later
+    board.key(HOT, False)  # whatever comes next
+    assert not board.capitals and said == ["down", "up"], "and that wasn't taken for the dictation key"
+    board.key(SHIFT, True)
+    board.key(CAPS, True)
+    board.key(CAPS, True)
+    board.key(CAPS, False)
+    board.key(SHIFT, False)
+    board.key(CAPS, True)
+    board.key(CAPS, False)
+    k._put_back()
+    board.key(HOT, False)
+    assert board.capitals, "those that were wanted stay"
+    board.key(CAPS, True)
+    k._put_back()
+    assert not board.queue, "not while it's held"
+
+
 def test_choosing_it_switches_capitals_off_once(windows):
     module, board, said, watch = windows
     k = watch("Control_R")

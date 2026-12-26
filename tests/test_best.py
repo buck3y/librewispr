@@ -6,6 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from test_ahead import to_the_moment
+
 from sotto import best, computer, locallm, localstt
 from sotto.config import Config
 
@@ -139,6 +141,7 @@ def watch(monkeypatch):
     return computer.Stopwatch(client, lambda: False)
 
 
+@to_the_moment
 @pytest.mark.parametrize("graphics, processor, garbled, better", [(5, 1, False, False), (40, 80, False, False), (80, 40, False, True), (42, 40, False, False), (5, 40, True, True)])
 def test_the_processor_does_it_if_the_graphics_chip_is_slower_or_wrong(watch, monkeypatch, graphics, processor, garbled, better):
     monkeypatch.setattr(Ear, "ms", {False: graphics, True: processor})

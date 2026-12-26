@@ -34,6 +34,7 @@ class Keyboard:
     def __init__(self):
         self.hooks, self.held, self.capitals, self.reached = [], set(), False, []  # reached: what the app in front got
         self.set, self.queue = 0, []
+        self.busy = False  # then Windows doesn't wait for what a hook says, and the key goes through
 
     def hook(self, _kind, proc, *_):
         self.set += 1
@@ -52,7 +53,7 @@ class Keyboard:
     def _one(self, vk, down, extra):
         for _, proc in list(self.hooks):
             k = self.module._KBD(vk, 0, 0, 0, extra)
-            if proc(0, 0x0100 if down else 0x0101, ctypes.addressof(k)):
+            if proc(0, 0x0100 if down else 0x0101, ctypes.addressof(k)) and not self.busy:
                 return
         if down and vk == CAPS and CAPS not in self.held:
             self.capitals = not self.capitals
