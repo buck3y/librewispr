@@ -46,7 +46,11 @@ def copy_files(f):
     if WINDOWS:
         powershell(f"$l = New-Object Collections.Specialized.StringCollection; [void]$l.Add('{f}'); [Windows.Forms.Clipboard]::SetFileDropList($l)")
     elif MAC:
-        run("osascript", "-e", f'set the clipboard to POSIX file "{f}"')
+        for _ in range(5):  # in 20 of 300 tries this command emptied the clipboard and put nothing there, on Macs where LibreWispr has never been
+            run("osascript", "-e", f'set the clipboard to POSIX file "{f}"')
+            if "public.file-url" in every_form():
+                break
+            print("      macOS copied nothing. Once more")
     else:
         subprocess.run(["xclip", "-selection", "clipboard", "-t", "text/uri-list", "-i"], input=f.as_uri().encode(), check=True)
 
