@@ -51,3 +51,4 @@ packages = ["sotto"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+filterwarnings = ["error::pytest.PytestUnhandledThreadExceptionWarning"]  # what goes wrong in a thread is as wrong as anywhere else

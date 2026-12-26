@@ -161,7 +161,7 @@ class Hub(QObject):
         self._mics = [{"value": "", "label": "System default"}]
         self._heard.connect(self._set_mics)
         self._rival = ""
-        self._found: tuple[int, list[dict]] = (0, [])
+        self._said_in: tuple[int, list[dict]] = (0, [])
         self._rivalSeen.connect(self._set_rival)
         self.findMicrophones()
         self._retrying: dict[int, str] = {}  # the dictation, and the file with its sound
@@ -322,14 +322,14 @@ class Hub(QObject):
     def search(self, q: str) -> None:
         self._query, self._shown = q, PAGE
         found = self.store.in_recordings(q.strip()) if len(q.strip()) > 1 else (0, [])
-        if found != self._found:
-            self._found = found
+        if found != self._said_in:
+            self._said_in = found
             self.foundChanged.emit()
         self._show_history()
         self._show_sessions()
 
-    recordingsFound = Property(int, lambda s: s._found[0], notify=foundChanged)
-    inRecordings = Property(list, lambda s: s._found[1], notify=foundChanged)
+    recordingsFound = Property(int, lambda s: s._said_in[0], notify=foundChanged)
+    inRecordings = Property(list, lambda s: s._said_in[1], notify=foundChanged)
 
     @Slot(str, int, int)
     def showMoment(self, source: str, ref: int, n: int) -> None:

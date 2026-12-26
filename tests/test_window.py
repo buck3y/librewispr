@@ -987,3 +987,23 @@ def test_what_is_found_in_recordings(window):
     assert "the needle in" in text and text.startswith("… ") and text.endswith(" …") and len(text) < 170
     assert store.in_recordings("100%") == (0, []) and store.in_recordings("needles") == (0, [])
     assert store.in_recordings("needle", limit=1)[0] == 2
+
+
+def test_servers_on_this_computer_are_found_and_shown(window, monkeypatch):
+    """For an hour, the search in recordings had taken the name of the signal that brings them."""
+    from sotto import providers
+    monkeypatch.setattr(providers, "find_local", lambda: {"http://127.0.0.1:11434/v1": ["a-model"]})
+    w = window()
+    w.hub.search("something")
+    w.hub._run(lambda: w.hub._found.emit(providers.find_local()))
+    assert w.wait(lambda: w.hub._local == {"http://127.0.0.1:11434/v1": ["a-model"]}, 2)
+
+
+def test_nothing_hides_a_signal(window):
+    """An attribute of the same name takes its place, and whoever sends it fails in a thread, where nobody sees that."""
+    from PySide6.QtCore import QObject, SignalInstance
+    w = window()
+    for thing in [w.hub, w.engine, *(v for o in (w.hub, w.engine) for v in vars(o).values() if isinstance(v, QObject))]:
+        for name in dir(type(thing)):
+            if type(getattr(type(thing), name, None)).__name__ == "Signal":
+                assert isinstance(getattr(thing, name), SignalInstance), f"{type(thing).__name__}.{name}"
