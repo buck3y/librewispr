@@ -135,7 +135,7 @@ def begin(program):
 
 
 def dictate(words):
-    s = e._new_session({**e.desktop.focused(), "parts": False})  # the modern window belongs to PowerShell, and in a terminal nothing would be looked at
+    s = e._new_session(e.desktop.focused())
     s.released = time.monotonic()
     e.pending.append(s)
     e._touched = 0.0
@@ -195,7 +195,8 @@ else:
     begin("notepad")
     go("notepad")
     subprocess.Popen(["powershell", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", str(script), str(tmp)])
-    text, fill = modern_text, modern_fill
+    text, fill, front = modern_text, modern_fill, e.desktop.focused
+    e.desktop.focused = lambda: {**(front() or {}), "parts": False}  # this window belongs to PowerShell, but it's no terminal
     begin("powershell")
     go("modern")
 print(f"     one look takes {sorted(times)[len(times) // 2] * 1000:.0f} ms, at most {max(times) * 1000:.0f}")

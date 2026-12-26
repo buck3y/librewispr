@@ -41,6 +41,8 @@ You already know how this works: hold a key, talk, let go. This page is for the 
 - **There's no weekly limit** and nothing to pay for.
 - **New versions don't install themselves.** LibreWispr can [tell you about them](install.md#new-versions), if you want.
 - **The first dictation after a break takes a moment longer**, because the models leave memory after half an hour and come back while you start talking.
+- **In the middle of a sentence,** LibreWispr leaves out the capital and the full stop on macOS and Windows, but not in browsers, Slack and programs that are built like them. On Windows, Chrome and Edge became 8 to 27% slower when they were asked what stands at the cursor, and they told more of the page than that.
+  On a Mac they don't tell. After a dictation of your own that broke off, the next one always goes on in the same sentence.
 - **LibreWispr isn't on phones yet**, and has nothing for teams. If you depend on one of those, keep Flow for it. [The two side by side](comparison.md)
 
 ## If something isn't as good as you're used to
