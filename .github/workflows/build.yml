@@ -35,63 +35,69 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox xclip imagemagick pulseaudio pulseaudio-utils dbus ffmpeg x11-xserver-utils libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0
       - run: uv sync
       - name: Rules, settings, client and recordings
-        run: uv run pytest -q ${{ runner.os != 'macOS' && '-n auto' || '' }}  # macOS allows only short names for sockets, and side by side they get longer
+        run: uv run pytest -q -n auto ${{ runner.os == 'macOS' && '--basetemp=/tmp/p' || '' }}  # macOS allows only short names for sockets
+      # All of the following also runs when a test above has failed. Once it didn't, and for half a day nobody saw that no words arrived on a Mac.
       - name: Download the small speech model the way the app does
+        if: ${{ !cancelled() }}
         run: |
           uv run python -c "from sotto import localstt as m; m.installed('parakeet-small') or m.download('parakeet-small', lambda *a: None)"
       - name: The whole app, with real keys and a real paste (Linux)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && !cancelled()
         run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; uv run python tests/tools/platform_e2e.py models'
       - name: The dictation key pressed again and again without a word (Linux)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && !cancelled()
         run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; uv run python tests/tools/spam.py'
       - name: Quick dictations into real browsers and other programs (Linux)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && !cancelled()
         run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; uv run python tests/tools/programs.py google-chrome firefox'
         env: { SOTTO_SHOTS: shots }
       - name: Caps Lock and Ctrl + Super as the dictation key, hundreds of times (Linux)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && !cancelled()
         run: |
           xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; .venv/bin/python tests/tools/capslock.py'
           for key in Caps_Lock Control_Super; do KEY=$key xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; .venv/bin/python tests/tools/quickly.py $KEY 100'; done
       - name: What `librewispr connect` sets up, with the running app (Linux)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && !cancelled()
         run: |
           sudo apt-get install -y --no-install-recommends xterm
           SOTTO_TEST_TERMINAL="xterm -e" xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; .venv/bin/python tests/tools/connect.py models'
       - name: Putting the last text right in real programs, and touching nothing else (Linux)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && !cancelled()
         run: xvfb-run -a -s "-screen 0 1280x860x24" bash -c 'openbox & sleep 1; SOTTO_TEST_PULSE=yes tests/tools/quiet.sh .venv/bin/python -u tests/tools/fix.py'
         env: { ROUNDS: 25 }
       - name: Every known way to lose a dictation (Linux)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && !cancelled()
         run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; .venv/bin/python tests/tools/losses.py models'
       - name: Sync, with the window, the command line and a real server (Linux)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && !cancelled()
         run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; uv run python -u tests/tools/sync_app.py shots/sync'
       - name: Sync, with the window, the command line and a real server
-        if: runner.os != 'Linux'
+        if: runner.os != 'Linux' && !cancelled()
         run: uv run python -u tests/tools/sync_app.py shots/sync
       - name: What was copied before is there after a dictation (Linux)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && !cancelled()
         run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; uv run python -u tests/tools/clipboard.py'
       - name: What was copied before is there after a dictation
-        if: runner.os != 'Linux'
+        if: runner.os != 'Linux' && !cancelled()
         run: uv run python -u tests/tools/clipboard.py
       - name: The words arrive in Apple's own programs (macOS)
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && !cancelled()
         run: uv run python -u tests/tools/words.py
         env: { SOTTO_SHOTS: shots }
+      - name: The words fit into a text that is there already
+        if: runner.os != 'Linux' && !cancelled()
+        run: uv run python -u tests/tools/around.py
+        env: { SOTTO_SHOTS: shots }
       - name: The whole app, with real keys and a real paste
-        if: runner.os != 'Linux'
+        if: runner.os != 'Linux' && !cancelled()
         run: uv run python tests/tools/platform_e2e.py models
         env: { SOTTO_SHOTS: shots }
       - name: The same with the keys that people from Wispr Flow are used to, and one that is kept from other programs (Windows)
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && !cancelled()
         shell: bash
         run: for key in Caps_Lock Control_Super F13; do SOTTO_TEST_KEY=$key uv run python tests/tools/platform_e2e.py models || exit 1; done
       - name: The same with the globe key (macOS)
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && !cancelled()
         run: uv run python tests/tools/platform_e2e.py models
         env: { SOTTO_TEST_KEY: Fn }
       - uses: LABSN/sound-ci-helpers@8d23f568d34e481a2ce2bc94445795476d29b53a  # v1.0.5: a made-up sound card
@@ -107,7 +113,7 @@ jobs:
         if: runner.os != 'Linux' && !cancelled()
         run: uv run python -u tests/tools/microphones.py
       - name: Other sounds are off while somebody dictates (Linux)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && !cancelled()
         run: SOTTO_TEST_PULSE=yes tests/tools/quiet.sh .venv/bin/python -u tests/tools/hush.py
       - name: Other sounds are off while somebody dictates
         if: runner.os != 'Linux' && !cancelled()
@@ -115,10 +121,10 @@ jobs:
         run: |  # 3: the speakers of this machine can't be muted, so nothing was proven
           uv run python -u tests/tools/hush.py || { c=$?; echo "ended with $c"; [ $c = 3 ] && echo "::warning::Muting couldn't be tested here"; }
       - name: Only the captured app is heard (Linux)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && !cancelled()
         run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; SOTTO_TEST_PULSE=yes tests/tools/quiet.sh .venv/bin/python tests/tools/hearing.py'
       - name: Capturing a film in a window, with the real keys (Linux)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && !cancelled()
         run: xvfb-run -a -s "-screen 0 1500x950x24" bash -c 'openbox & sleep 1; SOTTO_TEST_PULSE=yes tests/tools/quiet.sh .venv/bin/python tests/tools/capture.py models'
         env: { SOTTO_SHOTS: shots }
       - name: Only the captured app is heard
@@ -127,8 +133,10 @@ jobs:
         run: |  # 3: this machine has no speakers after all, so nothing was proven
           uv run python tests/tools/hearing.py || { c=$?; echo "ended with $c"; [ $c = 3 ] && echo "::warning::The sound of an app couldn't be tested here"; }
       - uses: actions/cache@v4
+        if: ${{ !cancelled() }}
         with: { path: models/openwhispr-text-edit-0.8b-v1-Q4_K_M.gguf, key: text-edit-0.8b-1, enableCrossOsArchive: true }
       - name: One-click clean-up
+        if: ${{ !cancelled() }}
         run: uv run python tests/tools/cleanup_smoke.py
       - uses: actions/upload-artifact@v4
         if: always()
