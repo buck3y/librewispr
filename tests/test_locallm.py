@@ -120,6 +120,8 @@ def engine(tmp_path, monkeypatch):
     path = tmp_path / "llama-server"
     path.write_text(f"#!{sys.executable} -S\n" + """import os, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from socketserver import TCPServer
+ThreadingHTTPServer.server_bind = TCPServer.server_bind  # or it looks for the computer's name first, which takes many seconds on a Mac
 here = lambda name: os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), name))
 chip = "none" not in sys.argv
 print("chip" if chip else "processor", file=open(__file__ + ".log", "a"))
@@ -194,7 +196,7 @@ def test_a_driver_that_always_crashes_is_tried_three_times(engine, monkeypatch):
 
 
 def test_a_slow_load_is_no_failure(engine, monkeypatch):
-    slow = 10 if sys.platform == "darwin" else 1  # GitHub's Macs take a while to start anything
+    slow = 3 if sys.platform == "darwin" else 1  # GitHub's Macs take a while to start anything
     monkeypatch.setattr(locallm, "SILENT_S", 0.6 * slow)
     (engine.folder / "loading").touch()
     threading.Timer(1.5 * slow, (engine.folder / "loading").unlink).start()

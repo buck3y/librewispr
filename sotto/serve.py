@@ -13,6 +13,7 @@ import re
 import secrets
 import select
 import socket
+import socketserver
 import sys
 import threading
 import time
@@ -215,6 +216,11 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = os.name != "nt"  # on Windows that would let two programs share the port
 
+    def server_bind(self) -> None:
+        """Without asking what this computer is called, as Python's own does. Nobody needs that here, and on a Mac the answer can take half a minute."""
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
     def handle_error(self, request, client_address) -> None:
         if not isinstance(sys.exc_info()[1], (OSError, TimeoutError)):  # somebody hung up
             super().handle_error(request, client_address)
@@ -230,7 +236,7 @@ def _key() -> str:
             return key
     except OSError:
         pass
-    path.parent.mkdir(parents=True, exist_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     key = "sotto-" + secrets.token_urlsafe(24)
     with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
         f.write(key + "\n")

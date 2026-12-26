@@ -3,7 +3,9 @@ import io
 import json
 import socket
 import threading
+import time
 from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 import httpx
@@ -166,3 +168,12 @@ def test_absurd_files_are_refused_and_never_crash(tmp_path):
         else:
             with pytest.raises(RuntimeError):
                 audio.FileSource(str(tmp_path / "x.wav"))
+
+
+def test_it_starts_without_asking_what_the_computer_is_called(monkeypatch):
+    """On a Mac the answer can take half a minute."""
+    monkeypatch.setattr(socket, "getfqdn", lambda *a: time.sleep(3))
+    begun = time.monotonic()
+    s = serve.Server(("127.0.0.1", 0), BaseHTTPRequestHandler)
+    assert time.monotonic() - begun < 1 and s.server_port > 0
+    s.server_close()
