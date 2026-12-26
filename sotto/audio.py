@@ -619,6 +619,11 @@ class Recorder:
         """Everything was said a while ago, so there's no last syllable to wait for."""
         return self.said_all and self.vad.quiet_ms >= OVER_MS
 
+    def around(self, at: int) -> str:
+        """How many dB above the noise of the room each 20 ms were, a second before and all after the one with this number. For the log: it tells whether people let go of the key too early."""
+        floor = self.vad.floor or 0
+        return " ".join(f"{db - floor:.0f}" for db in self.loud[max(0, at - 50):at]) + " | " + " ".join(f"{db - floor:.0f}" for db in self.loud[at:])
+
     @property
     def said_all(self) -> bool:
         """Nothing has been said since the last look or the last cut, so there's nothing new to hear. A key that clicks doesn't count."""

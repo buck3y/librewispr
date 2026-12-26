@@ -301,3 +301,11 @@ def test_names_that_windows_cuts_off(port, monkeypatch):
     assert microphones.found()[1] == {"value": "Headset Microphone (Jabra Evolv", "label": long[1]}, "what older versions remembered still fits"
     assert audio.DeviceSource("Headset Microphone (Jabra Evolv").name == long[1]
     assert len(asked) == 2, "Windows is only asked again when something has changed"
+
+
+def test_the_log_shows_how_loud_it_was_around_the_key():
+    r = audio.Recorder(None, lambda pcm: None, lambda bands: None, print)
+    r.vad.floor = -60.0
+    r.loud.extend([-60.0] * 60 + [-30.0, -31.0, -58.0])
+    assert r.around(61) == " ".join(["0"] * 49 + ["30"]) + " | 29 2"
+    assert audio.Recorder(None, lambda pcm: None, lambda bands: None, print).around(0) == " | "  # nothing recorded at all

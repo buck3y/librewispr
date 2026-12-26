@@ -1131,13 +1131,14 @@ class Engine(QObject):
 
         def finish():
             tail = rec.stop()
+            log(f"loudness before and after the key: {rec.around(up)}")
             if rec.muted or not rec.total:
                 self._mic = self._name(rec)
                 session.abandon()
                 self._done.emit(session, {"error": "Your microphone is muted" if rec.total else "The microphone wasn't ready yet", "final": True, "mic": rec.total > 0})
             else:
                 session.finish(tail, released, rec.said_all, rec.pause)
-        over = rec.over
+        over, up = rec.over, len(rec.loud)
         if not over:
             session.closing = True
             rec.look()

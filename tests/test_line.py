@@ -51,7 +51,7 @@ def test_what_waited_for_the_key_is_typed_when_it_goes_up(desk, held, monkeypatc
     desk.wait(seconds=0.2)
     assert not desk.desk.pasted
     s = e._new_session(e.desktop.focused())
-    e.session, e.recorder = s, SimpleNamespace(said_all=True, over=True, muted=False, total=9, pause=0.0, stop=lambda: b"", source=SimpleNamespace(name=""))
+    e.session, e.recorder = s, SimpleNamespace(said_all=True, over=True, muted=False, total=9, pause=0.0, loud=[], around=lambda at: "", stop=lambda: b"", source=SimpleNamespace(name=""))
     monkeypatch.setattr(s, "finish", lambda *a: None)
     e.stop()
     assert desk.wait(lambda: desk.desk.pasted == ["One."], 0.5) and e.pending == [s]
