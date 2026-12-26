@@ -194,11 +194,12 @@ def test_a_driver_that_always_crashes_is_tried_three_times(engine, monkeypatch):
 
 
 def test_a_slow_load_is_no_failure(engine, monkeypatch):
-    monkeypatch.setattr(locallm, "SILENT_S", 0.6)
+    slow = 4 if sys.platform == "darwin" else 1  # GitHub's Macs take a while to start anything
+    monkeypatch.setattr(locallm, "SILENT_S", 0.6 * slow)
     (engine.folder / "loading").touch()
-    threading.Timer(1.5, (engine.folder / "loading").unlink).start()
+    threading.Timer(1.5 * slow, (engine.folder / "loading").unlink).start()
     s, begun = engine(), time.monotonic()
-    assert s.ensure("cohere-2b") and not s.on_processor and time.monotonic() - begun > 1.4 and engine.starts() == ["chip"]
+    assert s.ensure("cohere-2b") and not s.on_processor and time.monotonic() - begun > 1.4 * slow and engine.starts() == ["chip"]
     monkeypatch.setattr(locallm, "SILENT_S", 0.3)
     (engine.folder / "deaf").touch()
     assert not engine().ensure("cohere-2b"), "one that says nothing at all hangs"

@@ -577,6 +577,7 @@ def test_nor_is_a_look_that_is_late(pair, monkeypatch):
     assert pair.there.wait(2) and pair.got["text"] == "quick2" and time.monotonic() - begun < 0.4
 
 
+@to_the_moment
 def test_a_newer_look_breaks_the_older_one_off(thinker):
     """People pause in the middle of a sentence. What was begun there is out of date at the next pause."""
     ears, over = thinker.ears, threading.Event()

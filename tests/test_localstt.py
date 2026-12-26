@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from sotto import localstt
+from test_ahead import to_the_moment
 
 PCM = b"\1\0" * 16000
 
@@ -168,6 +169,7 @@ def llama(monkeypatch):
     door.shutdown()
 
 
+@to_the_moment
 def test_a_look_at_what_was_said_makes_way_for_the_real_thing(llama):
     got = []
     assert llama.peek("cohere-2b", PCM, "en", False, "a", lambda: True) == "yes yes" and llama.asked == [True]

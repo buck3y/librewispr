@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from sotto import hooks
+from sotto.system import LINUX
 
 QUESTION = {"questions": [{"question": "Drop the old column, or keep it?", "header": "Column", "options": [{"label": "Drop it", "description": "Smaller"}, {"label": "Keep it"}]}]}
 
@@ -103,7 +104,7 @@ unix = pytest.mark.skipif(sys.platform == "win32", reason="the stand-in for the 
 
 class FakeApp:
     def __init__(self, *answers, wait=0.0):
-        self.path = f"{tempfile.gettempdir()}/sotto-{os.environ['USER_FOR_TEST']}:hooks"
+        self.path = f"{tempfile.gettempdir()}/sotto-{os.environ['USER_FOR_TEST']}{':hooks' if LINUX else ''}"
         Path(self.path).unlink(missing_ok=True)
         self.answers, self.wait, self.got, self.after, self.hung_up = answers, wait, {}, {}, None
         self.s = socket.socket(socket.AF_UNIX)

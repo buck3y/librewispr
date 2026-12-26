@@ -57,6 +57,8 @@ class Window:
         self.qt = QApplication.instance() or QApplication([])
         for f in (app.UI / "fonts").glob("*.ttf"):
             QFontDatabase.addApplicationFont(str(f))
+        for left in (engine.DATA_DIR / "untranscribed").glob("live-*.pcm"):
+            left.unlink(missing_ok=True)  # a test before this one ended in the middle of a dictation, and its sound would be put into this history
         monkeypatch.setattr(engine, "KeyWatcher", Keyboard)
         monkeypatch.setattr(engine, "Desktop", lambda: type("Desktop", (), {"focused": lambda s: None, "shift_down": lambda s: False, "key_down": lambda s, k: True})())
         monkeypatch.setattr(app, "microphones", lambda: [{"value": "", "label": "System default"}])

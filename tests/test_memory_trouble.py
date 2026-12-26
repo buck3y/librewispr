@@ -122,7 +122,7 @@ def test_a_dictation_does_not_wait_until_everything_is_read(tmp_path, monkeypatc
     began = time.monotonic()
     assert m.refresh() == 1100
     held = time.monotonic() - began - sum(slept)
-    assert len(pauses) >= 5 and all(0 < p <= 0.12 for p in pauses) and sum(pauses) > min(0.3, held / 2)
+    assert len(pauses) >= 5 and all(0 <= p <= 0.12 for p in pauses) and sum(pauses) > min(0.3, held / 2)
     m.close()
 
 

@@ -2,7 +2,7 @@
 import json
 import os
 import re
-import select
+import selectors
 import subprocess
 import sys
 import time
@@ -304,9 +304,10 @@ def test_a_conversation_in_a_terminal(tmp_path):
     os.write(ours, b"1\n")
     assert "Good evening" in (opened := until("\n> ")) and "Mussels in the middle" in opened
     os.write(ours, b"\x04")
-    end = time.monotonic() + 20
+    end, ready = time.monotonic() + 20, selectors.DefaultSelector()  # select() itself takes no number above 1024
+    ready.register(ours, selectors.EVENT_READ)
     while p.poll() is None and time.monotonic() < end:  # macOS holds a program until its last words have been read
-        if select.select([ours], [], [], 0.2)[0]:
+        if ready.select(0.2):
             try:
                 os.read(ours, 65536)
             except OSError:
