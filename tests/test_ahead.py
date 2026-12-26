@@ -614,7 +614,7 @@ def test_a_newer_look_breaks_the_older_one_off(thinker):
 
     def peek(pcm, talk, wanted):
         ears.asked.append(len(pcm))
-        if over.wait(0.6 if len(ears.asked) == 1 else 0.02):
+        if over.wait(1.8 if len(ears.asked) == 1 else 0.02):  # nobody could take that for a slow computer
             over.clear()
             return None
         return f"heard {len(pcm)}"
@@ -625,7 +625,7 @@ def test_a_newer_look_breaks_the_older_one_off(thinker):
     thinker.look(sound(2))
     time.sleep(0.1)
     thinker.finish(sound(2) + bytes(3200), time.monotonic(), said_all=True)
-    assert thinker.there.wait(2) and thinker.got["raw"] == f"heard {len(sound(2))}" and time.monotonic() - begun < 0.4 and len(ears.asked) == 2
+    assert thinker.there.wait(2) and thinker.got["raw"] == f"heard {len(sound(2))}" and time.monotonic() - begun < 1.2 and len(ears.asked) == 2
 
 
 def test_that_it_will_be_late_is_known_beforehand(pair):

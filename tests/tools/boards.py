@@ -46,8 +46,10 @@ def copy_files(f):
     if WINDOWS:
         powershell(f"$l = New-Object Collections.Specialized.StringCollection; [void]$l.Add('{f}'); [Windows.Forms.Clipboard]::SetFileDropList($l)")
     elif MAC:
-        for _ in range(5):  # in 20 of 300 tries this command emptied the clipboard and put nothing there, on Macs where LibreWispr has never been
-            run("osascript", "-e", f'set the clipboard to POSIX file "{f}"')
+        # Not with "set the clipboard to POSIX file" alone: in 49 of 360 tries that emptied the clipboard and put nothing there, on Macs where LibreWispr has never been. The
+        # program ends before macOS has fetched the file from it. One that stays for half a second did it right 720 times.
+        for _ in range(5):
+            javascript(f"board.clearContents; board.writeObjects($([$.NSURL.fileURLWithPath('{f}')])); delay(0.5)")
             if "public.file-url" in every_form():
                 break
             print("      macOS copied nothing. Once more")

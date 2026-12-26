@@ -57,8 +57,15 @@ class Window:
         self.qt = QApplication.instance() or QApplication([])
         for f in (app.UI / "fonts").glob("*.ttf"):
             QFontDatabase.addApplicationFont(str(f))
-        for left in (engine.DATA_DIR / "untranscribed").glob("live-*.pcm"):
-            left.unlink(missing_ok=True)  # a test before this one ended in the middle of a dictation, and its sound would be put into this history
+        for left in (engine.DATA_DIR / "untranscribed").glob("live-*.pcm"):  # a test before this one ended in the middle of a dictation, and its sound would be put into this history
+            end = time.monotonic() + 5
+            while left.exists():
+                try:
+                    left.unlink(missing_ok=True)
+                except PermissionError:  # on Windows, whoever wrote it may still be closing it
+                    if time.monotonic() > end:
+                        raise
+                    time.sleep(0.05)
         monkeypatch.setattr(engine, "KeyWatcher", Keyboard)
         monkeypatch.setattr(engine, "Desktop", lambda: type("Desktop", (), {"focused": lambda s: None, "shift_down": lambda s: False, "key_down": lambda s, k: True})())
         monkeypatch.setattr(app, "microphones", lambda: [{"value": "", "label": "System default"}])
@@ -134,6 +141,8 @@ class Window:
     def close(self) -> None:
         self.engine._ours = None  # or what it has pasted would go back on the clipboard in the middle of a later test
         self.qt.clipboard().clear()  # without a screen, Qt lets go of what is on it only after Python has gone, and crashes
+        if self.engine.recorder:  # the test ended in the middle of a dictation
+            self.engine.recorder.stop()
         self.notes.shutdown()
         self.hub.updates._soon.stop()  # 20 seconds later it would clear up in the folder of another test
         self.win.close()
