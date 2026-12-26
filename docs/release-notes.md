@@ -8,6 +8,7 @@ This version was tested by programs that dictate at random, with slow disks, bus
 - **Your name and your words.** After the first dictation, LibreWispr asks for your name and a few words that you use often. Say them once, and it knows how it mishears them. The same can be done later on the Dictionary page.
 - **The keys of other programs.** Caps Lock and Ctrl + Win (Ctrl + Super) can be chosen as the dictation key on Windows and GNU/Linux with X11. On a Mac, Fn no longer opens the emoji window.
 - **New versions.** If you want, LibreWispr looks once a day whether there is a new version, and says so. Nothing about you is sent.
+- **Mute other sounds while you dictate.** A new switch in Settings. Music and videos are silent until you've finished, which also helps the speech model if you use speakers. Calls are never muted. It is off at first.
 - **Undo after deleting** a dictation, a word or a snippet. The dictionary has a search field, and entries can be changed.
 
 ## The text is there sooner

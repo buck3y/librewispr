@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import atexit
 import ctypes
+import os
 import subprocess
 import threading
 import warnings
@@ -47,15 +48,24 @@ class _Address(ctypes.Structure):
 
 
 def mic_in_use() -> bool:
-    """Is the default microphone running for anyone?"""
+    """Does another app record? LibreWispr itself doesn't count, and neither does what listens for "Hey Siri"."""
     audio = ctypes.CDLL("/System/Library/Frameworks/CoreAudio.framework/CoreAudio")
 
-    def ask(obj: int, what: bytes) -> int:
-        value, size = ctypes.c_uint32(), ctypes.c_uint32(4)
-        address = _Address(int.from_bytes(what, "big"), int.from_bytes(b"glob", "big"), 0)
-        return 0 if audio.AudioObjectGetPropertyData(ctypes.c_uint32(obj), ctypes.byref(address), 0, None, ctypes.byref(size), ctypes.byref(value)) else value.value
+    def ask(obj: int, what: bytes, answer=None):
+        value = answer or ctypes.c_uint32()
+        size, address = ctypes.c_uint32(ctypes.sizeof(value)), _Address(int.from_bytes(what, "big"), int.from_bytes(b"glob", "big"), 0)
+        failed = audio.AudioObjectGetPropertyData(ctypes.c_uint32(obj), ctypes.byref(address), 0, None, ctypes.byref(size), ctypes.byref(value))
+        return 0 if failed else value.value if answer is None else size.value
+
+    def name(app: int) -> str:
+        said = ctypes.c_void_p()
+        return str(objc.objc_object(c_void_p=said.value)) if ask(app, b"pbid", said) and said.value else ""  # kAudioProcessPropertyBundleID
+    apps = (ctypes.c_uint32 * 512)()
+    if many := ask(1, b"prs#", apps):  # kAudioHardwarePropertyProcessObjectList, from macOS 14.2 on
+        recording = [a for a in apps[:many // 4] if ask(a, b"piri") and ask(a, b"ppid") != os.getpid()]  # …IsRunningInput, …PID
+        return any(not n.startswith("com.apple.") or "facetime" in n.lower() for n in map(name, recording))
     mic = ask(1, b"dIn ")  # the default input device
-    return bool(mic and ask(mic, b"gone"))  # kAudioDevicePropertyDeviceIsRunningSomewhere
+    return bool(mic and ask(mic, b"gone"))  # kAudioDevicePropertyDeviceIsRunningSomewhere: it can't be told for whom
 
 
 class _Listener(NSObject):

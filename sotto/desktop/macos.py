@@ -202,6 +202,41 @@ def microphone_goes_by(name: str) -> str:
     return ""
 
 
+def _speakers() -> tuple[ctypes.CDLL, dict[str, int], int]:
+    """All sound devices by the name that macOS always knows them by, and the number of the speakers in use."""
+    import objc
+    sound = ctypes.CDLL("/System/Library/Frameworks/CoreAudio.framework/CoreAudio")
+    there, number, size = {}, ctypes.c_uint32(), ctypes.c_uint32(4)
+    where = _Address(int.from_bytes(b"dOut", "big"), int.from_bytes(b"glob", "big"), 0)  # kAudioHardwarePropertyDefaultOutputDevice
+    sound.AudioObjectGetPropertyData(ctypes.c_uint32(1), ctypes.byref(where), 0, None, ctypes.byref(size), ctypes.byref(number))
+    data = next(iter(microphones()), b"")
+    for device in (int.from_bytes(data[i:i + 4], sys.byteorder) for i in range(0, len(data), 4)):
+        name, size, where = ctypes.c_void_p(), ctypes.c_uint32(8), _Address(int.from_bytes(b"uid ", "big"), int.from_bytes(b"glob", "big"), 0)  # kAudioDevicePropertyDeviceUID
+        if not sound.AudioObjectGetPropertyData(ctypes.c_uint32(device), ctypes.byref(where), 0, None, ctypes.byref(size), ctypes.byref(name)) and name.value:
+            there[str(objc.objc_object(c_void_p=name.value))] = device
+    return sound, there, number.value
+
+
+_MUTE = _Address(int.from_bytes(b"mute", "big"), int.from_bytes(b"outp", "big"), 0)  # kAudioDevicePropertyMute, for what goes out
+
+
+def speakers() -> str:
+    """The speakers in use, or "" if they are muted already or can't be, such as some that are connected by HDMI."""
+    sound, there, number = _speakers()
+    muted, size, can = ctypes.c_uint32(), ctypes.c_uint32(4), ctypes.c_ubyte()
+    device = ctypes.c_uint32(number)
+    if (sound.AudioObjectIsPropertySettable(device, ctypes.byref(_MUTE), ctypes.byref(can)) or not can.value
+            or sound.AudioObjectGetPropertyData(device, ctypes.byref(_MUTE), 0, None, ctypes.byref(size), ctypes.byref(muted)) or muted.value):
+        return ""
+    return next((name for name, n in there.items() if n == number), "")
+
+
+def mute(speakers: str, on: bool) -> None:
+    sound, there, _ = _speakers()
+    if speakers not in there or sound.AudioObjectSetPropertyData(ctypes.c_uint32(there[speakers]), ctypes.byref(_MUTE), 0, None, ctypes.c_uint32(4), ctypes.byref(ctypes.c_uint32(on))):
+        raise OSError("these speakers aren't there")
+
+
 class KeyWatcher(threading.Thread):
     REPLY, LAST = "Command", "Control + Command + V"
 

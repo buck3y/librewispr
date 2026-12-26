@@ -44,6 +44,7 @@ DEFAULTS: dict = {
     "paste_key": True,  # Alt + Shift + Z, or Control + Command + V on a Mac, pastes the last dictation again
     "press_enter": False,  # "press enter" at the end of a dictation presses it
     "sound": "felt",  # felt | drop | wood | off
+    "hush": False,    # mute what other programs play while somebody dictates
     "idle_pill": True,
     "history": True,
     "project_names": True,  # in terminals: spell file and function names the way the open project does

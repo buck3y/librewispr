@@ -151,6 +151,46 @@ def _speaker_client() -> c_void_p:
         _release(devices)
 
 
+_IAudioEndpointVolume = _GUID("{5CDF2C82-841E-4546-9722-0CF74078229A}")
+
+
+def _volume(speakers: str, then: Callable[[c_void_p, str], None]) -> None:
+    """Does something with the volume of these speakers, or of the default ones. OSError if they aren't there."""
+    begun, devices, device, volume, tag = _ole.CoInitializeEx(None, 0) >= 0, c_void_p(), c_void_p(), c_void_p(), c_void_p()
+    try:
+        devices = _all_devices()
+        if speakers:
+            _call(devices, 5, speakers, byref(device), types=(w.LPCWSTR, POINTER(c_void_p)))  # GetDevice
+        else:
+            _call(devices, 4, 0, 0, byref(device), types=(ctypes.c_int, ctypes.c_int, POINTER(c_void_p)))  # GetDefaultAudioEndpoint(eRender, eConsole)
+        _call(device, 3, byref(_IAudioEndpointVolume), 23, None, byref(volume), types=(POINTER(_GUID), w.DWORD, c_void_p, POINTER(c_void_p)))  # Activate
+        _call(device, 5, byref(tag), types=(POINTER(c_void_p),))  # GetId
+        then(volume, ctypes.wstring_at(tag.value))
+    finally:
+        _ole.CoTaskMemFree(tag)
+        for what in (volume, device, devices):
+            _release(what)
+        if begun:
+            _ole.CoUninitialize()
+
+
+def speakers() -> str:
+    """The speakers in use, or "" if they are muted already."""
+    found: list[str] = []
+
+    def look(volume, tag) -> None:
+        muted = w.BOOL()
+        _call(volume, 15, byref(muted), types=(POINTER(w.BOOL),))  # GetMute
+        found.extend([] if muted.value else [tag])
+    with suppress(OSError):  # there are none
+        _volume("", look)
+    return found[0] if found else ""
+
+
+def mute(speakers: str, on: bool) -> None:
+    _volume(speakers, lambda volume, _: _call(volume, 14, on, None, types=(w.BOOL, c_void_p)))  # SetMute
+
+
 def _record(client: c_void_p, put: Callable[[bytes], None], running: Callable[[], bool]) -> None:
     capture, signal, rate = c_void_p(), _kernel.CreateEventW(None, False, False, None), 0
     try:

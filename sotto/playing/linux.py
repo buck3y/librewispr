@@ -76,6 +76,27 @@ def mic_in_use() -> bool:
                and s.get("properties", {}).get("application.process.id") != ours and not s.get("corked") for s in _list("source-outputs") or [])
 
 
+def speakers() -> str:
+    """The speakers in use, or "" if they are muted already or no other program plays anything."""
+    try:
+        name = subprocess.run(["pactl", "get-default-sink"], capture_output=True, text=True, timeout=3, env=_ENV).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    here = next((s for s in _list("sinks") or [] if s.get("name") == name), None)
+    if not here or here.get("mute"):
+        return ""
+    playing = [s for s in _streams() or [] if not s.get("corked") and not s.get("mute")]
+    return name if {s["index"] for s in playing} - set(choose(playing, os.getpid(), "LibreWispr")) else ""
+
+
+def mute(speakers: str, on: bool) -> None:
+    try:
+        if subprocess.run(["pactl", "set-sink-mute", speakers, str(int(on))], capture_output=True, timeout=3, env=_ENV).returncode:
+            raise OSError("these speakers aren't there")
+    except subprocess.TimeoutExpired as e:
+        raise OSError("the sound system doesn't answer") from e
+
+
 class _Stream(threading.Thread):
     def __init__(self, which: str, lane, ended: Callable[[], None]):
         super().__init__(name="sotto-playing", daemon=True)

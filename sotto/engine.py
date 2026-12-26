@@ -23,6 +23,7 @@ from .desktop import HOTKEYS, Desktop, KeyWatcher
 from .desktop.datacontrol import OURS
 from .fix import can_reach, changed_end
 from .habits import Earlier, Habits
+from .hush import Hush
 from .learn import Personal
 from .picture import Picture
 from .store import Store
@@ -40,6 +41,7 @@ LATE_S = 2.5          # some microphones, mostly wireless ones, give nothing at 
 DOUBLE_TAP_MS = 380   # wait this long for the second tap
 SURE_MS = 140         # held this long, it's no tap: play the sound and let Escape cancel
 TAIL_MS = 130         # people let go during their last syllable
+HUSH_S = 0.3          # the sound at the start may be heard before the others are off
 ASKED_MS = 1800       # a question asked hands-free is over after a pause this long
 MAX_MINUTES = 20
 PATIENT_S = 8        # how long a busy program may take before it even notices the keys
@@ -643,6 +645,7 @@ class Engine(QObject):
         self._pressed_at = self._started = self._freed = 0.0
         self._caret: Caret | None = None
         self._awake = audio.Awake()
+        self._hush = Hush()
         microphones.kept_by(self._awake)
         self._pasted_to: dict = {}        # the window that our words went to last
         self._ended: Caret | None = None  # the same, but a click in a terminal doesn't end it: that moves no cursor there
@@ -1094,9 +1097,16 @@ class Engine(QObject):
     def _chime(self) -> None:
         if self._live and self._sure:  # whichever comes last. By then it's safe to talk
             sounds.play("start", self.config["sound"])
+            if self.config["hush"]:
+                self._hush.begin(self.session, HUSH_S if self.config["sound"] != "off" else 0)
 
-    def _end_recording(self) -> tuple[audio.Recorder, Session]:
+    def _end_recording(self, sound: str = "off") -> tuple[audio.Recorder, Session]:
+        """`sound`: the one to play."""
         rec, session = self.recorder, self.session
+        if self._hush.wanted_by(session):  # the last syllable is still being recorded
+            QTimer.singleShot(TAIL_MS + 40, lambda: self._hush.end(session, lambda: sounds.play("stop", sound)))
+        else:
+            sounds.play("stop", sound)
         self.recorder = self.session = None
         self._free = self._editing = self._quiet = self._live = self._ending = False
         self._deaf = ""
@@ -1119,10 +1129,9 @@ class Engine(QObject):
             self.cancel(silent=True)
             return self.rehearsed.emit(heard)
         released = time.monotonic()
-        rec, session = self._end_recording()
+        rec, session = self._end_recording(self.config["sound"])
         self.pending.append(session)
         self._set("processing")
-        sounds.play("stop", self.config["sound"])
         self._look_at_clipboard()
         if session.editing:
             self._read_selection(session)
@@ -2127,5 +2136,6 @@ class Engine(QObject):
         if self.recorder:
             self.recorder.stop()
         self._awake.close()
+        self._hush.close()
         self.write_down()
         self.keys.stop()

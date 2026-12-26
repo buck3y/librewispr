@@ -106,6 +106,14 @@ jobs:
       - name: Microphones that come and go
         if: runner.os != 'Linux' && !cancelled()
         run: uv run python -u tests/tools/microphones.py
+      - name: Other sounds are off while somebody dictates (Linux)
+        if: runner.os == 'Linux'
+        run: SOTTO_TEST_PULSE=yes tests/tools/quiet.sh .venv/bin/python -u tests/tools/hush.py
+      - name: Other sounds are off while somebody dictates
+        if: runner.os != 'Linux' && !cancelled()
+        shell: bash
+        run: |  # 3: the speakers of this machine can't be muted, so nothing was proven
+          uv run python -u tests/tools/hush.py || { c=$?; echo "ended with $c"; [ $c = 3 ] && echo "::warning::Muting couldn't be tested here"; }
       - name: Only the captured app is heard (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; SOTTO_TEST_PULSE=yes tests/tools/quiet.sh .venv/bin/python tests/tools/hearing.py'
