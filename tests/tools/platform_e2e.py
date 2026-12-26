@@ -498,7 +498,9 @@ for wait, name in ((0.05, "pressed quickly, the two keys are the app's own short
     tap("ask")
     key("hot", False)
     pump(0.6)
-    expect(len(SLASH & set(heard.keys)) == 1 and sum(k in SLASH for k in heard.keys) == 2 and a.asking.card["stage"] == "" and a.engine.state == "idle", f"{name}: {[hex(k) for k in heard.keys]}, {a.engine.state}")
+    alone = KEY == "F13"  # no program has shortcuts with that one held, so the dictation goes on
+    expect(len(SLASH & set(heard.keys)) == 1 and sum(k in SLASH for k in heard.keys) == 2 and a.asking.card["stage"] == "" and (alone or a.engine.state == "idle"), f"{name}: {[hex(k) for k in heard.keys]}, {a.engine.state}")
+    pump(3 if alone else 0)  # until it has said that it heard nothing
     heard.keys.clear()
 box.setPlainText(before)  # on a Mac, Option and / write a sign
 kept = len(a.store.history(limit=999))
