@@ -111,9 +111,11 @@ def test_our_words_are_marked_and_what_was_copied_comes_back_as_it_was(desk):
     assert [i.forms for i in board.items] == copied
 
 
-def test_when_marking_fails_the_words_arrive_all_the_same(desk, monkeypatch):
+@pytest.mark.parametrize("why", ["an error", "macOS says no"])
+def test_when_marking_fails_the_words_arrive_all_the_same(desk, monkeypatch, why):
+    """macOS did say no while 0.10 was being made: the class didn't say that it can hand something over. No word arrived anywhere, and nothing noticed."""
     desk.mac.board.copy({"public.utf8-plain-text": "OLD"})
-    monkeypatch.setattr(desk.module._Words, "alloc", None)
+    monkeypatch.setattr(desk.module._Words, *(("alloc", None) if why == "an error" else ("protocols", ())))
     desk.engine.paste_text("Some words.")
     assert desk.wait(lambda: desk.pasted == ["Some words."], 2)
 

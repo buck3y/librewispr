@@ -412,8 +412,14 @@ class KeyWatcher(threading.Thread):
 TRANSIENT = "org.nspasteboard.TransientType"  # nspasteboard.org: it's only there for a moment. Maccy, Alfred, Raycast and others don't keep what is marked like this
 
 
-class _Words(AppKit.NSObject):
-    """Hands our words over when an app comes for them, so that we know when that was."""
+def _protocol(name: str) -> list:
+    with suppress(Exception):
+        return [objc.protocolNamed(name)]
+    return []
+
+
+class _Words(AppKit.NSObject, protocols=_protocol("NSPasteboardItemDataProvider")):
+    """Hands our words over when an app comes for them, so that we know when that was. macOS takes no object for this that doesn't say in its class that it can."""
 
     def pasteboard_item_provideDataForType_(self, _board, item, kind):
         item.setString_forType_(self.words.fetched(), kind)
@@ -543,7 +549,8 @@ class Desktop:
         with suppress(Exception):
             board, item, self._words = AppKit.NSPasteboard.generalPasteboard(), AppKit.NSPasteboardItem.alloc().init(), _Words.alloc().init()
             self._words.words = words
-            item.setDataProvider_forTypes_(self._words, [AppKit.NSPasteboardTypeString])
+            if not item.setDataProvider_forTypes_(self._words, [AppKit.NSPasteboardTypeString]):
+                return False
             item.setData_forType_(AppKit.NSData.data(), TRANSIENT)
             board.clearContents()
             return bool(board.writeObjects_([item]))

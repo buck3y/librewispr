@@ -25,13 +25,30 @@ class Item:
     setString_forType_ = setData_forType_
 
     def setDataProvider_forTypes_(self, provider, kinds):
+        """As in macOS: no, if its class doesn't say that it can do this."""
+        if "NSPasteboardItemDataProvider" not in provider.protocols:
+            return False
         self.from_ = provider
         self.forms.update(dict.fromkeys(kinds))
+        return True
 
     def dataForType_(self, kind):
         if self.forms.get(kind) is None and self.from_:
             self.from_.pasteboard_item_provideDataForType_(None, self, kind)
         return self.forms.get(kind)
+
+
+class NSObject:
+    protocols = ()
+
+    def __init_subclass__(cls, protocols=(), **more):
+        super().__init_subclass__(**more)
+        cls.protocols = protocols
+
+    alloc = classmethod(lambda cls: cls())
+
+    def init(self):
+        return self
 
 
 class Board:
@@ -84,7 +101,7 @@ def load(monkeypatch, tmp_path, listed=True, version="26.4"):
     quartz.CGPreflightPostEventAccess = lambda: mac.posts
     quartz.kCGEventFlagMaskShift, quartz.kCGEventFlagMaskControl, quartz.kCGEventFlagMaskAlternate, quartz.kCGEventFlagMaskCommand, quartz.kCGEventFlagMaskSecondaryFn = 0x20000, 0x40000, 0x80000, 0x100000, 0x800000
     quartz.CGEventGetFlags, quartz.CGEventGetIntegerValueField = (lambda e: e["flags"]), lambda e, field: e.get(field, 0)
-    appkit.NSObject = type("NSObject", (), {"alloc": classmethod(lambda cls: cls()), "init": lambda self: self})
+    appkit.NSObject, objc.protocolNamed = NSObject, lambda name: name
     appkit.NSPasteboard, appkit.NSPasteboardItem = mac.board, Item
     appkit.NSPasteboardTypeString = "public.utf8-plain-text"
     appkit.NSData = types.SimpleNamespace(data=lambda: b"")
