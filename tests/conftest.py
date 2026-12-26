@@ -130,6 +130,7 @@ class Window:
         return next((c for c in self.items() if c.property("text") == text), None)
 
     def close(self) -> None:
+        self.engine._ours = None  # or what it has pasted would go back on the clipboard in the middle of a later test
         self.qt.clipboard().clear()  # without a screen, Qt lets go of what is on it only after Python has gone, and crashes
         self.notes.shutdown()
         self.hub.updates._soon.stop()  # 20 seconds later it would clear up in the folder of another test
