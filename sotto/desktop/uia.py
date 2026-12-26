@@ -1,4 +1,5 @@
-"""Windows: what stands around the cursor, by UI Automation, which is how screen readers ask. Through plain ctypes, like the sound in playing/windows.py."""
+"""Windows: what stands around the cursor. The classic text boxes tell it by messages, and newer ones by UI Automation, which is how screen readers ask. Through plain ctypes,
+like the sound in playing/windows.py."""
 from __future__ import annotations
 
 import ctypes
@@ -11,6 +12,10 @@ from ..playing.windows import _GUID, _call, _ole, _release
 _oleaut = ctypes.WinDLL("oleaut32")
 _oleaut.SysStringLen.argtypes, _oleaut.SysFreeString.argtypes = [c_void_p], [c_void_p]
 _user = ctypes.WinDLL("user32")
+_user.GetForegroundWindow.restype = c_void_p
+_user.GetClassNameW.argtypes, _user.GetWindowLongW.argtypes = [c_void_p, w.LPWSTR, c_int], [c_void_p, c_int]
+_user.GetWindowThreadProcessId.argtypes = [c_void_p, POINTER(w.DWORD)]
+_user.SendMessageTimeoutW.argtypes = [c_void_p, w.UINT, c_void_p, c_void_p, w.UINT, w.UINT, POINTER(ctypes.c_size_t)]
 _CUIAutomation, _IUIAutomation = _GUID("{FF48DBA4-60EF-4201-AA87-54103EEF594E}"), _GUID("{30CBE57D-D9D0-452A-AB13-7AC5AC4825EE}")
 _ITextPattern = _GUID("{32EBA289-3583-42C9-9C59-3B6D9A1E9B6A}")
 _TEXT, _PASSWORD = 10014, 30019  # UIA_TextPatternId, UIA_IsPasswordPropertyId
@@ -20,6 +25,32 @@ _OUT = POINTER(c_void_p)
 
 class _Variant(ctypes.Structure):
     _fields_ = [("vt", w.USHORT), ("r1", w.WORD), ("r2", w.WORD), ("r3", w.WORD), ("yes", ctypes.c_short), ("rest", ctypes.c_ubyte * 14)]
+
+
+class _Thread(ctypes.Structure):  # GUITHREADINFO
+    _fields_ = [("size", w.DWORD), ("flags", w.DWORD), *((n, c_void_p) for n in ("active", "focus", "capture", "menu", "moving", "caret")), ("where", w.RECT)]
+
+
+def _classic(box: int, plain: bool) -> tuple[str, str, str] | None:
+    """A text box of the kind that Windows has had from the beginning."""
+    def ask(message: int, first=None, second=None) -> int:
+        said = ctypes.c_size_t()
+        if not _user.SendMessageTimeoutW(box, message, first, second, 2, 100, byref(said)):  # SMTO_ABORTIFHUNG
+            raise OSError("no answer")
+        return said.value
+    if _user.GetWindowLongW(box, -16) & 0x20 or ask(0x00D2):  # ES_PASSWORD, EM_GETPASSWORDCHAR
+        return None
+    start, end, long = w.DWORD(), w.DWORD(), ask(0x000E)  # WM_GETTEXTLENGTH
+    if long > 200_000:
+        return None
+    words = ctypes.create_unicode_buffer(long + 2)
+    ask(0x000D, long + 2, ctypes.addressof(words))  # WM_GETTEXT
+    ask(0x00B0, ctypes.addressof(start), ctypes.addressof(end))  # EM_GETSEL
+    # They count as Windows does: a line break is two characters in a plain one and one in the others, and an emoji is two.
+    whole = words.value.replace("\r\n", "\n") if not plain else words.value
+    raw = whole.encode("utf-16-le", "surrogatepass")
+    parts = raw[max(0, start.value - 200) * 2:start.value * 2], raw[end.value * 2:(end.value + 80) * 2], raw[start.value * 2:min(end.value, start.value + 200) * 2]
+    return tuple(p.decode("utf-16-le", "replace").replace("\r\n", "\n").replace("\r", "\n") for p in parts)
 
 
 def _text(part: c_void_p, most: int) -> str:
@@ -39,6 +70,11 @@ def around() -> tuple[str, str, str] | None:
     _user.GetWindowThreadProcessId(window, byref(pid))
     if not window or name.value.startswith(("Chrome_", "Mozilla")) or pid.value == os.getpid():
         return None
+    thread = _Thread(size=ctypes.sizeof(_Thread))
+    if _user.GetGUIThreadInfo(_user.GetWindowThreadProcessId(window, None), byref(thread)) and thread.focus:
+        _user.GetClassNameW(thread.focus, name, 64)
+        if name.value == "Edit" or name.value.lower().startswith("richedit"):
+            return _classic(thread.focus, name.value == "Edit")
     begun, had, step = _ole.CoInitializeEx(None, 0) >= 0, [], "begin"
 
     def got() -> c_void_p:
@@ -57,10 +93,7 @@ def around() -> tuple[str, str, str] | None:
         step = "ask for its text"
         _call(box, 14, _TEXT, byref(_ITextPattern), byref(pattern), types=(c_int, POINTER(_GUID), _OUT))  # GetCurrentPatternAs
         if not pattern:
-            kind, able = _Variant(), _Variant()
-            _call(box, 10, 30003, byref(kind), types=(c_int, POINTER(_Variant)))  # UIA_ControlTypePropertyId
-            _call(box, 10, 30040, byref(able), types=(c_int, POINTER(_Variant)))  # UIA_IsTextPatternAvailablePropertyId
-            log(f"around the cursor: no text in one of kind {kind.yes & 0xFFFF}, {able.yes}")
+            log("around the cursor: this one shows no text")
             return None
         step = "find the cursor"
         _call(pattern, 5, byref(chosen), types=(_OUT,))  # GetSelection

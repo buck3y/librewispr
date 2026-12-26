@@ -50,7 +50,6 @@ def shoot(name):
 
 if MAC:
     import ApplicationServices as AX
-    from sotto.desktop import macos
 
     def box():
         app = AX.AXUIElementCreateApplication(e.desktop.focused()["pid"])
@@ -61,15 +60,14 @@ if MAC:
 
     def fill(before, marked, after):
         AX.AXUIElementSetAttributeValue(box(), "AXValue", before + marked + after)
-        AX.AXUIElementSetAttributeValue(box(), "AXSelectedTextRange", AX.AXValueCreate(AX.kAXValueCFRangeType, (len(before), len(marked))))
-    del macos
+        at, long = (len(words.encode("utf-16-le")) // 2 for words in (before, marked))
+        AX.AXUIElementSetAttributeValue(box(), "AXSelectedTextRange", AX.AXValueCreate(AX.kAXValueCFRangeType, (at, long)))
     doc = tmp / "doc.txt"
     doc.write_text("")
     subprocess.run(["open", "-a", "TextEdit", str(doc)], check=True)
-    program = "TextEdit"
 else:
     import ctypes
-    from sotto.desktop.windows import _program, user32
+    from sotto.desktop.windows import user32
 
     user32.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_void_p]
     user32.FindWindowExW.restype, user32.FindWindowExW.argtypes = ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p]
@@ -95,15 +93,33 @@ else:
         def long(words):  # as Windows counts
             return len(words.replace("\n", "\r\n" if box.kind == "Edit" else "\r").encode("utf-16-le")) // 2
         user32.SendMessageW(box(), 0x00B1, long(before), long(before + marked))
-    subprocess.Popen(["notepad.exe"])
-    program = "notepad"
-    del _program
-pump(4)
-pump(6, lambda: program.lower() in (e.desktop.focused() or {}).get("class", "").lower())
-front = e.desktop.focused() or {}
-if not MAC:
-    print("     the text box:", box() and box.kind, "in", subprocess.run(["cmd", "/c", "ver"], capture_output=True, text=True).stdout.strip())
-expect(program.lower() in front.get("class", "").lower(), f"{program} is in front: {front.get('class')!r}")
+    script = tmp / "box.ps1"
+    script.write_text(r"""
+Add-Type -AssemblyName PresentationFramework
+$w = New-Object Windows.Window -Property @{ Title = 'Modern'; Width = 700; Height = 400; Topmost = $true }
+$b = New-Object Windows.Controls.TextBox -Property @{ AcceptsReturn = $true; FontSize = 18 }
+$w.Content = $b; $dir = $args[0]; $utf = New-Object Text.UTF8Encoding $false
+$b.Add_TextChanged({ [IO.File]::WriteAllText("$dir\\out", $b.Text, $utf) })
+$t = New-Object Windows.Threading.DispatcherTimer; $t.Interval = [TimeSpan]::FromMilliseconds(30)
+$t.Add_Tick({ if (Test-Path "$dir\\in") { $n = [IO.File]::ReadAllText("$dir\\in", $utf); Remove-Item "$dir\\in"
+  $p = $n.Split([char]1); $b.Text = $p[0] + $p[1] + $p[2]; $b.Select($p[0].Length, $p[1].Length) } })
+$w.Add_ContentRendered({ $w.Activate(); $b.Focus(); $t.Start() }); [void]$w.ShowDialog()
+""", encoding="utf-8")
+
+    def modern_text():
+        return (tmp / "out").read_text(encoding="utf-8").replace("\r\n", "\n")
+
+    def modern_fill(before, marked, after):
+        (tmp / "part").write_bytes(chr(1).join((before, marked, after)).replace("\n", "\r\n").encode())
+        (tmp / "part").rename(tmp / "in")
+        pump(3, lambda: not (tmp / "in").exists())
+
+
+def begin(program):
+    pump(4)
+    pump(10, lambda: program in (e.desktop.focused() or {}).get("class", "").lower())
+    front = (e.desktop.focused() or {}).get("class", "")
+    expect(program in front.lower(), f"{program} is in front: {front!r}")
 
 
 def dictate(words):
@@ -120,23 +136,37 @@ def dictate(words):
     pump(0.5)
 
 
-for before, marked, after, words, then in (
-        ("We should do this", "", " and then leave.", "Quickly.", "We should do this quickly and then leave."),
-        ("First one. ", "", "Second one.", "New one.", "First one. New one. Second one."),
-        ("Please ask ", "Kowalsky", " about it.", "Kowalski.", "Please ask Kowalski about it."),
-        ("Dear Anna,\n\n", "", "\n\nBest", "The report is done.", "Dear Anna,\n\nThe report is done.\n\nBest"),
-        ("", "", "", "Hello there.", "Hello there."),
-        ("The café — “good” 👍 is ", "", "", "Really nice.", "The café — “good” 👍 is really nice.")):
-    fill(before, marked, after)
-    pump(0.3)
-    e._ended = e._caret = None
-    found = e.desktop.around()
-    expect(found and (found[0][-20:], found[1], found[2]) == (before[-20:], after, marked), f"around the cursor: {found!r}")
-    dictate(words)
-    expect(text().rstrip("\n") == then, f"{text()!r}")
-shoot(program)
-dictate("And more.")
-expect(text().rstrip("\n").endswith("really nice. And more."), f"a second one behind it: {text()!r}")
+def go(name):
+    for before, marked, after, words, then in (
+            ("We should do this", "", " and then leave.", "Quickly.", "We should do this quickly and then leave."),
+            ("First one. ", "", "Second one.", "New one.", "First one. New one. Second one."),
+            ("Please ask ", "Kowalsky", " about it.", "Kowalski.", "Please ask Kowalski about it."),
+            ("Dear Anna,\n\n", "", "\n\nBest", "The report is done.", "Dear Anna,\n\nThe report is done.\n\nBest"),
+            ("", "", "", "Hello there.", "Hello there."),
+            ("The café — “good” 👍 is ", "", "", "Really nice.", "The café — “good” 👍 is really nice.")):
+        fill(before, marked, after)
+        pump(0.3)
+        e._ended = e._caret = None
+        found = e.desktop.around()
+        expect(found and (found[0][-20:], found[1], found[2]) == (before[-20:], after, marked), f"around the cursor: {found!r}")
+        dictate(words)
+        expect(text().rstrip("\n") == then, f"{text()!r}")
+    shoot(name)
+    dictate("And more.")
+    expect(text().rstrip("\n").endswith("really nice. And more."), f"a second one behind it: {text()!r}")
+
+
+if MAC:
+    begin("textedit")
+    go("textedit")
+else:
+    subprocess.Popen(["notepad.exe"])
+    begin("notepad")
+    go("notepad")
+    subprocess.Popen(["powershell", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", str(script), str(tmp)])
+    text, fill = modern_text, modern_fill
+    begin("powershell")
+    go("modern")
 print(f"     one look takes {sorted(times)[len(times) // 2] * 1000:.0f} ms, at most {max(times) * 1000:.0f}")
 print(f"{len(failures)} failures" if failures else "all good", flush=True)
 os._exit(bool(failures))
