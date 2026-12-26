@@ -167,6 +167,16 @@ def test_the_first_run_says_what_to_do_next(window, monkeypatch, tmp_path):
     assert w.complaints == []
 
 
+def test_wispr_flow_is_to_be_quit_while_somebody_tries_this(window, monkeypatch):
+    there = ["Wispr Flow"]
+    monkeypatch.setattr(app, "rival", lambda: there[0])
+    w = window(setup_done=False, stt_source="builtin", stt_local="ribbon")
+    assert w.wait(lambda: w.find("Quit Wispr Flow while you try this"), 3)
+    there[0] = ""
+    w.hub.lookForRival()
+    assert w.wait(lambda: not w.find("Quit Wispr Flow while you try this"), 3) and w.complaints == []
+
+
 @pytest.mark.parametrize("language, mac, gb, cores, model", [
     ("en", False, 16, 16, "cohere"), ("en", False, 8, 4, "parakeet-en"), ("en", True, 16, 8, "cohere-2b"), ("en", True, 8, 8, "cohere-nano"),
     ("de", False, 8, 4, "ribbon"), ("de", True, 16, 8, "cohere-2b"),

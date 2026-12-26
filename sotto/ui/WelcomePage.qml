@@ -57,6 +57,16 @@ Page {
         }
     }
 
+    Timer { running: page.visible; interval: 3000; repeat: true; triggeredOnStart: true; onTriggered: hub.lookForRival() }
+    Card {
+        visible: hub.rivalProgram !== ""; Layout.bottomMargin: 14
+        ColumnLayout {
+            spacing: 5
+            Text { text: "Quit " + hub.rivalProgram + " while you try this"; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
+            Detail { text: "It's running, and two programs that listen to the same key get in each other's way. Your words could be typed twice. This message goes when it has ended." }
+        }
+    }
+
     Card {
         visible: !page.ready || page.busy || page.download.trouble !== "" || hub.server.clean === "none" && page.download.gb > 0; Layout.bottomMargin: 14
         RowLayout {

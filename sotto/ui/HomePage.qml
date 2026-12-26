@@ -155,6 +155,41 @@ Page {
         font.family: Theme.sans; font.pixelSize: 13; color: Theme.faint
     }
     Answer { visible: v.stage !== ""; v: asking.home; Layout.fillWidth: true; Layout.topMargin: 6; Layout.bottomMargin: 16 }
+    RowBtn {
+        id: recorded
+        objectName: "recorded"
+        property bool shown: false
+        readonly property bool open: shown || hub.history.count === 0
+        visible: !search.question && !page.bySession && hub.recordingsFound > 0; onClicked: shown = !shown
+        Accessible.name: "In recordings: " + hub.recordingsFound + ". " + (open ? "Hide" : "Show") + " them"
+        contentItem: ColumnLayout {
+            spacing: 2
+            RowLayout {
+                spacing: 12
+                Text { text: "In recordings: " + hub.recordingsFound; font.family: Theme.sans; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.ink }
+                Text { visible: hub.history.count > 0; text: recorded.open ? "Hide" : "Show"; Layout.fillWidth: true; font.family: Theme.sans; font.pixelSize: 13; font.underline: recorded.hovered; color: Theme.dim(recorded.hovered) }
+            }
+            Repeater {
+                model: recorded.open ? hub.inRecordings : []
+                RowBtn {
+                    id: hit
+                    required property var modelData
+                    Layout.fillWidth: true; onClicked: hub.showMoment(modelData.source, modelData.note, modelData.n)
+                    Accessible.name: modelData.title + ", " + modelData.when + ". Open it there"
+                    contentItem: ColumnLayout {
+                        spacing: 3
+                        RowLayout {
+                            spacing: 12
+                            Text { textFormat: Text.PlainText; text: hit.modelData.title; elide: Text.ElideRight; Layout.maximumWidth: hit.width * 0.5; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.Medium; color: Theme.ink }
+                            Text { textFormat: Text.PlainText; Layout.fillWidth: true; elide: Text.ElideRight; text: hit.modelData.when + (hit.modelData.times > 1 ? ", " + hit.modelData.times + " times" : "") + (hit.modelData.private ? ", private" : ""); font.family: Theme.sans; font.pixelSize: 13; color: Theme.dim(hit.hovered) }
+                        }
+                        SaidShort { Layout.fillWidth: true; maximumLineCount: 2; text: hit.modelData.text }
+                    }
+                }
+            }
+            Text { visible: recorded.open && hub.recordingsFound > hub.inRecordings.length; text: "These are the newest " + hub.inRecordings.length + "."; font.family: Theme.sans; font.pixelSize: 13; color: Theme.soft }
+        }
+    }
     RowLayout {  // an answer's source opens the day it was said on
         visible: hub.shownDay !== ""; Layout.fillWidth: true; Layout.topMargin: 6; spacing: 12
         Text { text: "What you said that day"; Layout.fillWidth: true; font.family: Theme.serif; font.pixelSize: 27; color: Theme.ink }
@@ -191,7 +226,7 @@ Page {
         }
     }
     Empty {
-        visible: page.bySession ? hub.sessions.count === 0 : hub.history.count === 0
+        visible: page.bySession ? hub.sessions.count === 0 : hub.history.count === 0 && !recorded.visible
         text: search.text.trim() ? "You haven't said '" + search.text.trim() + "' yet." : "Nothing here yet"
         detail: search.text.trim() ? "" : hub.settings.history ? "Your dictations will show up here" + (devices.state.history ? "." : ", on this computer only.") : "History is off. You can turn it on in Settings."
     }

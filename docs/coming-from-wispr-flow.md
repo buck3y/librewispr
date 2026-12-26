@@ -14,7 +14,7 @@ You already know how this works: hold a key, talk, let go. This page is for the 
    So do other layouts: one word per line, `btw -> by the way`, or a table. Words go to the dictionary, and longer replacements become snippets.
    If you no longer have those files: in Flow, **Settings > Data and Privacy > Request a copy** gives you [a ZIP file with your words and snippets](https://docs.wisprflow.ai/articles/8254696706-data-requests-get-a-copy-of-your-data-or-ask-us-to-delete-it).
    We haven't seen one yet, so you may have to unpack it and copy the lists out of it.
-6. Quit Flow while you try LibreWispr. Two apps listening to the same key get in each other's way.
+6. Quit Flow while you try LibreWispr. Two apps listening to the same key get in each other's way. The first page reminds you while Flow is running.
 
 ## Where everything is
 

@@ -56,6 +56,15 @@ CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, name TEXT NOT NULL);  --
 """
 
 
+def _around(text: str, query: str, wide: int = 70) -> str:
+    """The words with a little of what stands before and after them, on one line."""
+    text = " ".join(text.split())
+    at = max(0, text.lower().find(query.lower()))
+    begin, end = max(0, at - wide), at + len(query) + wide
+    begin = begin and text.find(" ", begin, at) + 1 or begin
+    return ("\u2026 " if begin else "") + text[begin:end].strip() + (" \u2026" if end < len(text) else "")
+
+
 def label(who: str) -> str:
     return {"you": "You", "call": "Call"}.get(who) or f"Speaker {who[1:]}"
 
@@ -271,6 +280,26 @@ class Store:
             r["from"] = names.get(r["device"], "")
             prev = r["day"]
         return rows
+
+    def in_recordings(self, query: str, limit: int = 20) -> tuple[int, list[dict]]:
+        """In how many recordings these words were said, shown or noted, and the newest of them, each with the first place where they are."""
+        like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        found: dict[int, dict] = {}
+        for source, of in (("parts", "parts"), ("slides", "slides")):
+            for r in self._all(f"SELECT note, MIN(n) AS n, COUNT(*) AS times FROM {of} WHERE text LIKE ? ESCAPE '\\' GROUP BY note", like):
+                found.setdefault(r["note"], {"source": source, "n": r["n"], "text": "", "times": 0})["times"] += r["times"]
+        for r in self._all("SELECT id, written, started FROM notes WHERE written LIKE ? ESCAPE '\\'", like):
+            if r["id"] not in found:
+                parts = memory.sections(r["written"], r["started"])
+                n = next((i for i, part in enumerate(parts) if query.lower() in f"{part[0]} {part[2]}".lower()), 0)
+                found[r["id"]] = {"source": "notes", "n": n, "text": parts[n][2] if parts else "", "times": 1}
+        newest = [r for r in self.notes() if r["id"] in found]
+        out = []
+        for r in newest[:limit]:
+            hit = found[r["id"]]
+            text = hit["text"] or next((x["text"] for x in self._all(f"SELECT text FROM {hit['source']} WHERE note=? AND n=?", r["id"], hit["n"])), "")
+            out.append({"note": r["id"], "source": hit["source"], "n": hit["n"], "times": hit["times"], "title": r["title"], "when": r["when"], "private": bool(r["private"]), "text": _around(text, query)})
+        return len(newest), out
 
     def _everywhere(self, kind: str, table: str, which: str, *a) -> None:
         """The user is about to delete these, so they go from the other devices as well. Anything else that takes them away here only hides what came from another device, see Kept.watch."""

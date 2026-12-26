@@ -156,6 +156,32 @@ def microphones() -> list[dict]:
     return found()
 
 
+_RIVALS = {"Wispr Flow": re.compile(r"wispr[ _-]?flow(?: helper.*)?(?:\.exe)?$", re.I)}  # not LibreWispr itself
+
+
+def _running() -> list[str]:
+    """What the programs that run are called. Only their names, not what they were started with."""
+    if WINDOWS:
+        from .desktop.windows import _processes
+        return [name for _, name in _processes().values()]
+    if MAC:
+        said = subprocess.run(["/bin/ps", "-axo", "comm="], capture_output=True, text=True, errors="replace", timeout=5).stdout
+        return [line.strip().rpartition("/")[2] for line in said.splitlines()]
+    out = []
+    for folder in Path("/proc").glob("[0-9]*"):
+        with suppress(OSError):  # it has ended meanwhile, or is somebody else's
+            out += [(folder / "comm").read_text(errors="replace").strip(), os.readlink(folder / "exe").rpartition("/")[2]]
+    return out
+
+
+def rival() -> str:
+    """Another program that listens to a key and types what it hears, if one is running. Two of them get in each other's way."""
+    with suppress(OSError, subprocess.SubprocessError):
+        names = _running()
+        return next((title for title, name in _RIVALS.items() if any(map(name.match, names))), "")
+    return ""
+
+
 class StayAwake:
     """Stops the computer from going to sleep by itself while a long recording runs."""
 

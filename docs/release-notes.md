@@ -11,6 +11,7 @@ This version was tested by programs that dictate at random, with slow disks, bus
 - **Mute other sounds while you dictate.** A new switch in Settings. Music and videos are silent until you've finished, which also helps the speech model if you use speakers. Calls are never muted. It is off at first.
 - **Notes of a call end with the call,** also in a browser. Until now they went on until the window was closed, with whatever was opened next. They pause first, and one click goes on. What you dictate during a call is no longer in its notes. After the first call, LibreWispr asks once whether to offer notes for every call.
 - **A cancelled dictation can come back.** The keys for pasting the last one again bring it back until you dictate something else, also when the message with **Undo** is gone. It is only kept in memory.
+- **The search on Home also looks in recordings,** and opens them at the place where the words were said.
 - **Undo after deleting** a dictation, a word or a snippet. The dictionary has a search field, and entries can be changed.
 
 ## The text is there sooner

@@ -5,6 +5,8 @@ import shlex
 import threading
 import weakref
 
+import pytest
+
 from sotto import system
 
 
@@ -82,3 +84,26 @@ def test_starting_at_login_survives_the_new_name(tmp_path, monkeypatch):
         write(old)
         system.refresh_login()
         assert starts() == system.command()[0]
+
+
+@pytest.mark.parametrize("names, said", [
+    (["Finder", "Wispr Flow", "Wispr Flow Helper (Renderer)"], "Wispr Flow"),   # macOS
+    (["explorer", "wispr flow"], "Wispr Flow"), (["Wispr Flow.exe"], "Wispr Flow"),  # Windows
+    (["bash", "wispr-flow"], "Wispr Flow"), (["wisprflow"], "Wispr Flow"),   # GNU/Linux
+    (["librewispr", "LibreWispr", "workflow", "wispr-flow-notes.txt", "flow"], ""), ([], ""),
+])
+def test_another_program_that_listens_to_the_same_key(monkeypatch, names, said):
+    monkeypatch.setattr(system, "_running", lambda: names)
+    assert system.rival() == said
+
+
+def test_no_list_of_programs_is_no_reason_to_fail(monkeypatch):
+    def fails():
+        raise OSError
+    monkeypatch.setattr(system, "_running", fails)
+    assert system.rival() == ""
+
+
+def test_the_programs_that_run_are_found():
+    """For real, on every system."""
+    assert any("python" in name.lower() or "pytest" in name.lower() for name in system._running())

@@ -45,7 +45,7 @@ from .outline import real
 from .retouch import Retouch
 from .rows import Rows
 from .store import NO_SHOWING, Store, label
-from .system import LINUX, MAC, desktop_entry, first_name, microphones, prefers_dark, prefers_still, refresh_login, start_at_login, starts_at_login, tidy
+from .system import LINUX, MAC, desktop_entry, first_name, microphones, prefers_dark, prefers_still, refresh_login, rival, start_at_login, starts_at_login, tidy
 from .teach import Teach
 from .updates import Updates
 
@@ -109,6 +109,9 @@ class Hub(QObject):
     corrected = Signal(int)  # a dictation in the history says something else now
     windowWanted = Signal()
     micsChanged = Signal()
+    rivalChanged = Signal()
+    foundChanged = Signal()
+    _rivalSeen = Signal(str)
     _heard = Signal(list)
     _status = Signal(dict)
     _found = Signal(dict)
@@ -157,6 +160,9 @@ class Hub(QObject):
         self._retried.connect(self._set_retried)
         self._mics = [{"value": "", "label": "System default"}]
         self._heard.connect(self._set_mics)
+        self._rival = ""
+        self._found: tuple[int, list[dict]] = (0, [])
+        self._rivalSeen.connect(self._set_rival)
         self.findMicrophones()
         self._retrying: dict[int, str] = {}  # the dictation, and the file with its sound
         self._wanted = 0  # the dictation in the history that is typed as soon as it is transcribed
@@ -315,8 +321,15 @@ class Hub(QObject):
     @Slot(str)
     def search(self, q: str) -> None:
         self._query, self._shown = q, PAGE
+        found = self.store.in_recordings(q.strip()) if len(q.strip()) > 1 else (0, [])
+        if found != self._found:
+            self._found = found
+            self.foundChanged.emit()
         self._show_history()
         self._show_sessions()
+
+    recordingsFound = Property(int, lambda s: s._found[0], notify=foundChanged)
+    inRecordings = Property(list, lambda s: s._found[1], notify=foundChanged)
 
     @Slot(str, int, int)
     def showMoment(self, source: str, ref: int, n: int) -> None:
@@ -840,6 +853,18 @@ class Hub(QObject):
     def findMicrophones(self) -> None:
         """Asks the sound system, which can take its time to answer."""
         self._run(lambda: self._heard.emit(microphones()))
+
+    rivalProgram = Property(str, lambda s: s._rival, notify=rivalChanged)  # Wispr Flow, if it's running
+
+    @Slot()
+    def lookForRival(self) -> None:
+        """While the welcome page is open. On a busy computer the list of programs can take a moment."""
+        self._run(lambda: self._rivalSeen.emit(rival()))
+
+    def _set_rival(self, name: str) -> None:
+        if name != self._rival:
+            self._rival = name
+            self.rivalChanged.emit()
 
     def _set_mics(self, mics: list) -> None:
         if mics != self._mics:

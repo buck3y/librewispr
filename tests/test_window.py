@@ -923,3 +923,67 @@ def test_a_damaged_database_that_was_kept_goes_with_the_history(window, tmp_path
     aside.write_bytes(b"The spare key is with Mrs. Halloran")
     w.hub.clearHistory()
     assert not aside.exists() and w.complaints == []
+
+
+def named(w, name):
+    return next(c for c in w.items() if c.objectName() == name)
+
+
+def recorded(store, *said, title="", written="", private=False):
+    note = store.new_note()
+    for n, words in enumerate(said):
+        store.add_part(note, n, n * 10.0, words, words)
+    store.set_note(note, **{k: v for k, v in {"title": title, "written": written, "private": int(private)}.items() if v}) if title or written or private else None
+    return note
+
+
+def test_words_from_recordings_are_found_on_home(window):
+    w = window()
+    w.store.add("The budget is fine.", "The budget is fine.", "gedit", 2, 100, True, True)
+    one = recorded(w.store, "Welcome everybody.", "Now the budget for next year.", "The budget again.", title="Board meeting")
+    recorded(w.store, "Our secret budget.", title="Alone", private=True)
+    recorded(w.store, "Something else.", title="Other")
+    w.hub.dataChanged.emit()
+    w.wait()
+    box = named(w, "search")
+    box.setProperty("text", "budget")
+    w.hub.search("budget")
+    w.wait()
+    assert w.find("In recordings: 2") and w.find("The budget is fine.") and not w.find("Board meeting"), "one line, until somebody wants to see them"
+    named(w, "recorded").setProperty("shown", True)
+    w.wait()
+    assert w.find("Board meeting") and [c for c in w.items() if "2 times" in str(c.property("text"))] and [c for c in w.items() if str(c.property("text")).endswith(", private")]
+    opened = []
+    w.hub.openMoment.connect(lambda *a: opened.append(a))
+    hit = next(h for h in w.hub.inRecordings if h["note"] == one)
+    w.hub.showMoment(hit["source"], hit["note"], hit["n"])
+    assert opened == [("parts", one, 1)], "at the place where it was said first"
+    assert w.complaints == []
+
+
+def test_you_havent_said_only_when_that_is_true(window):
+    w = window()
+    recorded(w.store, "Only the zebra crossing here.", title="Traffic")
+    w.hub.dataChanged.emit()
+    box = named(w, "search")
+    for words, there in (("zebra", True), ("giraffe", False)):
+        box.setProperty("text", words)
+        w.hub.search(words)
+        w.wait()
+        assert bool(w.find(f"You haven't said '{words}' yet.")) is not there and bool(w.find("Traffic")) is there, "with nothing else to show, they are there at once"
+    w.hub.search("")
+    w.wait()
+    assert w.hub.recordingsFound == 0 and w.complaints == []
+
+
+def test_what_is_found_in_recordings(window):
+    store = window().store
+    long = "word " * 60 + "here is the needle in it " + "word " * 60
+    a = recorded(store, long, title="Long")
+    b = recorded(store, "Nothing.", title="Notes", written="# Notes\n\n## First\n\nHay.\n\n## Second\n\nA NEEDLE at last.\n")
+    many, hits = store.in_recordings("needle")
+    assert many == 2 and {h["note"]: h["source"] for h in hits} == {a: "parts", b: "notes"}
+    text = next(h["text"] for h in hits if h["note"] == a)
+    assert "the needle in" in text and text.startswith("… ") and text.endswith(" …") and len(text) < 170
+    assert store.in_recordings("100%") == (0, []) and store.in_recordings("needles") == (0, [])
+    assert store.in_recordings("needle", limit=1)[0] == 2
