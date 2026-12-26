@@ -71,6 +71,29 @@ if source:
     source.stop()
     source.close()
 
+    # Kept ready between two dictations, the second one has its sound at once, and a little from before it.
+    awake, took = audio.Awake(), []
+    for n in range(3):
+        begun = time.monotonic()
+        share = awake.take("", lambda: audio.DeviceSource(""), begun, lambda: True)
+        first = share.read()
+        took.append(round((time.monotonic() - begun) * 1000))
+        early = 1
+        while n and time.monotonic() - begun < 0.02:
+            early += len(share.read()) == audio.CHUNK
+        expect(len(first) == audio.CHUNK, f"dictation {n + 1}: sound after {took[-1]} ms, {early * 20} ms of it within the first 20")
+        time.sleep(0.3)
+        share.stop()
+        time.sleep(1)
+    expect(max(took[1:]) < 40, f"the microphone was ready: {took}")
+    expect(awake.resting and not microphones.renew(), "it's still open")
+    awake.close(unused=True)
+    expect(wait(lambda: not microphones._open, 5) is not None and microphones.renew(), "and closed when it's told to")
+    for m in found:
+        by = (__import__("sotto.desktop.macos", fromlist=["x"]) if MAC else __import__("sotto.playing.windows", fromlist=["x"])).microphone_goes_by(m["value"])
+        print(f"     {m['label']!r} goes by {by!r}, so it stays open: {not microphones.wireless(m['value'])}", flush=True)
+        expect(by != "", "the system says how it's connected")
+
 if WINDOWS:
     from sotto.playing import windows
     cable = next((m for m in found if m["label"].startswith("CABLE Output")), None)

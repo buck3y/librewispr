@@ -21,6 +21,7 @@ DEFAULT = {"value": "", "label": "System default"}
 
 _lock = threading.RLock()  # held while PortAudio is started again, while a microphone is opened, and while the list is read
 _open: list = []           # the microphones in use
+_ready = None              # what keeps one of them open between two dictations: audio.Awake
 _whole: dict[tuple, list[str]] = {}  # names in full, because asking Windows for them takes longer than opening a microphone may
 
 
@@ -40,6 +41,16 @@ def begin(open_: Callable):
 def end(source) -> None:
     """It has been closed. Nobody waits for the lock here: the next microphone may just be opening, and what was said is wanted now."""
     _open.remove(source)
+
+
+def kept_by(awake) -> None:
+    global _ready
+    _ready = awake
+
+
+def _resting() -> bool:
+    """Is what's open only being kept ready, and nobody is talking?"""
+    return bool(_ready and _ready.resting) and len(_open) == 1
 
 
 def renew() -> bool:
@@ -77,10 +88,18 @@ def watch(changed: Callable[[], None], every: float = LOOK_S) -> threading.Event
 
     def work() -> None:
         found()  # this starts PortAudio, which takes a moment. Better now than with the first dictation
-        known = state()
+        known, meanwhile = state(), None
         while not over.wait(every):
-            if _open:  # what is recorded with can show up as a device of its own
+            if _open:  # what is recorded with can show up as a device of its own, so this is compared with nothing from before
+                if not _resting():
+                    meanwhile = None
+                elif meanwhile is None:
+                    meanwhile = state()
+                elif state() != meanwhile:  # a headset was connected, for example: let go of the other one, so that it's found
+                    meanwhile = None
+                    _ready.close(unused=True)
                 continue
+            meanwhile = None
             now = state()
             if now != known and renew():
                 known = now
@@ -148,15 +167,21 @@ def called(mic: str) -> str:
 
 
 def shared() -> bool:
-    """Can one stay open between dictations? With PulseAudio and PipeWire that keeps nothing from anybody. Elsewhere it hasn't been tried."""
-    return LINUX and bool(shutil.which("parecord"))
+    """Can one stay open between dictations? With PulseAudio and PipeWire that keeps nothing from anybody, and neither does it on macOS and Windows."""
+    return not LINUX or bool(shutil.which("parecord"))
 
 
 def wireless(mic: str) -> bool:
-    """Headphones sound like a telephone for as long as their microphone is open."""
+    """Headphones sound like a telephone for as long as their microphone is open, and a telephone that serves as one runs down. If it can't be known: yes."""
     try:
+        if MAC:
+            from .desktop.macos import microphone_goes_by
+            return microphone_goes_by(mic) not in ("bltn", "usb ", "pci ", "thun", "fire")  # what is in the computer, or has a cable
+        if WINDOWS:
+            from .playing.windows import microphone_goes_by
+            return (by := microphone_goes_by(mic).upper()) == "" or by.startswith("BTH") or "HANDS-FREE" in mic.upper()
         return "bluez" in mic + subprocess.run(["pactl", "info"], capture_output=True, text=True, timeout=3).stdout
-    except (OSError, subprocess.TimeoutExpired):
+    except Exception:  # an odd device, or none at all
         return True
 
 

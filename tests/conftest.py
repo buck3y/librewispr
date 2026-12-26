@@ -139,9 +139,8 @@ class Window:
         self.win.close()
         self.win = self.qml = None  # before what it is bound to
         self.engine.write_down()
-        self.asking.recall.memory.close()
         self.client.http.close()
-        self.store.db.close()  # on a Mac all tests run in one program, and it may only have so many files open
+        self.store.db.close()  # on a Mac all tests run in one program, and it may only have so many files open. Not the index: somebody may still be reading in it
 
 
 @pytest.fixture

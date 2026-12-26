@@ -67,6 +67,7 @@ class _Property(ctypes.Structure):  # PROPERTYKEY
 
 
 _FRIENDLY_NAME = _Property(_GUID("{A45C254E-DF1C-4EFD-8020-67D146A850E0}"), 14)  # PKEY_Device_FriendlyName
+_CONNECTED = _Property(_GUID("{A45C254E-DF1C-4EFD-8020-67D146A850E0}"), 24)  # PKEY_Device_EnumeratorName
 
 
 def _call(obj, n: int, *args, types: tuple = ()) -> None:
@@ -220,17 +221,28 @@ def microphones() -> tuple[list[str], str]:
 
 def microphone_names() -> list[str]:
     """What they are called in full, in the same order. The old audio system cuts names off after 31 characters."""
-    begun, names = _ole.CoInitializeEx(None, 0) >= 0, []  # it says no in a thread that has begun in another way, and then that has to stay
+    return _about(microphones()[0], _FRIENDLY_NAME)
+
+
+def microphone_goes_by(name: str) -> str:
+    """How a microphone is connected: "HDAUDIO", "USB", or something with "BTH" for a wireless one. Without a name, the default one."""
+    there, default = microphones()
+    tag = next((t for t, full in zip(there, microphone_names()) if full.startswith(name)), "") if name else default
+    return _about([tag], _CONNECTED)[0] if tag else ""
+
+
+def _about(tags: list[str], what: _Property) -> list[str]:
+    begun, said = _ole.CoInitializeEx(None, 0) >= 0, []  # it says no in a thread that has begun in another way, and then that has to stay
     try:
         devices = _all_devices()
-        for tag in microphones()[0]:
-            device, properties, name = c_void_p(), c_void_p(), _Text()
+        for tag in tags:
+            device, properties, value = c_void_p(), c_void_p(), _Text()
             with suppress(OSError):
                 _call(devices, 5, tag, byref(device), types=(w.LPCWSTR, POINTER(c_void_p)))  # GetDevice
                 _call(device, 4, 0, byref(properties), types=(w.DWORD, POINTER(c_void_p)))  # OpenPropertyStore, for reading
-                _call(properties, 5, byref(_FRIENDLY_NAME), byref(name), types=(POINTER(_Property), POINTER(_Text)))  # GetValue
-            names.append(ctypes.wstring_at(name.text) if name.vt == 31 and name.text else "")  # VT_LPWSTR
-            _ole.PropVariantClear(byref(name))
+                _call(properties, 5, byref(what), byref(value), types=(POINTER(_Property), POINTER(_Text)))  # GetValue
+            said.append(ctypes.wstring_at(value.text) if value.vt == 31 and value.text else "")  # VT_LPWSTR
+            _ole.PropVariantClear(byref(value))
             _release(properties)
             _release(device)
         _release(devices)
@@ -239,7 +251,7 @@ def microphone_names() -> list[str]:
     finally:
         if begun:
             _ole.CoUninitialize()
-    return names
+    return said + [""] * (len(tags) - len(said))
 
 
 _CONSENT = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"

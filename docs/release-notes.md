@@ -12,7 +12,7 @@ This version was tested by programs that dictate at random, with slow disks, bus
 
 ## The text is there sooner
 
-- **The first word is complete.** On GNU/Linux the microphone stays open for two minutes after a dictation. The next one then has the sound from the moment the key goes down, and a little from before it. Until now, up to a seventh of a second was missing. It can be turned off in Settings.
+- **The first word is complete.** After a dictation the microphone stays open for a while: two minutes on GNU/Linux, half a minute on macOS and Windows, and not at all if it is a wireless one. The next dictation then has the sound from the moment the key goes down, and a little from before it. Until now, up to a seventh of a second was missing. It can be turned off in Settings.
 - **Less to wait for.** The speech model starts at the shortest pause, and as soon as the key goes up. What is out of date is broken off. Sentences that are right already are typed as they are, without the clean-up model, and so are those that only had an "um" in them. In the recordings that were tested, that was three of four pieces, and fewer words were wrong than before. For little things, such as a comma, nobody waits longer than a moment. A change of mind ("no wait, Thursday") is always worked out.
 - **Long dictations end as quickly as short ones.** What you say is heard and cleaned up in shorter pieces while you go on talking, so only the last few words are left when you let go.
 - **Several dictations in a row come out evenly.** Each is typed as soon as the key is up, in the order in which they were said. Until now, the first of several quick ones could wait for ten seconds, and a short one could overtake a long one.

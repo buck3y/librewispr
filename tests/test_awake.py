@@ -1,6 +1,9 @@
 """A microphone that stays open for a while after a dictation: nothing of the next one may be lost, and nothing may stay open for longer than it should."""
+import importlib
+import sys
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -126,3 +129,76 @@ def test_the_recorder_gets_all_of_it(awake):
     pcm = r.stop()
     seen = [int.from_bytes(pcm[i:i + 4], "little") for i in range(0, len(pcm), audio.CHUNK)]
     assert len(seen) > 10 and seen == list(range(1, len(seen) + 1)) and not got
+
+
+# --- macOS and Windows, where PortAudio only finds a new microphone when none is open ---------------------------------
+
+def test_a_headset_that_is_connected_meanwhile_is_found(monkeypatch):
+    """One that is only kept ready must not hide it for half a minute."""
+    from sotto import microphones
+    devices, changed, awake = [["Desk"]], [], audio.Awake()
+    monkeypatch.setattr(microphones, "LINUX", False)
+    monkeypatch.setattr(microphones, "_open", [])
+    monkeypatch.setattr(microphones, "found", lambda: devices[0])
+    monkeypatch.setattr(microphones, "state", lambda: [*devices[0], *(["recording"] if microphones._open else [])])  # what is recorded with can show up as well
+    monkeypatch.setattr(microphones, "renew", lambda: not microphones._open)
+    microphones.kept_by(awake)
+
+    class Known(Mic):
+        def __init__(self):
+            super().__init__()
+            microphones._open.append(self)
+
+        def close(self):
+            microphones._open.remove(self)
+            super().close()
+    over = microphones.watch(lambda: changed.append(list(devices[0])), every=0.02)
+    try:
+        share = awake.take("", Known, time.monotonic())
+        time.sleep(0.15)
+        devices[0] = ["Desk", "Headset"]
+        time.sleep(0.15)
+        assert awake._source and not changed, "not while somebody is talking"
+        share.stop()
+        time.sleep(0.15)
+        assert awake.resting and not changed, "nothing has changed since then"
+        devices[0] = ["Desk", "Headset", "Another"]
+        end = time.monotonic() + 3
+        while not changed and time.monotonic() < end:
+            time.sleep(0.01)
+        assert changed == [["Desk", "Headset", "Another"]] and not awake.resting and not microphones._open
+    finally:
+        over.set()
+        awake.close()
+        microphones.kept_by(None)
+
+
+@pytest.mark.parametrize(("by", "wireless"), [("bltn", False), ("usb ", False), ("blue", True), ("blea", True), ("ccwl", True), ("airp", True), ("", True), (OSError, True)])
+def test_a_wireless_one_is_let_go_of_on_a_mac(monkeypatch, by, wireless):
+    """AirPods sound like a telephone while their microphone is open, and an iPhone that serves as one runs down."""
+    _goes_by(monkeypatch, "MAC", "sotto.desktop.macos", by)
+    assert microphones_module().wireless("") is wireless
+
+
+@pytest.mark.parametrize(("by", "name", "wireless"), [("HDAUDIO", "", False), ("USB", "Yeti", False), ("BTHHFENUM", "", True), ("BTHENUM", "", True), ("", "", True), ("SWD", "Headset (WH-1000XM4 Hands-Free AG Audio)", True), (OSError, "", True)])
+def test_and_on_windows(monkeypatch, by, name, wireless):
+    _goes_by(monkeypatch, "WINDOWS", "sotto.playing.windows", by)
+    assert microphones_module().wireless(name) is wireless
+
+
+def microphones_module():
+    from sotto import microphones
+    return microphones
+
+
+def _goes_by(monkeypatch, system, module, by):
+    def goes_by(name):
+        if by is OSError:
+            raise OSError
+        return by
+    m = microphones_module()
+    for s in ("LINUX", "MAC", "WINDOWS"):
+        monkeypatch.setattr(m, s, s == system)
+    monkeypatch.setitem(sys.modules, module, SimpleNamespace(microphone_goes_by=goes_by))
+    parent, _, name = module.rpartition(".")
+    monkeypatch.setattr(importlib.import_module(parent), name, sys.modules[module], raising=False)

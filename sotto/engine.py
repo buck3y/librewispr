@@ -643,6 +643,7 @@ class Engine(QObject):
         self._pressed_at = self._started = self._freed = 0.0
         self._caret: Caret | None = None
         self._awake = audio.Awake()
+        microphones.kept_by(self._awake)
         self._pasted_to: dict = {}        # the window that our words went to last
         self._ended: Caret | None = None  # the same, but a click in a terminal doesn't end it: that moves no cursor there
         self._last_id = -1  # of the last dictation in the history, 0 when it isn't kept there, -1 when there is none
@@ -724,6 +725,7 @@ class Engine(QObject):
     fixLabel = Property(str, lambda s: f"{s.hotkeyLabel} + {s.config['fix_key'].upper()}" if s.keys.LAST and "fix" in s._letters().values() else "", notify=changed)  # "" where a letter can't be kept from other apps
     lastLabel = Property(str, lambda s: s.keys.LAST, notify=changed)  # the keys that paste the last dictation again, "" where that isn't possible
     keepsMicrophone = Property(bool, lambda s: microphones.shared(), constant=True)  # can it stay open between dictations?
+    keptFor = Property(str, lambda s: "two minutes" if audio.KEEP_S >= 120 else "half a minute", constant=True)
     handsPictures = Property(bool, lambda s: s.picture.possible, constant=True)  # can a new picture go in before the words?
     replyLabel = Property(str, lambda s: f"{s.keys.REPLY} + {s.hotkeyLabel}" if s.keys.REPLY else "", notify=changed)  # "" where there is no such key
     askLabel = Property(str, lambda s: s.keys.ask_label if hasattr(s.keys, "ask_label") else f"{s.hotkeyLabel} + {s.config['ask_key'].upper()}" if s.config["ask_key"] else "", notify=changed)  # "" where there is none

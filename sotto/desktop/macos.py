@@ -5,6 +5,7 @@ import ctypes
 import functools
 import math
 import subprocess
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -180,6 +181,25 @@ def microphones() -> list[bytes]:
         if not sound.AudioObjectGetPropertyData(system, ctypes.byref(where), 0, None, ctypes.byref(size), data):
             out.append(data.raw[:size.value])
     return out
+
+
+def microphone_goes_by(name: str) -> str:
+    """How a microphone is connected, in the four letters that macOS has for it: "bltn" is in the computer, "usb " and "blue" speak for themselves. Without a name, the default one."""
+    import objc
+    sound = ctypes.CDLL("/System/Library/Frameworks/CoreAudio.framework/CoreAudio")
+
+    def ask(device: int, what: bytes, answer):
+        where, size = _Address(int.from_bytes(what, "big"), int.from_bytes(b"glob", "big"), 0), ctypes.c_uint32(ctypes.sizeof(answer))
+        return not sound.AudioObjectGetPropertyData(ctypes.c_uint32(device), ctypes.byref(where), 0, None, ctypes.byref(size), ctypes.byref(answer))
+    for data in reversed(microphones()):  # the default one comes last, and is alone
+        for device in (int.from_bytes(data[i:i + 4], sys.byteorder) for i in range(0, len(data), 4)):
+            called, by = ctypes.c_void_p(), ctypes.c_uint32()
+            if name and not (ask(device, b"lnam", called) and called.value and str(objc.objc_object(c_void_p=called.value)) == name):
+                continue
+            return by.value.to_bytes(4, "big").decode("latin-1") if ask(device, b"tran", by) else ""
+        if not name:
+            break
+    return ""
 
 
 class KeyWatcher(threading.Thread):

@@ -302,7 +302,7 @@ class Later:
         return getattr(self._source, "name", "")
 
 
-KEEP_S = 120     # 9 of 10 dictations begin within two minutes of the last one
+KEEP_S = 120 if LINUX else 30  # 9 of 10 dictations begin within two minutes of the last one, and 3 of 4 within half a minute. macOS and Windows show all the time that it's in use
 BEFORE_S = 0.2   # people begin to talk while they press the key, and some a little earlier
 _FRESH_S = 0.3   # a microphone that has sent nothing for this long has gone
 
@@ -340,6 +340,11 @@ class Awake:
             self._shares.append(share)
         threading.Thread(target=self._pump, args=(source,), name="sotto-awake", daemon=True).start()
         return share
+
+    @property
+    def resting(self) -> bool:
+        """It's open, but nobody is talking."""
+        return self._source is not None and not self._shares
 
     def _pump(self, source) -> None:
         while True:
