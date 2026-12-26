@@ -76,7 +76,11 @@ else:
 
     def box():
         top = user32.GetForegroundWindow()
-        return next((h for h in (user32.FindWindowExW(top, None, c, None) for c in ("Edit", "RichEditD2DPT")) if h), None)
+        inside = user32.FindWindowExW(top, None, "NotepadTextBox", None) or top  # the one of Windows 11
+        for box.kind in ("Edit", "RichEditD2DPT"):
+            if found := user32.FindWindowExW(inside, None, box.kind, None):
+                return found
+        return None
 
     def text():
         n = user32.SendMessageW(box(), 0x000E, 0, None)
@@ -87,14 +91,18 @@ else:
     def fill(before, marked, after):
         whole = ctypes.create_unicode_buffer((before + marked + after).replace("\n", "\r\n"))
         user32.SendMessageW(box(), 0x000C, 0, ctypes.addressof(whole))
-        n = len(before.replace("\n", "\r\n"))
-        user32.SendMessageW(box(), 0x00B1, n, n + len(marked.replace("\n", "\r\n")))
+
+        def long(words):  # as Windows counts
+            return len(words.replace("\n", "\r\n" if box.kind == "Edit" else "\r").encode("utf-16-le")) // 2
+        user32.SendMessageW(box(), 0x00B1, long(before), long(before + marked))
     subprocess.Popen(["notepad.exe"])
     program = "notepad"
     del _program
 pump(4)
 pump(6, lambda: program.lower() in (e.desktop.focused() or {}).get("class", "").lower())
 front = e.desktop.focused() or {}
+if not MAC:
+    print("     the text box:", box() and box.kind, "in", subprocess.run(["cmd", "/c", "ver"], capture_output=True, text=True).stdout.strip())
 expect(program.lower() in front.get("class", "").lower(), f"{program} is in front: {front.get('class')!r}")
 
 

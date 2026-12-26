@@ -57,7 +57,10 @@ def around() -> tuple[str, str, str] | None:
         step = "ask for its text"
         _call(box, 14, _TEXT, byref(_ITextPattern), byref(pattern), types=(c_int, POINTER(_GUID), _OUT))  # GetCurrentPatternAs
         if not pattern:
-            log("around the cursor: this one shows no text")
+            kind, able = _Variant(), _Variant()
+            _call(box, 10, 30003, byref(kind), types=(c_int, POINTER(_Variant)))  # UIA_ControlTypePropertyId
+            _call(box, 10, 30040, byref(able), types=(c_int, POINTER(_Variant)))  # UIA_IsTextPatternAvailablePropertyId
+            log(f"around the cursor: no text in one of kind {kind.yes & 0xFFFF}, {able.yes}")
             return None
         step = "find the cursor"
         _call(pattern, 5, byref(chosen), types=(_OUT,))  # GetSelection
