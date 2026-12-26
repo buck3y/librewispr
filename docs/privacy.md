@@ -48,6 +48,9 @@ stops halfway, that copy stays so you can try again from the history, until you 
 **Your own words, said once.** In the first run, or on the Dictionary page, you can say your name and a few words. LibreWispr compares what the speech model wrote with what you typed, and keeps only that: the word, and what was heard for it. The sound is deleted
 as soon as it has become text, and doesn't go into your history. The name is suggested from the account on your computer, and isn't kept unless you go on with it.
 
+**The text at the cursor.** On macOS and Windows, LibreWispr looks at up to 200 characters before the cursor and 80 after it when you let go of the dictation key, so that the words fit into a sentence that is there already. This happens in memory, on this computer. The text isn't saved, and it isn't sent
+to anybody, not even to a clean-up server that you have set up. Password fields are left out, and so are terminals and browsers. To turn it off, use **Fit my words into the text** in Settings. The code is in `around()` in [`sotto/desktop`](../sotto/desktop).
+
 **The text it typed.** When you [put the last one right](editing.md#put-the-last-one-right), LibreWispr highlights its own words again, compares them with what it typed, and replaces them. It reads nothing else there: if the last character isn't its own, it stops.
 
 **Other windows.** LibreWispr looks at another window only while you take notes of it or keep its slides, and only at that one. A gold outline is around it for that time, on every system, and the pill shows that notes are being taken, also while you're on another workspace. Pictures of slides are kept with the recording and

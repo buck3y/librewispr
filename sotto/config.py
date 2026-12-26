@@ -42,6 +42,7 @@ DEFAULTS: dict = {
     "mic_ready": True,  # stays open for two minutes after a dictation, so that the next one has its first sound
     "mic_command": "",  # advanced: a command that writes 16 kHz mono s16le PCM to stdout
     "paste_key": True,  # Alt + Shift + Z, or Control + Command + V on a Mac, pastes the last dictation again
+    "fit": True,  # macOS and Windows: look at what stands around the cursor, so that the words fit into it
     "press_enter": False,  # "press enter" at the end of a dictation presses it
     "sound": "felt",  # felt | drop | wood | off
     "hush": False,    # mute what other programs play while somebody dictates

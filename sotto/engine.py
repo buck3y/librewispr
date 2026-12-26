@@ -743,6 +743,7 @@ class Engine(QObject):
     keepsMicrophone = Property(bool, lambda s: microphones.shared(), constant=True)  # can it stay open between dictations?
     keptFor = Property(str, lambda s: "two minutes" if audio.KEEP_S >= 120 else "half a minute", constant=True)
     handsPictures = Property(bool, lambda s: s.picture.possible, constant=True)  # can a new picture go in before the words?
+    looksAround = Property(bool, lambda s: hasattr(s.desktop, "around"), constant=True)  # can it see what stands at the cursor?
     replyLabel = Property(str, lambda s: f"{s.keys.REPLY} + {s.hotkeyLabel}" if s.keys.REPLY else "", notify=changed)  # "" where there is no such key
     askLabel = Property(str, lambda s: s.keys.ask_label if hasattr(s.keys, "ask_label") else f"{s.hotkeyLabel} + {s.config['ask_key'].upper()}" if s.config["ask_key"] else "", notify=changed)  # "" where there is none
     idlePill = Property(bool, lambda s: s.config["idle_pill"] and not s._hidden.isActive(), notify=changed)
@@ -1272,7 +1273,7 @@ class Engine(QObject):
     def _look_around(self, session: Session) -> None:
         """What stands before and after the cursor. In another thread, because the program may be busy: then nobody waits for it, and the words are typed as they are."""
         look, target = getattr(self.desktop, "around", None), session.target
-        if not look or session.editing or session.reply or not target.get("window") or target.get("terminal") or target.get("parts") or self._looking and self._looking.is_alive():
+        if not look or not self.config["fit"] or session.editing or session.reply or not target.get("window") or target.get("terminal") or target.get("parts") or self._looking and self._looking.is_alive():
             return
 
         def work() -> None:

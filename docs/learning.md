@@ -73,7 +73,7 @@ It learns from your corrections, so the more you put right, the more it helps. H
 
 ## What it doesn't do
 
-It never reads your screen or what's in other apps, apart from the title of the window, and it looks at what you type in one case only: when you change something right after a dictation, it follows those keys on its own copy of the
+To learn words, it never reads your screen or what's in other apps, apart from the title of the window ([on macOS and Windows it looks at the text at the cursor](privacy.md) for another reason), and it looks at what you type in one case only: when you change something right after a dictation, it follows those keys on its own copy of the
 dictated text. It begins with a key such as Backspace or an arrow, and ends with the first key that means anything else, with Enter, with a click, or once you've typed five words in a row. What was typed is compared with what was dictated and
 then forgotten, and nothing is kept unless you say yes. On Linux with X11, where every app can see what is highlighted, it also looks at what you highlight with the mouse in that window for up to ten minutes after a dictation, and goes on only if
 it's a word of the dictated text. You can switch this off with **Settings > Notice words I put right**. (In a terminal it does look at the names of files and functions in the open folder, only for the dictation at hand. See [terminals](agents.md).) Everything it learns is in one file on your computer (see
