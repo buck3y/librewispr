@@ -1545,13 +1545,12 @@ class Engine(QObject):
         self._show(mine)
 
         def once_more() -> None:
-            self._put(out, target, since or now, again)
-        if not hasattr(self.desktop, "read_clipboard") and not self._there(mine):  # on Windows, another program may have it open. Keys pressed now would paste what was on it before
-            if since and now - since > CLIPBOARD_S:
-                return self._unanswered(out, "Another program was using the clipboard")
-            if new := self.desktop.clipboard_serial() != number:
-                self._ours = None  # something was copied at this very moment, so look at it first
-            return QTimer.singleShot(50, lambda: self._keep_clipboard(once_more) if new else once_more())
+            if self.desktop.clipboard_serial() == number:
+                return self._put(out, target, since or now, again)
+            self._ours = None  # something has been copied meanwhile, so look at it first
+            return self._keep_clipboard(lambda: self._put(out, target, since or now, again))
+        if self._gave_up(mine, number):  # keys pressed now would paste what was on it before
+            return QTimer.singleShot(50, once_more) if not since or now - since < CLIPBOARD_S else self._unanswered(out, "Another program was using the clipboard")
         self._also = None
         if hasattr(self.desktop, "prepare") or target.get("insert"):  # Shift+Insert, which terminals take from here
             self._also = ClipboardText(out)
@@ -1582,11 +1581,16 @@ class Engine(QObject):
             return QGuiApplication.clipboard().clear()
         self._copy(lambda: marked(copy_of(saved) if WINDOWS else saved))  # when that fails there, Qt has thrown it away
 
+    def _gave_up(self, data, number: int) -> bool:
+        """On Windows, Qt gives up without a word if another program has the clipboard open. Its number hasn't gone up then. If it has, somebody took over from us."""
+        return not hasattr(self.desktop, "read_clipboard") and not hasattr(self.desktop, "put") and QGuiApplication.clipboard().mimeData() is not data \
+            and self.desktop.clipboard_serial() == number
+
     def _copy(self, make, since: float = 0.0) -> None:
-        """Put something on the clipboard. On Windows, another program may have it open just now, so then it's tried again for a while."""
-        board, data, now, number = QGuiApplication.clipboard(), make(), time.monotonic(), self.desktop.clipboard_serial() if WINDOWS else 0
-        board.setMimeData(data)
-        if WINDOWS and board.mimeData() is not data and now - (since or now) < CLIPBOARD_S:
+        """Put something on the clipboard. If that can't be done just now, it's tried again for a while."""
+        data, now, number = make(), time.monotonic(), self.desktop.clipboard_serial()
+        QGuiApplication.clipboard().setMimeData(data)
+        if self._gave_up(data, number) and now - (since or now) < CLIPBOARD_S:
             QTimer.singleShot(50, lambda: self._ours is None and self.desktop.clipboard_serial() == number and self._copy(make, since or now))
 
     @staticmethod
@@ -1740,7 +1744,7 @@ class Engine(QObject):
             gone = False
             if not mine.taken and not self._there(mine):
                 lost = lost or now
-                taken = self._taken(mine) if hasattr(self.desktop, "read_clipboard") else False
+                taken = self._taken(mine) if hasattr(self.desktop, "read_clipboard") or not came else False  # elsewhere that can only be asked for right here, so not without need
                 if taken is None:
                     return QTimer.singleShot(8, step)
                 mine.taken = taken and lost - (came or since) < 0.6  # later, somebody may have copied just what we typed
