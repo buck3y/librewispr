@@ -51,7 +51,7 @@ stops halfway, that copy stays so you can try again from the history, until you 
 as soon as it has become text, and doesn't go into your history. The name is suggested from the account on your computer, and isn't kept unless you go on with it.
 
 **The text at the cursor.** On macOS and Windows, LibreWispr looks at up to 200 characters before the cursor and 80 after it when you let go of the dictation key, so that the words fit into a sentence that is there already. This happens in memory, on this computer. The text isn't saved, and it isn't sent
-to anybody, not even to a clean-up server that you have set up. Password fields are left out, and so are terminals and browsers. To turn it off, use **Fit my words into the text** in Settings. The code is in `around()` in [`sotto/desktop`](../sotto/desktop).
+to anybody, not even to a clean-up server that you have set up. It looks once more when you mark a word soon after a dictation, to see whether it's one of the words it typed there. If you then type the right one, it can offer that for the dictionary. Password fields are left out, and so are terminals and browsers. To turn it off, use **Fit my words into the text** in Settings. The code is in `around()` in [`sotto/desktop`](../sotto/desktop).
 
 **The text it typed.** When you [put the last one right](editing.md#put-the-last-one-right), LibreWispr highlights its own words again, compares them with what it typed, and replaces them. It reads nothing else there: if the last character isn't its own, it stops.
 

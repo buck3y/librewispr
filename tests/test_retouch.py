@@ -393,3 +393,68 @@ def test_a_damaged_database_doesnt_stop_a_correction(life, monkeypatch):
         raise sqlite3.DatabaseError("database disk image is malformed")
     monkeypatch.setattr(life.store, "learn_correction", broken)
     assert life.hub.correct(0, "ask kira", "ask Kyra") == ([], "LibreWispr couldn't save this")
+
+
+@pytest.mark.parametrize("words, before, there, at", [
+    ("kira", "", True, 4), ("kira", "ask ", True, 4), ("kira", "Dear all, ask ", True, 4), ("kira", "and tell ", False, 0), ("kira", "ask kira and tell ", True, 18),
+    ("kira", "somebody called ", False, 0), ("ask", "", True, 0), ("ask", "Dear all, ", True, 0), ("Kira", "ask ", False, 0)])
+def test_which_of_our_words_is_marked(words, before, there, at):
+    c = Copy("ask kira and tell kira")
+    assert c.select(words, before) is there and (not there or min(c.mark, c.at) == at)
+
+
+def test_marking_a_word_where_the_program_tells_what_is_marked(life):
+    """On macOS and Windows. A double click is noticed at the first of the two, when nothing is marked yet."""
+    e, r = life.engine, life.retouch
+    type(e.desktop).focused = lambda s: {"class": "Editor", "window": 5}
+    there = [("Hello. Can you ask ", " about it", "")]
+    type(e.desktop).around = lambda s: there[0]
+    r._looks.setInterval(20)
+    try:
+        def dictate():
+            e._pasted_to = {"class": "Editor", "window": 5}
+            e.typed.emit("Can you ask kira about it", False)
+
+        def click():
+            life.followed = False
+            e._on_key("click", time.monotonic())
+        dictate()
+        click()
+        life.wait(seconds=0.03)
+        there[0] = "Hello. Can you ask ", " about it", "kira"
+        assert life.wait(lambda: life.followed, 1)
+        life.press("Kyra", "")
+        assert e.notice == "Add “Kyra” to your dictionary?"
+        e._dismiss()
+        for other in (("Somebody else wrote ", "", "kira"), ("Hello. Can you ask ", "", "password"), None):
+            dictate()
+            there[0] = other
+            click()
+            assert not life.wait(lambda: life.followed, 0.2)
+        dictate()
+        there[0] = "Hello. Can you ask ", " about it", "kira"
+        life.engine.config.data["fit"] = False
+        click()
+        assert not life.wait(lambda: life.followed, 0.2), "somebody who doesn't want it to look at the text"
+    finally:
+        del type(e.desktop).around
+
+
+def test_on_windows_the_mouse_is_asked(life, monkeypatch):
+    e, r = life.engine, life.retouch
+    monkeypatch.setattr("sotto.retouch.WINDOWS", True)
+    type(e.desktop).focused = lambda s: {"class": "Editor", "window": 5}
+    type(e.desktop).around = lambda s: ("ask ", "", "kira")
+    r._looks.setInterval(20)
+    r._mouse.setInterval(20)
+    try:
+        e._pasted_to = {"class": "Editor", "window": 5}
+        e.typed.emit("ask kira", False)
+        assert r._mouse.isActive()
+        life.followed = False
+        life.clicks.append(True)
+        assert life.wait(lambda: life.followed, 1)
+        r.stop()
+        assert life.wait(lambda: not r._mouse.isActive(), 1), "and only as long as there is something to put right"
+    finally:
+        del type(e.desktop).around

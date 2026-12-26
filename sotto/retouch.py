@@ -6,7 +6,8 @@ It only begins with a key that moves in that text or takes something away, right
 else, with a click, with Enter, or after a while. What was typed is compared with what was dictated, and then forgotten. Nothing is kept unless the user
 says yes, and a no is remembered. `config["notice_fixes"]` switches it off.
 
-On Linux with X11, a word of that text can also be marked with the mouse: there, what is marked can be read by everybody."""
+A word of that text can also be marked with the mouse. On Linux with X11, what is marked can be read by everybody. On macOS and Windows, the program is asked after a click
+what stands around its cursor, as it is for fitting words into a text (`config["fit"]`)."""
 from __future__ import annotations
 
 import re
@@ -14,12 +15,14 @@ import threading
 import time
 from collections import Counter, deque
 from collections.abc import Callable
+from contextlib import suppress
 from typing import NamedTuple
 
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from . import learn
+from .system import WINDOWS
 
 MOVES = {"left", "right", "word_left", "word_right", "home", "end"}
 EDITS = {"back", "word_back", "delete", "word_delete", *MOVES, *("mark_" + m for m in MOVES)}  # "mark_": with Shift
@@ -52,9 +55,10 @@ class Copy:
         self.before, self.text = self.before + text, self.text + text
         self.at, self.mark = len(self.text), None
 
-    def select(self, words: str) -> bool:
-        """These words of it were marked with the mouse."""
-        found = re.search(rf"(?<!\w){re.escape(words)}(?!\w)", self.text) if words else None
+    def select(self, words: str, before: str = "") -> bool:
+        """These words of it were marked with the mouse. `before`: what stands before them, if that's known. Then it has to be the same here."""
+        places = re.finditer(rf"(?<!\w){re.escape(words)}(?!\w)", self.text) if words else ()
+        found = next((p for p in places if not before or (own := self.text[:p.start()][-40:]) == before[-len(own):] or not own), None)
         if found:
             self.mark, self.at = found.span()
         return bool(found)
@@ -205,6 +209,7 @@ class Retouch(QObject):
     """Between the keys and the dictionary."""
     teaching = Signal()  # a word is about to go into the dictionary, and it may be among those that were just deleted
     _read = Signal(float, str)  # what is highlighted, and the click that it was done with
+    _told = Signal(float, str, str)  # with what stands before it
 
     def __init__(self, engine, store, parent=None):
         super().__init__(parent)
@@ -234,6 +239,12 @@ class Retouch(QObject):
         board = QGuiApplication.clipboard()
         if board.supportsSelection() and not hasattr(engine.desktop, "prepare"):  # X11. On Wayland no key can be followed anyway
             board.selectionChanged.connect(self._marks.start)
+        self._looks = QTimer(self, interval=350)  # the second click of two comes a moment after the first
+        self._looks.timeout.connect(self._ask_what_is_marked)
+        self._tries, self._asking = 0, None
+        self._told.connect(self._was_marked)
+        self._mouse = QTimer(self, interval=250)  # on Windows a click is only noticed by asking for it
+        self._mouse.timeout.connect(self._ask_for_clicks)
         engine.typed.connect(self.dictated)
         engine.stroke.connect(self.stroke)
         engine.lookedAway.connect(self._away)
@@ -258,6 +269,8 @@ class Retouch(QObject):
         self._soon.stop()
         self._enough.start()
         self.engine.keys.follow(True)
+        if WINDOWS:
+            self._mouse.start()
 
     @Slot(str)
     def stroke(self, key: str) -> None:
@@ -290,6 +303,34 @@ class Retouch(QObject):
         if copies:
             self._enough.start()
         self._clicked = 0.0 if talking else self.engine.last_input
+        if copies and self._clicked and self.engine.config["fit"] and hasattr(self.engine.desktop, "around"):
+            self._tries = 4
+            self._looks.start()
+
+    @Slot()
+    def _ask_for_clicks(self) -> None:
+        if not self.copies and not self._aside:
+            return self._mouse.stop()
+        if self.engine.desktop.clicked():
+            self.engine.last_input = time.monotonic()
+            self.engine._moved(True)
+
+    @Slot()
+    def _ask_what_is_marked(self) -> None:
+        """In a thread, because the program may be busy."""
+        self._tries -= 1
+        if self._tries <= 0 or not self._by_mouse():
+            self._looks.stop()
+        if not self._by_mouse() or self._asking and self._asking.is_alive():
+            return
+
+        def work(clicked: float) -> None:
+            with suppress(Exception):  # the programs of others answer in every possible way
+                before, _, marked = self.engine.desktop.around() or ("", "", "")
+                if marked.strip():
+                    self._told.emit(clicked, marked, before)
+        self._asking = threading.Thread(target=work, args=(self._clicked,), name="sotto-marked", daemon=True)
+        self._asking.start()
 
     @Slot()
     def _marked(self) -> None:
@@ -303,9 +344,11 @@ class Retouch(QObject):
                     and (e.desktop.focused() or {}).get("window") == self._window)
 
     @Slot(float, str)
-    def _was_marked(self, clicked: float, words: str) -> None:
-        words = words.strip()
-        if clicked == self._clicked and self._by_mouse() and len(words) < 80 and all(c.select(words) for c in self._aside):
+    @Slot(float, str, str)
+    def _was_marked(self, clicked: float, words: str, before: str = "") -> None:
+        before, words = before + words[:len(words) - len(words.lstrip())], words.strip()
+        if clicked == self._clicked and self._by_mouse() and len(words) < 80 and all(c.select(words, before) for c in self._aside):
+            self._looks.stop()
             self._follow(self._aside)
             self.begun = True
 
