@@ -87,7 +87,7 @@ An hour of sound takes it about two minutes on a Framework 13 laptop (AMD), and 
 ## Clean-up
 
 Without a clean-up model, LibreWispr still removes ums and repeated words, writes numbers, times and amounts the way you'd type them ("eighty dollars" becomes $80, in English), and fixes
-[the words it knows you use](learning.md). With one, it also applies corrections ("no wait, Thursday"), punctuates properly, and formats lists and paths.
+[the words it knows you use](learning.md). With one, it also applies corrections ("no wait, Thursday", or "You know what? Let's order tacos"), punctuates properly, and formats lists and paths.
 
 ### On this computer (recommended)
 

@@ -433,6 +433,12 @@ class Client:
             return self.polish(raw, category, style, [], before, hints, who=who, until=until) if again else None
         if not text.plausible(raw, clean, known):
             return None
+        if cut := text.torn_out(raw, clean):  # one after the other, then neither can stand in for the other
+            if not again:
+                return None
+            first = self.polish(raw[:cut].strip(), category, style, words, before, hints, who=who, until=until)
+            second = first and self.polish(raw[cut:], category, style, words, f"{before} {first}".strip(), hints, who=who, until=until)
+            return f"{first}{'' if first[-1] in '.?!:' else '.'} {second}" if second else None
         clean = text.own_words(raw, clean, known)
         wrong = text.invented(raw, clean)
         if wrong and text.is_tuned(model):  # it can't be asked again

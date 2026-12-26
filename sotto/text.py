@@ -534,10 +534,16 @@ _WORK = re.compile(r"\b(wait|actually|scratch|sorry|mean|new|line|paragraph|comm
                    r"hundred|thousand|million|quote|dash|hyphen)\b|\b(\w+)\W+\2\b|\d|[,;:\u2026]", re.I)
 
 
+# "Let's order pizza. You know what? Let's order tacos." How people say that they changed their mind, besides "wait", "actually" and the like. Not "you know what I mean".
+_REVISES = (r"(?:you know what(?=\W*[?,.!:]|\W*$|\W+(?:let|let['’]?s|i['’]ll|make|do|use|can|could|actually|no|forget|scratch|never)\b)|on second thoughts?\b|(?:i(?:['’]ve| have| just|['’]m)? )?chang(?:ed|ing) my mind\b(?! about)|"
+            r"(?:forget|scrap|skip|cancel|change) (?:that|it|this)(?=\W*[.,!?:]|\W*$|\W+(?:let|let['’]?s|make)\b)|let me (?:change|rephrase|correct|redo|fix) (?:that|it|this)\b|or better\b|better yet\b|"
+            r"(?:(?<=[.!?,] )|(?<![\w\W]))(?:nah|nope|hold on|hang on)\b)")
+
 # What only a model can put right in whole sentences: a change of mind, signs and lists that were said, a word that was broken off, letters one by one, fillers that are words as well.
-_UNCLEAR = re.compile(r"\b(?:wait|actually|scratch|sorry|i mean|rather|instead|never ?mind|let me|correction|paragraph|bullet|comma|period|colon|full stop|mark|quote|unquote|dash|hyphen|slash|backslash|"
+_UNCLEAR = re.compile(_REVISES + r"|\b(?:wait|actually|scratch|sorry|i mean|rather|instead|never ?mind|let me|correction|paragraph|bullet|comma|period|colon|full stop|mark|quote|unquote|dash|hyphen|slash|backslash|"
                       r"underscore|dot|point|at sign|hashtag|percent|dollars?|euros?|hundred|thousand|million|firstly|secondly|thirdly|(?:first|second|third),|fourth|fifth|sixth|seventh|eighth|ninth|tenth|"
                       r"\w+(?:teenth|tieth)|number one|new line)\b|[,.] no\b|\bno,|\b(\w+(?:'\w+)?)\W+\1\b|(?:^|[.!?]\s+)(?:first|second|third)\b|\w- |[;:\u2026]|\b(?:like|you know|kind of|sort of|basically|i guess|right),|, (?:like|you know|right)\b", re.I)
+_APOLOGY = re.compile(r"^\W*i['’]m (?:so |very |really )?sorry\b", re.I)  # with nothing before it that it could correct. Models leave it out
 _LETTERS = re.compile(r"\b(?![AI]\b)[A-Z]\b(?!')|(?<!')\b(?!a\b)[b-z]\b(?!')|\d [a-z]\b")
 _BROKEN = re.compile(r"[.!?]\s+[a-z]|[^.!?]$")  # a sentence that begins small, or doesn't end
 
@@ -549,10 +555,10 @@ _COUNTED = re.compile(r"\b(?:{0})\W+(?:{0}|hundred|thousand)\b".format("|".join(
 def _right_already(t: str) -> bool:
     """Whole sentences with nothing in them for a model to do. Of 137 pieces of real recordings, that was more than half, and with the model, more of the words in them were wrong
     than without it: it writes "won't" for "will not"."""
-    return length(t) <= 45 and is_english(t) and not (_UNCLEAR.search(t) or _LETTERS.search(t) or _BROKEN.search(t) or _BEGUN_AGAIN.search(t))
+    return length(t) <= 45 and is_english(t) and not (_UNCLEAR.search(_APOLOGY.sub("", t)) or _LETTERS.search(t) or _BROKEN.search(t) or _BEGUN_AGAIN.search(t))
 
 
-_SENSE = re.compile(r"\b(?:wait|actually|scratch|sorry|i mean|rather|instead|never ?mind|correction|new line|paragraph|bullet|firstly|secondly|thirdly|(?:first|second|third),|number one|quote|unquote|slash|underscore|dot)\b"
+_SENSE = re.compile(_REVISES + r"|\b(?:wait|actually|scratch|sorry|i mean|rather|instead|never ?mind|correction|new line|paragraph|bullet|firstly|secondly|thirdly|(?:first|second|third),|number one|quote|unquote|slash|underscore|dot)\b"
                     r"|[,.] no\b|\bno,|(?:^|[.!?]\s+)(?:first|second|third)\b", re.I)
 
 
@@ -566,7 +572,7 @@ def needs_llm(raw: str, style: str, category: str = "", small: bool = True) -> b
     small: it's one that only tidies up. A large one also hears the JSON in "the Jason file", so it gets every whole sentence."""
     if style not in ("formal", "casual"):
         return True
-    unsure = _UNCLEAR.search(raw) or _COUNTED.search(raw) or any(a.lower() not in _LEADS and b.lower() not in _GO_ON for a, b in _HESITATES.findall(raw))
+    unsure = _UNCLEAR.search(_APOLOGY.sub("", raw)) or _COUNTED.search(raw) or any(a.lower() not in _LEADS and b.lower() not in _GO_ON for a, b in _HESITATES.findall(raw))
     if small and category != "email" and not unsure and _right_already(quick_clean(raw)):  # ums go without a model, too
         return False
     if _FILLER.search(raw) or any(n in raw.lower().split() for n in (*numbers._ONES, *numbers._TENS)):
@@ -602,13 +608,13 @@ def expand_snippets(text: str, snippets: list[dict]) -> str:
     return re.sub(rf"(?<!\w)(?:{'|'.join(f'({rx})' for rx, _ in said)})(?!\w)", lambda m: said[m.lastindex - 1][1], text, flags=re.I) if said else text
 
 
-_CORRECTION = re.compile(r"scratch that|no wait|never ?mind|i mean|actually|sorry|start over|delete that|strike that", re.I)
+_CORRECTION = re.compile(_REVISES + r"|scratch that|no wait|never ?mind|i mean|actually|sorry|start over|delete that|strike that", re.I)
 _NUM = re.compile(r"^(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|\w+ty|hundred|thousand|million|"
                   r"point|dot|slash|dash|percent|dollars?|am|pm|first|second|third|fourth|fifth|\W*\d.*)$")
 
 
 _OPENING = r"\W*(?:(?:um|uh|and|oh|so|or|but)\W+)*"
-_TAKES_BACK = re.compile(_OPENING + r"(?:(?:scratch|strike|delete) that\b|no\W+(?:no\b|wait|sorry|actually|scratch|make (?:it|that)|i mean)|wait\b(?! (?:for|until|till|on)\b)|"
+_TAKES_BACK = re.compile(_OPENING + r"(?:" + _REVISES + r"|(?:nah|nope|hold on|hang on)\b|(?:scratch|strike|delete) that\b|no\W+(?:no\b|wait|sorry|actually|scratch|make (?:it|that)|i mean)|wait\b(?! (?:for|until|till|on)\b)|"
                          r"i mean\b|never ?mind\b|sorry\W+(?:i mean|make|not|no\b|it's|that's|wait)|actually\W+(?:no\b|make|not|wait|scratch|change|it's|let's))", re.I)
 _CONTINUES = re.compile(_OPENING + r"(?:no,|sorry,|(?:second|third|fourth|fifth|next|finally|last|lastly),|(?:second|third|fourth|fifth|last)ly\b,?|number (?:two|three|four|five|six|\d+)\b|"
                         r"(?:next|another|last) (?:one|point|item|bullet)\b|bullet\b|new (?:line|paragraph)\b|(?:second|third|fourth|fifth) (?:is|one|point|item|thing)\b)", re.I)
@@ -698,7 +704,7 @@ def plausible(raw: str, clean: str, vocabulary: list[str] = ()) -> bool:
     if len(new) == len(c) and SequenceMatcher(None, joined, typed).ratio() < 0.5:  # not a word of it was said
         return False
     meant = {w for w in r if _means_something(w)}
-    if len(meant) > 1 and not any(w[:5] in typed or any(SequenceMatcher(None, w, t).ratio() > 0.6 for t in c) for w in meant) and not set(c) & known - set(r):
+    if len(meant) > 1 and (new or not _CHANGED_MIND.search(raw)) and not any(w[:5] in typed or any(SequenceMatcher(None, w, t).ratio() > 0.6 for t in c) for w in meant) and not set(c) & known - set(r):
         return False
     return len(new) <= max(2, len(c) * 0.3)
 
@@ -708,7 +714,7 @@ def _twice(words: list[str]) -> bool:
     return half > 1 and words[:half] == words[half:half * 2]
 
 
-_CHANGED_MIND = re.compile(r"\b(no|nope|wait|actually|sorry|scratch|make (?:it|that)|rather|instead|correction|i mean|or (?:maybe|no)|let me|never ?mind|nein|quatsch|pardon|perd[oó]n)\b", re.I)
+_CHANGED_MIND = re.compile(_REVISES + r"|\b(no|nope|wait|actually|sorry|scratch|make (?:it|that)|rather|instead|correction|i mean|or (?:maybe|no)|let me|never ?mind(?! (?:the|my|your|his|her|our|their|about)\b)|nein|quatsch|pardon|perd[oó]n)\b", re.I)
 _EMPTY = set("about actually again alright also basically been could does doing guess have honestly just kind kinda know like literally mean maybe okay please pretty probably really right should some something "
              "sort stuff that their them then there these they thing things think this those very want well were what when where which will with would yeah your "
              "halt eben genau quasi irgendwie sozusagen eigentlich einfach naja alors enfin voilà quoi donc bref bueno pues entonces digamos allora cioè insomma então gewoon eigenlijk значит короче типа просто".split())
@@ -741,6 +747,28 @@ def lost(raw: str, clean: str) -> list[str]:
             if len(gone) > 2 * sum(len(w) if len(w) > 1 and w.removesuffix("s") in initials else 1 for w in typed[c:d] if w not in _GLUE):
                 out += gone
     return out
+
+
+_ADDS = re.compile(r"\b(?:also|both|another|as well(?! as)|too(?=\W*(?:[.,!?]|$)))\b", re.I)
+_ANSWERS = re.compile(r"\W*(?:no|nope|nah),? (?:thanks|thank you|(?:it|that|there|he|she|they|we|i|you)(?:['’]\w+)?)\b", re.I)
+
+
+def torn_out(raw: str, clean: str) -> int | None:
+    """Where the next sentence begins, if one is gone that nobody took back. Of "Open the settings. Actually, can you check the logs too?" models leave the second half, and of
+    "Is it Monday? No, it's Tuesday." they make "Is it Tuesday?"."""
+    begins = [0, *(m.end() for m in re.finditer(r"(?<=\w[.!?])\s+", raw))]
+    parts = [raw[a:b] for a, b in zip(begins, [*begins[1:], len(raw)])]
+    typed = _norm(clean)
+    kept, joined = {w[:5] for w in typed}, "".join(typed)
+    said = [{w for w in _norm(_SPOKEN_MARKS.sub("", p)) if len(w) > 2 and w not in _GLUE and w not in _EMPTY and w not in _SIGNS} for p in parts]
+    for i, own in enumerate(said[:-1]):
+        own = own - set().union(*said[:i], *said[i + 1:])
+        if not own or any(w[:5] in kept or w in joined for w in own):
+            continue
+        after = "".join(parts[i + 1:i + 3])
+        if not _CHANGED_MIND.search(parts[i] + after) or _ADDS.search(after) or parts[i].rstrip().endswith("?") and _ANSWERS.match(parts[i + 1]):
+            return begins[i + 1]
+    return None
 
 
 def too_much(raw: str, gone: list[str]) -> bool:
@@ -825,8 +853,8 @@ def as_said(raw: str, clean: str, wrong: list[str]) -> str:
     return clean
 
 
-_TURN = re.compile(r"\b(?:no wait|wait no|no|scratch that|strike that|delete that|never ?mind|i mean|actually|sorry|or rather|make that)\b")
-_SPOKEN_MARKS = re.compile(r"\b(?:comma|full stop|period|question mark|exclamation (?:mark|point)|colon|semicolon|new (?:line|paragraph)|(?:open|close) quotes?|bullet point)\b")
+_TURN = re.compile(r"\b(?:you know what|on second thoughts?|(?:i(?: ha)?ve |i )?changed my mind|forget (?:that|it)|or better|better yet|nah|nope|no wait|wait no|no|scratch that|strike that|delete that|never ?mind|i mean|actually|sorry|or rather|make that)\b")
+_SPOKEN_MARKS = re.compile(r"\b(?:comma|full stop|period|question mark|exclamation (?:mark|point)|colon|semicolon|new (?:line|paragraph)|(?:open|close) quotes?|bullet point)\b", re.I)
 
 
 def dropped(raw: str, clean: str) -> list[tuple[int, int]] | None:

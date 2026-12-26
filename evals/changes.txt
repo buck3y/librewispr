@@ -1,0 +1,133 @@
+# Somebody changes their mind while dictating. All of it is invented.
+# heard => what should be typed. Several answers that are all right are separated by " / ". A line without => takes nothing back, and all of it has to stay.
+# The rules were written with the first part. The second was written at the same time, and only looked at once they were finished.
+
+== taken back
+Let's order pizza. You know what? Let's order tacos. => Let's order tacos.
+Let's order pizza. You know what, let's order tacos. => Let's order tacos.
+Let's order pizza. Actually, let's order tacos. => Let's order tacos.
+Let's order pizza. Actually, you know what? Let's get tacos. => Let's get tacos.
+Let's order pizza. No, let's order tacos. => Let's order tacos.
+Let's order pizza. Hmm, no, tacos. => Let's order tacos.
+Let's order pizza. On second thought, let's order tacos. => Let's order tacos.
+Let's order pizza. Wait, no, let's do tacos instead. => Let's do tacos. / Let's do tacos instead. / Let's order tacos instead. / Let's order tacos.
+Let's order pizza. Never mind, let's order tacos. => Let's order tacos.
+Let's order pizza. Forget that, let's order tacos. => Let's order tacos.
+Let's order pizza. Nah, let's order tacos. => Let's order tacos.
+Let's order pizza. I changed my mind, let's order tacos. => Let's order tacos.
+Let's order pizza. Or you know what? Tacos. => Let's order tacos.
+Let's order pizza, or actually, let's order tacos. => Let's order tacos.
+Hey, are you free tonight? Let's order pizza. You know what? Let's order tacos. And bring something to drink. => Hey, are you free tonight? Let's order tacos. And bring something to drink.
+Can we meet on Monday at nine? You know what? Can we meet on Tuesday at nine? => Can we meet on Tuesday at 9? / Can we meet on Tuesday at nine?
+Can we meet on Monday? Actually, can we do Tuesday? => Can we do Tuesday? / Can we meet on Tuesday?
+I'll take the train. You know what? I'll take the car. => I'll take the car.
+I'll take the train. On second thought, I'll drive. => I'll drive.
+Send the report to Anna. You know what? Send it to Peter. => Send it to Peter. / Send the report to Peter.
+Send the report to Anna. No wait, send it to Peter. => Send it to Peter. / Send the report to Peter.
+Send the report to Anna. Actually, make that Peter. => Send the report to Peter.
+Make the button blue. You know what? Make it green. => Make it green. / Make the button green.
+Make the button blue. Actually, make it green. => Make it green. / Make the button green.
+Make the button blue. Hmm, actually green. => Make the button green.
+The meeting is at three. Sorry, the meeting is at four. => The meeting is at four. / The meeting is at 4.
+We need five chairs. Actually, we need eight chairs. => We need eight chairs. / We need 8 chairs.
+Let's do it on Monday. Actually Tuesday. No, wait, Wednesday. => Let's do it on Wednesday.
+Let's paint the wall yellow. You know what? Let's paint it white. It makes the room look bigger. => Let's paint it white. It makes the room look bigger. / Let's paint the wall white. It makes the room look bigger.
+Use a list for the results. You know what? Use a table for the results. => Use a table for the results.
+Add a dark mode to the settings page. On second thought, add it to the menu. => Add a dark mode to the menu. / Add it to the menu.
+Write the tests first. Scratch that. Fix the bug first. => Fix the bug first.
+I think we should fly to Rome. Actually, no, I think we should fly to Lisbon. => I think we should fly to Lisbon.
+Tell Mark I'll be there at six. Actually, tell him I'll be there at seven. => Tell him I'll be there at seven. / Tell Mark I'll be there at seven. / Tell him I'll be there at 7. / Tell Mark I'll be there at 7.
+I want the salad, I mean, the soup. => I want the soup.
+Remind me to call the dentist tomorrow. You know what? Remind me to call the dentist on Friday. => Remind me to call the dentist on Friday.
+Put it in the kitchen. Or better, put it in the hallway. => Put it in the hallway.
+Put it in the kitchen. Or rather, in the hallway. => Put it in the hallway.
+let's watch a movie you know what let's play a game => Let's play a game. / Let's play a game
+Let's go with the red one. Let me change that. Let's go with the black one. => Let's go with the black one.
+
+== nothing taken back
+You know what? That's a great idea.
+You know what? Let's order tacos.
+I looked at the report again. You know what? It's really good.
+We had pizza yesterday. You know what? Let's order tacos today.
+Let's order pizza. You know what? Let's also order tacos.
+Let's order pizza. You know what? Let's invite Anna as well.
+Let's order pizza. You know what? I'm really hungry.
+I love pizza. You know what? I love tacos too.
+Let's order pizza. Actually, the one on Main Street is really good.
+Let's order pizza and let's order tacos.
+Let's order pizza. Let's order tacos.
+Let's order pizza. No, seriously, let's order pizza right now. => Let's order pizza right now. / Let's order pizza. No, seriously, let's order pizza right now.
+He said he would come. Actually, he never showed up.
+Open the settings page. Actually, can you check the logs too?
+I'll take the train. You know what? I haven't done that in years.
+Do you know what time it is? I have to leave soon.
+Is it Monday? No, it's Tuesday.
+I don't like the blue one. I like the green one.
+Did you call Anna? You know what she said to me?
+You know what I mean. It's hard to explain.
+I'm sorry, the meeting is at four.
+Wait for me at the station. I'll be there at six.
+Add a button for the export. You know what? The import needs one, too.
+The first test passed. The second test failed.
+I'll be there at six. I'll bring the cake.
+You know what they say. Better late than never.
+The old one was too slow. On second thought, it was never fast.
+Never mind the noise. It's only the neighbors.
+I was going to write you yesterday. You know what happened? The power went out.
+Fix the login page. You know what else? Fix the footer.
+I changed my mind about the blue paint because it looked too dark.
+I can't come on Monday. I can come on Tuesday.
+I've changed my mind. I'm coming with you.
+Forget that meeting. It's cancelled.
+Let's not order pizza again. Let's order tacos.
+Send the report to Anna. Send the invoice to Peter.
+
+=================== written at the same time, only looked at when the rules were finished
+
+== taken back
+Book a table for four. You know what? Book a table for six. => Book a table for six. / Book a table for 6.
+Let's start with the kitchen. You know what? Let's start with the bathroom. => Let's start with the bathroom.
+I'm going to wear the black shoes. On second thought, I'm going to wear the brown shoes. => I'm going to wear the brown shoes.
+Let's call the project Falcon. Actually, let's call it Sparrow. => Let's call it Sparrow. / Let's call the project Sparrow.
+Could you bring some bread? You know what, could you bring some rice? => Could you bring some rice?
+We should paint the door red. Hmm, you know what? We should paint it green. => We should paint it green. / We should paint the door green.
+Move the logo to the left. Nah, move it to the right. => Move it to the right. / Move the logo to the right.
+Let's meet at the library. Never mind, let's meet at my place. => Let's meet at my place.
+Order two bags of coffee. No, order three bags of coffee. => Order three bags of coffee. / Order 3 bags of coffee.
+Good morning, Tom. I'll send you the slides today. Actually, I'll send you the slides tomorrow. Have a good trip. => Good morning, Tom. I'll send you the slides tomorrow. Have a good trip.
+Let's play chess. Or you know what? Let's play cards. => Let's play cards.
+Set the font size to twelve. Actually, set it to fourteen. => Set it to 14. / Set the font size to 14. / Set it to fourteen. / Set the font size to fourteen.
+Let's get Thai food. I changed my mind. Let's get Indian food. => Let's get Indian food.
+Tell Lisa we're leaving at noon. Wait, tell her we're leaving at one. => Tell her we're leaving at one. / Tell Lisa we're leaving at one. / Tell her we're leaving at 1. / Tell Lisa we're leaving at 1.
+Save it as a PDF. You know what? Save it as a Word file. => Save it as a Word file.
+I'd like the window seat. Actually, I'd like the aisle seat. => I'd like the aisle seat.
+Turn left at the church. Sorry, turn right at the church. => Turn right at the church.
+Let's hire a band. Forget that. Let's hire a DJ. => Let's hire a DJ.
+Rename the file to notes. Or actually, rename it to journal. => Rename it to journal. / Rename the file to journal.
+You can park in front of the house. No wait, you can park behind the house. => You can park behind the house.
+let's take the bus actually you know what let's walk => Let's walk. / Let's walk
+Let's invite Maria. You know what? Let's invite Julia. She has more time. => Let's invite Julia. She has more time.
+
+== nothing taken back
+Let's start with the kitchen. You know what? Let's do the bathroom as well.
+You know what? I think we should start over with the design.
+I finished the book. You know what? I liked the ending.
+Could you bring some bread? You know what kind I like.
+I called the bank. Actually, they were very helpful.
+Let's invite Maria. You know what? She'd love that.
+The door is red. The window is green.
+Do you want coffee? No, thanks, I just had one.
+We can go by bus. We can also go by train.
+I sold my car. You know what? I don't miss it at all.
+I was wrong. On second thought, everybody was wrong.
+Actually, let's order tacos.
+Call Tom. Call Lisa. Then call the office.
+You know what would be nice? A longer break.
+She lives in Berlin. Her brother lives in Paris.
+Never mind, I found it.
+I told him no. He asked again. I told him no again.
+Are you coming? Nah, I'm too tired.
+Turn left at the church. Turn right at the bank.
+Let's play chess. You know what? Let's play chess every week. => Let's play chess every week. / Let's play chess. You know what? Let's play chess every week.
+I bought two bags of coffee. Actually, I also bought some tea.
+You know what, let's talk about it tomorrow.

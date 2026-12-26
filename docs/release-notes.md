@@ -26,6 +26,7 @@ This version was tested by programs that dictate at random, with slow disks, bus
 
 ## The right words
 
+- **You can change your mind.** "Let's order pizza. You know what? Let's order tacos." is typed as "Let's order tacos." Until now, LibreWispr understood "no wait" and "scratch that". Now it also understands "you know what", "on second thought", "forget that", "I changed my mind" and similar words, also after a pause. A sentence that you didn't take back stays. This needs a clean-up model.
 - **The clean-up can't exchange words.** If it puts a word in the place of another one that sounds different, LibreWispr keeps what was heard. Half a text, or an answer to it, is never typed.
 - **No made-up words at the end or in the middle.** A silent end of a dictation is no longer given to the speech model.
 - **The dictionary changes only what it should.** With "Noé" in it, "no" stays "no", and with "C++", a C stays a C. A word that is used every day no longer swallows its neighbours, and every word is there once. Lists from Excel and Notepad keep their letters.
