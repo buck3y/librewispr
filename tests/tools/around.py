@@ -176,6 +176,15 @@ def go(name):
     shoot(name)
     dictate("And more.")
     expect(text().rstrip("\n").endswith("really nice. And more."), f"a second one behind it: {text()!r}")
+    fill("", "", "")
+    pump(0.3)
+    e._ended = e._caret = None
+    dictate("Can you ask kira about it.")
+    fill("Can you ask ", "kira", " about it.")  # as after a double click
+    pump(0.3)
+    e._on_key("click", time.monotonic())
+    expect(pump(3, lambda: a.retouch.begun), f"a word that was marked with the mouse is one of ours: {text()!r}")
+    a.retouch.stop()
 
 
 if MAC:
