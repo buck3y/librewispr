@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from sotto import hush, playing, sounds  # noqa: E402
-from sotto.system import LINUX  # noqa: E402
+from sotto.system import LINUX, MAC  # noqa: E402
 
 if LINUX and not os.environ.get("SOTTO_QUIET"):
     sys.exit("only through quiet.sh")
@@ -46,6 +46,18 @@ speakers = system.speakers()
 print(f"     speakers: {speakers!r}, {(time.monotonic() - begun) * 1000:.0f} ms")
 begun = time.monotonic()
 print(f"     does another program record? {playing.mic_in_use()}, {(time.monotonic() - begun) * 1000:.0f} ms", flush=True)
+if MAC:
+    import sounddevice as sd
+    record = "import sounddevice as sd, time; s = sd.RawInputStream(channels=1, samplerate=16000); s.start(); time.sleep({}); s.stop()"
+    ours = sd.RawInputStream(channels=1, samplerate=16000)
+    ours.start()
+    time.sleep(0.5)
+    expect(not playing.mic_in_use(), "our own recording is no call")
+    other = subprocess.Popen([sys.executable, "-c", record.format(6)])
+    expect(until(playing.mic_in_use, 6), "and that of another program is one")
+    other.kill()
+    expect(until(lambda: not playing.mic_in_use(), 6), "until it ends")
+    ours.stop()
 if not speakers:
     print("this computer has no speakers that can be muted")
     sys.exit(1 if LINUX else 3)

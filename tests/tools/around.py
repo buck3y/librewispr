@@ -117,9 +117,11 @@ $w.Add_ContentRendered({ $w.Activate(); $b.Focus(); $t.Start() }); [void]$w.Show
 
 def begin(program):
     pump(4)
-    pump(10, lambda: program in (e.desktop.focused() or {}).get("class", "").lower())
+    if MAC:
+        subprocess.run(["open", "-a", program], check=True)  # our own window has come to the front meanwhile
+    pump(10, lambda: program.lower() in (e.desktop.focused() or {}).get("class", "").lower())
     front = (e.desktop.focused() or {}).get("class", "")
-    expect(program in front.lower(), f"{program} is in front: {front!r}")
+    expect(program.lower() in front.lower(), f"{program} is in front: {front!r}")
 
 
 def dictate(words):
@@ -157,7 +159,7 @@ def go(name):
 
 
 if MAC:
-    begin("textedit")
+    begin("TextEdit")
     go("textedit")
 else:
     subprocess.Popen(["notepad.exe"])
