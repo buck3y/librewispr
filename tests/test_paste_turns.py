@@ -16,6 +16,18 @@ def board(desk):  # noqa: F811
     return desk.board
 
 
+@pytest.fixture
+def as_windows(desk, monkeypatch):  # noqa: F811
+    """There is nothing but Qt to read the clipboard with, and its number goes up with each change."""
+    put, number = desk.board.setMimeData, [1]
+    monkeypatch.setattr(engine, "WINDOWS", True)
+    monkeypatch.setattr(engine, "MAC", False)
+    monkeypatch.delattr(type(desk.desk), "read_clipboard")
+    monkeypatch.setattr(desk.desk, "clipboard_serial", lambda: number[0])
+    monkeypatch.setattr(desk.board, "setMimeData", lambda *a: (put(*a), number.insert(0, number[0] + 1))[0])
+    desk.board.setMimeData(engine.plain("OLD"))
+
+
 def answers(w, awake):
     """The program in front answers a ping whenever `awake` says so."""
     def ping(target):
@@ -104,10 +116,9 @@ def test_what_is_copied_between_two_texts_stays_too(desk, board):  # noqa: F811
 
 
 @pytest.mark.parametrize("held", [0.4, 60])
-def test_a_program_that_keeps_the_clipboard_open(desk, monkeypatch, held):  # noqa: F811
+def test_a_program_that_keeps_the_clipboard_open(desk, as_windows, monkeypatch, held):  # noqa: F811
     """On Windows, Qt then gives up without a word, and what had been copied before was pasted."""
     monkeypatch.setattr(engine, "CLIPBOARD_S", 0.8)
-    monkeypatch.delattr(type(desk.desk), "read_clipboard")
     until, put = time.monotonic() + held, desk.board.setMimeData
     desk.board.setMimeData(engine.plain("a password"))
     monkeypatch.setattr(desk.board, "setMimeData", lambda *a: put(*a) if time.monotonic() > until else None)
@@ -227,6 +238,22 @@ def test_a_clipboard_manager_that_takes_over_our_words(desk, board, late):  # no
     assert desk.desk.pasted == ["Some words."] and board.text() == "OLD" and given.count("OLD") == 1
 
 
+@pytest.mark.parametrize("late", [None, 30, 120])
+def test_a_clipboard_manager_on_windows_is_not_written_over_again_and_again(desk, as_windows, late):  # noqa: F811
+    put, given = desk.board.setMimeData, []
+    desk.desk.paste = lambda target: engine.QTimer.singleShot(300, lambda: desk.desk.pasted.append(desk.board.text()))
+
+    def take(data, *a):
+        put(data, *a)
+        given.append(words := data.text())
+        put(engine.plain(words)) if late is None else engine.QTimer.singleShot(late, lambda: put(engine.plain(words)))
+    desk.board.setMimeData = take
+    ready(desk, "Some words.")
+    assert desk.wait(lambda: not desk.engine.working and not desk.engine.holding, 5)
+    desk.wait(seconds=0.4)
+    assert desk.desk.pasted == ["Some words."] and desk.board.text() == "OLD" and given == ["Some words.", "OLD"] and not desk.engine.notice
+
+
 # --- "press enter" --------------------------------------------------------------------------------------------
 
 def test_enter_comes_before_the_next_text(desk):  # noqa: F811
@@ -289,8 +316,7 @@ def test_a_big_picture_is_read_while_somebody_talks(desk, monkeypatch):  # noqa:
     assert desk.wait(lambda: e.notice == "What you had copied couldn't be kept", 3) and desk.board.text() == "OLD"
 
 
-def test_what_goes_back_on_the_clipboard_is_tried_again_on_windows(desk, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(engine, "WINDOWS", True)
+def test_what_goes_back_on_the_clipboard_is_tried_again_on_windows(desk, as_windows, monkeypatch):  # noqa: F811
     desk.say("Some words.")
     until, put = time.monotonic() + 1.2, desk.board.setMimeData
     monkeypatch.setattr(desk.board, "setMimeData", lambda *a: put(*a) if time.monotonic() > until else None)

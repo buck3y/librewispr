@@ -258,7 +258,7 @@ def test_a_busy_program_holds_nothing_up_while_a_word_is_marked_in_it(life):
     e, r = life.engine, life.retouch
     type(e.desktop).focused = lambda s: {"class": "Editor", "window": 5}
     type(e.desktop).read_clipboard = lambda s, found, until, which: (time.sleep(0.5), found.update({"UTF8_STRING": b"kira"}))[0]
-    for during, follows in ((lambda: None, True), (lambda: e._on_key("other", time.monotonic()), False)):
+    for during, follows in ((lambda: None, True), (lambda: e._on_key("other", time.monotonic() + 0.02), False)):
         e._pasted_to = {"class": "Editor", "window": 5}
         e.typed.emit("Can you ask kira about it", False)
         e._on_key("click", time.monotonic())
