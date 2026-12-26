@@ -6,6 +6,7 @@ import time
 import pytest
 
 from sotto import project
+from sotto.system import WINDOWS
 
 
 @pytest.fixture
@@ -79,6 +80,7 @@ def test_a_large_project_is_no_slower():
     assert time.process_time() - begun < 0.1
 
 
+@pytest.mark.skipif(WINDOWS, reason="there are no such names")
 def test_a_file_name_with_a_line_break_is_left_out(tmp_path):
     for f in ("engine\r.py", "client.py"):
         (tmp_path / f).write_text("")

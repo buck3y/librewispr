@@ -117,6 +117,13 @@ class Store:
             DATA_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
             path = DATA_DIR / "sotto.db"
         self.db = sqlite3.connect(str(path))
+        try:
+            self._open(str(path))
+        except BaseException:  # it's damaged, for example. As long as it's open, Windows doesn't let anybody put it aside
+            self.db.close()
+            raise
+
+    def _open(self, path: str) -> None:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.executescript(SCHEMA)

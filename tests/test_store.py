@@ -1,4 +1,7 @@
+import sqlite3
 import time
+
+import pytest
 
 from sotto import memory
 from sotto.habits import Habit
@@ -283,3 +286,18 @@ def test_the_data_folder_may_move(tmp_path):
     s.come_home(tmp_path)
     assert s.kept_audio() == {str(tmp_path / "untranscribed/1.wav"), str(tmp_path / "untranscribed/2.wav"), "/home/sam/.local/share/sotto/untranscribed/gone.wav"}
     assert s.slides(1)[0]["picture"] == str(tmp_path / "recordings/3/slide-1.png")
+
+
+def test_a_damaged_database_isnt_kept_open(tmp_path, monkeypatch):
+    """Windows moves no file that is open, so it couldn't be put aside."""
+    closed, connect = [], sqlite3.connect
+
+    class Seen(sqlite3.Connection):
+        def close(self):
+            closed.append(1)
+            super().close()
+    monkeypatch.setattr(sqlite3, "connect", lambda *a, **k: connect(*a, **{**k, "factory": Seen}))
+    (tmp_path / "x.db").write_bytes(b"This is no database at all. " * 400)
+    with pytest.raises(sqlite3.DatabaseError):
+        Store(tmp_path / "x.db")
+    assert closed
