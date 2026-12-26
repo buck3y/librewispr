@@ -138,6 +138,10 @@ class Window:
         self.hub.updates._soon.stop()  # 20 seconds later it would clear up in the folder of another test
         self.win.close()
         self.win = self.qml = None  # before what it is bound to
+        self.engine.write_down()
+        self.asking.recall.memory.close()
+        self.client.http.close()
+        self.store.db.close()  # on a Mac all tests run in one program, and it may only have so many files open
 
 
 @pytest.fixture
