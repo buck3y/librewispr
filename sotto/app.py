@@ -1196,6 +1196,7 @@ class App:
         self.capture.needModel.connect(lambda: self.hub.downloadModel(locallm.recommended_for_notes()))
         self.hub.modelsChanged.connect(self._write_waiting)
         self.capture.opened.connect(self._show_card)
+        self.capture.configure = self.hub.configure
         self.capture.closed.connect(lambda: self.choices and self.choices.hide())
         self.capture.picking_starts.connect(self._make_way)
         self.capture.picking_ended.connect(self._picked)

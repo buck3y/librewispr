@@ -55,7 +55,10 @@ that LibreWispr is taking notes. While the window is minimised, and on Windows a
 - **Files** go to `Documents/LibreWispr`, one for each capture, with the pictures in a folder next to it. You can choose another folder, or keep everything only in LibreWispr.
 - **Another letter** instead of N: Settings, *Key for taking notes*.
 - **From a terminal:** `librewispr capture Zoom --to notes.md`, and `librewispr capture --stop`. With `--lecture` or `--meeting` you decide what it is.
-- **An offer when a call starts:** switch it on under Options on the Recordings page, and the pill asks once for each call. It never starts by itself.
+- **An offer when a call starts:** switch it on under Options on the Recordings page, and the pill asks once for each call. It never starts by itself. After your first call with notes, LibreWispr asks once whether you want this.
+- **The notes end with the call,** also in a browser, where the window stays. When its title no longer looks like a call and no other program has used the microphone for 20 seconds, the notes pause, and the pill says that the call seems to be over. Press **Keep going** if it isn't.
+  Otherwise they end 15 seconds later. If no microphone was in use during the call, because you only listened, LibreWispr asks and ends nothing by itself. On Wayland, which shows no windows, end the notes yourself.
+- **What you dictate during a call isn't in its notes.** Your microphone is left out while you hold the dictation key.
 
 ### The others aren't told
 

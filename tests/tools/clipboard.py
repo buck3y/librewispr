@@ -79,9 +79,26 @@ print("     kinds:", a.qt.clipboard().mimeData().formats())
 same = not after.isNull() and after.size() == before.size() and all(abs(getattr(after.pixelColor(x, y), c)() - getattr(before.pixelColor(x, y), c)()) < 4 for x, y in ((5, 5), (600, 400), (1190, 790)) for c in ("red", "green", "blue"))
 expect(same, f"and is there after a dictation: {after.width()} x {after.height()}")
 
+def explain():
+    """On a Mac this failed only after all other tests had run there: what is on the clipboard, who changes it, and what still runs?"""
+    if sys.platform == "darwin":
+        serial = lambda: boards.javascript("board.changeCount")  # noqa: E731
+        first = serial(), sorted(boards.every_form())
+        pump(2)
+        print("     on the clipboard:", first, "and two seconds later:", (serial(), sorted(boards.every_form())))
+        print("     still running:", *[line[:150] for line in boards.run("ps", "-axo", "pid,etime,command").decode(errors="replace").splitlines()
+                                       if any(n in line.lower() for n in ("python", "sotto", "librewispr", "osascript", "llama"))], sep="\n       ")
+        for n in range(3):
+            copy_files(tmp / "one.png")
+            print(f"     once more: {read_files().strip()!r} {serial()} {sorted(boards.every_form())}", flush=True)
+
+
 copy_files(tmp / "one.png")
 pump(0.5)
-expect("one.png" in read_files(), "a file is copied")
+there = "one.png" in read_files()
+expect(there, "a file is copied")
+if not there:
+    explain()
 dictate("more words")
 expect("one.png" in read_files(), f"and is there after a dictation: {read_files().strip()!r}")
 

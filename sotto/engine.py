@@ -693,6 +693,7 @@ class Engine(QObject):
         self.asked = None  # called with what is said after the key for asking: asking.py
         self.lesson = None  # gets each dictation first, and says whether it was for the window: teach.py
         self._offer = None  # what the notice's button does, when it isn't Undo or Try again
+        self._cancelled: Session | None = None  # the last one that was cancelled, until the next one is typed. Never on disk: somebody cancelled it on purpose
         self._recover()
 
         self._certain = self._timer(SURE_MS, self._settle)
@@ -1188,7 +1189,7 @@ class Engine(QObject):
         if silent or seconds < 1 or self._rehearsing:
             self._dismiss()
         else:
-            self.last = session
+            self.last = self._cancelled = session
             self._set("notice", "Cancelled", "Undo")
             if seconds > 30:  # a slip of the finger would cost more here
                 self._clear.start(20_000)
@@ -1207,6 +1208,7 @@ class Engine(QObject):
         old, self.last = self.last, None
         if not old:
             return self._dismiss()
+        self._cancelled = None
         session = self._new_session(old.target, old.editing)
         session.kept, session.spool, session.sent, session.sent_to, session.may_begin = old.kept, old.spool, old.sent, old.sent_to, False
         if old.editing and not old.selected.is_set():  # it was cancelled before anybody had looked at what is highlighted
@@ -1425,7 +1427,7 @@ class Engine(QObject):
             if result.get("enter"):
                 self.desktop.press_enter()
             return show("idle")
-        target = self.desktop.focused()
+        target, self._cancelled = self.desktop.focused(), None
         edit = result.get("edit", False)
         self._last_text, self._last_id, self._last_raw = out, 0, "" if edit else result["raw"]
         self._books.append((session, result, (target or {}).get("class", ""), round((time.monotonic() - session.released) * 1000)))
@@ -1520,9 +1522,12 @@ class Engine(QObject):
 
     @Slot()
     def pasteLast(self) -> None:
-        """Type the last dictation again, for when it landed in the wrong place. If it failed, try it again first."""
+        """Type the last dictation again, for when it landed in the wrong place. If it failed or was cancelled, try it again first."""
         if self._pasting or self._typing:  # the text before this is still on its way in
             return QTimer.singleShot(50, self.pasteLast)
+        if self._cancelled and not self.recorder and not self.pending:  # the button to undo it has gone, but the sound is still in memory
+            self.last, self._offer, self._quiet = self._cancelled, None, False
+            return self.act()
         newest = next(iter(self.store.history(limit=1)), None)
         if newest and newest["failed"] and newest["audio"] and Path(newest["audio"]).exists() and not self.recorder and not self.pending:
             self._set("processing")
@@ -2038,10 +2043,12 @@ class Engine(QObject):
         if not self.recorder:
             self._set("notice", message, detail=detail)
 
-    def offer(self, message: str, button: str, do, detail: str = "") -> None:
+    def offer(self, message: str, button: str, do, detail: str = "", seconds: float = 0) -> None:
         """A message with a button of its own."""
         if not self.recorder:
             self._set("notice", message, button, detail)
+            if seconds:
+                self._clear.start(round(seconds * 1000))
             self._offer = do
 
     def paste_text(self, words: str) -> None:

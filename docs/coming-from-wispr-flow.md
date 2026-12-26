@@ -24,7 +24,7 @@ You already know how this works: hold a key, talk, let go. This page is for the 
 | Double-tap for hands-free | The same. Tap once to finish |
 | Esc cancels, and Undo brings it back | The same |
 | Flow Bar | The pill at the bottom of the screen. To see it only while you talk, hold the dictation key and press H. One tap on the key gets it back |
-| Paste last transcript | The same keys: Control + Command + V on a Mac, Alt + Shift + Z on Windows and Linux. If the last dictation failed, it is tried again first. On Wayland, put `librewispr paste` on a key of your choice |
+| Paste last transcript | The same keys: Control + Command + V on a Mac, Alt + Shift + Z on Windows and Linux. If the last dictation failed or was cancelled, it is brought back first. On Wayland, put `librewispr paste` on a key of your choice |
 | Command Mode | [Editing by voice](editing.md): hold Shift and the key. It needs a general model, which LibreWispr can download |
 | "Press enter" | Turn it on in Settings |
 | Muting music while you talk | Turn on **Mute other sounds while I dictate** in Settings |

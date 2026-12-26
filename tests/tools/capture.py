@@ -1,6 +1,6 @@
 """Capture, for real: a video in a window, the real keys, the outline, the sound, the notes. On a hidden display and with a sound system of its own:
 
-  quiet.sh nested.sh python capture.py MODELS_FOLDER [lecture] [escape] [meeting] [offer] [pick] [screen] [selection] [away] [screens]
+  quiet.sh nested.sh python capture.py MODELS_FOLDER [lecture] [escape] [meeting] [offer] [over] [pick] [screen] [selection] [away] [screens]
 
 Needs ffmpeg and ffplay. The model for notes is a stand-in (stand_in.py)."""
 import json
@@ -28,7 +28,7 @@ from Xlib.protocol import event  # noqa: E402
 
 from sotto import shared  # noqa: E402
 
-wanted = sys.argv[2:] or ["lecture", "escape", "meeting", "offer", "pick", "screen", "selection", "away", "screens"]
+wanted = sys.argv[2:] or ["lecture", "escape", "meeting", "offer", "over", "pick", "screen", "selection", "away", "screens"]
 tmp = Path(tempfile.mkdtemp(prefix="sotto-capture-"))
 shots = Path(os.environ.get("SOTTO_SHOTS", tmp / "shots"))
 shots.mkdir(parents=True, exist_ok=True)
@@ -139,12 +139,12 @@ def drag(a, b):
         time.sleep(0.03)
 
 
-def plain(title, x, y, wide, high):
+def plain(title, x, y, wide, high, program="zoom"):
     """A window that notices every click and key it gets."""
     w = root.create_window(x, y, wide, high, 0, d.screen().root_depth, X.InputOutput, X.CopyFromParent, background_pixel=0x3A5A40,
                            event_mask=X.ButtonPressMask | X.ButtonReleaseMask | X.KeyPressMask)
     w.set_wm_name(title)
-    w.set_wm_class("zoom", "zoom")
+    w.set_wm_class(program, program)
     w.map()
     d.sync()
     wait(lambda: named(title), 5)
@@ -439,6 +439,38 @@ if "offer" in wanted:
     expect(log().count("Take notes of this call?") == 1, "it asks once")
     mic.kill()
     player.kill()
+    end(app)
+
+if "over" in wanted:
+    print("--- a call in a browser ends, and its window stays")
+    app = run(capture_known=["lecture", "meeting"])
+    page = plain("Meet - Planning - Google Chrome", 60, 90, 620, 400, "google-chrome")
+    activate(page)
+    subprocess.run(["pactl", "load-module", "module-virtual-source", "source_name=sotto_mic", "master=sotto_test.monitor"], capture_output=True)
+    mic = subprocess.Popen(["parecord", "--client-name=Chrome", "--device=sotto_mic", str(tmp / "call.wav")])
+    time.sleep(0.5)
+    before = set(docs.glob("*.md")) if docs.exists() else set()
+    move()
+    expect(wait(outline, 3), "notes of the call")
+    time.sleep(6)
+    key("Control_R", True)  # the microphone of the notes hears somebody from the eighth second on. All of that is a dictation
+    time.sleep(2 + len(pcm(speech[1])) / 32000 + 1)
+    key("Control_R", False)
+    page.set_wm_name("Inbox - Mail - Google Chrome")
+    d.sync()
+    time.sleep(24)
+    expect("call seems to be over" not in log(), "another tab, but the microphone is in use: they go on")
+    mic.kill()
+    expect(wait(lambda: "The call seems to be over" in log(), 27), "both are gone: the pill says so")
+    time.sleep(0.6)
+    shoot("over")
+    expect(wait(lambda: "The call is over" in log(), 18), "and they end by themselves")
+    expect(not outline(), "the outline is gone")
+    file = next(iter(set(docs.glob("*.md")) - before), None)
+    text = file.read_text().lower() if file else ""
+    expect(file and not any(word in text for word in ("function", "code", "test")), f"what was dictated meanwhile isn't in the notes: {text[-300:]!r}")
+    page.destroy()
+    d.sync()
     end(app)
 
 if "pick" in wanted:

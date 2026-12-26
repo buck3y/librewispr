@@ -135,8 +135,9 @@ def made(qt, tmp_path, monkeypatch):
         def tell(self, what, detail=""):
             self.said.append(what)
 
-        def offer(self, what, button, do, detail=""):
+        def offer(self, what, button, do, detail="", seconds=0):
             self.offers.append((what, button, detail))
+            self.do = do
 
     class Client:
         writer = "server"

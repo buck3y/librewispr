@@ -83,3 +83,60 @@ def test_playing_with_the_key_is_no_dictation(desk, monkeypatch):
         e._on_key("down", 100.0 + gap)
         assert asked == [what], gap
     e.recorder, e._free = None, False
+
+
+def cancelled(desk, words, seconds=5):
+    """A dictation that Escape has ended. Its sound says these words, if somebody listens to it after all."""
+    e = desk.engine
+    e.session = e._new_session(desk.desk.front)
+    e.session.spool = e._untranscribed() / "live-1.pcm"
+    e.session.spool.write_bytes(b"\0\0")
+    e.recorder = SimpleNamespace(seconds=seconds, stop=lambda: words.encode(), source=SimpleNamespace(name=""))
+    path = e.session.spool
+    e.cancel()
+    assert desk.wait(lambda: not path.exists(), 2), "it isn't on the disk"
+
+
+def listens(monkeypatch):
+    monkeypatch.setattr(engine.Session, "run", lambda s: None)
+    monkeypatch.setattr(engine.Session, "finish", lambda s, pcm, *a: s.done(s, {"raw": pcm.decode(), "text": pcm.decode(), "polished": False}))
+
+
+def test_a_cancelled_dictation_comes_back_with_the_key(desk, monkeypatch):
+    """The button to undo it is gone after eight seconds. Who notices later pressed the key for the last one, and got the one before."""
+    listens(monkeypatch)
+    desk.say("Before.")
+    cancelled(desk, "It is needed after all.")
+    e = desk.engine
+    e._dismiss()
+    e.pasteLast()
+    assert desk.wait(lambda: desk.desk.pasted[-1].strip() == "It is needed after all.", 2)
+    desk.wait(lambda: not e.working, 3)
+    e.pasteLast()
+    assert desk.wait(lambda: len(desk.desk.pasted) == 3, 2) and "after all" in desk.desk.pasted[-1], "from then on it is the last one"
+
+
+def test_the_next_dictation_drops_it(desk, monkeypatch):
+    listens(monkeypatch)
+    cancelled(desk, "Not this.")
+    desk.engine._dismiss()
+    desk.say("The next one.")
+    desk.wait(lambda: not desk.engine.working, 3)
+    desk.engine.pasteLast()
+    assert desk.wait(lambda: len(desk.desk.pasted) == 2, 2) and "Not this" not in "".join(desk.desk.pasted) and desk.engine._cancelled is None
+
+
+def test_undo_and_the_key_do_not_bring_it_twice(desk, monkeypatch):
+    listens(monkeypatch)
+    cancelled(desk, "Once.")
+    desk.engine.act()
+    assert desk.wait(lambda: desk.desk.pasted == ["Once."], 2) and desk.engine._cancelled is None
+
+
+def test_a_tap_on_the_key_leaves_it_there(desk, monkeypatch):
+    """Less than a second isn't kept, and doesn't take the place of what was."""
+    listens(monkeypatch)
+    cancelled(desk, "Still here.")
+    cancelled(desk, "", 0.2)
+    desk.engine.pasteLast()
+    assert desk.wait(lambda: desk.desk.pasted == ["Still here."], 2)

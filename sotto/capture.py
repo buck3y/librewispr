@@ -16,12 +16,14 @@ from PySide6.QtGui import QImage, QPainter
 from PySide6.QtWidgets import QFileDialog
 
 from . import audio, locallm, playing
+from .calls import OFFER_S, SHORT_S, CallWatch
 from .notes import FULL, NO_MB, Notes
 from .outline import Outline, real
 from .pick import Picker, under
 from .system import ours, screen_reader
 
 UNDO_S = 5   # Escape throws it all away for this long
+ASK_LATER_S = 6  # what is said as the notes end has to be read first
 GONE_S = 4   # calls sometimes move to a new window: wait this long for it before stopping
 ASK_FIRST = "The others aren't told. Ask them first: in many places the law requires it."
 
@@ -154,6 +156,10 @@ class Capture(QObject):
         self._calls = QTimer(self, interval=5000)
         self._calls.timeout.connect(self._look_for_call)
         self._asked: set[int] = set()
+        self._over = CallWatch(notes, engine, in_call, self)
+        self._began = 0.0
+        self.configure = self.config.update  # the app has one that also tells the window
+        self._dictated = 0.0
         self._calling.connect(self._offer_call)
         notes.trim = self._without_us
         self.ours = lambda: []  # where the pill and the card are, set by the app
@@ -444,7 +450,7 @@ class Capture(QObject):
             return FULL
         self._remember()
         to = self._to or (self._new_file() if self._folder else "")
-        self._ears, self._mouth = playing.Mixed(), playing.Mixed(lambda why: self.notes.failed.emit(f"{why}. The rest goes on"))
+        self._ears, self._mouth = playing.Mixed(), playing.Mixed(lambda why: self.notes.failed.emit(f"{why}. The rest goes on"), self._dictating)
         self._hear()
         self.notes.start(to, self._kind, self._ears, self._mouth)
         if not self.notes.active:
@@ -452,7 +458,8 @@ class Capture(QObject):
             self._mouth.stop()
             return "It couldn't start"
         self.notes.set_voices(self._sound and self._voice, self._kind == "meeting")
-        self.note, self._gone = self.notes.current, 0.0
+        self.note, self._gone, self._began = self.notes.current, 0.0, time.monotonic()
+        self._watch_call()
         if self._screen and self.sees:
             self.notes.watch(self._window)
         self.engine.keys.capture_escape(True)
@@ -487,9 +494,24 @@ class Capture(QObject):
         self.notes.set_kind(self.note, self._kind)
         self.notes.set_voices(self._sound and self._voice, self._kind == "meeting")
         self._gone = 0.0
+        self._watch_call()
         self._follow()
         self.changed.emit()
         return "Changed"
+
+    def _watch_call(self) -> None:
+        w = self._window
+        if self.sees and w and not w.get("area") and in_call(w["app"], w["title"]):
+            self._over.begin(lambda: self._window.get("id", 0))
+        else:
+            self._over.stop()
+
+    def _dictating(self) -> bool:
+        """What is dictated during a call isn't said to the others, so it isn't in the notes either. The last syllable comes a moment after the key."""
+        now = time.monotonic()
+        if self.engine.recorder:
+            self._dictated = now
+        return now - self._dictated < 0.4
 
     def _escape(self) -> None:
         """Escape leaves pick mode. In the first seconds of a capture, it's as if it had never been started."""
@@ -507,6 +529,9 @@ class Capture(QObject):
     def _ended(self) -> None:
         if self.note:
             self.last, self.note = self.note, 0
+            if self._over.running and time.monotonic() - self._began >= SHORT_S and not self.config["offer_calls"] and not self.config["calls_asked"]:
+                QTimer.singleShot(ASK_LATER_S * 1000, self._ask_for_every_call)
+            self._over.stop()
             self._ears = self._mouth = None
             self._window = {}
             self._undo.stop()
@@ -624,10 +649,22 @@ class Capture(QObject):
     def _offer_call(self, window: dict) -> None:
         if window["id"] not in self._asked and not self.notes.active and not self.engine.recorder:
             self._asked.add(window["id"])  # once for each call
-            self.engine.offer("Take notes of this call?", "Take notes", lambda: self.begin(window["id"]), "The others aren't told. Ask them first.")
+            self.engine.offer("Take notes of this call?", "Take notes", lambda: self.begin(window["id"]), "The others aren't told. Ask them first.", OFFER_S)
+
+    def _ask_for_every_call(self) -> None:
+        """Once, after the first call with notes. Nobody would look for it in Settings."""
+        if self.engine.recorder or self.notes.active or self._open:
+            return
+        self.configure({"calls_asked": True})
+        self.engine.offer("Offer this for every call?", "Yes", self._offer_every_call, "LibreWispr then looks at the titles of your windows for a call. It never starts by itself.", OFFER_S)
+
+    def _offer_every_call(self) -> None:
+        self.configure({"offer_calls": True})
+        self.apply_config()
 
     def shutdown(self) -> None:
         self._calls.stop()
+        self._over.stop()
         self._look.stop()
         self._watch_moves(0)
         self.picker.leave()

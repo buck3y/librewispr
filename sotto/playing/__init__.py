@@ -59,8 +59,9 @@ class Mixed:
 
     It keeps time by itself: a paused video and a muted call send nothing at all, and the times in the transcript have to stay right."""
 
-    def __init__(self, on_trouble: Callable[[str], None] = lambda why: None):
+    def __init__(self, on_trouble: Callable[[str], None] = lambda why: None, aside: Callable[[], bool] = lambda: False):
         self.on_trouble = on_trouble  # the microphone stopped by itself; the rest goes on
+        self.aside = aside            # is what the microphone hears right now meant for somebody else? Then there's silence instead
         self.playing = self.mic = None
         self._lanes: dict[str, list[Lane]] = {"playing": [], "mic": []}
         self._lock, self._stopped, self._next = threading.Lock(), threading.Event(), 0.0
@@ -93,7 +94,7 @@ class Mixed:
     def _pump(self, source, lane: Lane) -> None:
         heard = False
         while chunk := source.read():
-            lane.put(chunk)
+            lane.put(bytes(len(chunk)) if self.aside() else chunk)
             heard = True
         source.close()
         if source is self.mic and not self._stopped.is_set():

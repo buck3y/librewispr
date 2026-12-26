@@ -76,6 +76,7 @@ DEFAULTS: dict = {
     "capture_folder": "auto",  # where its file goes: a folder, "auto" for Documents/LibreWispr, or empty for only in LibreWispr
     "capture_known": [],   # the kinds that have been captured before: the card with the choices is only shown the first time
     "offer_calls": False,  # when a call starts, ask whether to take notes
+    "calls_asked": False,  # whether that is wanted was asked once
     # Asking about what was said. What is switched off isn't in the index at all.
     "ask_key": "?",        # with the dictation key: ? | m | a, or empty for none
     "memory_dictations": True,
