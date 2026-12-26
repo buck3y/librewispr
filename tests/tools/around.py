@@ -12,6 +12,9 @@ tmp = Path(tempfile.mkdtemp(prefix="sotto-around-"))
 for v in ("CONFIG", "DATA", "CACHE"):
     os.environ[f"XDG_{v}_HOME"] = str(tmp)
 from sotto import app, config  # noqa: E402
+
+sys.stdout.reconfigure(encoding="utf-8")
+os.environ["SOTTO_DEBUG"] = "1"
 from sotto.system import MAC  # noqa: E402
 
 config.CONFIG_DIR.mkdir(parents=True, exist_ok=True)

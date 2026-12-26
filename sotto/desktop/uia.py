@@ -5,6 +5,7 @@ import ctypes
 import os
 from ctypes import POINTER, byref, c_int, c_void_p, wintypes as w
 
+from ..debug import log
 from ..playing.windows import _GUID, _call, _ole, _release
 
 _oleaut = ctypes.WinDLL("oleaut32")
@@ -38,7 +39,7 @@ def around() -> tuple[str, str, str] | None:
     _user.GetWindowThreadProcessId(window, byref(pid))
     if not window or name.value.startswith(("Chrome_", "Mozilla")) or pid.value == os.getpid():
         return None
-    begun, had = _ole.CoInitializeEx(None, 0) >= 0, []
+    begun, had, step = _ole.CoInitializeEx(None, 0) >= 0, [], "begin"
 
     def got() -> c_void_p:
         had.append(c_void_p())
@@ -46,15 +47,19 @@ def around() -> tuple[str, str, str] | None:
     try:
         uia, box, pattern, chosen, here, before, after = (got() for _ in range(7))
         create, many, hidden, moved = _ole.CoCreateInstance, c_int(), _Variant(), c_int()
-        create.restype = ctypes.HRESULT
+        create.restype, step = ctypes.HRESULT, "ask Windows"
         create(byref(_CUIAutomation), None, 1, byref(_IUIAutomation), byref(uia))
+        step = "find the text box"
         _call(uia, 8, byref(box), types=(_OUT,))  # GetFocusedElement
         _call(box, 10, _PASSWORD, byref(hidden), types=(c_int, POINTER(_Variant)))  # GetCurrentPropertyValue
         if hidden.vt != 11 or hidden.yes:  # not known, or a password
             return None
+        step = "ask for its text"
         _call(box, 14, _TEXT, byref(_ITextPattern), byref(pattern), types=(c_int, POINTER(_GUID), _OUT))  # GetCurrentPatternAs
         if not pattern:
+            log("around the cursor: this one shows no text")
             return None
+        step = "find the cursor"
         _call(pattern, 5, byref(chosen), types=(_OUT,))  # GetSelection
         if not chosen:
             return None
@@ -62,6 +67,7 @@ def around() -> tuple[str, str, str] | None:
         if many.value != 1:
             return None
         _call(chosen, 4, 0, byref(here), types=(c_int, _OUT))  # GetElement
+        step = "read"
         for part in (before, after):
             _call(here, 3, byref(part), types=(_OUT,))  # Clone
         _call(before, 15, _END, here, _START, types=(c_int, c_void_p, c_int))  # MoveEndpointByRange
@@ -69,7 +75,8 @@ def around() -> tuple[str, str, str] | None:
         _call(after, 15, _START, here, _END, types=(c_int, c_void_p, c_int))
         _call(after, 14, _END, _CHARACTER, 80, byref(moved), types=(c_int, c_int, c_int, POINTER(c_int)))
         return tuple(_text(part, 200).replace("\r\n", "\n").replace("\r", "\n") for part in (before, after, here))
-    except OSError:
+    except OSError as e:
+        log(f"around the cursor: can't {step}, {(e.winerror or 0) & 0xFFFFFFFF:08x}")
         return None
     finally:
         for what in reversed(had):
